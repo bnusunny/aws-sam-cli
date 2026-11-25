@@ -18,6 +18,10 @@
 //! names (plus, in an ELF file that embeds one, its build-id, and its hash in a wheel `RECORD`). The Python process's exit code is compared
 //! with the one the Rust binary would exit with. Scratch is not compared (downloads, tarballs).
 //! The dependencies dir is not pre-created.
+//! Also normalised: Gradle's "BUILD FAILED in <time>". Zip/jar files are compared with their
+//! timestamps zeroed (DOS times, timestamp extra fields), all other bytes as is; a case line says
+//! when an archive was equal only that way. Java and .NET cases build both sides at the same path,
+//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised.
 //! A workflow MATCHES when all of its cases match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +70,14 @@ struct Case {
     env: Vec<(&'static str, &'static str)>,
     /// prepare the testdata copy before building
     setup: Option<fn(&Path)>,
+    /// `executable_search_paths`, relative to the testdata copy
+    search_paths: Vec<String>,
+    /// `mode` (`debug` / `release`)
+    mode: Option<&'static str>,
+    /// build both sides at the same path, one after the other (see [`run_case`])
+    same_root: bool,
+    /// the upstream testdata project this case counts towards (default: derived from the manifest)
+    project: Option<String>,
 }
 
 impl Case {
@@ -96,6 +108,10 @@ impl Case {
             options: None,
             env: vec![],
             setup: None,
+            search_paths: vec![],
+            mode: None,
+            same_root: false,
+            project: None,
         }
     }
     fn src(mut self, source: &str, manifest: &str) -> Self {
@@ -323,6 +339,193 @@ fn cases() -> Vec<Case> {
         },
     ]);
     v.extend(extra_cases());
+    v.extend(java_dotnet_cases());
+    v
+}
+
+const JAVA_RUNTIMES: &[&str] = &["java8", "java11", "java17", "java21"];
+
+/// `java_gradle`, `java_maven` and `dotnet_clipackage`: every upstream testdata project, with the
+/// parameters upstream's integration tests build them with (`test_java_gradle.py`,
+/// `test_java_maven.py`, `test_dotnet.py`). These run both sides at the same path, one after the
+/// other: Gradle keys its build dir on the project's absolute path, and .NET embeds the source path
+/// in the PE/PDB ids it derives (deterministic builds), so two different roots could never produce
+/// equal bytes even when both tools behave identically.
+fn java_dotnet_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let case = |wf: &'static str,
+                td: &'static str,
+                lang,
+                dm,
+                rt,
+                name: String,
+                project: String,
+                source: String,
+                manifest: &str| {
+        let mut c =
+            Case::new(wf, &name, td, lang, dm, rt).src(&source, &format!("{source}/{manifest}"));
+        c.same_root = true;
+        c.project = Some(format!("{td}/{project}"));
+        c
+    };
+    for &rt in JAVA_RUNTIMES {
+        let gradle = |name: &str, kind: &str, project: &str, sub: &str| {
+            let project = format!("{kind}/{rt}/{project}");
+            let source = if sub.is_empty() {
+                project.clone()
+            } else {
+                format!("{project}/{sub}")
+            };
+            case(
+                "JavaGradleWorkflow",
+                "java_gradle/testdata",
+                "java",
+                "gradle",
+                rt,
+                format!("gradle-{rt}-{name}"),
+                project,
+                source,
+                "build.gradle",
+            )
+        };
+        // the layer is published to mavenLocal and consumed (compileOnly) by with-layer-deps
+        let mut layer = gradle("layer+layer", "single-build", "layer", "");
+        layer.layer = true;
+        let mut gradlew = gradle(
+            "with-deps-gradlew+search-path",
+            "single-build",
+            "with-deps-gradlew",
+            "",
+        );
+        gradlew.search_paths = vec![gradlew.source.clone()];
+        // The wrappers pin Gradle 5.1.1 (java8) and 7.4 (java11/17), which cannot run on a newer
+        // JDK than 11 / 17; give both tools the JDK the pinned Gradle supports.
+        if let Some(home) = match rt {
+            "java8" => Some("/usr/lib/jvm/java-11"),
+            "java11" | "java17" => Some("/usr/lib/jvm/java-17"),
+            _ => None,
+        } {
+            gradlew.env = vec![("JAVA_HOME", home)];
+        }
+        v.extend([
+            gradle("with-deps", "single-build", "with-deps", ""),
+            gradle("with-resources", "single-build", "with-resources", ""),
+            gradle("with-test-deps", "single-build", "with-test-deps", ""),
+            gradle("with-deps-broken", "single-build", "with-deps-broken", ""),
+            gradle("with-deps+deps-dir", "single-build", "with-deps", "").deps(Deps::Download),
+            gradle(
+                "with-deps+deps-dir-no-combine",
+                "single-build",
+                "with-deps",
+                "",
+            )
+            .deps(Deps::Download)
+            .no_combine(),
+            gradlew,
+            layer,
+            gradle("with-layer-deps", "single-build", "with-layer-deps", ""),
+            gradle(
+                "multi-with-deps-lambda1",
+                "multi-build",
+                "with-deps",
+                "lambda1",
+            ),
+            gradle(
+                "multi-with-deps-lambda2",
+                "multi-build",
+                "with-deps",
+                "lambda2",
+            ),
+            gradle(
+                "multi-inter-module-lambda1",
+                "multi-build",
+                "with-deps-inter-module",
+                "lambda1",
+            ),
+            gradle(
+                "multi-inter-module-lambda1+deps-dir",
+                "multi-build",
+                "with-deps-inter-module",
+                "lambda1",
+            )
+            .deps(Deps::Download),
+        ]);
+        let maven = |name: &str, project: &str| {
+            let project = format!("single-build/{rt}/{project}");
+            case(
+                "JavaMavenWorkflow",
+                "java_maven/testdata",
+                "java",
+                "maven",
+                rt,
+                format!("maven-{rt}-{name}"),
+                project.clone(),
+                project,
+                "pom.xml",
+            )
+        };
+        let mut mlayer = maven("layer+layer", "layer");
+        mlayer.layer = true;
+        v.extend([
+            maven("no-deps", "no-deps"),
+            maven("with-deps", "with-deps"),
+            maven("with-deps-broken", "with-deps-broken"),
+            maven("with-deps+deps-dir", "with-deps").deps(Deps::Download),
+            maven("with-deps+deps-dir-no-combine", "with-deps")
+                .deps(Deps::Download)
+                .no_combine(),
+            mlayer,
+            maven("with-layer-deps", "with-layer-deps"),
+        ]);
+    }
+    let dotnet = |name: String, project: String, rt: &'static str| {
+        case(
+            "DotnetCliPackageBuilder",
+            "dotnet_clipackage/testdata",
+            "dotnet",
+            "cli-package",
+            rt,
+            name,
+            project.clone(),
+            project,
+            "aws-lambda-tools-defaults.json",
+        )
+    };
+    for (n, rt) in [("6", "dotnet6"), ("8", "dotnet8"), ("10", "dotnet10")] {
+        v.push(dotnet(
+            format!("dotnet-WithDefaultsFile{n}"),
+            format!("WithDefaultsFile{n}"),
+            rt,
+        ));
+        v.push(
+            dotnet(
+                format!("dotnet-WithDefaultsFile{n}+arm64"),
+                format!("WithDefaultsFile{n}"),
+                rt,
+            )
+            .arch("arm64"),
+        );
+        v.push(dotnet(
+            format!("dotnet-CustomRuntime{n}"),
+            format!("CustomRuntime{n}"),
+            rt,
+        ));
+    }
+    let mut debug = dotnet(
+        "dotnet-WithDefaultsFile8+mode-debug".into(),
+        "WithDefaultsFile8".into(),
+        "dotnet8",
+    );
+    debug.mode = Some("debug");
+    v.push(debug);
+    v.push(
+        dotnet(
+            "dotnet-WithDefaultsFile8+options".into(),
+            "WithDefaultsFile8".into(),
+            "dotnet8",
+        )
+        .options(json!({"--framework": "net8.0", "ignored-option": "x"})),
+    );
     v
 }
 
@@ -430,6 +633,16 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
     if case.deps != Deps::None {
         params["dependencies_dir"] = json!(s(side.deps()));
     }
+    if !case.search_paths.is_empty() {
+        params["executable_search_paths"] = json!(case
+            .search_paths
+            .iter()
+            .map(|p| s(td.join(p)))
+            .collect::<Vec<_>>());
+    }
+    if let Some(m) = case.mode {
+        params["mode"] = json!(m);
+    }
     json!({"jsonschema": "2.0", "id": 1, "method": "LambdaBuilder.build", "params": params})
         .to_string()
 }
@@ -446,7 +659,11 @@ fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    let m = pip.replace_all(&m, "<PIP-TMP>");
+    // Gradle's wall-clock build time ("BUILD FAILED in 1m 2s", "... in 624ms").
+    let took = regex::Regex::new(r"BUILD (FAILED|SUCCESSFUL) in (?:\d+h )?(?:\d+m )?\d+m?s")
+        .expect("regex");
+    took.replace_all(&m, "BUILD $1 in <T>").into_owned()
 }
 
 fn has_pip_tmp(bytes: &[u8]) -> bool {
@@ -610,6 +827,16 @@ enum Entry {
     File(u64, u32),
     /// raw link text, root replaced
     Link(String),
+    /// a zip/jar: hash with every zip timestamp zeroed, permission bits, raw-bytes hash
+    Archive(u64, u32, u64),
+}
+
+/// Equal entries; archives compare with their timestamps masked.
+fn same(a: &Entry, b: &Entry) -> bool {
+    match (a, b) {
+        (Entry::Archive(m1, p1, _), Entry::Archive(m2, p2, _)) => m1 == m2 && p1 == p2,
+        _ => a == b,
+    }
 }
 
 /// Replace every occurrence of `from` in raw bytes.
@@ -688,9 +915,22 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
                 bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
             }
-            let mut h = DefaultHasher::new();
-            h.write(&normalise_content(&bytes, &root_b));
-            out.insert(rel, Entry::File(h.finish(), mode(&meta)));
+            let hash = |b: &[u8]| {
+                let mut h = DefaultHasher::new();
+                h.write(&normalise_content(b, &root_b));
+                h.finish()
+            };
+            let mut masked = bytes.clone();
+            let is_archive = [".jar", ".zip", ".nupkg"].iter().any(|e| name.ends_with(e))
+                && lambda_builders::zipinfo::mask_timestamps(&mut masked);
+            out.insert(
+                rel,
+                if is_archive {
+                    Entry::Archive(hash(&masked), mode(&meta), hash(&bytes))
+                } else {
+                    Entry::File(hash(&bytes), mode(&meta))
+                },
+            );
         }
     }
 }
@@ -736,6 +976,50 @@ fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> (String, i32)) -> Outco
     let _ = fs::remove_dir_all(side.artifacts());
     fs::create_dir_all(side.artifacts()).expect("mkdir");
     outcome(run(&request(case, side, false)), &side.root)
+}
+
+type Snapshot = BTreeMap<String, Entry>;
+
+/// Build one case with both tools. Normally each side has its own root (`py/`, `rs/`). With
+/// `same_root` both build at `side/`, Python first; each tree is snapshotted right after its build
+/// and then moved to `py/` or `rs/` for inspection.
+fn run_case(
+    case: &Case,
+    dir: &Path,
+    upstream: &Path,
+    py: &Path,
+) -> (Outcome, Outcome, Snapshot, Snapshot) {
+    let python = |r: &str| run_python(py, r, &case.env);
+    let rust = |r: &str| run_rust(r, &case.env);
+    if !case.same_root {
+        let (pys, rss) = (
+            Side {
+                root: dir.join("py"),
+            },
+            Side {
+                root: dir.join("rs"),
+            },
+        );
+        prepare(&pys, case, upstream);
+        prepare(&rss, case, upstream);
+        let po = build(&pys, case, &python);
+        let ro = build(&rss, case, &rust);
+        return (po, ro, snapshots(&pys), snapshots(&rss));
+    }
+    let _ = fs::remove_dir_all(dir);
+    let side = Side {
+        root: dir.join("side"),
+    };
+    let one = |label: &str, run: &dyn Fn(&str) -> (String, i32)| {
+        prepare(&side, case, upstream);
+        let o = build(&side, case, run);
+        let snap = snapshots(&side);
+        fs::rename(&side.root, dir.join(label)).expect("move side");
+        (o, snap)
+    };
+    let (po, ps) = one("py", &python);
+    let (ro, rs) = one("rs", &rust);
+    (po, ro, ps, rs)
 }
 
 fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
@@ -792,6 +1076,10 @@ fn main() {
         .unwrap_or_else(std::env::temp_dir)
         .join("lb-parity");
     fs::create_dir_all(&work).expect("work dir");
+    // A symlinked work dir (e.g. `/home/x -> /local/home/x`) makes upstream's gradle workflow look
+    // for its build dir under the unresolved path while Gradle writes it under the resolved one, so
+    // both tools would equally produce nothing. Build under the resolved path.
+    let work = fs::canonicalize(&work).expect("resolve work dir");
     let py = find_python_builder(python, &work);
     println!("reference: {}", py.display());
 
@@ -806,38 +1094,34 @@ fn main() {
             continue;
         }
         let dir = work.join(case.name.replace(['+', '/'], "_"));
-        let (pys, rss) = (
-            Side {
-                root: dir.join("py"),
-            },
-            Side {
-                root: dir.join("rs"),
-            },
-        );
-        prepare(&pys, &case, &upstream);
-        prepare(&rss, &case, &upstream);
-        let po = build(&pys, &case, &|r| run_python(&py, r, &case.env));
-        let ro = build(&rss, &case, &|r| run_rust(r, &case.env));
-        let (ps, rs) = (snapshots(&pys), snapshots(&rss));
+        let (po, ro, ps, rs) = run_case(&case, &dir, &upstream, &py);
         let mut problems = Vec::new();
         if po != ro {
             problems.push(format!("outcome: python={po:?} rust={ro:?}"));
         }
         let keys: BTreeSet<&String> = ps.keys().chain(rs.keys()).collect();
+        let mut masked_only = 0;
         for k in keys {
             match (ps.get(k), rs.get(k)) {
-                (Some(a), Some(b)) if a == b => {}
+                (Some(a), Some(b)) if same(a, b) => {
+                    if a != b {
+                        masked_only += 1;
+                    }
+                }
                 (a, b) => problems.push(format!("{k}: python={a:?} rust={b:?}")),
             }
         }
         let ok = problems.is_empty();
         let status = if ok { "MATCH" } else { "DIFF " };
         let files = ps.keys().filter(|k| k.starts_with("artifacts/")).count();
-        let result = if po.1 == 0 {
+        let mut result = if po.1 == 0 {
             "built".to_string()
         } else {
             format!("error {}", po.1)
         };
+        if masked_only > 0 {
+            result += &format!(", {masked_only} archives equal only with timestamps masked");
+        }
         println!(
             "{status} {:<18} {:<60} ({result}, {files} artifact entries)",
             case.workflow, case.name
@@ -855,7 +1139,9 @@ fn main() {
         let project = case.manifest.split('/').next().unwrap_or("");
         let pk = (
             case.workflow,
-            if case.workflow == "PythonPipBuilder" {
+            if let Some(p) = &case.project {
+                p.clone()
+            } else if case.workflow == "PythonPipBuilder" {
                 format!("{}/{}", case.testdata, case.manifest)
             } else {
                 format!("{}/{project}", case.testdata)
