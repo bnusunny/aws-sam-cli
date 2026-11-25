@@ -385,6 +385,10 @@ fn save_params_writes_command_line_values_only() {
             "json",
             "--config-env",
             "default",
+            "--debug",
+            "--profile",
+            "dev",
+            "--beta-features",
         ],
     );
     params::save_params(&inv, d.path()).unwrap();
@@ -399,13 +403,16 @@ fn save_params_writes_command_line_values_only() {
         saved.get("output").is_none(),
         "structured output option is never saved"
     );
-    // Region also goes to the global section. Upstream de-duplicates only when the command
-    // section is written after global, so a CLI `--region` stays in both.
+    // `--region`, `--profile`, `--debug`, `--beta-features` are `expose_value=False`
+    // upstream: absent from `ctx.params`, so never saved to the command section. Region is
+    // written to the global section only.
+    for name in ["region", "profile", "debug", "beta_features"] {
+        assert!(saved.get(name).is_none(), "{name} saved: {saved}");
+    }
     assert_eq!(
-        doc["default"]["global"]["parameters"]["region"],
-        json!("us-west-2")
+        doc["default"]["global"]["parameters"],
+        json!({"region": "us-west-2"})
     );
-    assert_eq!(saved["region"], json!("us-west-2"));
 }
 
 #[test]

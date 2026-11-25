@@ -499,8 +499,11 @@ pub fn save_params(inv: &Invocation, config_dir: &Path) -> Result<(), Error> {
     let env = inv.config_env().to_owned();
     let mut saved = Map::new();
     for p in &inv.params {
+        // `expose_value=False` options (`--region`, `--profile`, `--debug`,
+        // `--beta-features`) never reach `ctx.params`, so upstream never saves them.
         let excluded = matches!(p.spec.name, "save_params" | "config_file" | "config_env")
-            || p.spec.structured_output;
+            || p.spec.structured_output
+            || !p.spec.expose_value;
         if excluded || p.source != Source::CommandLine || p.value.is_null() {
             continue;
         }
