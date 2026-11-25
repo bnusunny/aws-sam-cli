@@ -1,0 +1,3 @@
+{
+  "args": ["local", "start-lambda", "--warm-containers", "SOMETIMES"]
+}

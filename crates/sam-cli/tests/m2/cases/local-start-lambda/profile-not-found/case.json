@@ -1,0 +1,5 @@
+{
+  "args": ["local", "start-lambda", "--profile", "nope", "--port", "<PORT>"],
+  "server": {"ready_timeout": 20, "requests": []},
+  "note": "Recorded from Python sam (oracle.sh). The config files are /dev/null on both sides (harness code), so profile nope does not exist. A server case so a sam-rs that starts anyway is stopped with SIGINT instead of hanging the harness."
+}

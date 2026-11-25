@@ -321,6 +321,9 @@ pub struct LambdaContainer {
     /// `container_host` resolved with [`container_addr`]; every connection goes here.
     pub addr: SocketAddr,
     logs: Option<tokio::task::JoinHandle<()>>,
+    /// Signalled when the log stream shows a `REPORT RequestId:` line (upstream's
+    /// `wait_for_result` waits for it before returning).
+    report: Arc<tokio::sync::Notify>,
 }
 
 /// A free TCP port on the loopback interface.
@@ -431,6 +434,7 @@ impl LambdaContainer {
             container_host: spec.container_host.clone(),
             addr,
             logs: None,
+            report: Arc::new(tokio::sync::Notify::new()),
         })
     }
 
@@ -458,6 +462,7 @@ impl LambdaContainer {
             .await
             .map_err(|e| LocalError::Docker(e.to_string()))?;
         let mut out = attach.output;
+        let report = self.report.clone();
         self.logs = Some(tokio::spawn(async move {
             while let Some(Ok(chunk)) = out.next().await {
                 // `_handle_data_writing`: RIE stack traces use `\r` between lines; upstream
@@ -470,6 +475,9 @@ impl LambdaContainer {
                 if let Ok(mut w) = sink.lock() {
                     let _ = w.write_all(&bytes);
                     let _ = w.flush();
+                }
+                if bytes.windows(17).any(|w| w == b"REPORT RequestId:") {
+                    report.notify_one();
                 }
             }
         }));
@@ -560,6 +568,12 @@ impl LambdaContainer {
             let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
         }
         remove(docker, &self.id).await
+    }
+
+    /// Wait (at most `limit`) until the invoke's `REPORT` log line has been written, so the
+    /// logs of a warm container's invoke come out before what follows it.
+    pub async fn wait_for_report(&self, limit: Duration) {
+        let _ = tokio::time::timeout(limit, self.report.notified()).await;
     }
 
     /// `ContainerAnalyzer.inspect().out_of_memory`.

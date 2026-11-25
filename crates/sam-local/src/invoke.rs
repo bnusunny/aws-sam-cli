@@ -655,6 +655,7 @@ impl LocalLambdaRunner {
     async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
         let f = self.lookup(full_path)?;
         let timeout = if self.warm.contains_key(&f.full_path()) {
+            tracing::info!("Lambda function '{}' is already running", f.full_path());
             self.timeout_for(&f)
         } else {
             let (c, t) = self.start_container(&f).await?;
@@ -751,8 +752,13 @@ impl LocalLambdaRunner {
                 Some(c) => c,
                 None => &self.warm[&path],
             };
-            self.wait_for_result(c, &path, event, timeout, debugging)
-                .await
+            let r = self
+                .wait_for_result(c, &path, event, timeout, debugging)
+                .await;
+            if cold.is_none() && matches!(r, Ok(Some(_))) {
+                c.wait_for_report(Duration::from_secs(5)).await;
+            }
+            r
         };
         let mut timed_out = false;
         let out = match result {

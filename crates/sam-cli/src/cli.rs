@@ -359,7 +359,40 @@ pub fn click_usage(c: &CommandSpec) -> String {
             (false, true) => format!(" [{name}]..."),
         };
     }
-    usage
+    wrap_usage(&usage)
+}
+
+/// click's `write_usage` wrap (`wrap_text` to the 78-column formatter). samcli styles the
+/// `Usage:` prefix (bold, underline) and the program name (bold) before wrapping, so the
+/// first line also counts those 20 bytes of escape codes, which are stripped on output.
+fn wrap_usage(usage: &str) -> String {
+    const WIDTH: usize = 78;
+    const STYLE_BYTES: usize = 20;
+    let Some(args_at) = usage.find(" [OPTIONS]").map(|i| i + 1) else {
+        return usage.to_owned();
+    };
+    let (prefix, args) = usage.split_at(args_at);
+    let indent = " ".repeat(prefix.len());
+    let mut out = prefix.to_owned();
+    let mut line_len = prefix.len() + STYLE_BYTES;
+    let mut first = true;
+    for word in args.split(' ') {
+        if !first && line_len + 1 + word.len() > WIDTH {
+            out.push('\n');
+            out.push_str(&indent);
+            out.push_str(word);
+            line_len = indent.len() + word.len();
+        } else {
+            if !first {
+                out.push(' ');
+                line_len += 1;
+            }
+            out.push_str(word);
+            line_len += word.len();
+        }
+        first = false;
+    }
+    out
 }
 
 /// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
