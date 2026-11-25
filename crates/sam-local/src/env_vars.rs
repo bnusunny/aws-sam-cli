@@ -20,6 +20,73 @@ pub struct AwsCreds {
     pub session_token: Option<String>,
 }
 
+/// `boto3.session.Session(profile_name=profile, region_name=explicit).region_name`: the
+/// explicit region, else `AWS_DEFAULT_REGION`, else the profile's `region` in the AWS config
+/// file (`AWS_CONFIG_FILE` or `~/.aws/config`). The profile is `profile`, else `AWS_PROFILE`,
+/// else `AWS_DEFAULT_PROFILE`, else `default`. Only the config file is read, never the
+/// credentials file. `env` is the environment boto would see.
+pub fn session_region(
+    explicit: Option<&str>,
+    profile: Option<&str>,
+    env: &BTreeMap<String, String>,
+) -> Option<String> {
+    let nonempty = |v: Option<&String>| v.filter(|s| !s.is_empty()).cloned();
+    if let Some(r) = explicit.filter(|r| !r.is_empty()) {
+        return Some(r.to_string());
+    }
+    if let Some(r) = nonempty(env.get("AWS_DEFAULT_REGION")) {
+        return Some(r);
+    }
+    let profile = profile
+        .map(str::to_string)
+        .or_else(|| nonempty(env.get("AWS_PROFILE")))
+        .or_else(|| nonempty(env.get("AWS_DEFAULT_PROFILE")))
+        .unwrap_or_else(|| "default".into());
+    let path = match nonempty(env.get("AWS_CONFIG_FILE")) {
+        Some(p) => match p.strip_prefix("~/") {
+            Some(rest) => Path::new(env.get("HOME")?).join(rest),
+            None => p.into(),
+        },
+        None => Path::new(env.get("HOME")?).join(".aws/config"),
+    };
+    let text = std::fs::read_to_string(path).ok()?;
+    config_region(&text, &profile)
+}
+
+/// `region` of `profile` in an AWS config file (botocore's section naming: `[default]` or
+/// `[profile name]`; keys are case-insensitive; indented lines are sub-settings).
+fn config_region(text: &str, profile: &str) -> Option<String> {
+    let wanted = |section: &str| {
+        let s = section.split_whitespace().collect::<Vec<_>>();
+        match s.as_slice() {
+            ["profile", name] => *name == profile,
+            [name] => *name == "default" && profile == "default",
+            _ => false,
+        }
+    };
+    let mut inside = false;
+    let mut found = None;
+    for line in text.lines() {
+        if line.starts_with([' ', '\t']) {
+            continue;
+        }
+        let l = line.trim();
+        if l.is_empty() || l.starts_with(['#', ';']) {
+            continue;
+        }
+        if let Some(sec) = l.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            inside = wanted(sec.trim());
+        } else if inside {
+            if let Some((k, v)) = l.split_once('=') {
+                if k.trim().eq_ignore_ascii_case("region") {
+                    found = Some(v.trim().to_string()).filter(|v| !v.is_empty());
+                }
+            }
+        }
+    }
+    found
+}
+
 const DEFAULT_REGION: &str = "us-east-1";
 const DEFAULT_KEY: &str = "defaultkey";
 const DEFAULT_SECRET: &str = "defaultsecret";
@@ -355,5 +422,54 @@ mod tests {
         assert_eq!(m["C"], "x y");
         assert_eq!(m["D"], "v");
         assert_eq!(m.len(), 4);
+    }
+
+    #[test]
+    fn session_region_follows_boto_precedence() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("config");
+        std::fs::write(
+            &cfg,
+            "[default]\nregion = us-west-2\n[profile dev]\ns3 =\n  region = nope\nREGION=eu-west-3\n[dev]\nregion = wrong\n",
+        )
+        .unwrap();
+        let env = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .chain([("AWS_CONFIG_FILE".into(), cfg.display().to_string())])
+                .collect()
+        };
+        let r =
+            |explicit, profile, e: &BTreeMap<String, String>| session_region(explicit, profile, e);
+        assert_eq!(r(None, None, &env(&[])).as_deref(), Some("us-west-2"));
+        assert_eq!(
+            r(None, Some("dev"), &env(&[])).as_deref(),
+            Some("eu-west-3")
+        );
+        assert_eq!(
+            r(None, None, &env(&[("AWS_PROFILE", "dev")])).as_deref(),
+            Some("eu-west-3")
+        );
+        assert_eq!(
+            r(
+                None,
+                Some("dev"),
+                &env(&[("AWS_DEFAULT_REGION", "sa-east-1")])
+            )
+            .as_deref(),
+            Some("sa-east-1")
+        );
+        assert_eq!(
+            r(
+                Some("ap-south-1"),
+                Some("dev"),
+                &env(&[("AWS_DEFAULT_REGION", "x")])
+            )
+            .as_deref(),
+            Some("ap-south-1")
+        );
+        assert_eq!(r(None, Some("missing"), &env(&[])), None);
+        assert_eq!(session_region(None, None, &BTreeMap::new()), None);
     }
 }

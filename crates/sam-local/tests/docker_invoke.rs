@@ -5,7 +5,7 @@
 mod common;
 
 use bollard::query_parameters::InspectContainerOptions;
-use common::{app, lambda_containers, ready};
+use common::{app, app_with, lambda_containers, ready};
 use sam_local::{LocalInvokeOptions, LocalLambdaRunner, WarmContainers};
 
 #[tokio::test]
@@ -115,4 +115,55 @@ async fn non_loopback_interface_is_refused() {
     .err()
     .expect("0.0.0.0 must be refused");
     assert!(err.to_string().contains("not a loopback address"), "{err}");
+}
+
+const ENV_ECHO: &str = "import os\ndef handler(event, context):\n    return {k: os.environ.get(k) for k in ('AWS_REGION', 'AWS_DEFAULT_REGION', 'R')}\n";
+
+/// F2: `--region` reaches the container like upstream's boto session region (and the
+/// resolver's `AWS::Region`).
+#[tokio::test]
+async fn region_reaches_the_container_env() {
+    let Some(rie) = ready().await else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let t = app_with(
+        tmp.path(),
+        "RegionFn",
+        ENV_ECHO,
+        "      Environment:\n        Variables:\n          R: !Ref AWS::Region\n",
+    );
+    let out = sam_local::local_invoke(LocalInvokeOptions {
+        template_file: t,
+        region: Some("ap-south-1".into()),
+        shell_env: Some(Default::default()),
+        skip_pull_image: true,
+        rie_dir: Some(rie.clone()),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        r#"{"AWS_REGION": "ap-south-1", "AWS_DEFAULT_REGION": "ap-south-1", "R": "ap-south-1"}"#
+    );
+
+    // No --region: the profile's region from the AWS config file, as boto's session.
+    let cfg = tmp.path().join("aws-config");
+    std::fs::write(
+        &cfg,
+        "[default]\nregion = us-west-2\n[profile dev]\nregion = eu-west-3\n",
+    )
+    .unwrap();
+    let out = sam_local::local_invoke(LocalInvokeOptions {
+        template_file: tmp.path().join("template.yaml"),
+        profile: Some("dev".into()),
+        shell_env: Some([("AWS_CONFIG_FILE".to_string(), cfg.display().to_string())].into()),
+        skip_pull_image: true,
+        rie_dir: Some(rie),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["AWS_REGION"], "eu-west-3");
+    assert_eq!(v["AWS_DEFAULT_REGION"], "eu-west-3");
 }

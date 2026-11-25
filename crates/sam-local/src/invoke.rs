@@ -47,8 +47,12 @@ pub struct LocalInvokeOptions {
     pub event: Option<String>,
     /// `--parameter-overrides`.
     pub parameter_overrides: Map<String, Value>,
-    /// `--region`: becomes the `AWS::Region` global override, as upstream.
+    /// `--region`: becomes the `AWS::Region` global override and the container's
+    /// `AWS_REGION`/`AWS_DEFAULT_REGION`, as upstream.
     pub region: Option<String>,
+    /// `--profile`: only used to find the profile's `region` for the container (see
+    /// [`env_vars::session_region`]); credentials still come from `aws_creds`.
+    pub profile: Option<String>,
     /// `--env-vars` (JSON or .env).
     pub env_vars_file: Option<PathBuf>,
     /// `--debug-port`, `--debug-args`, `--debugger-path`, `--container-env-vars` (the file is
@@ -81,7 +85,8 @@ pub struct LocalInvokeOptions {
     /// `--tenant-id`.
     pub tenant_id: Option<String>,
     /// Credentials resolved by the caller from `--profile`; `None` -> upstream's dummy
-    /// `defaultkey`/`defaultsecret`/`us-east-1`. sam-local never reads credentials itself.
+    /// `defaultkey`/`defaultsecret`. sam-local never reads credentials itself. The region is
+    /// `region`, else `aws_creds.region`, else the boto session region, else `us-east-1`.
     pub aws_creds: Option<AwsCreds>,
     /// Shell environment used for template variable overrides; `None` -> this process's env.
     pub shell_env: Option<BTreeMap<String, String>>,
@@ -99,6 +104,7 @@ impl Default for LocalInvokeOptions {
             event: None,
             parameter_overrides: Map::new(),
             region: None,
+            profile: None,
             env_vars_file: None,
             debug: DebugOptions::default(),
             docker_volume_basedir: None,
@@ -362,11 +368,19 @@ impl LocalLambdaRunner {
             .shell_env
             .clone()
             .unwrap_or_else(|| std::env::vars().collect());
+        let mut creds = self.opts.aws_creds.clone().unwrap_or_default();
+        if self.opts.region.is_some() || creds.region.is_none() {
+            creds.region = env_vars::session_region(
+                self.opts.region.as_deref(),
+                self.opts.profile.as_deref(),
+                &shell_env,
+            );
+        }
         let mut envs = env_vars::make_env_vars(
             f,
             self.env_vars_file.as_ref(),
             shell_env,
-            self.opts.aws_creds.clone().unwrap_or_default(),
+            creds,
             self.is_debugging(),
         )?;
         let timeout = self.timeout_for(f);
