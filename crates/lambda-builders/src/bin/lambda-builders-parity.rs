@@ -13,8 +13,9 @@
 //! the side's root replaced by `<ROOT>`), and the artifacts dir, dependencies dir and the testdata
 //! copy (in-source side effects) as trees: same relative paths (raw `OsString` names) and entry
 //! kinds, permission bits of files and dirs, raw symlink text with the root normalised, and
-//! byte-identical file content after replacing embedded roots on the raw bytes; native binaries
-//! (`*.so`, `*.so.N`, `*.dylib`) by size and mode only. The Python process's exit code is compared
+//! byte-identical file content after replacing embedded roots on the raw bytes, native binaries
+//! included. The only volatile parts normalised are npm's debug-log timestamps and pip's temp-dir
+//! names (plus, in an ELF file that embeds one, its build-id, and its hash in a wheel `RECORD`). The Python process's exit code is compared
 //! with the one the Rust binary would exit with. Scratch is not compared (downloads, tarballs).
 //! The dependencies dir is not pre-created.
 //! A workflow MATCHES when all of its cases match.
@@ -43,7 +44,8 @@ enum Deps {
 struct Case {
     workflow: &'static str,
     name: String,
-    /// testdata dir under tests/integration/workflows
+    /// testdata dir under upstream's tests/integration/workflows, or `local:<dir>` for a project
+    /// under this crate's `parity-fixtures/` (scenarios upstream has no testdata for)
     testdata: &'static str,
     language: &'static str,
     dependency_manager: &'static str,
@@ -55,6 +57,8 @@ struct Case {
     architecture: &'static str,
     build_in_source: Option<bool>,
     deps: Deps,
+    /// `download_dependencies` of the first request
+    download: bool,
     combine: bool,
     layer: bool,
     flags: Vec<&'static str>,
@@ -85,6 +89,7 @@ impl Case {
             architecture: "x86_64",
             build_in_source: None,
             deps: Deps::None,
+            download: true,
             combine: true,
             layer: false,
             flags: vec![],
@@ -108,6 +113,26 @@ impl Case {
     }
     fn flags(mut self, f: &[&'static str]) -> Self {
         self.flags = f.to_vec();
+        self
+    }
+    fn runtime(mut self, r: &'static str) -> Self {
+        self.runtime = r;
+        self
+    }
+    fn arch(mut self, a: &'static str) -> Self {
+        self.architecture = a;
+        self
+    }
+    fn no_download(mut self) -> Self {
+        self.download = false;
+        self
+    }
+    fn no_combine(mut self) -> Self {
+        self.combine = false;
+        self
+    }
+    fn options(mut self, o: Value) -> Self {
+        self.options = Some(o);
         self
     }
 }
@@ -260,6 +285,11 @@ fn cases() -> Vec<Case> {
         .flags(&["experimentalNodejsMonorepo"]),
         npm("npm-deps+deps-dir", "npm-deps").deps(Deps::Download),
         npm("npm-deps+deps-dir-reuse", "npm-deps").deps(Deps::Reuse),
+        npm("npm-deps+no-download+deps-dir", "npm-deps")
+            .no_download()
+            .deps(Deps::Download),
+        npm("npm-deps+no-download", "npm-deps").no_download(),
+        npm("npm-deps+nodejs12.x", "npm-deps").runtime("nodejs12.x"),
         {
             // H1: `.bin` links moved into a dependencies dir that does not exist yet.
             let mut c = npm("npm-bin-links+deps-dir-no-combine", "npm-deps").deps(Deps::Download);
@@ -292,7 +322,68 @@ fn cases() -> Vec<Case> {
             c
         },
     ]);
+    v.extend(extra_cases());
     v
+}
+
+/// The independent review's probe scenarios (`parity-fixtures/`), plus the upstream integration
+/// tests (`test_python_pip.py`) that have no testdata of their own.
+fn extra_cases() -> Vec<Case> {
+    let pip = |name: &str, dir: &'static str, req: &str| {
+        Case::new("PythonPipBuilder", name, dir, "python", "pip", PIP_RT).src("", req)
+    };
+    let upstream_pip = |name: &str, req: &str| pip(name, "python_pip/testdata", req);
+    let npm = |name: &str, dir: &'static str, source: &str| {
+        let manifest = if source.is_empty() {
+            "package.json".to_string()
+        } else {
+            format!("{source}/package.json")
+        };
+        Case::new("NodejsNpmBuilder", name, dir, "nodejs", "npm", NODE_RT).src(source, &manifest)
+    };
+    let peer = |name: &str| npm(name, "local:npm-peer", "");
+    let ws = |name: &str| npm(name, "local:npm-ws", "packages/fn");
+    vec![
+        pip("py-native", "local:py-native", "requirements.txt"),
+        pip("py-native+arm64", "local:py-native", "requirements.txt").arch("arm64"),
+        pip("py-native+python3.9", "local:py-native", "requirements.txt").runtime("python3.9"),
+        pip("py-markers", "local:py-markers", "requirements.txt"),
+        pip("py-unknown-package", "local:py-unknown", "requirements.txt"),
+        upstream_pip("numpy+no-download", "requirements-numpy.txt").no_download(),
+        upstream_pip("numpy+no-download+deps-dir", "requirements-numpy.txt")
+            .no_download()
+            .deps(Deps::Download),
+        // test_mismatch_runtime_python_project
+        upstream_pip("numpy+python3.11", "requirements-numpy.txt").runtime("python3.11"),
+        // test_runtime_validate_python_project_fail_open_unsupported_runtime
+        upstream_pip("numpy+python3.99", "requirements-numpy.txt").runtime("python3.99"),
+        // test_build_succeeds_with_mismatched_runtime_when_no_requirements
+        upstream_pip("no-manifest+python3.11", "requirements-missing.txt").runtime("python3.11"),
+        upstream_pip("numpy+sparc", "requirements-numpy.txt").arch("sparc"),
+        // experimentalBuildPerformance across the matrix (upstream `parameterized_class`)
+        upstream_pip("numpy+build-performance", "requirements-numpy.txt")
+            .flags(&["experimentalBuildPerformance"]),
+        upstream_pip("wrapt-sdist+build-performance", "requirements-wrapt.txt")
+            .flags(&["experimentalBuildPerformance"]),
+        upstream_pip("numpy-deps-dir+build-performance", "requirements-numpy.txt")
+            .deps(Deps::Download)
+            .flags(&["experimentalBuildPerformance"]),
+        peer("npm-peer-optional-dev"),
+        peer("npm-peer-optional-dev+use_npm_ci").options(json!({"use_npm_ci": true})),
+        peer("npm-peer-optional-dev+no-download+deps-dir")
+            .no_download()
+            .deps(Deps::Download),
+        peer("npm-peer-optional-dev+deps-dir-no-combine")
+            .deps(Deps::Download)
+            .no_combine(),
+        peer("npm-peer-optional-dev+deps-dir-reuse").deps(Deps::Reuse),
+        ws("npm-workspaces"),
+        ws("npm-workspaces+monorepo-flag").flags(&["experimentalNodejsMonorepo"]),
+        ws("npm-workspaces+in-source").in_source(),
+        ws("npm-workspaces+in-source+monorepo-flag")
+            .in_source()
+            .flags(&["experimentalNodejsMonorepo"]),
+    ]
 }
 
 struct Side {
@@ -346,10 +437,117 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
 /// (process exit code, error code or 0, message)
 type Outcome = (i32, i64, String);
 
-/// Volatile parts of error messages: npm's timestamped debug-log path.
+/// pip's random temp dirs (`tempfile.mkdtemp(prefix="pip-<kind>-")`, 8 random characters) and
+/// the `<name>_<uuid4 hex>` checkout dirs pip makes inside them.
+const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[0-9a-f]{32})?";
+
+/// The only volatile parts tolerated: npm's timestamped debug-log path and pip temp-dir names.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
-    re.replace_all(m, "_logs/<TS>-debug.log").into_owned()
+    let m = re.replace_all(m, "_logs/<TS>-debug.log");
+    let pip = regex::Regex::new(PIP_TMP).expect("regex");
+    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+}
+
+fn has_pip_tmp(bytes: &[u8]) -> bool {
+    regex::bytes::Regex::new(PIP_TMP)
+        .expect("regex")
+        .is_match(bytes)
+}
+
+/// File content with roots and pip temp-dir names replaced. A C extension built from an sdist
+/// embeds pip's random build dir in its DWARF, whose string order, offsets and build-id hash all
+/// follow from that name: for an ELF file that contains one, the `.debug*` sections and the
+/// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
+fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
+    if !has_pip_tmp(bytes) {
+        return replace_bytes(bytes, root, b"<ROOT>");
+    }
+    // Mask first: the section table's offsets hold only before any replacement changes lengths.
+    let mut b = bytes.to_vec();
+    mask_elf_build_dir_sections(&mut b);
+    let b = replace_bytes(&b, root, b"<ROOT>");
+    regex::bytes::Regex::new(PIP_TMP)
+        .expect("regex")
+        .replace_all(&b, &b"<PIP-TMP>"[..])
+        .into_owned()
+}
+
+/// Zero `.debug*` and `.note.gnu.build-id` in a 64-bit little-endian ELF (Linux x86_64/arm64).
+fn mask_elf_build_dir_sections(b: &mut [u8]) {
+    if !b.starts_with(b"\x7fELF") || b.get(4) != Some(&2) || b.get(5) != Some(&1) {
+        return;
+    }
+    let u16_at = |b: &[u8], o: usize| {
+        b.get(o..o + 2)
+            .map(|s| u16::from_le_bytes([s[0], s[1]]) as usize)
+    };
+    let u32_at = |b: &[u8], o: usize| {
+        b.get(o..o + 4)
+            .map(|s| u32::from_le_bytes(s.try_into().expect("4 bytes")) as usize)
+    };
+    let u64_at = |b: &[u8], o: usize| {
+        b.get(o..o + 8)
+            .map(|s| u64::from_le_bytes(s.try_into().expect("8 bytes")) as usize)
+    };
+    let (Some(shoff), Some(shentsize), Some(shnum), Some(shstrndx)) = (
+        u64_at(b, 0x28),
+        u16_at(b, 0x3A),
+        u16_at(b, 0x3C),
+        u16_at(b, 0x3E),
+    ) else {
+        return;
+    };
+    let header = |i: usize| shoff + i * shentsize;
+    let Some(strtab) = u64_at(b, header(shstrndx) + 0x18) else {
+        return;
+    };
+    let mut ranges = Vec::new();
+    for i in 0..shnum {
+        let h = header(i);
+        let (Some(name), Some(kind), Some(off), Some(size)) = (
+            u32_at(b, h),
+            u32_at(b, h + 4),
+            u64_at(b, h + 0x18),
+            u64_at(b, h + 0x20),
+        ) else {
+            return;
+        };
+        let name_bytes = b.get(strtab + name..).unwrap_or_default();
+        let name_end = name_bytes.iter().position(|c| *c == 0).unwrap_or(0);
+        let name = &name_bytes[..name_end];
+        const SHT_NOBITS: usize = 8;
+        if kind != SHT_NOBITS && (name.starts_with(b".debug") || name == b".note.gnu.build-id") {
+            ranges.push(off..(off + size).min(b.len()));
+        }
+    }
+    for r in ranges {
+        if let Some(s) = b.get_mut(r) {
+            s.fill(0);
+        }
+    }
+}
+
+/// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
+/// name (see [`normalise_content`]) that hash is masked, as it only reflects the dir name.
+fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(record) else {
+        return record.to_vec();
+    };
+    text.split_inclusive('\n')
+        .map(|line| {
+            let mut f: Vec<&str> = line.splitn(3, ',').collect();
+            if f.len() == 3
+                && fs::read(site.join(f[0]))
+                    .map(|b| has_pip_tmp(&b))
+                    .unwrap_or(false)
+            {
+                f[1] = "<pip-tmp-hash>";
+            }
+            f.join(",")
+        })
+        .collect::<String>()
+        .into_bytes()
 }
 
 fn outcome((resp, exit): (String, i32), root: &Path) -> Outcome {
@@ -410,32 +608,8 @@ enum Entry {
     Dir(u32),
     /// content hash, permission bits
     File(u64, u32),
-    /// size, permission bits
-    Native(u64, u32),
     /// raw link text, root replaced
     Link(String),
-}
-
-/// `*.so`, `*.so.N…`, `*.dylib`: built native code is compared by size only.
-fn is_native(name: &str) -> bool {
-    let re = regex::Regex::new(r"\.so(\.|$)").expect("regex");
-    re.is_match(name) || name.ends_with(".dylib")
-}
-
-/// A wheel's `RECORD` hashes its native files, which a C build does not reproduce byte for byte:
-/// keep path and size for those lines, as native files themselves are compared by size.
-fn normalise_record(record: &str) -> String {
-    record
-        .lines()
-        .map(|l| {
-            let mut f: Vec<&str> = l.split(',').collect();
-            if f.len() == 3 && is_native(f[0]) {
-                f[1] = "<native-hash>";
-            }
-            f.join(",")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// Replace every occurrence of `from` in raw bytes.
@@ -510,20 +684,13 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
             out.insert(rel.clone(), Entry::Dir(mode(&meta)));
             snapshot(&p, root, out, &format!("{rel}/"));
         } else {
-            let bytes = fs::read(&p).unwrap_or_default();
-            if is_native(&name) {
-                out.insert(rel, Entry::Native(bytes.len() as u64, mode(&meta)));
-            } else {
-                let mut norm = replace_bytes(&bytes, &root_b, b"<ROOT>");
-                if name == "RECORD" && prefix.contains(".dist-info/") {
-                    if let Ok(text) = std::str::from_utf8(&norm) {
-                        norm = normalise_record(text).into_bytes();
-                    }
-                }
-                let mut h = DefaultHasher::new();
-                h.write(&norm);
-                out.insert(rel, Entry::File(h.finish(), mode(&meta)));
+            let mut bytes = fs::read(&p).unwrap_or_default();
+            if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
+                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
             }
+            let mut h = DefaultHasher::new();
+            h.write(&normalise_content(&bytes, &root_b));
+            out.insert(rel, Entry::File(h.finish(), mode(&meta)));
         }
     }
 }
@@ -542,9 +709,14 @@ fn snapshots(side: &Side) -> BTreeMap<String, Entry> {
 
 fn prepare(side: &Side, case: &Case, upstream: &Path) {
     let _ = fs::remove_dir_all(&side.root);
-    let src = upstream
-        .join("tests/integration/workflows")
-        .join(case.testdata);
+    let src = match case.testdata.strip_prefix("local:") {
+        Some(dir) => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("parity-fixtures")
+            .join(dir),
+        None => upstream
+            .join("tests/integration/workflows")
+            .join(case.testdata),
+    };
     copytree(&src, &side.testdata(), &[], true).expect("copy testdata");
     // The dependencies dir is NOT pre-created: SAM does not create `.aws-sam/deps/<uuid>` before
     // the first build, and creating it here hides the rename-fails fallback of MoveDependencies.
@@ -557,7 +729,7 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
 }
 
 fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> (String, i32)) -> Outcome {
-    let first = outcome(run(&request(case, side, true)), &side.root);
+    let first = outcome(run(&request(case, side, case.download)), &side.root);
     if case.deps != Deps::Reuse || first.1 != 0 {
         return first;
     }
@@ -680,13 +852,13 @@ fn main() {
         let e = per_workflow.entry(case.workflow).or_default();
         e.0 += ok as usize;
         e.1 += 1;
-        let project = case.manifest.split('/').next().unwrap_or("").to_string();
+        let project = case.manifest.split('/').next().unwrap_or("");
         let pk = (
             case.workflow,
             if case.workflow == "PythonPipBuilder" {
-                case.manifest.clone()
+                format!("{}/{}", case.testdata, case.manifest)
             } else {
-                project
+                format!("{}/{project}", case.testdata)
             },
         );
         let prev = projects.get(&pk).copied().unwrap_or(true);
