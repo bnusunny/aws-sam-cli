@@ -1,0 +1,114 @@
+//! CloudFormation / SAM template model.
+//!
+//! The document is kept as an order-preserving `serde_json::Value` tree (CloudFormation
+//! is JSON-shaped; YAML short-form tags such as `!Ref` are normalised to their long
+//! `{"Ref": ...}` form at parse time), with typed views over the parts every consumer
+//! needs: resources, parameters, globals and intrinsic functions.
+//!
+//! Upstream: `samcli/yamlhelper.py`, `samtranslator/yaml_helper.py`,
+//! `samcli/lib/intrinsic_resolver`, `samcli/lib/providers`.
+
+pub mod intrinsics;
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub use intrinsics::Intrinsic;
+
+#[derive(Debug, thiserror::Error)]
+pub enum TemplateError {
+    #[error("template is not valid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("template is missing the Resources section")]
+    NoResources,
+}
+
+/// The SAM transform identifier.
+pub const SAM_TRANSFORM: &str = "AWS::Serverless-2016-10-31";
+
+/// A whole template. Unknown top-level keys are kept in `extra`, so a round trip does
+/// not drop anything.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Template {
+    #[serde(
+        rename = "AWSTemplateFormatVersion",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub aws_template_format_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transform: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub globals: Option<Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub parameters: Map<String, Value>,
+    pub resources: IndexMap<String, Resource>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One entry under `Resources`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Resource {
+    #[serde(rename = "Type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub properties: Option<Value>,
+    #[serde(flatten)]
+    pub attributes: Map<String, Value>,
+}
+
+impl Template {
+    // shortcut: JSON only; YAML (with CFN short-form tags) lands with the template-parsing phase.
+    pub fn from_json(text: &str) -> Result<Self, TemplateError> {
+        let value: Value = serde_json::from_str(text)?;
+        if value.get("Resources").is_none() {
+            return Err(TemplateError::NoResources);
+        }
+        Ok(serde_json::from_value(value)?)
+    }
+
+    /// True when the template declares the SAM transform (as a string or in a list).
+    pub fn is_sam(&self) -> bool {
+        match &self.transform {
+            Some(Value::String(s)) => s == SAM_TRANSFORM,
+            Some(Value::Array(items)) => items.iter().any(|v| v.as_str() == Some(SAM_TRANSFORM)),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sam_function_and_detects_transform() {
+        let t = Template::from_json(
+            r#"{
+              "Transform": ["AWS::LanguageExtensions", "AWS::Serverless-2016-10-31"],
+              "Resources": {
+                "Fn": {"Type": "AWS::Serverless::Function", "Properties": {"Runtime": "python3.13"},
+                       "DependsOn": "Other"}
+              },
+              "Outputs": {}
+            }"#,
+        )
+        .unwrap();
+        assert!(t.is_sam());
+        let r = &t.resources["Fn"];
+        assert_eq!(r.kind, "AWS::Serverless::Function");
+        assert_eq!(r.attributes["DependsOn"], "Other");
+        assert!(t.extra.contains_key("Outputs"));
+    }
+
+    #[test]
+    fn missing_resources_is_an_error() {
+        assert!(matches!(
+            Template::from_json("{}"),
+            Err(TemplateError::NoResources)
+        ));
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "lambda-builders"
+description = "Port of aws-lambda-builders: per-runtime build workflows for Lambda functions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# Deliberately independent of the other sam-rs crates, as upstream aws-lambda-builders
+# is a standalone library with its own JSON-RPC entry point.
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

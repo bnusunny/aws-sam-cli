@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sam-cli",
+    "crates/sam-common",
+    "crates/sam-template",
+    "crates/sam-translator",
+    "crates/lambda-builders",
+    "crates/sam-local",
+    "crates/sam-deploy",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/aws/aws-sam-cli"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# internal
+sam-common = { path = "crates/sam-common" }
+sam-template = { path = "crates/sam-template" }
+sam-translator = { path = "crates/sam-translator" }
+lambda-builders = { path = "crates/lambda-builders" }
+sam-local = { path = "crates/sam-local" }
+sam-deploy = { path = "crates/sam-deploy" }
+
+# external (add a crate here first, then reference it with `{ workspace = true }`)
+anyhow = "1"
+indexmap = { version = "2", features = ["serde"] }
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

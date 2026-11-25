@@ -1,0 +1,14 @@
+[package]
+name = "sam-local"
+description = "Local Lambda / API Gateway emulation for sam-rs (docker containers, RIE, local HTTP)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sam-common.workspace = true
+sam-template.workspace = true
+
+[lints]
+workspace = true
