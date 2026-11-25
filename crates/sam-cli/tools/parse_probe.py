@@ -9,15 +9,20 @@ For each case: walk `sam` to the leaf command, run its click `OptionParser` (wit
 applies click's env-var lookup and splitting. Only values from the command line or the
 environment are recorded, with click's type cast for int/bool/choice/string (other types,
 including samcli's custom ones, stay as the raw strings / token tuples the parser produced).
-No command callback, context callback or `handle_parse_result` runs, so this is parse
-behaviour only. A click usage error (exit 2) is recorded as `{"exit": 2}`.
+Then the parse-time checks of samcli's option classes (`ContainerOptions`, `ClickMutex`)
+run in click's processing order, with click's own value processing stubbed out. No command
+callback or context callback runs, so this is parse behaviour only. A click usage error (exit 2) is recorded as `{"exit": 2}`.
 """
 import json
 import os
 import sys
 
+from unittest import mock
+
 import click
-from click.core import ParameterSource
+from click.core import ParameterSource, iter_params_for_processing
+from samcli.commands._utils.click_mutex import ClickMutex
+from samcli.commands.build.click_container import ContainerOptions
 from samcli.cli.context import Context as SamCtx
 from samcli.cli.main import cli
 
@@ -42,7 +47,12 @@ def probe(case):
             cmd = cmd.get_command(ctx, name)
             ctx = click.Context(cmd, parent=ctx, info_name=name, obj=ctx.obj)
         try:
-            opts, largs, _ = cmd.make_parser(ctx).parse_args(args=path)
+            opts, largs, order = cmd.make_parser(ctx).parse_args(args=path)
+            stub = lambda self, ctx, opts, args: (None, args)  # noqa: E731
+            with mock.patch.object(click.Option, "handle_parse_result", stub):
+                for p in iter_params_for_processing(order, cmd.get_params(ctx)):
+                    if isinstance(p, (ContainerOptions, ClickMutex)):
+                        type(p).handle_parse_result(p, ctx, opts, [])
             if largs:
                 raise click.UsageError(f"Got unexpected extra argument(s) {largs}")
             params, args = {}, {}

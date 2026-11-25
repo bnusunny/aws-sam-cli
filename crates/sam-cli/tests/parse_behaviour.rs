@@ -134,3 +134,39 @@ fn unset_multiple_option_is_an_empty_list() {
     assert_eq!(inv.get("debug_port"), &json!([]));
     assert_eq!(inv.get("container_dns"), &json!([]));
 }
+
+#[test]
+fn container_options_need_use_container_on_the_command_line() {
+    let err = |argv: &[&str]| match resolve(argv) {
+        Err(e) => e,
+        Ok(_) => panic!("{argv:?} accepted"),
+    };
+    assert!(err(&["build", "--mount-with", "write"])
+        .contains("need the --use-container flag in order to use --mount-with flag."));
+    assert!(err(&["build", "-ef", "f.json"]).contains("--container-env-var-file flag."));
+    assert!(ok(&["build", "-ef", "f.json", "-u"]).flag("use_container"));
+}
+
+#[test]
+fn click_mutex_checks_follow_command_line_order() {
+    let err = |argv: &[&str]| resolve(argv).err().unwrap_or_default();
+    assert!(
+        err(&["deploy", "--disable-rollback", "--on-failure", "DELETE"])
+            .contains("both the --disable-rollback and --on-failure parameters")
+    );
+    assert!(
+        err(&["deploy", "--on-failure", "DELETE", "--no-disable-rollback"])
+            .contains("both the --on-failure and --disable-rollback parameters")
+    );
+    assert!(
+        err(&["local", "start-api", "--ssl-cert-file", "a"]).contains("with --ssl-cert-file set.")
+    );
+    ok(&[
+        "local",
+        "start-api",
+        "--ssl-cert-file",
+        "a",
+        "--ssl-key-file",
+        "b",
+    ]);
+}

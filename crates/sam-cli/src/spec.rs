@@ -42,6 +42,8 @@ pub struct OptSpec {
     /// click `expose_value`; `false` for `--debug`, `--region`, `--profile`,
     /// `--beta-features` (handled by callbacks, absent from `ctx.params`, never saved).
     pub expose_value: bool,
+    /// Parse-time check of upstream's option class (`ContainerOptions`, `ClickMutex`).
+    pub constraint: Constraint,
     pub required: bool,
     pub hidden: bool,
     /// The shared `--output` structured-output option, never written by `--save-params`.
@@ -78,6 +80,23 @@ pub enum ValueType {
     /// samcli custom types, named by their click `name` (`list,object,string`); kept as
     /// raw strings here and parsed by the command that owns them.
     Custom(&'static str),
+}
+
+/// What an option's `handle_parse_result` checks upstream. "Given" means present in click's
+/// parser `opts`: on the command line (an env var or samconfig value does not count).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Constraint {
+    None,
+    /// `ContainerOptions` (`sam build`): needs `--use-container` (or `--no-use-container`).
+    NeedsUseContainer,
+    /// `ClickMutex`: when given, none of `incompatible` may be, and one of the `required`
+    /// combinations (if any) must be given in full.
+    Mutex {
+        required: &'static [&'static [&'static str]],
+        required_hint: &'static str,
+        incompatible: &'static [&'static str],
+        incompatible_hint: &'static str,
+    },
 }
 
 /// click default.

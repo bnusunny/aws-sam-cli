@@ -80,6 +80,20 @@ def default(o):
     return f"Dflt::Str({lit(d)})"
 
 
+def constraint(o):
+    c = o.get("constraint")
+    if not c:
+        return "Constraint::None"
+    if c["kind"] == "needs_use_container":
+        return "Constraint::NeedsUseContainer"
+    assert c["kind"] == "mutex", c
+    lists = "&[" + ", ".join(strs(l) for l in c["required_param_lists"]) + "]"
+    return (
+        f"Constraint::Mutex {{ required: {lists}, required_hint: {lit(c['required_params_hint'])}, "
+        f"incompatible: {strs(c['incompatible_params'])}, incompatible_hint: {lit(c['incompatible_params_hint'])} }}"
+    )
+
+
 def option(o):
     env = o["envvar"]
     assert len(env) <= 1, o
@@ -97,6 +111,7 @@ def option(o):
         f"            multiple: {str(o['multiple']).lower()},\n"
         f"            nargs_greedy: {str(o.get('nargs_greedy', False)).lower()},\n"
         f"            expose_value: {str(o.get('expose_value', True)).lower()},\n"
+        f"            constraint: {constraint(o)},\n"
         f"            required: {str(o['required']).lower()},\n"
         f"            hidden: {str(o['hidden']).lower()},\n"
         f"            structured_output: {str(o.get('structured_output', False)).lower()},\n"

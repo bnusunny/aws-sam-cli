@@ -148,6 +148,8 @@ fn build_no_cached_override_and_multiple_from_cli() {
         &[
             "build",
             "--no-cached",
+            // ContainerOptions: samconfig's use_container does not count (click `opts`).
+            "-u",
             "-e",
             "A=1",
             "--container-env-var",

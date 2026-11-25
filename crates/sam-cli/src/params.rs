@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use sam_common::samconfig::{self, SamConfig, DEFAULT_CONFIG_FILE_NAME, PARAMETERS_SECTION};
 use sam_common::Error;
 
-use crate::spec::{CommandSpec, Dflt, OptSpec, ValueType};
+use crate::spec::{CommandSpec, Constraint, Dflt, OptSpec, ValueType};
 
 /// Where a parameter's value came from (click `ParameterSource`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +59,9 @@ pub enum ParamsError {
     Usage(clap::Error),
     /// The config file could not be read (`ConfigException`), exit 1.
     Config(Error),
+    /// A samcli option-class check failed (`ContainerOptions`, `ClickMutex`): a
+    /// `click.UsageError` raised without a context, so click prints only `Error: <msg>`.
+    Constraint(String),
 }
 
 impl From<Error> for ParamsError {
@@ -76,6 +79,9 @@ pub struct ResolveOptions {
     pub use_config: bool,
     /// Run the `required` check.
     pub check_required: bool,
+    /// Run the option-class checks ([`Constraint`]); off for the parity harness, which
+    /// probes each option alone.
+    pub check_constraints: bool,
 }
 
 impl Default for ResolveOptions {
@@ -84,6 +90,7 @@ impl Default for ResolveOptions {
             config_dir: std::env::current_dir().unwrap_or_default(),
             use_config: true,
             check_required: true,
+            check_constraints: true,
         }
     }
 }
@@ -118,6 +125,9 @@ pub fn resolve(
     m: &ArgMatches,
     opts: &ResolveOptions,
 ) -> Result<Invocation, ParamsError> {
+    if opts.check_constraints {
+        check_constraints(spec, m)?;
+    }
     let (config, config_file) = if opts.use_config && spec.option("config_file").is_some() {
         load_config(spec, m, &opts.config_dir)?
     } else {
@@ -206,6 +216,85 @@ pub fn resolve(
         external,
         config_file,
     })
+}
+
+/// Whether click's parser `opts` would hold `name`: given on the command line, either half
+/// of a flag pair included.
+fn on_command_line(spec: &CommandSpec, m: &ArgMatches, name: &str) -> bool {
+    let cli = |id: &str| {
+        m.try_get_raw(id).is_ok_and(|v| v.is_some())
+            && m.value_source(id) == Some(ValueSource::CommandLine)
+    };
+    if spec.arguments.iter().any(|a| a.name == name) {
+        return cli(name);
+    }
+    spec.option(name)
+        .is_some_and(|o| cli(o.name) || (!o.secondary.is_empty() && cli(&o.secondary_id())))
+}
+
+/// `ContainerOptions` / `ClickMutex` `handle_parse_result`, in option order.
+fn check_constraints(spec: &CommandSpec, m: &ArgMatches) -> Result<(), ParamsError> {
+    let flag_name = |n: &str| format!("--{}", n.replace('_', "-"));
+    // click processes parameters in command-line order, so the first offender reports.
+    let index = |o: &OptSpec| {
+        let neg = (!o.secondary.is_empty()).then(|| o.secondary_id());
+        [Some(o.name.to_owned()), neg]
+            .into_iter()
+            .flatten()
+            .filter(|id| m.value_source(id) == Some(ValueSource::CommandLine))
+            .filter_map(|id| m.index_of(&id))
+            .min()
+    };
+    let mut given: Vec<(usize, &OptSpec)> = spec
+        .options
+        .iter()
+        .filter(|o| !matches!(o.constraint, Constraint::None))
+        .filter_map(|o| Some((index(o)?, o)))
+        .collect();
+    given.sort_by_key(|(i, _)| *i);
+    for (_, o) in given {
+        match o.constraint {
+            Constraint::None => {}
+            Constraint::NeedsUseContainer => {
+                if !on_command_line(spec, m, "use_container") {
+                    return Err(ParamsError::Constraint(format!(
+                        "Missing required parameter, need the --use-container flag in order to use {} flag.",
+                        flag_name(o.name)
+                    )));
+                }
+            }
+            Constraint::Mutex {
+                required,
+                required_hint,
+                incompatible,
+                incompatible_hint,
+            } => {
+                if let Some(other) = incompatible.iter().find(|i| on_command_line(spec, m, i)) {
+                    return Err(ParamsError::Constraint(format!(
+                        "You must not provide both the {} and {} parameters.\n{incompatible_hint}",
+                        flag_name(o.name),
+                        flag_name(other)
+                    )));
+                }
+                let satisfied = required
+                    .iter()
+                    .any(|combo| combo.iter().all(|r| on_command_line(spec, m, r)));
+                if !required.is_empty() && !satisfied {
+                    let mut msg = format!(
+                        "Missing required parameters, with {} set.\nMust provide one of the following required parameter combinations:\n",
+                        flag_name(o.name)
+                    );
+                    for combo in required {
+                        let names: Vec<String> = combo.iter().map(|r| flag_name(r)).collect();
+                        msg += &format!("\t{}\n", names.join(", "));
+                    }
+                    msg += required_hint;
+                    return Err(ParamsError::Constraint(msg));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Display names (`--stack-name`) of required options left unset.

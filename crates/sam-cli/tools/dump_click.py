@@ -17,7 +17,9 @@ from samcli import __version__
 from samcli.cli.context import Context as SamCtx
 from samcli.cli.main import cli
 
+from samcli.commands._utils.click_mutex import ClickMutex
 from samcli.commands._utils.custom_options.option_nargs import OptionNargs
+from samcli.commands.build.click_container import ContainerOptions
 
 try:
     from samcli.commands._utils.custom_options.structured_output_option import StructuredOutputOption
@@ -45,6 +47,21 @@ def jsonable(v):
     if isinstance(v, (str, int, float, bool)) or v is None:
         return v
     raise TypeError(f"default {v!r} has no JSON form; teach jsonable about it")
+
+
+def constraint(p):
+    """Parse-time checks of samcli's option classes (their `handle_parse_result`)."""
+    if isinstance(p, ContainerOptions):
+        return {"kind": "needs_use_container"}
+    if isinstance(p, ClickMutex):
+        return {
+            "kind": "mutex",
+            "required_param_lists": p.required_param_lists,
+            "required_params_hint": p.required_params_hint,
+            "incompatible_params": p.incompatible_params,
+            "incompatible_params_hint": p.incompatible_params_hint,
+        }
+    return None
 
 
 def type_info(p):
@@ -76,6 +93,7 @@ def option(p):
         # OptionNargs: greedily takes every following token up to the next `-`-prefixed one.
         "nargs_greedy": isinstance(p, OptionNargs),
         "expose_value": bool(p.expose_value),
+        "constraint": constraint(p),
         "required": bool(p.required),
         "hidden": bool(p.hidden),
         "envvar": list(envvar or []),

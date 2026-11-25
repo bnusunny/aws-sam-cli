@@ -29,8 +29,34 @@
    }
   },
   "choice-invalid": {
-   "error": "Invalid value for '--mount-with' / '-mw': 'nope' is not one of 'READ', 'WRITE'.",
+   "error": "Missing required parameter, need the --use-container flag in order to use --mount-with flag.",
    "exit": 2
+  },
+  "container-option-env-does-not-count": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var flag.",
+   "exit": 2
+  },
+  "container-option-multichar-short": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var-file flag.",
+   "exit": 2
+  },
+  "container-option-needs-use-container": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --mount-with flag.",
+   "exit": 2
+  },
+  "container-option-with-negative-flag": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "container_env_var_file": [
+     "f.json",
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     false,
+     "COMMANDLINE"
+    ]
+   }
   },
   "dash-value": {
    "args": {},
@@ -409,17 +435,8 @@
    "exit": 2
   },
   "multi-char-short-multiple": {
-   "args": {},
-   "exit": 0,
-   "params": {
-    "build_image": [
-     [
-      "a=1",
-      "b=2"
-     ],
-     "COMMANDLINE"
-    ]
-   }
+   "error": "Missing required parameter, need the --use-container flag in order to use --build-image flag.",
+   "exit": 2
   },
   "multi-char-short-option": {
    "args": {},
@@ -464,15 +481,43 @@
    }
   },
   "multiple-repeated": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var flag.",
+   "exit": 2
+  },
+  "mutex-incompatible": {
+   "error": "You must not provide both the --disable-rollback and --on-failure parameters.\n",
+   "exit": 2
+  },
+  "mutex-incompatible-negative": {
+   "error": "You must not provide both the --on-failure and --disable-rollback parameters.\n",
+   "exit": 2
+  },
+  "mutex-init-location-runtime": {
+   "error": "You must not provide both the --location and --runtime parameters.\nYou can run 'sam init' without any options for an interactive initialization flow, or you can provide one of the following required parameter combinations:\n\t--name, --location, or\n\t--name, --package-type, --base-image, or\n\t--name, --runtime, --dependency-manager, --app-template\n",
+   "exit": 2
+  },
+  "mutex-init-no-interactive": {
+   "error": "Missing required parameters, with --no-interactive set.\nMust provide one of the following required parameter combinations:\n\t--name, --location\n\t--name, --package-type, --base-image\n\t--name, --runtime, --dependency-manager, --app-template\nYou can also re-run without the --no-interactive flag to be prompted for required values.",
+   "exit": 2
+  },
+  "mutex-pipeline-bootstrap": {
+   "error": "You must not provide both the --github-org and --gitlab-group parameters.\n",
+   "exit": 2
+  },
+  "mutex-required-missing": {
+   "error": "Missing required parameters, with --ssl-cert-file set.\nMust provide one of the following required parameter combinations:\n\t--ssl-key-file\n",
+   "exit": 2
+  },
+  "mutex-required-present": {
    "args": {},
    "exit": 0,
    "params": {
-    "container_env_var": [
-     [
-      "A=1",
-      "B=2",
-      "C=3"
-     ],
+    "ssl_cert_file": [
+     "a",
+     "COMMANDLINE"
+    ],
+    "ssl_key_file": [
+     "b",
      "COMMANDLINE"
     ]
    }

@@ -81,6 +81,13 @@ fn usage_errors_exit_2() {
         Some(2),
         "no clap `help` subcommand"
     );
+    // samcli option-class checks print click's bare `Error: <msg>` (no usage block).
+    let out = sam(&["build", "--mount-with", "write"], d.path());
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        stderr(&out),
+        "Error: Missing required parameter, need the --use-container flag in order to use --mount-with flag.\n"
+    );
 }
 
 #[test]

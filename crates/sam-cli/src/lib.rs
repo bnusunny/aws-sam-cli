@@ -112,6 +112,10 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
             eprintln!("Error: {e}");
             return e.exit_code();
         }
+        Err(ParamsError::Constraint(msg)) => {
+            eprintln!("Error: {msg}");
+            return 2;
+        }
     };
     init_logging(root_matches.get_flag("debug") || inv.flag("debug"));
 

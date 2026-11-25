@@ -295,6 +295,7 @@ impl Probe {
         let opts = ResolveOptions {
             use_config: false,
             check_required: false,
+            check_constraints: false,
             ..ResolveOptions::default()
         };
         if node.path.is_empty() {
