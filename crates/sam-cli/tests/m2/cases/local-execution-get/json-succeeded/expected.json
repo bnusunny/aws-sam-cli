@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/order-1/7f3c9a2e\",\n  \"DurableExecutionName\": \"order-1\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST\",\n  \"InputPayload\": \"{\\\"orderId\\\": 42}\",\n  \"Result\": \"{\\\"status\\\": \\\"shipped\\\"}\",\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"SUCCEEDED\",\n  \"EndTimestamp\": \"<TIME>\",\n  \"Version\": \"$LATEST\",\n  \"ExecutionDataIncluded\": true,\n  \"DurableConfig\": {\n    \"RetentionPeriodInDays\": 7,\n    \"ExecutionTimeout\": 900\n  }\n}\n",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ahello%3A%24LATEST%2Fdurable-execution%2Forder-1%2F7f3c9a2e",
+      "body": ""
+    }
+  ]
+}

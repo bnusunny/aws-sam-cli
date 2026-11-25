@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\nError: An error occurred (ResourceNotFoundException) when calling the StopDurableExecution operation: Execution missing-arn not found\n",
+  "durable_requests": [
+    {
+      "method": "POST",
+      "path": "/2025-12-01/durable-executions/missing-arn/stop",
+      "body": "{}"
+    }
+  ]
+}

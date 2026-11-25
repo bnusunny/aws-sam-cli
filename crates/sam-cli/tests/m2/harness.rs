@@ -13,6 +13,9 @@
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
 //! - `stdin`: text fed to stdin (default: none, closed).
+//! - `durable`: start the 127.0.0.1 durable-emulator fake (`fake_durable.rs`, state from this
+//!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
+//!   overrides the value); its received requests are compared as `durable_requests`.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
 //! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
@@ -21,6 +24,8 @@
 
 #[path = "fake_aws.rs"]
 pub mod fake_aws;
+#[path = "fake_durable.rs"]
+pub mod fake_durable;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -140,6 +145,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
+    let durable = match case.spec.get("durable") {
+        Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
+        None => None,
+    };
+
     let mut cmd = match side {
         Side::Python { upstream } => {
             let mut c = Command::new("python3");
@@ -170,6 +180,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
     };
     cmd.args(case.args());
+    if let Some(d) = &durable {
+        let port = case.spec["durable"]["port"]
+            .as_str()
+            .map_or_else(|| d.port().to_string(), str::to_owned);
+        cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
+    }
     cmd.current_dir(&cwd);
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
     cmd.env("HOME", &home);
@@ -194,7 +210,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
-    let norm = |s: &str| normalize(s, &root, endpoint.as_deref());
+    let durable_port = durable.as_ref().map(|d| format!("localhost:{}", d.port()));
+    let norm = |s: &str| {
+        let s = normalize(s, &root, endpoint.as_deref());
+        match &durable_port {
+            Some(p) => s.replace(p.as_str(), "localhost:<DURABLE>"),
+            None => s,
+        }
+    };
     let mut files = Map::new();
     for f in case.spec["files"].as_array().into_iter().flatten() {
         let rel = f.as_str().unwrap_or("");
@@ -216,6 +239,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+    }
+    if let Some(d) = &durable {
+        result["durable_requests"] = Value::Array(d.requests());
     }
     Ok(result)
 }

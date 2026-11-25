@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "No execution events found.\n",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ahello%3A%24LATEST%2Fdurable-execution%2Forder-3%2Fbb02/history?IncludeExecutionData=true",
+      "body": ""
+    }
+  ]
+}
