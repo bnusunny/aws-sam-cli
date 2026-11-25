@@ -656,7 +656,10 @@ impl Gen {
                 &p.max_age,
                 &p.allow_credentials,
             )? {
-                return Err(res_err(&id, e.0));
+                return Err(res_err(
+                    &id,
+                    format!("Structure of the SAM template is invalid. {}", e.0),
+                ));
             }
         }
         self.definition_body = Some(ed.swagger());
@@ -1067,6 +1070,9 @@ impl Gen {
             input = vec![now.to_string()];
         }
         let data = input.join("||");
+        if std::env::var_os("SAM_RS_DEBUG_HASH").is_some() {
+            eprintln!("HASHIN {} {data}", deployment.logical_id);
+        }
         let generator = LogicalIdGenerator::new(
             deployment.logical_id.clone(),
             Some(&Value::from(data)),
@@ -1251,66 +1257,64 @@ impl Gen {
             .cloned();
         let cond = a.get("Condition").cloned();
         let has_conditions = ctx.template.get("Conditions").is_some();
-        let result = api_state::with(
-            |s| -> TResult<SharedAttrs> {
-                let u = &mut s.usage_plan;
-                if let Some(d) = dp {
-                    if u.deletion_policy.is_none() || d == "Retain" {
-                        u.deletion_policy = Some(d);
-                    }
+        let result = api_state::with(|s| -> TResult<SharedAttrs> {
+            let u = &mut s.usage_plan;
+            if let Some(d) = dp {
+                if u.deletion_policy.is_none() || d == "Retain" {
+                    u.deletion_policy = Some(d);
                 }
-                if let Some(r) = urp {
-                    let replace = match &u.update_replace_policy {
-                        None => true,
-                        Some(cur) => r == "Retain" || (r == "Snapshot" && cur == "Delete"),
-                    };
-                    if replace {
-                        u.update_replace_policy = Some(r);
-                    }
+            }
+            if let Some(r) = urp {
+                let replace = match &u.update_replace_policy {
+                    None => true,
+                    Some(cur) => r == "Retain" || (r == "Snapshot" && cur == "Delete"),
+                };
+                if replace {
+                    u.update_replace_policy = Some(r);
                 }
-                // `Some(Some(v))`: set the template condition; `Some(None)`: delete it.
-                let mut cond_edit = None;
-                if !u.any_api_without_condition {
-                    match cond.as_ref().filter(|c| crate::util::truthy(c)) {
-                        Some(c) => {
-                            let cs = crate::pyrepr::str_(c);
-                            if !u.conditions.contains(&cs) {
-                                if !has_conditions {
-                                    return Err(Error::Cause(Cause::invalid_template(
+            }
+            // `Some(Some(v))`: set the template condition; `Some(None)`: delete it.
+            let mut cond_edit = None;
+            if !u.any_api_without_condition {
+                match cond.as_ref().filter(|c| crate::util::truthy(c)) {
+                    Some(c) => {
+                        let cs = crate::pyrepr::str_(c);
+                        if !u.conditions.contains(&cs) {
+                            if !has_conditions {
+                                return Err(Error::Cause(Cause::invalid_template(
                                     "Can't have condition without having 'Conditions' section in the template",
                                 )));
-                                }
-                                u.conditions.push(cs);
-                                let v = if u.conditions.len() > 1 {
-                                    let mut sorted = u.conditions.clone();
-                                    sorted.sort();
-                                    json!({"Fn::Or": sorted.iter().map(|c| json!({"Condition": c})).collect::<Vec<_>>()})
-                                } else {
-                                    c.clone()
-                                };
-                                cond_edit = Some(Some(v));
                             }
+                            u.conditions.push(cs);
+                            let v = if u.conditions.len() > 1 {
+                                let mut sorted = u.conditions.clone();
+                                sorted.sort();
+                                json!({"Fn::Or": sorted.iter().map(|c| json!({"Condition": c})).collect::<Vec<_>>()})
+                            } else {
+                                c.clone()
+                            };
+                            cond_edit = Some(Some(v));
                         }
-                        None if cond.is_none() => {
-                            u.any_api_without_condition = true;
-                            cond_edit = Some(None);
-                        }
-                        None => {}
                     }
+                    None if cond.is_none() => {
+                        u.any_api_without_condition = true;
+                        cond_edit = Some(None);
+                    }
+                    None => {}
                 }
-                let mut out = Map::new();
-                if let Some(d) = &u.deletion_policy {
-                    out.insert("DeletionPolicy".into(), d.clone());
-                }
-                if let Some(r) = &u.update_replace_policy {
-                    out.insert("UpdateReplacePolicy".into(), r.clone());
-                }
-                if !u.conditions.is_empty() && !u.any_api_without_condition {
-                    out.insert("Condition".into(), Value::from(NAME));
-                }
-                Ok((out, cond_edit))
-            },
-        )?;
+            }
+            let mut out = Map::new();
+            if let Some(d) = &u.deletion_policy {
+                out.insert("DeletionPolicy".into(), d.clone());
+            }
+            if let Some(r) = &u.update_replace_policy {
+                out.insert("UpdateReplacePolicy".into(), r.clone());
+            }
+            if !u.conditions.is_empty() && !u.any_api_without_condition {
+                out.insert("Condition".into(), Value::from(NAME));
+            }
+            Ok((out, cond_edit))
+        })?;
         match result.1 {
             Some(Some(v)) => {
                 ctx.conditions_mut().insert(NAME.into(), v);
@@ -1423,11 +1427,11 @@ impl Gen {
                     Expected::List,
                     None,
                 )?;
-                for bp in bps.as_list().unwrap() {
+                for (i, bp) in bps.as_list().unwrap().iter().enumerate() {
                     let Some(b) = bp.as_str() else {
                         return Err(res_err(
                             &id,
-                            "Property 'Domain.BasePath' should be a list of strings.",
+                            format!("Property 'Domain.BasePath[{i}]' should be a string."),
                         ));
                     };
                     let path: String = b.chars().filter(|c| c.is_alphanumeric()).collect();
@@ -1537,11 +1541,11 @@ impl Gen {
                     Expected::List,
                     None,
                 )?;
-                for bp in bps.as_list().unwrap() {
+                for (i, bp) in bps.as_list().unwrap().iter().enumerate() {
                     let Some(b) = bp.as_str() else {
                         return Err(res_err(
                             &id,
-                            "Property 'Domain.BasePath' should be a list of strings.",
+                            format!("Property 'Domain.BasePath[{i}]' should be a string."),
                         ));
                     };
                     let path: String = b.chars().filter(|c| c.is_alphanumeric()).collect();
@@ -1702,9 +1706,11 @@ impl Gen {
                 "RecordSets",
                 Value::Array(record_sets(domain, target, &mut r53)),
             );
+            self.write_back_route53(&r53);
             return Ok(Some(g));
         }
         let sets = record_sets(domain, target, &mut r53);
+        self.write_back_route53(&r53);
         let passthrough = self.passthrough.clone();
         let rsg = api_state::with(|s| {
             let g = s.record_set_groups.entry(lid.clone()).or_insert_with(|| {
@@ -1743,6 +1749,15 @@ impl Gen {
 /// Combined attributes, and the edit to the `SharedUsagePlanCondition` condition
 /// (`Some(Some(v))` set, `Some(None)` delete).
 type SharedAttrs = (Map<String, Value>, Option<Option<Value>>);
+
+impl Gen {
+    /// `_construct_alias_target` edits the `Route53` dict inside `self.domain` (hashed later).
+    fn write_back_route53(&mut self, r53: &Py) {
+        if let Some(d) = self.domain.as_mut().and_then(Py::as_dict_mut) {
+            d.set("Route53", r53.clone());
+        }
+    }
+}
 
 #[derive(Default)]
 struct DomainOut {
@@ -1890,7 +1905,7 @@ fn gateway_response(api_id: &str, params: &Py, templates: &Py, status: &Py) -> T
     }
     let status_str = match status {
         Py::None => None,
-        Py::Str { .. } => Some(status.clone()),
+        // `str(status_code)` is a plain `str` even for a `Py27UniStr`.
         other => Some(Py::s(py_str(other))),
     };
     if status.truthy()

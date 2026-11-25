@@ -52,7 +52,12 @@ fn to_py27_compatible_template(template: &mut Value) {
             continue;
         };
         match ty.as_deref() {
-            Some(API) => api_state::set_props(id, Py::from_template(props)),
+            Some(API) => {
+                // The serde copy mirrors the Py27Dict's iteration order from now on.
+                let py = Py::from_template(props);
+                *props = py.to_value();
+                api_state::set_props(id, py);
+            }
             Some(FUNCTION | STATE_MACHINE) => {
                 if let Some(Value::Object(events)) = props.get_mut("Events") {
                     let keys: Vec<String> = events.keys().cloned().collect();
@@ -119,6 +124,10 @@ pub fn rest_api_id_string(v: Option<&Value>) -> Option<Value> {
 fn implicit_rest_api(template: &mut Value) -> TResult<()> {
     let existing = resources_mut(template).get(IMPLICIT_ID).cloned();
     let had_key = existing.is_some();
+    let existing_props = existing
+        .as_ref()
+        .filter(|e| e.get("Properties").is_some())
+        .map(|_| api_state::load(resources_mut(template), IMPLICIT_ID));
     let mut implicit_props = PyDict::plain();
     implicit_props.set("StageName", Py::s("Prod"));
     implicit_props.set("DefinitionBody", SwaggerEditor::gen_skeleton());
@@ -182,7 +191,7 @@ fn implicit_rest_api(template: &mut Value) -> TResult<()> {
     maybe_add_condition(template, &attrs)?;
     maybe_add_policies(template, &attrs);
     maybe_add_path_conditions(template, &attrs)?;
-    maybe_remove_implicit(template, existing);
+    maybe_remove_implicit(template, existing, existing_props);
     if !errors.is_empty() {
         return Err(Error::Document(InvalidDocument::new(errors)));
     }
@@ -498,7 +507,11 @@ fn maybe_add_path_conditions(template: &mut Value, attrs: &Attrs) -> TResult<()>
 }
 
 /// `_maybe_remove_implicit_api`.
-fn maybe_remove_implicit(template: &mut Value, existing: Option<Value>) {
+fn maybe_remove_implicit(
+    template: &mut Value,
+    existing: Option<Value>,
+    existing_props: Option<Py>,
+) {
     let resources = resources_mut(template);
     let Some(r) = resources.get(IMPLICIT_ID) else {
         return;
@@ -514,9 +527,9 @@ fn maybe_remove_implicit(template: &mut Value, existing: Option<Value>) {
     }
     match existing {
         Some(e) => {
-            resources.insert(IMPLICIT_ID.into(), e.clone());
-            if let Some(p) = e.get("Properties") {
-                api_state::set_props(IMPLICIT_ID, Py::from_template(p));
+            resources.insert(IMPLICIT_ID.into(), e);
+            if let Some(p) = existing_props {
+                api_state::set_props(IMPLICIT_ID, p);
             }
         }
         None => {

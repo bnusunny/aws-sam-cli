@@ -663,7 +663,7 @@ impl SwaggerEditor {
                 let Some(sd) = s.as_dict() else {
                     return Err(doc_err(format!(
                         "{} in Security for path {path} method {method_name} is not a valid dictionary.",
-                        s.repr()
+                        py_str(&s)
                     )));
                 };
                 if sd.keys().iter().any(|k| names.contains(k)) {
@@ -725,7 +725,7 @@ impl SwaggerEditor {
                 let Some(sd) = s.as_dict() else {
                     return Err(doc_err(format!(
                         "{} in Security for path {path} method {method_name} is not a valid dictionary.",
-                        s.repr()
+                        py_str(&s)
                     )));
                 };
                 if sd
@@ -1307,15 +1307,17 @@ impl SwaggerEditor {
                 let n = name.as_str().unwrap_or_default();
                 let loc_name = n.replace("method.request.", "");
                 let (loc, pname) = loc_name.split_once('.').unwrap_or((&loc_name, ""));
-                let loc = if loc == "querystring" { "query" } else { loc };
-                let mut p = PyDict::py27();
-                p.set(
-                    "in",
+                // `location = "query"` replaces the split piece with a literal.
+                let loc = if loc == "querystring" {
+                    Py::s("query")
+                } else {
                     Py::Str {
                         s: loc.to_owned(),
                         uni: name.is_uni(),
-                    },
-                );
+                    }
+                };
+                let mut p = PyDict::py27();
+                p.set("in", loc);
                 p.set(
                     "name",
                     Py::Str {

@@ -248,6 +248,9 @@ impl Py {
     pub fn reconcile(&self, new: &Value) -> Py {
         match (self, new) {
             (Py::Dict(d), Value::Object(m)) => {
+                if let Some(g) = d.globals_merge_split(m) {
+                    return Py::Dict(d.merged_with_globals(m, g));
+                }
                 let mut out = d.clone();
                 let stale: Vec<String> = out
                     .keys()
@@ -433,6 +436,56 @@ impl PyDict {
             new.map.insert(k.clone(), (*u, v.deepcopy()));
         }
         new
+    }
+
+    /// Whether `new` looks like `Globals._merge_dict(global, self)`: the serde merge puts
+    /// the global keys first, then this dict's own keys. Returns how many leading keys of
+    /// `new` are the global ones.
+    fn globals_merge_split(&self, new: &Map<String, Value>) -> Option<usize> {
+        // `to_value` writes keys in iteration order.
+        let own_keys = self.keys();
+        let own: Vec<&String> = own_keys.iter().collect();
+        let keys: Vec<&String> = new.keys().collect();
+        if keys == own || !own.iter().all(|k| new.contains_key(*k)) {
+            return None;
+        }
+        // The longest suffix of `new` that is an in-order run of own keys.
+        let mut i = keys.len();
+        let mut j = own.len();
+        while i > 0 && j > 0 {
+            if keys[i - 1] == own[j - 1] {
+                i -= 1;
+            }
+            j -= 1;
+        }
+        Some(i).filter(|&i| i > 0)
+    }
+
+    /// `global.copy()` (a `Py27Dict`), then every own key assigned in order.
+    fn merged_with_globals(&self, new: &Map<String, Value>, n_global: usize) -> PyDict {
+        let global: Vec<String> = new.keys().take(n_global).cloned().collect();
+        let mut keys = Py27Keys::new();
+        keys.merge(&sam_template::py27::py27_order(&global));
+        let mut out = PyDict {
+            map: IndexMap::new(),
+            py27: None,
+        };
+        for k in &global {
+            let v = match self.map.get(k) {
+                Some((_, old)) => old.reconcile(&new[k]),
+                None => Py::from_template(&new[k]),
+            };
+            let uni = self.map.get(k).is_none_or(|(u, _)| *u);
+            out.map.insert(k.clone(), (uni, v));
+        }
+        for (k, (u, old)) in &self.map {
+            if !out.map.contains_key(k) {
+                out.map.insert(k.clone(), (*u, old.reconcile(&new[k])));
+            }
+            keys.add(k.clone());
+        }
+        out.py27 = Some(keys);
+        out
     }
 
     pub fn to_map(&self) -> Map<String, Value> {
