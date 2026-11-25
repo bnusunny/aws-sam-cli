@@ -58,6 +58,11 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
         prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
     },
+    WorkflowEntry {
+        info: &workflows::ruby_bundler::INFO,
+        construct: workflows::ruby_bundler::RubyBundlerWorkflow::boxed,
+        prepare_shared_project: None,
+    },
 ];
 
 /// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].

@@ -2,3 +2,4 @@
 
 pub mod nodejs_npm;
 pub mod python_pip;
+pub mod ruby_bundler;

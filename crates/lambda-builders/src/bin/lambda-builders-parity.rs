@@ -323,6 +323,7 @@ fn cases() -> Vec<Case> {
         },
     ]);
     v.extend(extra_cases());
+    v.extend(builders_a_cases());
     v
 }
 
@@ -386,6 +387,40 @@ fn extra_cases() -> Vec<Case> {
     ]
 }
 
+const RUBY_RT: &str = "ruby3.2";
+
+/// python_uv, nodejs_npm_esbuild and ruby_bundler: upstream's integration testdata projects,
+/// with the variants of their integration tests.
+fn builders_a_cases() -> Vec<Case> {
+    let ruby = |name: &str, project: &str| {
+        Case::new(
+            "RubyBundlerBuilder",
+            name,
+            "ruby_bundler/testdata",
+            "ruby",
+            "bundler",
+            RUBY_RT,
+        )
+        .src(project, &format!("{project}/Gemfile"))
+    };
+    let mut v = vec![];
+    for p in ["no-deps", "with-deps", "excluded-files", "broken-deps"] {
+        v.push(ruby(p, p));
+    }
+    v.extend([
+        // test_must_log_warning_if_gemfile_not_found: a manifest path that does not exist
+        ruby("excludes-gemfile", "excludes-gemfile")
+            .src("excludes-gemfile", "excludes-gemfile/non/existent/manifest"),
+        ruby("with-deps+no-download+deps-dir", "with-deps")
+            .no_download()
+            .deps(Deps::Download),
+        ruby("with-deps+deps-dir", "with-deps").deps(Deps::Download),
+        ruby("with-deps+no-download", "with-deps").no_download(),
+        ruby("with-deps+deps-dir-reuse", "with-deps").deps(Deps::Reuse),
+    ]);
+    v
+}
+
 struct Side {
     root: PathBuf,
 }
@@ -441,7 +476,14 @@ type Outcome = (i32, i64, String);
 /// the `<name>_<uuid4 hex>` checkout dirs pip makes inside them.
 const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[0-9a-f]{32})?";
 
-/// The only volatile parts tolerated: npm's timestamped debug-log path and pip temp-dir names.
+/// A native gem's build logs (`gem_make.out`, `mkmf.log`, installed under `vendor/bundle`) name
+/// rubygems' `Dir.mktmpdir(".gem.")` install dir (`.gem.<date>-<pid>-<random>`) and gcc's random
+/// temp objects (`cc<6 random>.o`, `.ltrans<n>.ltrans.o` under LTO). Both are random per run, Python vs Python.
+const GEM_BUILD_TMP: &str =
+    r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
+
+/// The only volatile parts tolerated in error messages: npm's timestamped debug-log path and pip
+/// temp-dir names.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
@@ -461,11 +503,21 @@ fn has_pip_tmp(bytes: &[u8]) -> bool {
 /// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
 fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
     if !has_pip_tmp(bytes) {
-        return replace_bytes(bytes, root, b"<ROOT>");
+        // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
+        // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
+        let mut b = bytes.to_vec();
+        if b.windows(root.len()).any(|w| w == root) {
+            mask_elf_sections(&mut b, false);
+        }
+        let b = replace_bytes(&b, root, b"<ROOT>");
+        return regex::bytes::Regex::new(GEM_BUILD_TMP)
+            .expect("regex")
+            .replace_all(&b, &b"<BUILD-TMP>"[..])
+            .into_owned();
     }
     // Mask first: the section table's offsets hold only before any replacement changes lengths.
     let mut b = bytes.to_vec();
-    mask_elf_build_dir_sections(&mut b);
+    mask_elf_sections(&mut b, true);
     let b = replace_bytes(&b, root, b"<ROOT>");
     regex::bytes::Regex::new(PIP_TMP)
         .expect("regex")
@@ -473,8 +525,9 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
         .into_owned()
 }
 
-/// Zero `.debug*` and `.note.gnu.build-id` in a 64-bit little-endian ELF (Linux x86_64/arm64).
-fn mask_elf_build_dir_sections(b: &mut [u8]) {
+/// Zero `.note.gnu.build-id`, and `.debug*` too when `debug`, in a 64-bit little-endian ELF
+/// (Linux x86_64/arm64).
+fn mask_elf_sections(b: &mut [u8], debug: bool) {
     if !b.starts_with(b"\x7fELF") || b.get(4) != Some(&2) || b.get(5) != Some(&1) {
         return;
     }
@@ -517,7 +570,9 @@ fn mask_elf_build_dir_sections(b: &mut [u8]) {
         let name_end = name_bytes.iter().position(|c| *c == 0).unwrap_or(0);
         let name = &name_bytes[..name_end];
         const SHT_NOBITS: usize = 8;
-        if kind != SHT_NOBITS && (name.starts_with(b".debug") || name == b".note.gnu.build-id") {
+        if kind != SHT_NOBITS
+            && ((debug && name.starts_with(b".debug")) || name == b".note.gnu.build-id")
+        {
             ranges.push(off..(off + size).min(b.len()));
         }
     }
@@ -792,8 +847,23 @@ fn main() {
         .unwrap_or_else(std::env::temp_dir)
         .join("lb-parity");
     fs::create_dir_all(&work).expect("work dir");
+    // Canonical, so a tool that embeds the real path (a C compiler's DWARF) embeds the root as
+    // the harness spells it, and root normalisation applies.
+    let work = fs::canonicalize(&work).expect("canonical work dir");
     let py = find_python_builder(python, &work);
     println!("reference: {}", py.display());
+    // Bundler, for both sides alike: `bundle install` (before `deployment true`) installs into
+    // GEM_HOME, root-owned for a system Ruby; and with no Gemfile, `bundle config set --local`
+    // falls back to the nearest ancestor `.bundle` dir (`~/.bundle` once bundler made its cache
+    // there) and writes `deployment true` into the user-global config. Keep both in the work dir.
+    for (var, dir) in [
+        ("GEM_HOME", "gem-home"),
+        ("BUNDLE_USER_HOME", "bundle-home"),
+    ] {
+        if std::env::var_os(var).is_none() {
+            std::env::set_var(var, work.join(dir));
+        }
+    }
 
     let mut per_workflow: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
