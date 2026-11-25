@@ -11,13 +11,22 @@ use serde::{Deserialize, Serialize};
 use super::s3::BoxFuture;
 use super::AwsError;
 
-/// `GetAuthorizationToken().authorizationData[0]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// `GetAuthorizationToken().authorizationData[0]`. Holds a registry credential, so
+/// `Debug` redacts it and there is no `Serialize`.
+#[derive(Clone, PartialEq, Eq)]
 pub struct AuthorizationData {
     /// base64 of `AWS:<password>`.
     pub authorization_token: String,
     pub proxy_endpoint: String,
+}
+
+impl std::fmt::Debug for AuthorizationData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthorizationData")
+            .field("authorization_token", &"<redacted>")
+            .field("proxy_endpoint", &self.proxy_endpoint)
+            .finish()
+    }
 }
 
 /// One `BatchDeleteImage` failure.
@@ -132,5 +141,22 @@ impl EcrApi for InMemoryEcr {
                 .map(|_| ())
                 .ok_or_else(|| repo_not_found(repository))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // F10: one stray `{:?}` must not print a registry credential.
+    #[test]
+    fn authorization_data_debug_redacts_the_token() {
+        let a = AuthorizationData {
+            authorization_token: "QVdTOnBhc3N3b3Jk".into(),
+            proxy_endpoint: "https://123456789012.dkr.ecr.us-east-1.amazonaws.com".into(),
+        };
+        let s = format!("{a:?} {a:#?}");
+        assert!(!s.contains("QVdTOnBhc3N3b3Jk"), "{s}");
+        assert!(s.contains("<redacted>") && s.contains("dkr.ecr"), "{s}");
     }
 }
