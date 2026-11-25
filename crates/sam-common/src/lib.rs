@@ -6,6 +6,7 @@
 pub mod aws;
 pub mod config;
 pub mod error;
+pub mod samconfig;
 pub mod telemetry;
 
 pub use error::{Error, Result};
