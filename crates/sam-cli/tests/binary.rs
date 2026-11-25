@@ -58,8 +58,8 @@ fn groups_without_subcommand_print_help_and_exit_0() {
 fn unported_commands_exit_2_with_not_implemented() {
     let d = tempfile::tempdir().unwrap();
     for args in [
-        &["build"][..],
-        &["local", "invoke", "Fn"],
+        &["traces"][..],
+        &["list", "resources"],
         &["local", "generate-event", "s3", "put"],
         &["docs"],
     ] {
