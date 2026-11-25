@@ -4,12 +4,15 @@
 use sam_template::logical_id::LogicalIdGenerator;
 use serde_json::{json, Map, Value};
 
-use crate::error::{Cause, Error, TResult};
+use crate::error::{Cause, TResult};
 use crate::eventsources::eventbridge;
 use crate::eventsources::scheduler::{self, TargetType};
 use crate::model::{self, prop, prop_strict, CfnResource, Parsed, PropSpec, V};
 use crate::policies::docs;
 use crate::pyrepr;
+use crate::resources::pyval::{self, Py};
+use crate::resources::swagger::SwaggerEditor;
+use crate::resources::{api_event, api_state};
 use crate::translator::Ctx;
 use crate::util::truthy;
 
@@ -356,48 +359,10 @@ fn schedule_v2(
 
 const API_PRINCIPAL: &str = "apigateway.amazonaws.com";
 
-/// `Api.resources_to_link` = `PushApi.resources_to_link_for_rest_api`.
-// shortcut: duplicates the Function `Api` event's helper; share it once the REST API
-// item lands.
+/// `Api.resources_to_link` = `PushApi.resources_to_link_for_rest_api` (shared with the
+/// Function `Api` event).
 fn api_link(p: &Parsed, ctx: &Ctx<'_>) -> TResult<Map<String, Value>> {
-    let raw = p.get("RestApiId").cloned().unwrap_or(Value::Null);
-    // `get_rest_api_id_string`.
-    let rest_api_id = match raw.get("Ref") {
-        Some(r) if raw.is_object() => r.clone(),
-        _ => raw,
-    };
-    let mut stage_suffix = "AllStages".to_owned();
-    let mut explicit_api = Value::Null;
-    if let Value::String(id) = &rest_api_id {
-        let api = model::expect(
-            ctx.sam_resources().get(id),
-            model::At::Event(p.event_id()),
-            "RestApiId",
-            model::Expected::Map,
-            Some("RestApiId property of Api event must reference a valid resource in the same template."),
-        )?;
-        let empty = Value::Object(Map::new());
-        let props = model::expect(
-            Some(api.get("Properties").unwrap_or(&empty)),
-            model::At::Attribute(id),
-            "Properties",
-            model::Expected::Map,
-            None,
-        )?;
-        match props.get("StageName") {
-            Some(Value::String(s)) if s.is_empty() => {
-                return Err(Cause::invalid_resource(id, "StageName cannot be empty.").into())
-            }
-            Some(Value::String(s)) => stage_suffix = s.clone(),
-            _ => stage_suffix = "Stage".to_owned(),
-        }
-        explicit_api = props.clone();
-    }
-    let mut out = Map::new();
-    out.insert("explicit_api".into(), explicit_api);
-    out.insert("api_id".into(), rest_api_id);
-    out.insert("explicit_api_stage".into(), json!({"suffix": stage_suffix}));
-    Ok(out)
+    api_event::link_for_rest_api(ctx.sam_resources(), p.event_id(), p.get("RestApiId"))
 }
 
 /// `Api.to_cloudformation`.
@@ -405,7 +370,7 @@ fn api(
     p: &mut Parsed,
     target: &Target,
     args: &Args<'_>,
-    _: &mut Ctx<'_>,
+    ctx: &mut Ctx<'_>,
 ) -> TResult<Vec<CfnResource>> {
     if let Some(Value::String(m)) = p.get_mut("Method") {
         *m = m.to_lowercase();
@@ -413,30 +378,87 @@ fn api(
     let role = construct_role(p, target, args.permissions_boundary, API_PRINCIPAL);
     // shortcut: upstream calls `.get` on `explicit_api`, which is None (an AttributeError)
     // when RestApiId is not a plain string or Ref; treated here as "not managed".
-    if args
+    let api_id = args
         .linked
-        .get("explicit_api")
-        .and_then(|a| a.get("__MANAGE_SWAGGER"))
-        .is_some_and(truthy)
-    {
-        add_swagger_integration(p, target)?;
+        .get("api_id")
+        .and_then(Value::as_str)
+        .filter(|_| args.linked.contains_key("explicit_api"));
+    if let Some(api_id) = api_id {
+        let mut api = api_state::load(ctx.sam_resources(), api_id);
+        if api.get("__MANAGE_SWAGGER").is_some_and(Py::truthy) {
+            add_swagger_integration(p, target, &role, &mut api, api_id, ctx)?;
+            api_state::store(ctx.sam_resources_mut(), api_id, api);
+        }
     }
     Ok(vec![role])
 }
 
 /// `_add_swagger_integration`.
-fn add_swagger_integration(p: &Parsed, target: &Target) -> TResult<()> {
-    let _request_template = if p.truthy("UnescapeMappingTemplate") {
+fn add_swagger_integration(
+    p: &Parsed,
+    target: &Target,
+    role: &CfnResource,
+    api: &mut Py,
+    api_id: &str,
+    ctx: &mut Ctx<'_>,
+) -> TResult<()> {
+    let Some(body) = api
+        .get("DefinitionBody")
+        .filter(|b| **b != Py::None)
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let eid = p.event_id();
+    let ev = Py::from_template(&Value::Object(p.props.clone()));
+    let path = ev.get("Path").cloned().unwrap_or(Py::None);
+    let method = ev.get("Method").cloned().unwrap_or(Py::None);
+    let uri = pyval::fn_sub(
+        Py::s("arn:${AWS::Partition}:apigateway:${AWS::Region}:states:action/StartExecution"),
+        None,
+    );
+    let mut editor = SwaggerEditor::new(Some(&body))?;
+    let ps = path.as_str().unwrap_or_default().to_owned();
+    if editor.has_integration(&ps, &method)? {
+        let ms = method.as_str().unwrap_or_default();
+        return invalid(
+            eid,
+            &format!("API method \"{ms}\" defined multiple times for path \"{ps}\"."),
+        );
+    }
+    let condition = target.condition.as_ref().map(Py::from_template);
+    let request_template = if p.truthy("UnescapeMappingTemplate") {
         request_template_unescaped(&target.logical_id)
     } else {
         request_template(&target.logical_id)
     };
-    // shortcut: the integration is written with SwaggerEditor
-    // (`add_state_machine_integration`, `PushApi.add_auth_to_swagger`), ported with the
-    // REST API item; `target.condition` wraps the integration URI there.
-    Err(Error::NotImplemented(
-        "Api state machine events (SwaggerEditor integration)".into(),
-    ))
+    editor.add_state_machine_integration(
+        &path,
+        &method,
+        uri,
+        pyval::get_att(Py::s(role.logical_id.clone()), "Arn"),
+        Some(Py::from_plain(&request_template)),
+        condition,
+    )?;
+    // `self.Stage`: never assigned for StateMachine events, so the event's own value.
+    let stage = ev.get("Stage").cloned().unwrap_or(Py::None);
+    if let Some(auth) = ev.get("Auth").filter(|a| a.truthy()) {
+        api_event::add_auth_to_swagger(
+            auth,
+            api,
+            api_id,
+            eid,
+            &method,
+            &path,
+            &stage,
+            &mut editor,
+            ctx,
+        )?;
+    }
+    api.as_dict_mut()
+        .unwrap()
+        .set("DefinitionBody", editor.swagger());
+    Ok(())
 }
 
 /// `_generate_request_template`: `fnSub(json.dumps({...}))`.
