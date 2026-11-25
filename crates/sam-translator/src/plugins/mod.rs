@@ -17,10 +17,11 @@ use crate::error::TResult;
 pub fn before_transform_template(
     template: &mut Value,
     _parameters: &Map<String, Value>,
+    api: &mut crate::resources::api_state::State,
 ) -> TResult<()> {
-    crate::resources::api_plugins::before_transform_template(template)?;
+    crate::resources::api_plugins::before_transform_template(template, api)?;
     globals::on_before_transform_template(template)?;
-    crate::resources::api_plugins::fix_openapi_definitions(template);
+    crate::resources::api_plugins::fix_openapi_definitions(template, api);
     Ok(())
 }
 

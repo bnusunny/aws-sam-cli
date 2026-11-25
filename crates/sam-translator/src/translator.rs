@@ -32,6 +32,9 @@ pub struct Ctx<'a> {
     pub mappings: IntrinsicsResolver,
     pub deployment_preferences: DeploymentPreferenceCollection,
     pub serverless_app: resources::application::ServerlessAppPlugin,
+    /// Per-transform API state: Py mirrors of `AWS::Serverless::Api` properties,
+    /// `shared_api_usage_plan` and `route53_record_set_groups`.
+    pub api: resources::api_state::State,
     managed_policies: Option<BTreeMap<String, String>>,
 }
 
@@ -67,6 +70,19 @@ impl<'a> Ctx<'a> {
         self.sam_template["Resources"]
             .as_object()
             .expect("validated")
+    }
+
+    /// `AWS::Serverless::Api` Properties with provenance ([`resources::api_state::State::load`]).
+    pub fn load_api(&self, id: &str) -> resources::pyval::Py {
+        self.api.load(self.sam_resources(), id)
+    }
+
+    /// Write an API's Properties back to the SAM template and its mirror.
+    pub fn store_api(&mut self, id: &str, props: resources::pyval::Py) {
+        let resources = self.sam_template["Resources"]
+            .as_object_mut()
+            .expect("validated");
+        self.api.store(resources, id, props);
     }
 
     pub fn sam_resources_mut(&mut self) -> &mut Map<String, Value> {
@@ -261,7 +277,8 @@ pub fn translate(
         &region,
         tctx.sar,
     )?;
-    plugins::before_transform_template(&mut sam_template, &params)?;
+    let mut api = resources::api_state::State::default();
+    plugins::before_transform_template(&mut sam_template, &params, &mut api)?;
     let embedded_connector_errors =
         resources::connector::expand_embedded_connectors(&mut sam_template)?;
 
@@ -289,6 +306,7 @@ pub fn translate(
         mappings: IntrinsicsResolver::mappings(mappings),
         deployment_preferences: DeploymentPreferenceCollection::default(),
         serverless_app,
+        api,
         managed_policies: None,
     };
 

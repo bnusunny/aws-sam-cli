@@ -2,15 +2,14 @@
 //! `ApiV2Generator` base it uses (custom domains, Route53, authorizer permissions), and
 //! `ApiGatewayV2Authorizer` (`model/apigatewayv2.py`).
 
-use std::sync::LazyLock;
-
 use indexmap::IndexMap;
-use regex::Regex;
 use sam_template::logical_id::LogicalIdGenerator;
 use serde_json::{json, Map, Value};
 
 use crate::error::{resource_err, TResult};
 use crate::model::{expect, At, CfnResource, Expected};
+use crate::resources::api_state::RecordSetGroups;
+use crate::resources::api_v2_domain::{self, DomainOwner};
 use crate::resources::open_api::{self, is_intrinsic, is_no_value, OpenApiEditor};
 use crate::translator::Ctx;
 use crate::util::truthy;
@@ -402,12 +401,12 @@ impl HttpApiGenerator<'_, '_> {
     }
 
     /// `to_cloudformation(route53_record_set_groups)`.
-    pub fn to_cloudformation(mut self) -> TResult<Generated> {
+    pub fn to_cloudformation(mut self, groups: &mut RecordSetGroups) -> TResult<Generated> {
         if !t(&self.stage_name) {
             self.stage_name = Some(Value::from(DEFAULT_STAGE_NAME));
         }
         let http_api = self.construct_http_api()?;
-        let (domain, basepath_mappings, route53) = self.construct_api_domain(&http_api)?;
+        let (domain, basepath_mappings, route53) = self.construct_api_domain(&http_api, groups)?;
         let permissions = self.construct_authorizer_lambda_permission(&http_api)?;
         let stage = self.construct_stage();
         Ok(Generated {
@@ -853,279 +852,23 @@ impl HttpApiGenerator<'_, '_> {
         Ok(())
     }
 
-    // -----------------------------------------------------------------------------------
-    // ApiV2Generator: custom domains.
-
+    /// `_construct_api_domain`.
     #[allow(clippy::type_complexity)]
     fn construct_api_domain(
         &mut self,
         api: &CfnResource,
+        groups: &mut RecordSetGroups,
     ) -> TResult<(Option<CfnResource>, Vec<CfnResource>, Option<CfnResource>)> {
-        let Some(domain_v) = self.domain.clone() else {
+        let Some(domain) = &self.domain else {
             return Ok((None, vec![], None));
         };
-        let empty = Map::new();
-        let mut cfg = domain_v.as_object().unwrap_or(&empty).clone();
-        let domain_name = present(&cfg, "DomainName");
-        let certificate_arn = present(&cfg, "CertificateArn");
-        let (Some(domain_name), Some(certificate_arn)) = (domain_name, certificate_arn) else {
-            return self.err(
-                "Custom Domains only works if both DomainName and CertificateArn are provided.",
-            );
+        let owner = DomainOwner {
+            logical_id: &self.logical_id,
+            attributes: &self.passthrough_resource_attributes,
+            tag_name: HTTP_API_TAG_NAME,
         };
-        let mut dnc = Map::new();
-        dnc.insert("CertificateArn".into(), certificate_arn);
-        let api_domain_name = format!(
-            "ApiGatewayDomainNameV2{}",
-            LogicalIdGenerator::new("", Some(&domain_name), None).gen()
-        );
-        cfg.insert("ApiDomainName".into(), Value::from(api_domain_name.clone()));
-        let mut domain = CfnResource::with_attributes(
-            &api_domain_name,
-            "AWS::ApiGatewayV2::DomainName",
-            &self.passthrough_resource_attributes,
-        );
-        domain.set("DomainName", domain_name.clone());
-        domain.set("Tags", json!({HTTP_API_TAG_NAME: "SAM"}));
-
-        let endpoint = match present(&cfg, "EndpointConfiguration") {
-            None => {
-                cfg.insert("EndpointConfiguration".into(), "REGIONAL".into());
-                Value::from("REGIONAL")
-            }
-            Some(e) if e.as_str() == Some("REGIONAL") => e,
-            Some(_) => {
-                return self
-                    .err("EndpointConfiguration for Custom Domains must be one of ['REGIONAL'].")
-            }
-        };
-        dnc.insert("EndpointType".into(), endpoint);
-        if let Some(v) = cfg
-            .get("OwnershipVerificationCertificateArn")
-            .filter(|v| truthy(v))
-        {
-            dnc.insert("OwnershipVerificationCertificateArn".into(), v.clone());
-        }
-        if let Some(v) = cfg.get("SecurityPolicy").filter(|v| truthy(v)) {
-            dnc.insert("SecurityPolicy".into(), v.clone());
-        }
-        domain.set("DomainNameConfigurations", json!([dnc]));
-
-        if let Some(mtls) = cfg.get("MutualTlsAuthentication").filter(|v| truthy(v)) {
-            let fields = ["TruststoreUri", "TruststoreVersion"];
-            let Value::Object(m) = mtls else {
-                return self.err(
-                    "MutualTlsAuthentication must be a map with at least one of the following fields ['TruststoreUri', 'TruststoreVersion'].",
-                );
-            };
-            let mut invalid: Vec<&String> =
-                m.keys().filter(|k| !fields.contains(&k.as_str())).collect();
-            if !invalid.is_empty() {
-                invalid.sort();
-                let ids: Vec<&str> = invalid.iter().map(|s| s.as_str()).collect();
-                return resource_err(
-                    &ids.join(","),
-                    "Available MutualTlsAuthentication fields are ['TruststoreUri', 'TruststoreVersion'].",
-                );
-            }
-            let mut out = Map::new();
-            for f in fields {
-                if let Some(v) = m.get(f).filter(|v| truthy(v)) {
-                    out.insert(f.into(), v.clone());
-                }
-            }
-            domain.set("MutualTlsAuthentication", Value::Object(out));
-        }
-
-        let basepaths = match cfg.get("BasePath") {
-            Some(Value::String(s)) if !s.is_empty() => Some(vec![Value::from(s.clone())]),
-            Some(Value::Array(a)) if !a.is_empty() => Some(a.clone()),
-            _ => None,
-        };
-        let mappings = self.construct_basepath_mappings(basepaths, api, &api_domain_name)?;
-        let route53 = self.construct_route53_recordsetgroup(&cfg, &api_domain_name)?;
-        self.domain = Some(Value::Object(cfg));
-        Ok((Some(domain), mappings, route53))
-    }
-
-    fn construct_basepath_mappings(
-        &self,
-        basepaths: Option<Vec<Value>>,
-        api: &CfnResource,
-        api_domain_name: &str,
-    ) -> TResult<Vec<CfnResource>> {
-        static INVALID: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"[^0-9a-zA-Z/\-_]+").unwrap());
-        static STRIP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\-_/]+").unwrap());
-        let mapping = |id: String, key: Option<String>| {
-            let mut m = CfnResource::with_attributes(
-                id,
-                "AWS::ApiGatewayV2::ApiMapping",
-                &self.passthrough_resource_attributes,
-            );
-            m.set("DomainName", json!({"Ref": api_domain_name}));
-            m.set("ApiId", api.ref_());
-            m.set("Stage", json!({"Ref": format!("{}.Stage", api.logical_id)}));
-            m.set("ApiMappingKey", key.map(Value::from));
-            m
-        };
-        let Some(paths) = basepaths else {
-            return Ok(vec![mapping(
-                format!("{}ApiMapping", self.logical_id),
-                None,
-            )]);
-        };
-        let mut out = Vec::new();
-        for p in paths {
-            let Some(path) = p.as_str() else {
-                return self.err("Basepath must be a string.");
-            };
-            if INVALID.is_match(path) {
-                return self.err("Invalid Basepath name provided.");
-            }
-            let id = format!(
-                "{}{}ApiMapping",
-                self.logical_id,
-                STRIP.replace_all(path, "")
-            );
-            out.push(mapping(id, Some(path.trim_matches('/').to_owned())));
-        }
-        Ok(out)
-    }
-
-    fn construct_route53_recordsetgroup(
-        &self,
-        cfg: &Map<String, Value>,
-        api_domain_name: &str,
-    ) -> TResult<Option<CfnResource>> {
-        let Some(r53) = present(cfg, "Route53") else {
-            return Ok(None);
-        };
-        let r53 = expect(
-            Some(&r53),
-            At::Resource(&self.logical_id),
-            "Domain.Route53",
-            Expected::Map,
-            None,
-        )?
-        .as_object()
-        .unwrap()
-        .clone();
-        let zone_id = present(&r53, "HostedZoneId");
-        let zone_name = present(&r53, "HostedZoneName");
-        if zone_id.is_none() && zone_name.is_none() {
-            return self.err(
-                "HostedZoneId or HostedZoneName is required to enable Route53 support on Custom Domains.",
-            );
-        }
-        let zone = zone_id
-            .clone()
-            .filter(truthy)
-            .or(zone_name.clone())
-            .unwrap_or(Value::Null);
-        let logical_id = format!(
-            "RecordSetGroup{}",
-            LogicalIdGenerator::new("", Some(&zone), None).gen()
-        );
-        // `route53_record_set_groups` is shared by every API of the template: an
-        // earlier API's group is the one already in the output (and not a user resource).
-        let existing = self
-            .ctx
-            .output_resource(&logical_id)
-            .filter(|_| !self.ctx.sam_resources().contains_key(&logical_id))
-            .filter(|r| {
-                r.get("Type").and_then(Value::as_str) == Some("AWS::Route53::RecordSetGroup")
-            });
-        let mut group = match existing {
-            Some(r) => {
-                let mut g = CfnResource::new(&logical_id, "AWS::Route53::RecordSetGroup");
-                if let Some(Value::Object(p)) = r.get("Properties") {
-                    g.properties = p.clone();
-                }
-                for (k, v) in r.as_object().unwrap() {
-                    if !["Type", "Properties", "DependsOn"].contains(&k.as_str()) {
-                        g.set_attribute(k, v.clone());
-                    }
-                }
-                g
-            }
-            None => {
-                let mut g = CfnResource::with_attributes(
-                    &logical_id,
-                    "AWS::Route53::RecordSetGroup",
-                    &self.passthrough_resource_attributes,
-                );
-                if r53.contains_key("HostedZoneId") {
-                    g.set("HostedZoneId", r53.get("HostedZoneId").cloned());
-                } else if r53.contains_key("HostedZoneName") {
-                    g.set("HostedZoneName", r53.get("HostedZoneName").cloned());
-                }
-                g.set("RecordSets", Value::Array(vec![]));
-                g
-            }
-        };
-        let mut sets = match group.get("RecordSets") {
-            Some(Value::Array(a)) => a.clone(),
-            _ => vec![],
-        };
-        sets.extend(self.construct_record_sets_for_domain(cfg, &r53, api_domain_name)?);
-        group.set("RecordSets", Value::Array(sets));
-        Ok(Some(group))
-    }
-
-    fn construct_record_sets_for_domain(
-        &self,
-        cfg: &Map<String, Value>,
-        r53: &Map<String, Value>,
-        api_domain_name: &str,
-    ) -> TResult<Vec<Value>> {
-        let record = |ty: &str| -> TResult<Value> {
-            let mut rs = Map::new();
-            rs.insert(
-                "Name".into(),
-                cfg.get("DomainName").cloned().unwrap_or(Value::Null),
-            );
-            rs.insert("Type".into(), ty.into());
-            rs.insert(
-                "AliasTarget".into(),
-                self.construct_alias_target(cfg, r53, api_domain_name)?,
-            );
-            if let Some(v) = present(r53, "Region") {
-                rs.insert("Region".into(), v);
-            }
-            if let Some(v) = present(r53, "SetIdentifier") {
-                rs.insert("SetIdentifier".into(), v);
-            }
-            Ok(Value::Object(rs))
-        };
-        let mut out = vec![record("A")?];
-        if r53.get("IpV6") == Some(&Value::Bool(true)) {
-            out.push(record("AAAA")?);
-        }
-        Ok(out)
-    }
-
-    fn construct_alias_target(
-        &self,
-        cfg: &Map<String, Value>,
-        r53: &Map<String, Value>,
-        api_domain_name: &str,
-    ) -> TResult<Value> {
-        let mut at = Map::new();
-        if let Some(v) = present(r53, "EvaluateTargetHealth") {
-            at.insert("EvaluateTargetHealth".into(), v);
-        }
-        if cfg.get("EndpointConfiguration").and_then(Value::as_str) != Some("REGIONAL") {
-            return self.err("Only REGIONAL endpoint is supported on HTTP APIs.");
-        }
-        at.insert(
-            "HostedZoneId".into(),
-            json!({"Fn::GetAtt": [api_domain_name, "RegionalHostedZoneId"]}),
-        );
-        at.insert(
-            "DNSName".into(),
-            json!({"Fn::GetAtt": [api_domain_name, "RegionalDomainName"]}),
-        );
-        Ok(Value::Object(at))
+        let d = api_v2_domain::construct_api_domain(&owner, domain, api, groups)?;
+        self.domain = Some(Value::Object(d.config));
+        Ok((Some(d.domain), d.basepath_mappings, d.route53))
     }
 }

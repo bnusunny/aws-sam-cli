@@ -7,7 +7,6 @@ use crate::error::{Cause, Error, TResult};
 use crate::eventsources::{construct_permission, EventCtx, EventKind, FunctionTarget};
 use crate::model::{self, prop, At, CfnResource, Expected, Parsed, V};
 use crate::resources::api_plugins::rest_api_id_string;
-use crate::resources::api_state;
 use crate::resources::pyval::{Py, PyDict};
 use crate::resources::swagger::{normalize_method, path_without_trailing_slash, SwaggerEditor};
 use crate::translator::Ctx;
@@ -135,7 +134,7 @@ fn translate(p: &mut Parsed, e: &mut EventCtx<'_>, ctx: &mut Ctx<'_>) -> TResult
     let Some(api_id) = api_id.filter(|_| e.linked.contains_key("explicit_api")) else {
         return Ok(vec![permission]);
     };
-    let mut api = api_state::load(ctx.sam_resources(), &api_id);
+    let mut api = ctx.load_api(&api_id);
     let ev = Py::from_template(&Value::Object(p.props.clone()));
     // The Stage value: StageName from the API (keeps its provenance) or a literal suffix.
     let stage = match api.get("StageName") {
@@ -177,7 +176,7 @@ fn translate(p: &mut Parsed, e: &mut EventCtx<'_>, ctx: &mut Ctx<'_>) -> TResult
                 .set("DefinitionBody", editor.swagger());
         }
     }
-    api_state::store(ctx.sam_resources_mut(), &api_id, api);
+    ctx.store_api(&api_id, api);
     Ok(vec![permission])
 }
 

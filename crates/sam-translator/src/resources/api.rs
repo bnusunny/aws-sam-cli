@@ -7,12 +7,13 @@ use serde_json::{json, Map, Value};
 
 use crate::error::{Cause, Error, TResult};
 use crate::model::{self, prop, prop_strict, At, CfnResource, Expected, Parsed, V};
+use crate::resources::api_state::RecordSetGroups;
 use crate::resources::pyval::{fn_sub, is_intrinsic, py27, Py, PyDict};
 use crate::resources::swagger::{
     dict_deep_get, doc_err, py_str, regex_matches, validate_is_dict, AuthorizerScopes,
     SwaggerEditor, OPENAPI_VERSIONS_SUPPORTED_REGEX, OPENAPI_VERSION_3_REGEX,
 };
-use crate::resources::{api_state, ResourceKind};
+use crate::resources::{api_v2_domain, ResourceKind};
 use crate::translator::Ctx;
 
 const STR_OR_DICT: V = V::OneOf(&[V::Str, V::Dict]);
@@ -105,7 +106,7 @@ struct Gen {
 
 fn translate(parsed: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
     let id = parsed.logical_id.clone();
-    let mut p = api_state::load(ctx.sam_resources(), &id);
+    let mut p = ctx.load_api(&id);
     for k in ["BinaryMediaTypes", "Domain", "Auth"] {
         if let Some(old) = p.get(k).cloned() {
             let mut v = old.to_value();
@@ -444,10 +445,11 @@ impl Gen {
                 .and_then(|d| d.get("EndpointConfiguration"))
                 .and_then(Py::as_str)
                 == Some("PRIVATE");
+        let groups = &mut ctx.api.record_set_groups;
         let domain = if private {
-            self.construct_api_domain_v2(&rest_api)?
+            self.construct_api_domain_v2(&rest_api, groups)?
         } else {
-            self.construct_api_domain(&rest_api)?
+            self.construct_api_domain(&rest_api, groups)?
         };
         let mut deployment = CfnResource::with_attributes(
             format!("{}Deployment", self.id),
@@ -1192,33 +1194,30 @@ impl Gen {
         } else {
             let attrs = |ctx: &mut Ctx<'_>| self.shared_attributes(ctx);
             let plan_id = "ServerlessUsagePlan";
-            let deps = api_state::with(|s| {
-                if !s.usage_plan.depends_on.contains(id) {
-                    s.usage_plan.depends_on.push(id.clone());
-                }
-                s.usage_plan.depends_on.clone()
-            });
+            let u = &mut ctx.api.usage_plan;
+            if !u.depends_on.contains(id) {
+                u.depends_on.push(id.clone());
+            }
+            let deps = u.depends_on.clone();
             let a = attrs(ctx)?;
             let mut plan = CfnResource::with_attributes(plan_id, "AWS::ApiGateway::UsagePlan", &a);
             plan.depends_on = Some(json!(deps));
-            let stages = api_state::with(|s| {
-                if !s.usage_plan.api_stages.contains(&api_stage) {
-                    s.usage_plan.api_stages.push(api_stage.clone());
-                }
-                s.usage_plan.api_stages.clone()
-            });
+            let u = &mut ctx.api.usage_plan;
+            if !u.api_stages.contains(&api_stage) {
+                u.api_stages.push(api_stage.clone());
+            }
+            let stages = u.api_stages.clone();
             plan.set("ApiStages", Value::Array(stages));
             let a = attrs(ctx)?;
             let mut key =
                 CfnResource::with_attributes("ServerlessApiKey", "AWS::ApiGateway::ApiKey", &a);
             key.depends_on = Some(json!([plan_id]));
             key.set("Enabled", Value::Bool(true));
-            let keys = api_state::with(|s| {
-                if !s.usage_plan.stage_keys.contains(&stage_key) {
-                    s.usage_plan.stage_keys.push(stage_key.clone());
-                }
-                s.usage_plan.stage_keys.clone()
-            });
+            let u = &mut ctx.api.usage_plan;
+            if !u.stage_keys.contains(&stage_key) {
+                u.stage_keys.push(stage_key.clone());
+            }
+            let keys = u.stage_keys.clone();
             key.set("StageKeys", Value::Array(keys));
             let a = attrs(ctx)?;
             let mut pk = CfnResource::with_attributes(
@@ -1254,8 +1253,8 @@ impl Gen {
             .cloned();
         let cond = a.get("Condition").cloned();
         let has_conditions = ctx.template.get("Conditions").is_some();
-        let result = api_state::with(|s| -> TResult<SharedAttrs> {
-            let u = &mut s.usage_plan;
+        let result: SharedAttrs = {
+            let u = &mut ctx.api.usage_plan;
             if let Some(d) = dp {
                 if u.deletion_policy.is_none() || d == "Retain" {
                     u.deletion_policy = Some(d);
@@ -1310,8 +1309,8 @@ impl Gen {
             if !u.conditions.is_empty() && !u.any_api_without_condition {
                 out.insert("Condition".into(), Value::from(NAME));
             }
-            Ok((out, cond_edit))
-        })?;
+            (out, cond_edit)
+        };
         match result.1 {
             Some(Some(v)) => {
                 ctx.conditions_mut().insert(NAME.into(), v);
@@ -1326,7 +1325,11 @@ impl Gen {
         Ok(result.0)
     }
 
-    fn construct_api_domain(&mut self, rest_api: &CfnResource) -> TResult<DomainOut> {
+    fn construct_api_domain(
+        &mut self,
+        rest_api: &CfnResource,
+        groups: &mut RecordSetGroups,
+    ) -> TResult<DomainOut> {
         let Some(mut domain) = self.domain.take() else {
             return Ok(DomainOut::default());
         };
@@ -1452,7 +1455,9 @@ impl Gen {
         self.domain = Some(domain);
         let rsg = match route53 {
             None => None,
-            Some(r53) => self.record_set_group(&domain_snapshot, &api_domain_name, r53, false)?,
+            Some(r53) => {
+                self.record_set_group(&domain_snapshot, &api_domain_name, r53, false, groups)?
+            }
         };
         Ok(DomainOut {
             resources,
@@ -1461,7 +1466,11 @@ impl Gen {
         })
     }
 
-    fn construct_api_domain_v2(&mut self, rest_api: &CfnResource) -> TResult<DomainOut> {
+    fn construct_api_domain_v2(
+        &mut self,
+        rest_api: &CfnResource,
+        groups: &mut RecordSetGroups,
+    ) -> TResult<DomainOut> {
         let Some(mut domain) = self.domain.take() else {
             return Ok(DomainOut::default());
         };
@@ -1600,7 +1609,7 @@ impl Gen {
         let rsg = match route53 {
             None => None,
             Some(r53) => {
-                self.record_set_group(&snapshot, &py_str(&Py::from_plain(&dn)), r53, true)?
+                self.record_set_group(&snapshot, &py_str(&Py::from_plain(&dn)), r53, true, groups)?
             }
         };
         Ok(DomainOut {
@@ -1643,6 +1652,7 @@ impl Gen {
         target: &str,
         mut r53: Py,
         v2: bool,
+        groups: &mut RecordSetGroups,
     ) -> TResult<Option<CfnResource>> {
         let id = self.id.clone();
         model::expect(
@@ -1708,37 +1718,17 @@ impl Gen {
         }
         let sets = record_sets(domain, target, &mut r53);
         self.write_back_route53(&r53);
-        let passthrough = self.passthrough.clone();
-        let rsg = api_state::with(|s| {
-            let g = s.record_set_groups.entry(lid.clone()).or_insert_with(|| {
-                let mut g = CfnResource::with_attributes(
-                    &lid,
-                    "AWS::Route53::RecordSetGroup",
-                    &passthrough,
-                );
-                if r53
-                    .as_dict()
-                    .is_some_and(|d| d.contains_key("HostedZoneId"))
-                {
-                    g.set("HostedZoneId", r53.get("HostedZoneId").map(Py::to_value));
-                }
-                if r53
-                    .as_dict()
-                    .is_some_and(|d| d.contains_key("HostedZoneName"))
-                {
-                    g.set(
-                        "HostedZoneName",
-                        r53.get("HostedZoneName").map(Py::to_value),
-                    );
-                }
-                g.set("RecordSets", Value::Array(vec![]));
-                g
-            });
-            if let Some(Value::Array(rs)) = g.properties.get_mut("RecordSets") {
-                rs.extend(sets);
-            }
-            g.clone()
-        });
+        let hosted_zone = ["HostedZoneId", "HostedZoneName"]
+            .into_iter()
+            .find(|k| r53.as_dict().is_some_and(|d| d.contains_key(k)))
+            .map(|k| (k, r53.get(k).map(Py::to_value).unwrap_or(Value::Null)));
+        let rsg = api_v2_domain::shared_record_set_group(
+            groups,
+            &lid,
+            &self.passthrough,
+            hosted_zone,
+            sets,
+        );
         Ok(Some(rsg))
     }
 }

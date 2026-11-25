@@ -8,9 +8,10 @@ use serde_json::{json, Map, Value};
 
 use crate::error::{Cause, Error, InvalidDocument, TResult};
 use crate::model::{self, At, Expected};
+use crate::resources::api_state::State;
+use crate::resources::implicit_http_api;
 use crate::resources::pyval::{Py, PyDict};
 use crate::resources::swagger::{regex_matches, SwaggerEditor, OPENAPI_VERSION_3_REGEX};
-use crate::resources::{api_state, implicit_http_api};
 
 const API: &str = "AWS::Serverless::Api";
 const FUNCTION: &str = "AWS::Serverless::Function";
@@ -21,12 +22,11 @@ const IMPLICIT_CONDITION: &str = "ServerlessRestApiCondition";
 /// DefaultDefinitionBodyPlugin, ImplicitRestApiPlugin and ImplicitHttpApiPlugin, in
 /// upstream order, after `to_py27_compatible_template` (which upstream runs in
 /// `transform()` just before the translator).
-pub fn before_transform_template(template: &mut Value) -> TResult<()> {
-    api_state::reset();
-    to_py27_compatible_template(template);
-    add_default_definition_bodies(template);
+pub fn before_transform_template(template: &mut Value, state: &mut State) -> TResult<()> {
+    to_py27_compatible_template(template, state);
+    add_default_definition_bodies(template, state);
     implicit_http_api::add_default_definition_bodies(template)?;
-    implicit_rest_api(template)?;
+    implicit_rest_api(template, state)?;
     implicit_http_api::on_before_transform_template(template)
 }
 
@@ -40,7 +40,7 @@ fn type_of(r: &Value) -> Option<&str> {
 
 /// `to_py27_compatible_template`: what matters here is iteration order (Resources and
 /// Events become `Py27Dict`s) and the provenance of API properties.
-fn to_py27_compatible_template(template: &mut Value) {
+fn to_py27_compatible_template(template: &mut Value, state: &mut State) {
     if !sam_template::py27::template_needs_py27(template) {
         return;
     }
@@ -56,7 +56,7 @@ fn to_py27_compatible_template(template: &mut Value) {
                 // The serde copy mirrors the Py27Dict's iteration order from now on.
                 let py = Py::from_template(props);
                 *props = py.to_value();
-                api_state::set_props(id, py);
+                state.set_props(id, py);
             }
             Some(FUNCTION | STATE_MACHINE) => {
                 if let Some(Value::Object(events)) = props.get_mut("Events") {
@@ -72,11 +72,11 @@ fn to_py27_compatible_template(template: &mut Value) {
             _ => {}
         }
     }
-    api_state::track_resources(resources);
+    state.track_resources(resources);
 }
 
 /// DefaultDefinitionBodyPlugin for `AWS::Serverless::Api`.
-fn add_default_definition_bodies(template: &mut Value) {
+fn add_default_definition_bodies(template: &mut Value, state: &mut State) {
     let ids: Vec<String> = resources_mut(template)
         .iter()
         .filter(|(_, r)| type_of(r) == Some(API))
@@ -91,7 +91,7 @@ fn add_default_definition_bodies(template: &mut Value) {
         {
             continue;
         }
-        let mut props = api_state::load(resources, &id);
+        let mut props = state.load(resources, &id);
         let p = props.as_dict_mut().unwrap();
         if p.get("DefinitionBody").is_some_and(Py::truthy)
             || p.get("DefinitionUri").is_some_and(Py::truthy)
@@ -100,7 +100,7 @@ fn add_default_definition_bodies(template: &mut Value) {
         }
         p.set("DefinitionBody", SwaggerEditor::gen_skeleton());
         p.set("__MANAGE_SWAGGER", Py::Bool(true));
-        api_state::store(resources, &id, props);
+        state.store(resources, &id, props);
     }
 }
 
@@ -121,13 +121,13 @@ pub fn rest_api_id_string(v: Option<&Value>) -> Option<Value> {
 }
 
 /// `ImplicitRestApiPlugin.on_before_transform_template`.
-fn implicit_rest_api(template: &mut Value) -> TResult<()> {
+fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
     let existing = resources_mut(template).get(IMPLICIT_ID).cloned();
     let had_key = existing.is_some();
     let existing_props = existing
         .as_ref()
         .filter(|e| e.get("Properties").is_some())
-        .map(|_| api_state::load(resources_mut(template), IMPLICIT_ID));
+        .map(|_| state.load(resources_mut(template), IMPLICIT_ID));
     let mut implicit_props = PyDict::plain();
     implicit_props.set("StageName", Py::s("Prod"));
     implicit_props.set("DefinitionBody", SwaggerEditor::gen_skeleton());
@@ -138,9 +138,9 @@ fn implicit_rest_api(template: &mut Value) -> TResult<()> {
             IMPLICIT_ID.into(),
             json!({"Type": API, "Properties": Py::Dict(implicit_props.clone()).to_value()}),
         );
-        api_state::set_props(IMPLICIT_ID, Py::Dict(implicit_props));
+        state.set_props(IMPLICIT_ID, Py::Dict(implicit_props));
         if !had_key {
-            api_state::resource_added(resources, IMPLICIT_ID);
+            state.resource_added(resources, IMPLICIT_ID);
         }
     }
 
@@ -174,6 +174,7 @@ fn implicit_rest_api(template: &mut Value) -> TResult<()> {
         let update_replace = r.get("UpdateReplacePolicy").cloned();
         if let Err(e) = process_api_events(
             template,
+            state,
             &fid,
             &api_events,
             condition,
@@ -190,8 +191,8 @@ fn implicit_rest_api(template: &mut Value) -> TResult<()> {
 
     maybe_add_condition(template, &attrs)?;
     maybe_add_policies(template, &attrs);
-    maybe_add_path_conditions(template, &attrs)?;
-    maybe_remove_implicit(template, existing, existing_props);
+    maybe_add_path_conditions(template, state, &attrs)?;
+    maybe_remove_implicit(template, state, existing, existing_props);
     if !errors.is_empty() {
         return Err(Error::Document(InvalidDocument::new(errors)));
     }
@@ -201,6 +202,7 @@ fn implicit_rest_api(template: &mut Value) -> TResult<()> {
 #[allow(clippy::too_many_arguments)]
 fn process_api_events(
     template: &mut Value,
+    state: &mut State,
     fid: &str,
     api_events: &[String],
     condition: Option<Value>,
@@ -221,7 +223,7 @@ fn process_api_events(
             Expected::Map,
             Some("Properties should be a map."),
         )?;
-        add_tags_to_implicit_api(template, fid, &props);
+        add_tags_to_implicit_api(template, state, fid, &props);
         let mut props = props;
         if !props.as_object().unwrap().contains_key("RestApiId") {
             props["RestApiId"] = json!({"Ref": IMPLICIT_ID});
@@ -268,13 +270,18 @@ fn process_api_events(
             .entry(api_id.clone())
             .or_default()
             .push(update_replace.clone());
-        add_api_to_swagger(template, eid, &api_id, &Py::u(path), &Py::u(method))?;
+        add_api_to_swagger(template, state, eid, &api_id, &Py::u(path), &Py::u(method))?;
     }
     Ok(())
 }
 
 /// `_add_tags_to_implicit_api_if_necessary`.
-fn add_tags_to_implicit_api(template: &mut Value, fid: &str, event_props: &Value) {
+fn add_tags_to_implicit_api(
+    template: &mut Value,
+    state: &mut State,
+    fid: &str,
+    event_props: &Value,
+) {
     if event_props.get("RestApiId").is_some() {
         return;
     }
@@ -311,7 +318,7 @@ fn add_tags_to_implicit_api(template: &mut Value, fid: &str, event_props: &Value
     if !resources.contains_key(IMPLICIT_ID) {
         return;
     }
-    let mut props = api_state::load(resources, IMPLICIT_ID);
+    let mut props = state.load(resources, IMPLICIT_ID);
     let p = props.as_dict_mut().unwrap();
     if !p.contains_key("Tags") {
         p.set("Tags", Py::Dict(PyDict::plain()));
@@ -322,12 +329,13 @@ fn add_tags_to_implicit_api(template: &mut Value, fid: &str, event_props: &Value
         }
     }
     p.set("PropagateTags", Py::Bool(true));
-    api_state::store(resources, IMPLICIT_ID, props);
+    state.store(resources, IMPLICIT_ID, props);
 }
 
 /// `_add_api_to_swagger`.
 fn add_api_to_swagger(
     template: &mut Value,
+    state: &mut State,
     eid: &str,
     api_id: &str,
     path: &Py,
@@ -350,7 +358,7 @@ fn add_api_to_swagger(
     {
         return Ok(());
     }
-    let mut props = api_state::load(resources, api_id);
+    let mut props = state.load(resources, api_id);
     if !SwaggerEditor::is_valid(props.get("DefinitionBody")) {
         return Ok(());
     }
@@ -363,7 +371,7 @@ fn add_api_to_swagger(
         .as_dict_mut()
         .unwrap()
         .set("DefinitionBody", editor.swagger());
-    api_state::store(resources, api_id, props);
+    state.store(resources, api_id, props);
     Ok(())
 }
 
@@ -454,14 +462,18 @@ fn maybe_add_policies(template: &mut Value, attrs: &Attrs) {
 }
 
 /// `_maybe_add_conditions_to_implicit_api_paths`.
-fn maybe_add_path_conditions(template: &mut Value, attrs: &Attrs) -> TResult<()> {
+fn maybe_add_path_conditions(
+    template: &mut Value,
+    state: &mut State,
+    attrs: &Attrs,
+) -> TResult<()> {
     let ids = crate::resources::sam_resource_types(template)?;
     for api_id in ids {
         let resources = resources_mut(template);
         if type_of(&resources[&api_id]) != Some(API) {
             continue;
         }
-        let mut props = api_state::load(resources, &api_id);
+        let mut props = state.load(resources, &api_id);
         if !props.get("__MANAGE_SWAGGER").is_some_and(Py::truthy) {
             continue;
         }
@@ -498,7 +510,7 @@ fn maybe_add_path_conditions(template: &mut Value, attrs: &Attrs) -> TResult<()>
             .as_dict_mut()
             .unwrap()
             .set("DefinitionBody", editor.swagger());
-        api_state::store(resources, &api_id, props);
+        state.store(resources, &api_id, props);
         for (name, all) in combined {
             add_combined_condition(template, &name, &all)?;
         }
@@ -509,6 +521,7 @@ fn maybe_add_path_conditions(template: &mut Value, attrs: &Attrs) -> TResult<()>
 /// `_maybe_remove_implicit_api`.
 fn maybe_remove_implicit(
     template: &mut Value,
+    state: &mut State,
     existing: Option<Value>,
     existing_props: Option<Py>,
 ) {
@@ -529,18 +542,18 @@ fn maybe_remove_implicit(
         Some(e) => {
             resources.insert(IMPLICIT_ID.into(), e);
             if let Some(p) = existing_props {
-                api_state::set_props(IMPLICIT_ID, p);
+                state.set_props(IMPLICIT_ID, p);
             }
         }
         None => {
             resources.shift_remove(IMPLICIT_ID);
-            api_state::resource_removed(IMPLICIT_ID);
+            state.resource_removed(IMPLICIT_ID);
         }
     }
 }
 
 /// `Globals.fix_openapi_definitions` (runs at the end of GlobalsPlugin).
-pub fn fix_openapi_definitions(template: &mut Value) {
+pub fn fix_openapi_definitions(template: &mut Value, state: &mut State) {
     let resources = resources_mut(template);
     let ids: Vec<String> = resources
         .iter()
@@ -550,7 +563,7 @@ pub fn fix_openapi_definitions(template: &mut Value) {
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
-        let mut props = api_state::load(resources, &id);
+        let mut props = state.load(resources, &id);
         let p = props.as_dict_mut().unwrap();
         let Some(v) = p.get("OpenApiVersion").cloned() else {
             continue;
@@ -569,6 +582,6 @@ pub fn fix_openapi_definitions(template: &mut Value) {
                 body.remove("swagger");
             }
         }
-        api_state::store(resources, &id, props);
+        state.store(resources, &id, props);
     }
 }

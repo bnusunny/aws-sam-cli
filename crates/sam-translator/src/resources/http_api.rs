@@ -34,6 +34,8 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
             p.props.insert(name.into(), r);
         }
     }
+    // `route53_record_set_groups` is shared with every REST and HTTP API of the template.
+    let mut groups = std::mem::take(&mut ctx.api.record_set_groups);
     let get = |n: &str| p.get(n).cloned();
     let gen = HttpApiGenerator {
         logical_id: p.logical_id.clone(),
@@ -57,7 +59,9 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
         disable_execute_api_endpoint: get("DisableExecuteApiEndpoint"),
         ctx,
     };
-    let g = gen.to_cloudformation()?;
+    let g = gen.to_cloudformation(&mut groups);
+    ctx.api.record_set_groups = groups;
+    let g = g?;
 
     let mut resources = vec![g.http_api];
     resources.extend(g.permissions);

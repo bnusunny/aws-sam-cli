@@ -10,9 +10,9 @@ use crate::eventsources::scheduler::{self, TargetType};
 use crate::model::{self, prop, prop_strict, CfnResource, Parsed, PropSpec, V};
 use crate::policies::docs;
 use crate::pyrepr;
+use crate::resources::api_event;
 use crate::resources::pyval::{self, Py};
 use crate::resources::swagger::SwaggerEditor;
-use crate::resources::{api_event, api_state};
 use crate::translator::Ctx;
 use crate::util::truthy;
 
@@ -384,10 +384,10 @@ fn api(
         .and_then(Value::as_str)
         .filter(|_| args.linked.contains_key("explicit_api"));
     if let Some(api_id) = api_id {
-        let mut api = api_state::load(ctx.sam_resources(), api_id);
+        let mut api = ctx.load_api(api_id);
         if api.get("__MANAGE_SWAGGER").is_some_and(Py::truthy) {
             add_swagger_integration(p, target, &role, &mut api, api_id, ctx)?;
-            api_state::store(ctx.sam_resources_mut(), api_id, api);
+            ctx.store_api(api_id, api);
         }
     }
     Ok(vec![role])

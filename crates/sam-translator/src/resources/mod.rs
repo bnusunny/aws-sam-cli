@@ -26,6 +26,7 @@ pub mod api;
 pub mod api_event;
 pub mod api_plugins;
 pub mod api_state;
+pub mod api_v2_domain;
 pub mod application;
 pub mod capacity_provider;
 pub mod common;
