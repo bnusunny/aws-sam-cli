@@ -19,7 +19,7 @@ use regex::Regex;
 use tracing::{debug, warn};
 
 use crate::runtimes::Architecture;
-use crate::utils::{copy2, extract_tarfile, listdir, py_str_repr};
+use crate::utils::{copy2, extract_tarfile, listdir, listdir_os, py_str_repr};
 
 /// Upstream `PackagerError` and subclasses, with their `str()` forms.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -802,7 +802,7 @@ fn simple_copytree(source: &Path, destination: &Path) -> std::io::Result<()> {
     if !destination.exists() {
         fs::create_dir_all(destination)?;
     }
-    for name in listdir(source)? {
+    for name in listdir_os(source)? {
         let (s, d) = (source.join(&name), destination.join(&name));
         if s.is_dir() {
             simple_copytree(&s, &d)?;

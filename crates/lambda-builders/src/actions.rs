@@ -1,6 +1,7 @@
 //! Actions a workflow runs in order. Upstream: `aws_lambda_builders/actions.py`.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 use tracing::{debug, warn};
 
 use crate::error::ActionError;
-use crate::utils::{self, copy2, copytree, create_symlink_or_copy, is_symlink, listdir};
+use crate::utils::{self, copy2, copytree, create_symlink_or_copy, is_symlink, listdir_os};
 
 /// Upstream `Purpose`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,7 +169,7 @@ impl Action for LinkSourceAction {
             );
             return Ok(());
         }
-        let source_files: BTreeSet<String> = listdir(&self.source_dir)?.into_iter().collect();
+        let source_files: BTreeSet<OsString> = listdir_os(&self.source_dir)?.into_iter().collect();
         for name in &source_files {
             let source_path = self.source_dir.join(name);
             let destination_path = self.dest_dir.join(name);
@@ -183,7 +184,7 @@ impl Action for LinkSourceAction {
         }
         // Prune dangling links into the source whose target no longer exists.
         if self.dest_dir.is_dir() {
-            for name in listdir(&self.dest_dir)? {
+            for name in listdir_os(&self.dest_dir)? {
                 if source_files.contains(&name) {
                     continue;
                 }
@@ -259,20 +260,20 @@ pub struct DependencyManager {
 impl DependencyManager {
     const IGNORE_LIST: &'static [&'static str] = &["node_modules"];
 
-    fn source_files_exclude_deps(dir: &Path) -> std::io::Result<BTreeSet<String>> {
-        let mut set: BTreeSet<String> = listdir(dir)?.into_iter().collect();
+    fn source_files_exclude_deps(dir: &Path) -> std::io::Result<BTreeSet<OsString>> {
+        let mut set: BTreeSet<OsString> = listdir_os(dir)?.into_iter().collect();
         for item in Self::IGNORE_LIST {
-            set.remove(*item);
+            set.remove(std::ffi::OsStr::new(item));
         }
         Ok(set)
     }
 
-    pub fn dependencies(&self) -> std::io::Result<BTreeSet<String>> {
+    pub fn dependencies(&self) -> std::io::Result<BTreeSet<OsString>> {
         let mut source = Self::source_files_exclude_deps(&self.source_dir)?;
         if let Some(m) = &self.manifest_dir {
             source.extend(Self::source_files_exclude_deps(m)?);
         }
-        Ok(listdir(&self.artifact_dir)?
+        Ok(listdir_os(&self.artifact_dir)?
             .into_iter()
             .filter(|n| !source.contains(n))
             .collect())
@@ -423,7 +424,7 @@ impl Action for CleanUpAction {
             );
             return Ok(());
         }
-        for name in listdir(&self.target_dir)? {
+        for name in listdir_os(&self.target_dir)? {
             let p = self.target_dir.join(name);
             if is_symlink(&p) || !p.is_dir() {
                 fs::remove_file(&p)?;
@@ -461,8 +462,11 @@ mod tests {
             dest_dir: t.path().join("d"),
             manifest_dir: Some(man),
         };
-        let deps: Vec<String> = dm.dependencies().unwrap().into_iter().collect();
-        assert_eq!(deps, vec!["extra".to_string(), "node_modules".to_string()]);
+        let deps: Vec<OsString> = dm.dependencies().unwrap().into_iter().collect();
+        assert_eq!(
+            deps,
+            vec![OsString::from("extra"), OsString::from("node_modules")]
+        );
     }
 
     #[test]
@@ -476,7 +480,7 @@ mod tests {
         .execute()
         .unwrap();
         assert!(t.path().join("x").is_dir());
-        assert!(listdir(&t.path().join("x")).unwrap().is_empty());
+        assert!(listdir_os(&t.path().join("x")).unwrap().is_empty());
         // missing dir is a no-op
         CleanUpAction {
             target_dir: t.path().join("nope"),

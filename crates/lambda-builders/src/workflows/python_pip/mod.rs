@@ -243,7 +243,7 @@ impl Action for PythonCreateParentPackagesAction {
             return Ok(());
         }
         fs::create_dir_all(&target)?;
-        let mut names = crate::utils::listdir(&self.source_dir)?;
+        let mut names = crate::utils::listdir_os(&self.source_dir)?;
         names.sort();
         for name in names {
             let at = self.dest_dir.join(&name);

@@ -1,6 +1,7 @@
 //! File-system and process helpers. Upstream: `aws_lambda_builders/utils.py`.
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -60,16 +61,18 @@ pub fn fnmatch(name: &str, pattern: &str) -> bool {
     rec(&n, &p)
 }
 
-/// `shutil.ignore_patterns(*patterns)` applied to one directory listing.
-pub fn ignored_names(names: &[String], patterns: &[String]) -> HashSet<String> {
-    names
-        .iter()
-        .filter(|n| patterns.iter().any(|p| fnmatch(n, p)))
-        .cloned()
+/// `os.listdir` keeping names as raw `OsString`s (Python round-trips non-UTF-8 names through
+/// surrogateescape), in directory order. Use this wherever a name is joined back into a path.
+pub fn listdir_os(path: &Path) -> io::Result<Vec<OsString>> {
+    fs::read_dir(path)?
+        .map(|e| e.map(|e| e.file_name()))
         .collect()
 }
 
 /// `os.listdir` as UTF-8-lossy names, in directory order.
+///
+/// shortcut: a non-UTF-8 name becomes a path that does not exist; only the pip packager's name
+/// parsing (wheel/sdist file names) uses this. Switch it to [`listdir_os`] if that ever matters.
 pub fn listdir(path: &Path) -> io::Result<Vec<String>> {
     let mut out = Vec::new();
     for e in fs::read_dir(path)? {
@@ -162,15 +165,16 @@ pub fn copytree(
         fs::create_dir_all(destination)?;
         copystat(source, destination);
     }
-    let names = listdir(source)?;
-    let ignored = ignored_names(&names, excludes);
-    for name in &names {
-        if ignored.contains(name) {
-            debug!("File ({name}) is in ignored set, skipping it");
+    for name in listdir_os(source)? {
+        // Patterns are matched on the lossy form; a U+FFFD never equals a pattern literal, just as
+        // a surrogate escape does not upstream.
+        let lossy = name.to_string_lossy();
+        if excludes.iter().any(|p| fnmatch(&lossy, p)) {
+            debug!("File ({lossy}) is in ignored set, skipping it");
             continue;
         }
-        let new_source = source.join(name);
-        let new_destination = destination.join(name);
+        let new_source = source.join(&name);
+        let new_destination = destination.join(&name);
         if is_symlink(&new_source) && maintain_symlinks {
             let linkto = fs::read_link(&new_source)?;
             create_symlink_or_copy(&linkto, &new_destination)?;
@@ -523,6 +527,27 @@ mod tests {
             !shared.join("f").exists(),
             "nothing written through the link"
         );
+    }
+
+    /// M4: non-UTF-8 names survive copy and cleanup.
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_names_are_copied_and_cleaned() {
+        use std::os::unix::ffi::OsStrExt;
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("src");
+        let bad = std::ffi::OsStr::from_bytes(b"bad\xff.js");
+        fs::create_dir_all(src.join(bad)).unwrap();
+        fs::write(src.join(bad).join(bad), "x").unwrap();
+        let dst = t.path().join("dst");
+        copytree(&src, &dst, &["*.pyc".into()], false).unwrap();
+        assert_eq!(fs::read(dst.join(bad).join(bad)).unwrap(), b"x");
+        assert_eq!(listdir_os(&dst).unwrap(), vec![bad.to_os_string()]);
+        crate::actions::Action::execute(&crate::actions::CleanUpAction {
+            target_dir: dst.clone(),
+        })
+        .unwrap();
+        assert!(listdir_os(&dst).unwrap().is_empty());
     }
 
     #[test]
