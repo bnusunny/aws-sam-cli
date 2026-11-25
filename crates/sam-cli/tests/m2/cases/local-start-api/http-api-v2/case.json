@@ -1,0 +1,62 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/items/9?a=1&a=2&b=",
+        "headers": {
+          "Cookie": "k1=v1; k2=v2",
+          "X-Hdr": "h"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/plain",
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": "hi"
+      }
+    ],
+    "ignore_headers": [
+      "connection",
+      "etag",
+      "last-modified"
+    ]
+  },
+  "normalize": [
+    [
+      "\\\\\"requestId\\\\\": \\\\\"[0-9a-f-]{36}\\\\\"",
+      "\\\"requestId\\\": \\\"<ID>\\\""
+    ],
+    [
+      "\"requestId\": \"[0-9a-f-]{36}\"",
+      "\"requestId\": \"<ID>\""
+    ],
+    [
+      "\"requestTimeEpoch\": \\d+",
+      "\"requestTimeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"timeEpoch\": \\d+",
+      "\"timeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"(requestTime|time)\": \"[^\"]+\"",
+      "\"$1\": \"<RTIME>\""
+    ],
+    [
+      "\"X-Forwarded-Port\": (\\[?)\"\\d+\"",
+      "\"X-Forwarded-Port\": $1\"<PORT>\""
+    ]
+  ],
+  "note": "Recorded from Python sam 1.174.1 with make m2-oracle-docker FILTER=local-start-api. stderr holds container logs with timings and is not compared."
+}

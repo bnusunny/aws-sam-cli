@@ -83,8 +83,24 @@ impl Case {
     }
 }
 
-/// Every case, sorted by id. The command is the case's parent directory name with `-` as
-/// the separator (`local-invoke` -> `local invoke`).
+/// The command path of a case group directory: `-` separates words (`local-invoke` ->
+/// `local invoke`) except inside hyphenated command names (`local-start-api` ->
+/// `local start-api`).
+pub fn command_of(group: &str) -> String {
+    let mut cmd = group.replace('-', " ");
+    for w in [
+        "start api",
+        "start lambda",
+        "generate event",
+        "test event",
+        "stack outputs",
+    ] {
+        cmd = cmd.replace(w, &w.replace(' ', "-"));
+    }
+    cmd
+}
+
+/// Every case, sorted by id (see [`command_of`] for the command).
 pub fn cases() -> Vec<Case> {
     let mut out = Vec::new();
     let Ok(groups) = std::fs::read_dir(cases_dir()) else {
@@ -104,7 +120,7 @@ pub fn cases() -> Vec<Case> {
                 .unwrap_or_else(|e| panic!("{}: {e}", spec_path.display()));
             out.push(Case {
                 id: format!("{gname}/{}", c.file_name().to_string_lossy()),
-                command: gname.replace('-', " "),
+                command: command_of(&gname),
                 dir: c.path(),
                 spec,
             });
@@ -275,7 +291,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .collect();
         result["responses"] = Value::Array(rs);
     }
-    if let Some(f) = &fake {
+    // Only cases that asked for the fake record its state (Docker cases start it on the
+    // Python side for safety alone).
+    if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
     }
     Ok(result)

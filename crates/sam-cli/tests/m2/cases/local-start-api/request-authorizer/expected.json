@@ -1,0 +1,30 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1246",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Connection\": \"close\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\", \"X-Token\": \"allow\"}, \"httpMethod\": \"GET\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Connection\": [\"close\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"], \"X-Token\": [\"allow\"]}, \"multiValueQueryStringParameters\": null, \"path\": \"/secure\", \"pathParameters\": null, \"queryStringParameters\": null, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"authorizer\": {\"principalId\": \"user-1\", \"who\": \"tester\"}, \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"GET\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/secure\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/secure\", \"stage\": \"dev\"}, \"resource\": \"/secure\", \"stageVariables\": null}"
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "61",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"User is not authorized to access this resource\"}\n"
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-length": "27",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Unauthorized\"}\n"
+    }
+  ]
+}

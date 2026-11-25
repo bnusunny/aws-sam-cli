@@ -1,0 +1,31 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/img",
+        "headers": {
+          "Accept": "image/png"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/img"
+      }
+    ],
+    "ignore_headers": [
+      "connection",
+      "etag",
+      "last-modified"
+    ]
+  },
+  "note": "Recorded from Python sam 1.174.1 with make m2-oracle-docker FILTER=local-start-api. stderr holds container logs with timings and is not compared."
+}

@@ -1,0 +1,32 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-headers": "Content-Type,X-Token",
+        "access-control-allow-methods": "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT",
+        "access-control-allow-origin": "https://example.com",
+        "access-control-max-age": "600",
+        "content-length": "0",
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": ""
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-headers": "Content-Type,X-Token",
+        "access-control-allow-methods": "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT",
+        "access-control-allow-origin": "https://example.com",
+        "access-control-max-age": "600",
+        "content-length": "26",
+        "content-type": "application/json",
+        "x-custom": "yes",
+        "x-multi": "a\nb"
+      },
+      "body": "{\"message\": \"hello world\"}"
+    }
+  ]
+}

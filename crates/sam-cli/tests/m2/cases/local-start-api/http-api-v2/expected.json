@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "870",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": \"\", \"cookies\": [\"k1=v1\", \"k2=v2\"], \"headers\": {\"Connection\": \"close\", \"Cookie\": \"k1=v1; k2=v2\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\", \"X-Hdr\": \"h\"}, \"isBase64Encoded\": false, \"pathParameters\": {\"id\": \"9\"}, \"queryStringParameters\": {\"a\": \"1,2\", \"b\": \"\"}, \"rawPath\": \"/items/9\", \"rawQueryString\": \"a=1&a=2&b=\", \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"domainName\": \"localhost\", \"domainPrefix\": \"localhost\", \"http\": {\"method\": \"GET\", \"path\": \"/items/9\", \"protocol\": \"HTTP/1.1\", \"sourceIp\": \"127.0.0.1\", \"userAgent\": \"Custom User Agent String\"}, \"requestId\": \"<ID>\", \"routeKey\": \"GET /items/{id}\", \"stage\": \"$default\", \"time\": \"<RTIME>\", \"timeEpoch\": <EPOCH>}, \"routeKey\": \"GET /items/{id}\", \"stageVariables\": null, \"version\": \"2.0\"}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "33",
+        "content-type": "application/json"
+      },
+      "body": "{\"hello\": \"v2\", \"path\": \"/plain\"}"
+    }
+  ]
+}
