@@ -616,6 +616,24 @@ fn add_connector_metadata(
     }
 }
 
+/// `SamConnector.from_dict(logical_id, connector_dict).to_cloudformation(**kwargs)`, for
+/// the connectors other SAM resources generate (GraphQLApi).
+pub fn translate_dict(
+    logical_id: &str,
+    dict: &Map<String, Value>,
+    ctx: &mut Ctx<'_>,
+) -> TResult<Vec<CfnResource>> {
+    model::validate_logical_id(logical_id)?;
+    model::validate_resource_dict(logical_id, RESOURCE_TYPE, dict)?;
+    let props = dict
+        .get("Properties")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut parsed = model::assign_and_validate(logical_id, RESOURCE_TYPE, PROPS, &props, dict)?;
+    translate(&mut parsed, ctx)
+}
+
 // ---------------------------------------------------------------------------------------
 // Embedded connectors
 
