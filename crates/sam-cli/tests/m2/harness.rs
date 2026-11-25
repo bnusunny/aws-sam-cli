@@ -248,8 +248,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Side::Python { upstream } => {
             let mut c = Command::new("python3");
             c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
-            if let Some(f) = &fake {
-                c.args(["--endpoint", &f.endpoint()]);
+            // Every AWS call goes to the fake; a case without one gets a closed loopback
+            // port. This matters for Docker cases, which oracle_docker.sh records outside
+            // the netns: a stray call (STS for AccountId) must never reach real AWS.
+            match &fake {
+                Some(f) => {
+                    c.args(["--endpoint", &f.endpoint()]);
+                }
+                None if case.docker() => {
+                    c.args(["--endpoint", "http://127.0.0.1:9"]);
+                }
+                None => {}
             }
             if let Some(cfg) = case.spec["aws_config"].as_str() {
                 c.arg("--aws-config").arg(cwd.join(cfg));
