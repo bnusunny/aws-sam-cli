@@ -1,0 +1,29 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop656": [
+    "Svc",
+    [],
+    {
+     "${Svc}Loop656R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       }
+      }
+     },
+     "${Svc}Loop656R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 1.5
+      }
+     }
+    }
+   ]
+  }
+ }
+}

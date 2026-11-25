@@ -1,0 +1,132 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Statica": {
+    "Type": "AWS::SQS::Queue"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       1,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     }
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Fn::ForEach::Loop2": [
+    "Svc",
+    [
+     "a"
+    ],
+    {
+     "Static${Svc}": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop380": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop380R0": {
+      "Value": {
+       "Fn::Length": {
+        "Fn::Split": [
+         "-",
+         "a-b-c"
+        ]
+       }
+      }
+     },
+     "${Name}Loop380R1": {
+      "Value": 61
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "a b"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "c"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "b",
+     -0.0
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,265 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop724": [
+    "Item",
+    [
+     3
+    ],
+    {
+     "${Item}Loop724R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          "my_item",
+          28,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "${Item}Loop724R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "&{Item}",
+       "P1": "${Item}-suffix"
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop755": [
+      "ItemN",
+      [
+       "d",
+       "c",
+       "a"
+      ],
+      {
+       "${ItemN}Loop755R0${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "SomeResource"
+         },
+         "P1": {
+          "Ref": "P2"
+         }
+        },
+        "Condition": "C1"
+       },
+       "Fn::ForEach::Loop497": [
+        "Env",
+        [
+         "a"
+        ],
+        {
+         "${Env}Loop497R0${Item}${ItemN}": {
+          "Type": "AWS::SQS::Queue",
+          "Properties": {
+           "P0": false,
+           "P1": "a",
+           "P2": {
+            "Fn::Base64": "hello"
+           },
+           "Fn::ForEach::PropX": [
+            "X",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${X}": {
+              "Fn::ToJsonString": {
+               "k": false,
+               "n": [
+                1,
+                2.5,
+                null,
+                true
+               ],
+               "att": {
+                "Fn::GetAtt": [
+                 "Res",
+                 "Arn"
+                ]
+               }
+              }
+             }
+            }
+           ]
+          },
+          "DeletionPolicy": "Retain"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": 1e+20,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "ref": {
+        "Ref": "AWS::Region"
+       }
+      }
+     },
+     "P1": {
+      "Ref": "SomeResource"
+     }
+    },
+    "DeletionPolicy": "Retain",
+    "Condition": "C2"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Select": [
+       1.5,
+       [
+        "a",
+        "b"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop254": [
+    "Item",
+    {
+     "Fn::If": [
+      "C3",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop254R0": {
+      "Value": "b"
+     },
+     "${Item}Loop254R1": {
+      "Value": [
+       "é",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": "x-y",
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ],
+      "ref": {
+       "Ref": "P8"
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P4": {
+    "Type": "String"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P6": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P7": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P8": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P3"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "Prod",
+     "1"
+    ]
+   },
+   "C3": {
+    "Fn::Not": [
+     {
+      "Condition": "C2"
+     }
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P4": "prod"
+ }
+}

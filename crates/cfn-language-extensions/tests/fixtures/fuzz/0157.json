@@ -1,0 +1,121 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop900": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop900R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": true
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       ",",
+       [
+        true,
+        "q\"t",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Base64": "hello"
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop512": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop512R0": {
+      "Value": "a b"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Prod"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop602": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Item}Loop602R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     },
+     "${Item}Loop602R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

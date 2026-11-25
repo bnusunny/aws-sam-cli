@@ -1,0 +1,143 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop892": [
+    "Env",
+    [
+     false,
+     2
+    ],
+    {
+     "${Env}Loop892R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": 37
+         }
+        ]
+       },
+       "P2": {
+        "Fn::Join": [
+         "-",
+         [
+          "Orders",
+          3.25,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::Base64": "é"
+         }
+        }
+       ]
+      },
+      "DeletionPolicy": "Retain",
+      "Condition": "C0"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop15": [
+    "Name",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop15R0": {
+      "Value": {
+       "Fn::Select": [
+        "1",
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": 1e+20
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "Orders",
+     "it's"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

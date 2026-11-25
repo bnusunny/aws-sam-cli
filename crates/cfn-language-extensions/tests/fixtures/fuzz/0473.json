@@ -1,0 +1,50 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop993": "str",
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

@@ -1,0 +1,238 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop834": [
+    "Item",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop834R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P2": {
+        "Ref": "Item"
+       }
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop956": [
+      "Svc",
+      {
+       "Fn::Split": [
+        ",",
+        "a,b,c"
+       ]
+      },
+      {
+       "${Svc}Loop956R0${Item}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "${Svc}Loop956R1${Item}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         }
+        },
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C1"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop361": [
+    "X",
+    [
+     10
+    ],
+    {
+     "${X}Loop361R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "&{X}",
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": true,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${X}"
+        }
+       },
+       "P2": {
+        "Fn::Join": [
+         "-",
+         [
+          93,
+          "it's",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Join": [
+       ",",
+       [
+        false,
+        "q\"t",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P2": "x-y"
+    },
+    "Condition": "C3"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop913": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop913R0": {
+      "Value": {
+       "Fn::Join": [
+        "",
+        [
+         12,
+         true,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": [
+     -0.0,
+     {
+      "Ref": "AWS::NoValue"
+     },
+     null
+    ]
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "dev"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Alpha"
+  ]
+ }
+}

@@ -1,0 +1,269 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop77": [
+    "Env",
+    [
+     2,
+     1
+    ],
+    {
+     "${Env}Loop77R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": "Prod",
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": "é"
+         }
+        ]
+       }
+      }
+     },
+     "${Env}Loop77R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M1",
+         "Orders",
+         "Size",
+         {
+          "DefaultValue": 3.25
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop885": [
+      "Name",
+      [
+       false
+      ],
+      {
+       "${Name}Loop885R0${Env}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": [
+          3.25,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P1": "${Name}-suffix",
+         "P2": {
+          "Fn::If": [
+           "C0",
+           "my_item",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        },
+        "Condition": "C1"
+       },
+       "Fn::ForEach::Loop901": [
+        "Item",
+        [
+         false
+        ],
+        {
+         "${Item}Loop901R0${Env}${Name}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Select": [
+             1,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           },
+           "P1": {
+            "Fn::Length": {
+             "Fn::Split": [
+              "-",
+              "a-b-c"
+             ]
+            }
+           },
+           "P2": [
+            3.25,
+            {
+             "Ref": "AWS::NoValue"
+            },
+            null
+           ],
+           "Fn::ForEach::PropX": [
+            "X",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${X}": [
+              98,
+              {
+               "Ref": "AWS::NoValue"
+              },
+              null
+             ]
+            }
+           ]
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop61": [
+    "Name",
+    [
+     "A",
+     2,
+     false
+    ],
+    {
+     "${Name}Loop61R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M2",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": true
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "b,c,a"
+ }
+}

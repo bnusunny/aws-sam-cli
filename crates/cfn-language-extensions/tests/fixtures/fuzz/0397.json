@@ -1,0 +1,123 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop527": [
+    "X",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${X}Loop527R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": 81,
+       "P1": {
+        "Fn::Base64": "é"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "Fn::ForEach::Loop132": [
+      "Item",
+      [
+       "Ünï"
+      ],
+      {
+       "${Item}Loop132R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "1"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop836": [
+    "Name",
+    [
+     false,
+     true
+    ],
+    {
+     "${Name}Loop836R0": {
+      "Value": {
+       "Fn::If": [
+        "C0",
+        2.0,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     },
+     "${Name}Loop836R1": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Missing",
+        "Size",
+        {
+         "DefaultValue": 0.1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "a"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c",
+     "Alpha",
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "my_item",
+     -0.0
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

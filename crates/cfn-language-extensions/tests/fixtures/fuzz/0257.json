@@ -1,0 +1,172 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop515": [
+    "Env",
+    [
+     "b",
+     "c"
+    ],
+    {
+     "${Env}Loop515R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Size",
+         {
+          "DefaultValue": "x-y"
+         }
+        ]
+       },
+       "P1": {
+        "Ref": "Env"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop185": [
+    "Svc",
+    [
+     "b"
+    ],
+    {
+     "${Svc}Loop185R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "Ünï",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Svc}"
+        }
+       },
+       "P1": {
+        "Fn::Join": [
+         "",
+         [
+          "a",
+          "a b",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "${Svc}Loop185R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       },
+       "P1": "${Svc}-suffix",
+       "P2": {
+        "Ref": "Svc"
+       }
+      }
+     },
+     "Fn::ForEach::Loop929": [
+      "Item",
+      [
+       "c",
+       "b",
+       "d"
+      ],
+      {
+       "${Item}Loop929R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "Svc"
+         },
+         "P1": "${Svc}-suffix"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop628": [
+    "Env",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Env}Loop628R0": {
+      "Value": [
+       true,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "it's"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "c"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ }
+}

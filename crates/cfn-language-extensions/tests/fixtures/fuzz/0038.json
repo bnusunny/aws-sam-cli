@@ -1,0 +1,114 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Statica": {
+    "Type": "AWS::SQS::Queue"
+   },
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": "my_item",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     },
+     "P1": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    }
+   },
+   "Fn::ForEach::Loop873": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop873R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "&{Name}"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop157": [
+    "Env",
+    [
+     "a"
+    ],
+    {
+     "Static${Env}": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "Alpha"
+  ]
+ }
+}

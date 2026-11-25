@@ -1,0 +1,376 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop88": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop88R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": {
+        "Fn::Length": [
+         "Orders"
+        ]
+       },
+       "P2": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop73": [
+    "Env",
+    [
+     "b"
+    ],
+    {
+     "${Env}Loop73R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          17,
+          "Ünï",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Size",
+         {
+          "DefaultValue": 48
+         }
+        ]
+       }
+      }
+     },
+     "${Env}Loop73R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": -0.0,
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P2": 92
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop559": [
+      "Item",
+      {
+       "Fn::FindInMap": [
+        "M4",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${Item}Loop559R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C0",
+           true,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         },
+         "P2": {
+          "Fn::Base64": "hello"
+         }
+        }
+       },
+       "${Item}Loop559R1${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M1",
+           "Missing",
+           "Other",
+           {
+            "DefaultValue": "1"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         }
+        }
+       },
+       "Fn::ForEach::Loop808": [
+        "X",
+        {
+         "Fn::If": [
+          "C1",
+          [
+           "a",
+           "b"
+          ],
+          [
+           "c"
+          ]
+         ]
+        },
+        {
+         "${X}Loop808R0${Env}${Item}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M2",
+             "Users",
+             "Other",
+             {
+              "DefaultValue": 0.1
+             }
+            ]
+           },
+           "P1": {
+            "Fn::Select": [
+             0,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           }
+          },
+          "DeletionPolicy": "Retain"
+         },
+         "${X}Loop808R1${Env}${Item}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M3",
+             "Orders",
+             "Other",
+             {
+              "DefaultValue": 40
+             }
+            ]
+           },
+           "P1": {
+            "Ref": "P3"
+           },
+           "P2": {
+            "Fn::Select": [
+             1,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "a"
+    ]
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta, a"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P4"
+     },
+     "prod"
+    ]
+   },
+   "Fn::ForEach::Loop71": [
+    "X",
+    [],
+    {
+     "${X}Loop71R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M3": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M4": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

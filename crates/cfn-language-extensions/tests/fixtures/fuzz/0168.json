@@ -1,0 +1,258 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop466": [
+    "Env",
+    [],
+    {
+     "${Env}Loop466R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": -1
+         }
+        ]
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": "it's"
+         }
+        ]
+       }
+      }
+     },
+     "${Env}Loop466R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": true,
+       "P1": {
+        "Fn::FindInMap": [
+         "M2",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": 1e+20
+         }
+        ]
+       },
+       "P2": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop987": [
+      "Svc",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Svc}Loop987R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "it's",
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         }
+        }
+       },
+       "${Svc}Loop987R1${Env}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           "",
+           [
+            33,
+            87,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": true
+        },
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop868": [
+    "Svc",
+    [
+     true
+    ],
+    {
+     "${Svc}Loop868R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          "Users",
+          "Prod",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": "a b",
+     "P1": {
+      "Fn::ToJsonString": {
+       "k": 35,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "ref": {
+        "Ref": "P2"
+       }
+      }
+     }
+    },
+    "DeletionPolicy": "Retain"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a",
+     "c"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

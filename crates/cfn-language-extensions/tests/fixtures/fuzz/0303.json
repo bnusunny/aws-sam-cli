@@ -1,0 +1,79 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop218": [
+    "Env",
+    [
+     "a"
+    ],
+    {
+     "${Env}Loop218R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": -0.0
+         }
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${Env}Loop218R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "Env"
+       },
+       "P1": [
+        "b",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P2": "${Env}-suffix"
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

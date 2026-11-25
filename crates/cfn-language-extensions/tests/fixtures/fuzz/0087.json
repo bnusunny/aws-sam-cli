@@ -1,0 +1,119 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop616": [
+    "Name",
+    [],
+    {
+     "${Name}Loop616R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         }
+        }
+       ]
+      }
+     },
+     "${Name}Loop616R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "q\"t",
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "a",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "P1"
+         }
+        }
+       },
+       "P2": {
+        "Fn::Join": [
+         ",",
+         [
+          31,
+          62,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     }
+    }
+   ],
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "F": {
+      "Fn::FindInMap": [
+       "NoMap",
+       "a",
+       "b"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b,c,Alpha"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ }
+}

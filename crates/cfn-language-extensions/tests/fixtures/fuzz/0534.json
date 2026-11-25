@@ -1,0 +1,174 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop853": [
+    "X",
+    {
+     "Fn::ImportValue": "Exported"
+    },
+    {
+     "${X}Loop853R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "a",
+          "true",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Ref": "P0"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop69": [
+    "X",
+    [
+     "c",
+     "a"
+    ],
+    {
+     "${X}Loop69R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Missing",
+        "Size",
+        {
+         "DefaultValue": 15
+        }
+       ]
+      }
+     },
+     "${X}Loop69R1": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M1",
+        "Missing",
+        "Other",
+        {
+         "DefaultValue": "x-y"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      "a",
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 3
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     true,
+     false
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop291": [
+    "Name",
+    [
+     1.5
+    ],
+    {
+     "${Name}Loop291R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop291R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

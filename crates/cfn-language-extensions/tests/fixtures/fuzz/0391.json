@@ -1,0 +1,241 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop983": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Env}Loop983R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": false
+         }
+        ]
+       },
+       "P1": "&{Env}",
+       "P2": "${Env}-suffix"
+      }
+     },
+     "${Env}Loop983R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         false,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::If": [
+         "C1",
+         "1",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop474": [
+      "Name",
+      {
+       "Fn::Split": [
+        ",",
+        "a,b,c"
+       ]
+      },
+      {
+       "${Name}Loop474R0${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "${Name}Loop474R1${Env}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Ref": "P1"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop508": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop508R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": [
+         {
+          "k": false,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "ref": {
+           "Ref": "AWS::AccountId"
+          },
+          "id": "${Name}"
+         },
+         "é",
+         3
+        ]
+       },
+       "P1": {
+        "Ref": "SomeResource"
+       }
+      }
+     },
+     "Fn::ForEach::Loop915": [
+      "Env",
+      [
+       2
+      ],
+      {
+       "${Env}Loop915R0${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Ref": "SomeResource"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": 2.0,
+     "P1": {
+      "Fn::Base64": "é"
+     },
+     "P2": 15
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P4": {
+    "Type": "List<String>"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "it's",
+     "Orders"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P4": [
+   "Alpha"
+  ]
+ }
+}

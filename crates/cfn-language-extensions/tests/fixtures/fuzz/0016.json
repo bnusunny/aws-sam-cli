@@ -1,0 +1,90 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop873": [
+    "X",
+    [],
+    {
+     "${X}Loop873R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": -0.0,
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P2": "${X}-suffix"
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop493": [
+    "X",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${X}Loop493R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::Sub": "${!Literal}"
+       },
+       "P2": "${X}-suffix"
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "N": {
+      "Fn::Length": 3
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha, Beta, b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

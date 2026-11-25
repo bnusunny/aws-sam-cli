@@ -1,0 +1,156 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop307": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop458": [
+    "Env",
+    {
+     "Fn::FindInMap": [
+      "M2",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Env}Loop458R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M1",
+        "Missing",
+        "Size",
+        {
+         "DefaultValue": 62
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": 2.0
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": [
+     "Alpha",
+     "c",
+     "Beta"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": "b,Beta"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop134": [
+    "Item",
+    [
+     true,
+     false
+    ],
+    {
+     "${Item}Loop134R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

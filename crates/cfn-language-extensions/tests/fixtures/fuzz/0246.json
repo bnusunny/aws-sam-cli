@@ -1,0 +1,127 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop975": [
+    "Item",
+    [
+     1.5,
+     false
+    ],
+    {
+     "${Item}Loop975R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          false,
+          "my_item",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": [
+         {
+          "k": 2.0,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ]
+         },
+         "é",
+         3
+        ]
+       },
+       "P2": {
+        "Fn::If": [
+         "C0",
+         true,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop433": [
+      "Name",
+      [
+       3
+      ],
+      {
+       "${Name}Loop433R0${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": 30,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P1"
+           }
+          }
+         },
+         "P1": {
+          "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+         }
+        }
+       },
+       "${Name}Loop433R1${Item}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "hello"
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": true
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     79,
+     45
+    ]
+   }
+  }
+ }
+}

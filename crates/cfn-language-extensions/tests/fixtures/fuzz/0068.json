@@ -1,0 +1,160 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop61": [
+    "Name",
+    [
+     false
+    ],
+    {
+     "${Name}Loop61R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         false,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "${Name}Loop61R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": 13,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         },
+         "id": "${Name}"
+        }
+       },
+       "P1": "q\"t",
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": "Users",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         },
+         "id": "${Name}"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop852": [
+      "Env",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Env}Loop852R0${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C1",
+           0.1,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": "&{Env}",
+         "P2": {
+          "Fn::Sub": "${!Literal}"
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     3.25,
+     "Users"
+    ]
+   },
+   "Fn::ForEach::Loop722": [
+    "X",
+    [
+     "b",
+     "c",
+     "d"
+    ],
+    {
+     "${X}Loop722R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     },
+     "${X}Loop722R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

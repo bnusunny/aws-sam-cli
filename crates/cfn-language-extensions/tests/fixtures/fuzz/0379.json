@@ -1,0 +1,185 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop333": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop333R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "&{Svc}",
+       "Fn::ForEach::PropItem": [
+        "Item",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Item}": {
+          "Fn::FindInMap": [
+           "M0",
+           "Orders",
+           "Other",
+           {
+            "DefaultValue": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop62": [
+      "X",
+      [
+       "x-y",
+       "a"
+      ],
+      {
+       "${X}Loop62R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            "1",
+            "Users",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           "-",
+           [
+            "a b",
+            "x-y",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop4": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Env}Loop4R0": {
+      "Value": {
+       "Fn::Select": [
+        0,
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Base64": {
+      "Ref": "AWS::StackName"
+     }
+    }
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop718": [
+    "X",
+    [
+     "c"
+    ],
+    {
+     "${X}Loop718R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     },
+     "${X}Loop718R1": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

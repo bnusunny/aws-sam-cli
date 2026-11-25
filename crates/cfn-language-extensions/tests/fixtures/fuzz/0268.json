@@ -1,0 +1,128 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop276": [
+    "Item",
+    [
+     "c",
+     "b"
+    ],
+    {
+     "${Item}Loop276R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "Ünï",
+          "é",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "${Item}Loop276R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         45,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": "${Item}-suffix"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     },
+     "P1": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    },
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop331": [
+    "Item",
+    [
+     true
+    ],
+    {
+     "${Item}Loop331R0": {
+      "Value": {
+       "Fn::Select": [
+        0,
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     },
+     "${Item}Loop331R1": {
+      "Value": {
+       "Fn::Base64": "hello"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "AWS::Partition"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P1": "prod"
+ }
+}

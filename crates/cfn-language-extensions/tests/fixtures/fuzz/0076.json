@@ -1,0 +1,73 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop71": [
+    "Env",
+    [
+     false,
+     true
+    ],
+    {
+     "${Env}Loop71R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": []
+       },
+       "P1": {
+        "Ref": "Env"
+       },
+       "P2": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c"
+    ]
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop541": [
+    "X",
+    [
+     3,
+     1,
+     10
+    ],
+    {
+     "${X}Loop541R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     },
+     "${X}Loop541R1": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop635": [
+    "Name",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop635R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "P1": 1e+20,
+       "P2": "&{Name}"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop616": [
+    "X",
+    [
+     false,
+     "A",
+     1.5
+    ],
+    {
+     "${X}Loop616R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       }
+      }
+     }
+    }
+   ],
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Split": [
+       "",
+       "abc"
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop340": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop340R0": {
+      "Value": "a"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      "my_item",
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a",
+     "c",
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  }
+ }
+}

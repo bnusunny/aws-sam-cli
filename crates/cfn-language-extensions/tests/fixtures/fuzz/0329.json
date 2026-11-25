@@ -1,0 +1,213 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop125": [
+    "X",
+    [
+     2
+    ],
+    {
+     "${X}Loop125R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": 0.1
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop734": [
+    "X",
+    [
+     "Prod",
+     "true"
+    ],
+    {
+     "${X}Loop734R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "it's",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "P2": "&{X}"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": "it's",
+     "P1": {
+      "Fn::Length": [
+       true,
+       false
+      ]
+     },
+     "P2": {
+      "Fn::Join": [
+       "",
+       [
+        "q\"t",
+        true,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "Fn::ForEach::PropItem": [
+      "Item",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Item}": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": true
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "DeletionPolicy": {
+     "Ref": "P2"
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop865": [
+    "Name",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop865R0": {
+      "Value": [
+       "Orders",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${Name}Loop865R1": {
+      "Value": {
+       "Fn::Length": {
+        "Ref": "AWS::NotificationARNs"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": 70,
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ],
+      "ref": {
+       "Ref": "AWS::AccountId"
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P3"
+     },
+     "dev"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "b",
+   "a"
+  ],
+  "P2": "prod",
+  "P3": "prod"
+ }
+}

@@ -1,0 +1,128 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop134": [
+    "Item",
+    [
+     false
+    ],
+    {
+     "${Item}Loop134R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${Item}Loop134R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": {
+        "Fn::Sub": "x-${Res.Arn}"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop278": [
+    "Name",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Name}Loop278R0": {
+      "Value": {
+       "Fn::If": [
+        "C0",
+        "it's",
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "x-y"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     2,
+     "q\"t"
+    ]
+   },
+   "Fn::ForEach::Loop477": [
+    "Item",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop477R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P1": "prod",
+  "P2": "prod"
+ }
+}

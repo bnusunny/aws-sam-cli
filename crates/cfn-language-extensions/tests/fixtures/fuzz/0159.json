@@ -1,0 +1,175 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop906": [
+    "X",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${X}Loop906R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "my_item"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop866": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop866R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": 1.5,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop429": [
+      "X",
+      [],
+      {
+       "${X}Loop429R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": [
+          true,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P1": {
+          "Fn::Length": {
+           "Ref": "P0"
+          }
+         }
+        },
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop569": [
+    "Svc",
+    [
+     "d"
+    ],
+    {
+     "${Svc}Loop569R0": {
+      "Value": [
+       false,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${Svc}Loop569R1": {
+      "Value": {
+       "Fn::Join": [
+        "-",
+        [
+         0.1,
+         3.25,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": "true",
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     34,
+     1.5
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

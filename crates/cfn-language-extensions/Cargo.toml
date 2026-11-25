@@ -1,0 +1,21 @@
+[package]
+name = "cfn-language-extensions"
+description = "Local expansion of the AWS::LanguageExtensions transform (Fn::ForEach, Fn::Length, Fn::ToJsonString, Fn::FindInMap DefaultValue, intrinsic resource policies)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sam-template.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

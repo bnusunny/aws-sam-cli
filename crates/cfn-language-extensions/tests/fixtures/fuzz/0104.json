@@ -1,0 +1,277 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop965": [
+    null,
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop965R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": [
+        90,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "${X}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop468": [
+      "Item",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Item}Loop468R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           "",
+           [
+            -0.0,
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           "-",
+           [
+            "it's",
+            1e+20,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": {
+          "Ref": "P0"
+         },
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": "${Name}-suffix"
+          }
+         ]
+        },
+        "UpdateReplacePolicy": "Delete"
+       },
+       "${Item}Loop468R1${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Users",
+           "Size",
+           {
+            "DefaultValue": 1e+20
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         },
+         "P2": {
+          "Fn::Join": [
+           "-",
+           [
+            31,
+            3.25,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        },
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop594": [
+    "Name",
+    {
+     "Fn::If": [
+      "C3",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop594R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "&{Name}",
+       "P1": [
+        "Ünï",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "${Name}Loop594R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       }
+      },
+      "Condition": "C2"
+     },
+     "Fn::ForEach::Loop571": [
+      "NameN",
+      {
+       "Fn::Split": [
+        ",",
+        "a,b,c"
+       ]
+      },
+      {
+       "${NameN}Loop571R0${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "Prod"
+        },
+        "DeletionPolicy": "Retain"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": "a",
+     "P1": "q\"t"
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "b, a"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Equals": [
+     {
+      "Ref": "P4"
+     },
+     "dev"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

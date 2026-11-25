@@ -1,0 +1,249 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop13": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop13R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": [
+         {
+          "k": "Ünï",
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "ref": {
+           "Ref": "AWS::AccountId"
+          },
+          "att": {
+           "Fn::GetAtt": [
+            "Res",
+            "Arn"
+           ]
+          },
+          "id": "${Name}"
+         },
+         "é",
+         3
+        ]
+       },
+       "P1": "a b"
+      }
+     },
+     "${Name}Loop13R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "-",
+         [
+          "x-y",
+          "my_item",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop422": [
+    "X",
+    [
+     2,
+     "A"
+    ],
+    {
+     "${X}Loop422R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         "my_item",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop808": [
+      "Item",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Item}Loop808R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "a b",
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": -0.0,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::Region"
+           }
+          }
+         }
+        }
+       },
+       "Fn::ForEach::Loop307": [
+        "Name",
+        {
+         "Fn::Split": [
+          ",",
+          "p,q"
+         ]
+        },
+        {
+         "${Name}Loop307R0${X}${Item}": {
+          "Type": "AWS::SQS::Queue",
+          "Properties": {
+           "P0": {
+            "Fn::Sub": "${!Literal}"
+           },
+           "Fn::ForEach::PropEnv": [
+            "Env",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${Env}": {
+              "Ref": "AWS::Partition"
+             }
+            }
+           ]
+          }
+         },
+         "${Name}Loop307R1${X}${Item}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": {
+             "Ref": "AWS::StackName"
+            }
+           },
+           "P1": {
+            "Fn::Length": {
+             "Ref": "P3"
+            }
+           },
+           "Fn::ForEach::PropEnv": [
+            "Env",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${Env}": false
+            }
+           ]
+          },
+          "DeletionPolicy": {
+           "Ref": "P4"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Ref": "SomeResource"
+     },
+     "P1": {
+      "Fn::ToJsonString": {
+       "k": "a",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     }
+    },
+    "DeletionPolicy": "Retain"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": "a, c, Beta"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P6": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

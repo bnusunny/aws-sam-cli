@@ -1,0 +1,78 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop959": [
+    "X",
+    [
+     "ok",
+     {
+      "Fn::ImportValue": "x"
+     }
+    ],
+    {
+     "${X}Loop959R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "&{X}"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     },
+     "P1": true,
+     "Fn::ForEach::PropEnv": [
+      "Env",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Env}": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": "Ünï"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

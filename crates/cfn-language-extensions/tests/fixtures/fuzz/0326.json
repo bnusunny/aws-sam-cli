@@ -1,0 +1,156 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop94": [
+    "Name",
+    [],
+    {
+     "${Name}Loop94R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P2": {
+        "Fn::Base64": "hello"
+       }
+      },
+      "Condition": "C0"
+     },
+     "${Name}Loop94R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "&{Name}",
+       "P1": [
+        false,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P2": {
+        "Fn::Sub": "x-${Res.Arn}"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Ref": "AWS::URLSuffix"
+     },
+     "P1": {
+      "Fn::ToJsonString": {
+       "k": false,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     },
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Fn::Base64": "é"
+       }
+      }
+     ]
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Bad": "string-resource"
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop449": [
+    "Env",
+    [],
+    {
+     "${Env}Loop449R0": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Res",
+        "Arn"
+       ]
+      }
+     },
+     "${Env}Loop449R1": {
+      "Value": {
+       "Ref": "P1"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Base64": "é"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "a"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     1e+20,
+     -0.0
+    ]
+   },
+   "Fn::ForEach::Loop403": [
+    "Env",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Env}Loop403R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     },
+     "${Env}Loop403R1": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}
