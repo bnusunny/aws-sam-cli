@@ -1,0 +1,11 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Resources:
+  Fn::ForEach::Sms:
+  - Name
+  - [alpha, beta]
+  - ${Name}Sm:
+      Type: AWS::Serverless::StateMachine
+      Properties:
+        DefinitionUri: sm/${Name}.asl.json
+        Policies: []
