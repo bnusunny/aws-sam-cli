@@ -466,7 +466,8 @@ fn generate_resources(
         ("Destination.Qualifier", d.qualifier.as_ref()),
     ];
     let props = profile_replace(props, &replacements).map_err(|e| err(id, &e))?;
-    // `verify_profile_variables_replaced` raises a bare ValueError upstream (a crash).
+    // shortcut: `verify_profile_variables_replaced` raises a bare ValueError upstream (a
+    // crash); sam-rs fails as NotImplemented. No shipped profile reaches it.
     let dumped = sam_template::pyjson::dumps(&props, &sam_template::pyjson::DumpOptions::default());
     if let Some(m) = UNREPLACED.find(&dumped) {
         return Err(Error::NotImplemented(format!(
