@@ -5,8 +5,12 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
+mod docs;
+mod init;
 mod local_invoke;
 mod package;
+mod pipeline_bootstrap;
+mod pipeline_init;
 mod validate;
 
 pub mod types;
@@ -136,6 +140,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
+        ["init"] => init::run(inv).await,
+        ["docs"] => docs::run(inv).await,
+        ["pipeline", "bootstrap"] => pipeline_bootstrap::run(inv).await,
+        ["pipeline", "init"] => pipeline_init::run(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")
