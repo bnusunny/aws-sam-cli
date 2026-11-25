@@ -631,6 +631,7 @@ dependencies = [
  "sam-template",
  "sam-translator",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",

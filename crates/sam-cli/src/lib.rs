@@ -1,0 +1,170 @@
+//! The `sam` command-line interface: the upstream command table, the clap tree built from
+//! it, samconfig precedence, and dispatch.
+
+pub mod cli;
+pub mod commands;
+pub mod params;
+pub mod spec;
+mod spec_data;
+
+use std::ffi::OsString;
+
+use clap::ArgMatches;
+use sam_common::telemetry;
+
+use params::{ParamsError, ResolveOptions};
+
+/// Parsed command line: the leaf's spec and its clap matches (with the whole command, for
+/// error rendering), or a group / root invocation.
+pub enum Parsed {
+    Leaf {
+        spec: &'static spec::CommandSpec,
+        command: clap::Command,
+        matches: ArgMatches,
+    },
+    /// A group invoked without a subcommand: upstream prints its help and exits 0.
+    Group(clap::Command),
+    Version,
+    Info,
+}
+
+/// Parses `argv` (including the binary name) against the full tree.
+pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
+    let argv = cli::rewrite_multi_char_shorts(argv);
+    let mut root = cli::build();
+    let matches = root.try_get_matches_from_mut(argv)?;
+    if matches.get_flag("version") {
+        return Ok((Parsed::Version, matches));
+    }
+    if matches.get_flag("info") {
+        return Ok((Parsed::Info, matches));
+    }
+    let mut cmd = root;
+    let mut m = &matches;
+    let mut path: Vec<&'static str> = Vec::new();
+    loop {
+        let node = spec::find(&path).expect("path in table");
+        if node.is_leaf() {
+            return Ok((
+                Parsed::Leaf {
+                    spec: node,
+                    command: cmd,
+                    matches: m.clone(),
+                },
+                matches.clone(),
+            ));
+        }
+        let Some((name, sub)) = m.subcommand() else {
+            return Ok((Parsed::Group(cmd), matches.clone()));
+        };
+        let name = *node
+            .subcommands
+            .iter()
+            .find(|s| **s == name)
+            .expect("clap only matches known subcommands");
+        path.push(name);
+        cmd = cmd
+            .find_subcommand(name)
+            .expect("subcommand in tree")
+            .clone();
+        m = sub;
+    }
+}
+
+/// Runs the CLI and returns the process exit code.
+pub async fn run(argv: Vec<OsString>) -> i32 {
+    let (parsed, root_matches) = match parse(argv) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = e.print();
+            return e.exit_code();
+        }
+    };
+    let (spec, command, matches) = match parsed {
+        Parsed::Version => {
+            println!("SAM CLI, version {}", env!("CARGO_PKG_VERSION"));
+            return 0;
+        }
+        Parsed::Info => {
+            print_info();
+            return 0;
+        }
+        Parsed::Group(mut cmd) => {
+            let _ = cmd.print_help();
+            return 0;
+        }
+        Parsed::Leaf {
+            spec,
+            command,
+            matches,
+        } => (spec, command, matches),
+    };
+
+    let opts = ResolveOptions::default();
+    let inv = match params::resolve(&command, spec, &matches, &opts) {
+        Ok(inv) => inv,
+        Err(ParamsError::Usage(e)) => {
+            let _ = e.print();
+            return e.exit_code();
+        }
+        Err(ParamsError::Config(e)) => {
+            eprintln!("Error: {e}");
+            return e.exit_code();
+        }
+    };
+    init_logging(root_matches.get_flag("debug") || inv.flag("debug"));
+
+    let result = match params::save_params(&inv, &opts.config_dir) {
+        Ok(()) => commands::run(&inv).await,
+        Err(e) => Err(e),
+    };
+    let code = match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            e.exit_code()
+        }
+    };
+    telemetry::emit(&telemetry::CommandRun {
+        command: spec.path.join(" "),
+        exit_code: code,
+    });
+    code
+}
+
+fn init_logging(debug: bool) {
+    let level = if debug { "debug" } else { "warn" };
+    let filter = tracing_subscriber::EnvFilter::try_from_env("SAM_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(level));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .try_init();
+}
+
+/// `sam --info`: same keys as upstream (`version`, `system`, `additional_dependencies`,
+/// `available_beta_feature_env_vars`).
+fn print_info() {
+    let info = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "system": {
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "upstream_compatibility": spec::UPSTREAM_VERSION,
+        },
+        // shortcut: upstream probes the container engine, CDK and Terraform here; those
+        // probes land with sam-local / the hook packages.
+        "additional_dependencies": {},
+        "available_beta_feature_env_vars": [
+            "SAM_CLI_BETA_FEATURES",
+            "SAM_CLI_BETA_BUILD_PERFORMANCE",
+            "SAM_CLI_BETA_TERRAFORM_SUPPORT",
+            "SAM_CLI_BETA_PACKAGE_PERFORMANCE",
+            "SAM_CLI_BETA_UV_PACKAGE_MANAGER"
+        ],
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&info).expect("static JSON serialises")
+    );
+}
