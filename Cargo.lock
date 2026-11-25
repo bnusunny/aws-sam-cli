@@ -2790,6 +2790,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "bollard",
+ "cfn-language-extensions",
  "futures-util",
  "regex",
  "reqwest",
@@ -2824,6 +2825,7 @@ dependencies = [
 name = "sam-translator"
 version = "0.1.0"
 dependencies = [
+ "cfn-language-extensions",
  "indexmap 2.14.2",
  "regex",
  "sam-common",

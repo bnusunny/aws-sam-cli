@@ -430,10 +430,65 @@ pub fn expand_language_extensions(
     })
 }
 
+/// `IntrinsicsSymbolTable.DEFAULT_PSEUDO_PARAM_VALUES` (upstream order): what every SAM
+/// CLI caller seeds the expansion's parameter values with.
+pub const DEFAULT_PSEUDO_PARAM_VALUES: [(&str, &str); 6] = [
+    ("AWS::AccountId", "123456789012"),
+    ("AWS::Partition", "aws"),
+    ("AWS::Region", "us-east-1"),
+    ("AWS::StackName", "local"),
+    (
+        "AWS::StackId",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/local/51af3dc0-da77-11e4-872e-1234567db123",
+    ),
+    ("AWS::URLSuffix", "localhost"),
+];
+
+/// [`DEFAULT_PSEUDO_PARAM_VALUES`] as a parameter map.
+pub fn default_pseudo_parameter_values() -> Map<String, Value> {
+    DEFAULT_PSEUDO_PARAM_VALUES
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), Value::String((*v).to_string())))
+        .collect()
+}
+
+/// The prelude `SamTemplateValidator` and `SamLocalStackProvider.get_stacks` run before
+/// the SAM transform: `{**DEFAULT_PSEUDO_PARAM_VALUES, **parameter_overrides}` then
+/// [`expand_language_extensions`].
+pub fn expand_for_sam_cli(
+    template: &Map<String, Value>,
+    parameter_overrides: &Map<String, Value>,
+    enabled: bool,
+) -> Result<LanguageExtensionResult> {
+    let mut pv = default_pseudo_parameter_values();
+    pv.extend(
+        parameter_overrides
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone())),
+    );
+    expand_language_extensions(template, Some(&pv), enabled)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn sam_cli_prelude_expands_with_default_pseudo_parameters() {
+        let t = obj(json!({
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"Fn::ForEach::L": ["N", ["a"], {
+                "${N}T": {"Type": "AWS::SNS::Topic", "Properties": {"Name": {"Fn::Sub": "${AWS::Region}-${AWS::StackName}"}}}
+            }]}
+        }));
+        let r = expand_for_sam_cli(&t, &obj(json!({"AWS::Region": "eu-west-1"})), true).unwrap();
+        assert!(r.had_language_extensions);
+        assert_eq!(
+            r.expanded_template["Resources"]["aT"]["Properties"]["Name"],
+            "eu-west-1-local"
+        );
+    }
 
     fn obj(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()

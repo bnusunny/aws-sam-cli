@@ -272,6 +272,20 @@ pub fn get_stacks(
     template_file: &Path,
     opts: &StackOptions,
 ) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
+    get_stacks_with_language_extensions(template_file, opts, false)
+}
+
+/// [`get_stacks`] with `language_extensions_enabled` (`--language-extensions` /
+/// `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the caller): every stack template
+/// that declares `AWS::LanguageExtensions` is expanded (`Fn::ForEach`, `Fn::Length`, ...)
+/// with `{**DEFAULT_PSEUDO_PARAM_VALUES, **merged parameters}` before its resources are
+/// read, as upstream. An expansion error is upstream's `InvalidSamDocumentException`
+/// text.
+pub fn get_stacks_with_language_extensions(
+    template_file: &Path,
+    opts: &StackOptions,
+    language_extensions: bool,
+) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
     let template = load_template(template_file)?;
     let mut stacks = Vec::new();
     let mut remote = Vec::new();
@@ -286,6 +300,7 @@ pub fn get_stacks(
         &mut stacks,
         &mut remote,
         0,
+        language_extensions,
     )?;
     Ok((stacks, remote))
 }
@@ -302,6 +317,7 @@ fn collect_stacks(
     out: &mut Vec<Stack>,
     remote: &mut Vec<String>,
     depth: usize,
+    language_extensions: bool,
 ) -> Result<(), LocalError> {
     // shortcut: a fixed depth cap instead of cycle detection; upstream recurses unbounded.
     if depth > 32 {
@@ -310,6 +326,14 @@ fn collect_stacks(
         )));
     }
     let merged = merge_params(&parameters, global);
+    let template = match template {
+        Value::Object(t) if language_extensions => {
+            let r = cfn_language_extensions::sam_integration::expand_for_sam_cli(&t, &merged, true)
+                .map_err(|e| LocalError::User(e.to_string()))?;
+            Value::Object(r.expanded_template)
+        }
+        other => other,
+    };
     let stack = Stack {
         parent_stack_path,
         name,
@@ -358,6 +382,7 @@ fn collect_stacks(
             out,
             remote,
             depth + 1,
+            language_extensions,
         )?;
     }
     Ok(())
@@ -692,6 +717,39 @@ mod tests {
             file_url_path("file:///tmp/a%20b.yaml").unwrap(),
             "/tmp/a b.yaml"
         );
+    }
+
+    #[test]
+    fn language_extensions_expand_only_when_enabled() {
+        let d = tempfile::tempdir().unwrap();
+        let root = write(
+            d.path(),
+            "template.yaml",
+            r#"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Parameters:
+  Names: {Type: CommaDelimitedList, Default: "Users, Orders"}
+Resources:
+  Fn::ForEach::Fns:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties: {CodeUri: "./${Name}", Handler: app.handler, Runtime: python3.13}
+"#,
+        );
+        let (on, _) =
+            get_stacks_with_language_extensions(&root, &StackOptions::default(), true).unwrap();
+        let ids: Vec<String> = on[0].resources().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(ids, ["UsersFunction", "OrdersFunction"]);
+        assert_eq!(
+            on[0].template["Resources"]["OrdersFunction"]["Properties"]["CodeUri"],
+            "./Orders"
+        );
+        let (off, _) = get_stacks(&root, &StackOptions::default()).unwrap();
+        assert!(off[0].template["Resources"]
+            .get("Fn::ForEach::Fns")
+            .is_some());
     }
 
     #[test]
