@@ -1397,8 +1397,11 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
     if !has_pip_tmp(bytes) {
         // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
         // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
+        // With DWARF, the build dirs' text is in it too: see [`normalise_native_elf`].
         let mut b = bytes.to_vec();
-        if contains(&b, root) && mask("elf-build-id") {
+        if let Some(n) = normalise_native_elf(bytes, root).filter(|_| mask("native-elf")) {
+            b = n;
+        } else if contains(&b, root) && mask("elf-build-id") {
             mask_elf_sections(&mut b, false);
         }
         if !mask("gem-tmp") {
@@ -1521,6 +1524,73 @@ fn normalise_go_elf(bytes: &[u8], root: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// A native (non-Go) 64-bit little-endian ELF with DWARF, compared section by section: the ELF
+/// header (minus `e_shoff`) and program headers as they are (the load layout), then each
+/// section's name, type, flags and address, and for the non-debug ones its size and content with
+/// the root replaced, in table order. Left out: the size and content of `.debug*` sections
+/// (compressed DWARF, whose bytes follow from the build dirs' text), the `.note.gnu.build-id`
+/// content (a hash over all of it), and the file offsets (they shift with the DWARF sizes).
+/// Evidence (fix-r4-builders.md): two builds of `bigdecimal-4.1.3` by one ruby differ only in
+/// `.note.gnu.build-id` and `.debug_line_str`; code, data, symbols and relocations are equal.
+/// `None` for anything else (no `.debug*` section, not ELF64 LE, a Go binary).
+fn normalise_native_elf(bytes: &[u8], root: &[u8]) -> Option<Vec<u8>> {
+    if !bytes.starts_with(b"\x7fELF") || bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
+        return None;
+    }
+    let at = |o: usize, n: usize| -> Option<usize> {
+        let s = bytes.get(o..o + n)?;
+        Some(
+            s.iter()
+                .rev()
+                .fold(0usize, |acc, b| (acc << 8) | *b as usize),
+        )
+    };
+    let (phoff, phentsize, phnum) = (at(0x20, 8)?, at(0x36, 2)?, at(0x38, 2)?);
+    let (shoff, shentsize, shnum, shstrndx) =
+        (at(0x28, 8)?, at(0x3A, 2)?, at(0x3C, 2)?, at(0x3E, 2)?);
+    let strtab = at(shoff + shstrndx * shentsize + 0x18, 8)?;
+    let mut out = bytes.get(..0x40)?.to_vec();
+    out[0x28..0x30].fill(0); // e_shoff
+    out.extend_from_slice(bytes.get(phoff..phoff + phnum * phentsize)?);
+    let mut has_debug = false;
+    const SHT_NOBITS: usize = 8;
+    for i in 0..shnum {
+        let h = shoff + i * shentsize;
+        let tail = bytes.get(strtab + at(h, 4)?..)?;
+        let name = &tail[..tail.iter().position(|c| *c == 0)?];
+        if name == b".note.go.buildid" {
+            return None;
+        }
+        let (kind, flags, addr, off, size) = (
+            at(h + 4, 4)?,
+            at(h + 8, 8)?,
+            at(h + 0x10, 8)?,
+            at(h + 0x18, 8)?,
+            at(h + 0x20, 8)?,
+        );
+        out.extend_from_slice(name);
+        out.push(0);
+        for v in [kind, flags, addr] {
+            out.extend(v.to_le_bytes());
+        }
+        if name.starts_with(b".debug") {
+            has_debug = true;
+            continue;
+        }
+        out.extend(size.to_le_bytes());
+        if kind == SHT_NOBITS {
+            continue;
+        }
+        let data = bytes.get(off..off + size)?;
+        if name == b".note.gnu.build-id" {
+            out.extend(std::iter::repeat_n(0u8, data.len()));
+        } else {
+            out.extend(replace_bytes(data, root, b"<ROOT>"));
+        }
+    }
+    has_debug.then_some(out)
+}
+
 /// Zero `.note.gnu.build-id`, and `.debug*` too when `debug`, in a 64-bit little-endian ELF
 /// (Linux x86_64/arm64).
 fn mask_elf_sections(b: &mut [u8], debug: bool) {
@@ -1620,6 +1690,23 @@ fn outcome((resp, exit): (String, i32), root: &Path) -> Outcome {
         ),
         None => (exit, 0, String::new()),
     }
+}
+
+/// The `ruby` on PATH has its C headers (`RbConfig::CONFIG["rubyhdrdir"]/ruby.h`), so mkmf can
+/// build a native gem as upstream's tests do. No RUBYOPT patch: a Ruby installed with headers.
+fn ruby_has_headers() -> bool {
+    static HAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HAS.get_or_init(|| {
+        Command::new("ruby")
+            .args([
+                "-rrbconfig",
+                "-e",
+                "exit File.exist?(File.join(RbConfig::CONFIG['rubyhdrdir'], 'ruby.h'))",
+            ])
+            .env_remove("RUBYOPT")
+            .status()
+            .is_ok_and(|s| s.success())
+    })
 }
 
 fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
@@ -2089,9 +2176,26 @@ fn main() {
         }) {
             continue;
         }
+        // review r4 F5: without ruby.h, bigdecimal's native build cannot run as upstream ships
+        // it; such a run is the host, never a match. Install a Ruby with headers (mise).
+        let refused = case.workflow == "RubyBundlerBuilder"
+            && case.source == "with-deps"
+            && case.download
+            && !ruby_has_headers();
         let dir = work.join(case.name.replace(['+', '/'], "_"));
-        let (po, ro, ps, rs) = run_case(&case, &dir, &upstream, &py);
+        let (po, ro, ps, rs) = if refused {
+            let o: Outcome = (0, 0, String::new());
+            (o.clone(), o, Snapshot::new(), Snapshot::new())
+        } else {
+            run_case(&case, &dir, &upstream, &py)
+        };
         let mut problems = Vec::new();
+        if refused {
+            problems.push(
+                "not run: the ruby on PATH has no ruby.h (rubyhdrdir), so native gems cannot build"
+                    .to_string(),
+            );
+        }
         if po != ro {
             problems.push(format!("outcome: python={po:?} rust={ro:?}"));
         }
@@ -2099,7 +2203,7 @@ fn main() {
             .iter()
             .find(|(w, n, _)| *w == case.workflow && *n == case.name)
             .map(|e| e.2);
-        let mut env_fail = false;
+        let mut env_fail = refused;
         match expected {
             None if po.1 != 0 => {
                 env_fail = po == ro;
@@ -2189,5 +2293,63 @@ fn main() {
     println!("WORKFLOWS MATCHED {matched} / 11");
     if !diffs.is_empty() {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `cc -g -shared` of one C file under `<dir>/src`, DWARF compressed as mkmf's gem builds are.
+    fn build_so(dir: &Path, body: &str) -> Option<Vec<u8>> {
+        let src = dir.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("ext.c"), body).unwrap();
+        let ok = Command::new("cc")
+            .args([
+                "-g",
+                "-O2",
+                "-fPIC",
+                "-shared",
+                "-Wl,--compress-debug-sections=zlib",
+            ])
+            .args(["-o", "ext.so", "ext.c"])
+            .current_dir(&src)
+            .status()
+            .is_ok_and(|s| s.success());
+        ok.then(|| fs::read(src.join("ext.so")).unwrap())
+    }
+
+    /// F5a (review r4): two builds of one extension at two roots differ in their DWARF and
+    /// build-id only; the section-wise comparison sees them equal, and still sees a changed byte
+    /// in `.text`, `.rodata` or the symbol table.
+    #[test]
+    fn native_elf_masks_dwarf_and_build_id_only() {
+        let t = tempfile::tempdir().unwrap();
+        let (ra, rb) = (t.path().join("rootA"), t.path().join("rootB-longer"));
+        let c = "const char *msg(void) { return \"hello\"; }\nint add(int a, int b) { return a + b; }\n";
+        let (Some(a), Some(b)) = (build_so(&ra, c), build_so(&rb, c)) else {
+            assert!(
+                std::env::var_os("SAM_RS_STRICT").is_none_or(|v| v != "1"),
+                "SAM_RS_STRICT=1 and cc cannot build a shared object"
+            );
+            eprintln!("SKIP: cc cannot build a shared object");
+            return;
+        };
+        assert_ne!(
+            a, b,
+            "the raw builds must differ for this test to mean anything"
+        );
+        let root = |r: &Path| r.display().to_string().into_bytes();
+        let na = normalise_native_elf(&a, &root(&ra)).expect("an ELF with DWARF");
+        let nb = normalise_native_elf(&b, &root(&rb)).expect("an ELF with DWARF");
+        assert_eq!(na, nb);
+        // Inject a real difference: "hello" -> "jello" in .rodata.
+        let i = b.windows(5).position(|w| w == b"hello").unwrap();
+        let mut b2 = b.clone();
+        b2[i] = b'j';
+        assert_ne!(na, normalise_native_elf(&b2, &root(&rb)).unwrap());
+        // Not an ELF, or a stripped one: left to the other rules.
+        assert!(normalise_native_elf(b"not an elf", b"/x").is_none());
     }
 }
