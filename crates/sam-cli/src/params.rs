@@ -50,6 +50,9 @@ pub struct Invocation {
     pub external: Vec<String>,
     /// The samconfig file the defaults came from, when one was read.
     pub config_file: Option<PathBuf>,
+    /// Options given on the command line, in the order they first appear (click's
+    /// `invocation_order`, which `--save-params` writes keys in).
+    pub cli_order: Vec<&'static str>,
 }
 
 /// Failure while resolving parameters.
@@ -209,12 +212,20 @@ pub fn resolve(
         None => Vec::new(),
     };
 
+    let mut cli_order: Vec<(usize, &'static str)> = spec
+        .options
+        .iter()
+        .filter_map(|o| Some((first_cli_index(o, m)?, o.name)))
+        .collect();
+    cli_order.sort_by_key(|(i, _)| *i);
+
     Ok(Invocation {
         spec,
         params,
         arguments,
         external,
         config_file,
+        cli_order: cli_order.into_iter().map(|(_, n)| n).collect(),
     })
 }
 
@@ -232,19 +243,22 @@ fn on_command_line(spec: &CommandSpec, m: &ArgMatches, name: &str) -> bool {
         .is_some_and(|o| cli(o.name) || (!o.secondary.is_empty() && cli(&o.secondary_id())))
 }
 
+/// Index of the first command-line occurrence of `o` (either half of a flag pair).
+fn first_cli_index(o: &OptSpec, m: &ArgMatches) -> Option<usize> {
+    let neg = (!o.secondary.is_empty()).then(|| o.secondary_id());
+    [Some(o.name.to_owned()), neg]
+        .into_iter()
+        .flatten()
+        .filter(|id| m.value_source(id) == Some(ValueSource::CommandLine))
+        .filter_map(|id| m.index_of(&id))
+        .min()
+}
+
 /// `ContainerOptions` / `ClickMutex` `handle_parse_result`, in option order.
 fn check_constraints(spec: &CommandSpec, m: &ArgMatches) -> Result<(), ParamsError> {
     let flag_name = |n: &str| format!("--{}", n.replace('_', "-"));
     // click processes parameters in command-line order, so the first offender reports.
-    let index = |o: &OptSpec| {
-        let neg = (!o.secondary.is_empty()).then(|| o.secondary_id());
-        [Some(o.name.to_owned()), neg]
-            .into_iter()
-            .flatten()
-            .filter(|id| m.value_source(id) == Some(ValueSource::CommandLine))
-            .filter_map(|id| m.index_of(&id))
-            .min()
-    };
+    let index = |o: &OptSpec| first_cli_index(o, m);
     let mut given: Vec<(usize, &OptSpec)> = spec
         .options
         .iter()
@@ -622,7 +636,9 @@ pub fn save_params(inv: &Invocation, config_dir: &Path) -> Result<(), Error> {
     let mut config = SamConfig::new(dir, path.file_name().and_then(|f| f.to_str()))?;
     let env = inv.config_env().to_owned();
     let mut saved = Map::new();
-    for p in &inv.params {
+    // Keys are appended in click's processing order: command-line order.
+    let given = inv.cli_order.iter().filter_map(|n| inv.param(n));
+    for p in given {
         // `expose_value=False` options (`--region`, `--profile`, `--debug`,
         // `--beta-features`) never reach `ctx.params`, so upstream never saves them.
         let excluded = matches!(p.spec.name, "save_params" | "config_file" | "config_env")

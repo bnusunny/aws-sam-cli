@@ -424,3 +424,21 @@ fn without_save_params_nothing_is_written() {
     params::save_params(&inv, d.path()).unwrap();
     assert!(!d.path().join("samconfig.toml").exists());
 }
+
+#[test]
+fn save_params_writes_keys_in_command_line_order() {
+    // Python sam 1.166.2, same argv: cached, parallel, use_container (spec order differs).
+    let d = tempfile::tempdir().unwrap();
+    let inv = resolve(
+        d.path(),
+        &["build", "--cached", "--parallel", "-u", "--save-params"],
+    );
+    params::save_params(&inv, d.path()).unwrap();
+    let text = std::fs::read_to_string(d.path().join("samconfig.toml")).unwrap();
+    assert!(
+        text.starts_with(
+            "version = 0.1\n\n[default.build.parameters]\ncached = true\nparallel = true\nuse_container = true\n\n[default.global.parameters]\nregion = "
+        ),
+        "{text}"
+    );
+}
