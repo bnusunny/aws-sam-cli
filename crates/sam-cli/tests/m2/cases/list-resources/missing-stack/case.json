@@ -1,0 +1,10 @@
+{
+  "args": [
+    "list",
+    "resources",
+    "--stack-name",
+    "absent"
+  ],
+  "aws": true,
+  "requests": true
+}

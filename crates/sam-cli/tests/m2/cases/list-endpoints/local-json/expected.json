@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "[\n  {\n    \"LogicalResourceId\": \"RestApi\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": [\n      \"/hello['get', 'post']\",\n      \"/items/{id}['x-amazon-apigateway-any-method']\"\n    ]\n  },\n  {\n    \"LogicalResourceId\": \"EmptyApi\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": []\n  },\n  {\n    \"LogicalResourceId\": \"HttpFunction\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": \"-\"\n  },\n  {\n    \"LogicalResourceId\": \"HelloFunction\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": \"-\"\n  },\n  {\n    \"LogicalResourceId\": \"ServerlessHttpApi\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": [\n      \"/things['post', 'get']\"\n    ]\n  }\n]\n",
+  "stderr": "The --stack-name options was not provided, displaying only local template data. To see data about deployed resources, provide the corresponding stack name.\n"
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "list",
+    "resources",
+    "-t",
+    "invalid.yaml"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "[]\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

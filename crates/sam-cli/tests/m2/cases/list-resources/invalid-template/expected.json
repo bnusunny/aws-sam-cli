@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "The --stack-name options was not provided, displaying only local template data. To see data about deployed resources, provide the corresponding stack name.\nError: [InvalidResourceException('Fn', \"Event with id [E] is invalid. Property 'Method' is required.\")] ('Fn', \"Event with id [E] is invalid. Property 'Method' is required.\")\n"
+}
