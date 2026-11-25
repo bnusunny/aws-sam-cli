@@ -28,6 +28,7 @@ pub mod connector;
 pub mod function;
 pub mod layer_version;
 pub mod simple_table;
+pub mod websocket_api;
 
 use serde_json::{Map, Value};
 
@@ -72,7 +73,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::WebFunction"),
     pending!("AWS::Serverless::Api"),
     pending!("AWS::Serverless::HttpApi"),
-    pending!("AWS::Serverless::WebSocketApi"),
+    &websocket_api::KIND,
     &simple_table::KIND,
     &application::KIND,
     &layer_version::KIND,
