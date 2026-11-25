@@ -17,6 +17,7 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 regex.workspace = true
+sha1.workspace = true
 tempfile = "3.20"
 filetime = "0.2.25"
 tar = "0.4.46"

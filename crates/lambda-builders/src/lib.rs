@@ -58,6 +58,16 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
         prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
     },
+    WorkflowEntry {
+        info: &workflows::java_gradle::INFO,
+        construct: workflows::java_gradle::JavaGradleWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::java_maven::INFO,
+        construct: workflows::java_maven::JavaMavenWorkflow::boxed,
+        prepare_shared_project: None,
+    },
 ];
 
 /// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].
