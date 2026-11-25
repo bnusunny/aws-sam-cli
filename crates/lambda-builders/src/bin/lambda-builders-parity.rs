@@ -66,6 +66,8 @@ struct Case {
     env: Vec<(&'static str, &'static str)>,
     /// prepare the testdata copy before building
     setup: Option<fn(&Path)>,
+    /// `executable_search_paths`, relative to the testdata copy
+    exec_paths: Vec<&'static str>,
 }
 
 impl Case {
@@ -96,6 +98,7 @@ impl Case {
             options: None,
             env: vec![],
             setup: None,
+            exec_paths: vec![],
         }
     }
     fn src(mut self, source: &str, manifest: &str) -> Self {
@@ -323,6 +326,7 @@ fn cases() -> Vec<Case> {
         },
     ]);
     v.extend(extra_cases());
+    v.extend(builders_a_cases());
     v
 }
 
@@ -386,6 +390,472 @@ fn extra_cases() -> Vec<Case> {
     ]
 }
 
+const RUBY_RT: &str = "ruby3.2";
+
+fn npm_install(dir: &Path, args: &[&str]) {
+    let st = Command::new("npm")
+        .args(["install", "--silent", "--no-audit", "--no-fund"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("npm install");
+    assert!(st.success(), "npm install in {} failed", dir.display());
+}
+
+/// `NodejsNpmWorkflow.prepare_shared_project` at the monorepo root: `npm install --install-links`.
+fn esbuild_shared_install(root: &Path) {
+    npm_install(&root.join("workspaces-monorepo"), &["--install-links"]);
+}
+
+/// A source dir holding `pyproject-numpy.toml` as its `pyproject.toml`.
+fn uv_numpy_project(root: &Path) {
+    let d = root.join("numpy-project");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["main.py", "__init__.py"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    fs::copy(root.join("pyproject-numpy.toml"), d.join("pyproject.toml")).expect("copy");
+}
+
+fn uv_drop_workspace_lock(root: &Path) {
+    fs::remove_file(root.join("workspace/uv.lock")).expect("rm uv.lock");
+}
+
+/// A locked uv project beside requirements files that would fail the build if chosen.
+fn uv_detect_project(root: &Path) {
+    let d = root.join("detect");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["pyproject.toml", "uv.lock"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    for f in ["requirements.txt", "requirements-dev.txt"] {
+        fs::write(
+            d.join(f),
+            "this-package-does-not-exist-lambda-builders==1.0\n",
+        )
+        .expect("write");
+    }
+}
+
+fn uv_require_hashes_project(root: &Path) {
+    let d = root.join("hashes");
+    fs::create_dir_all(&d).expect("mkdir");
+    fs::copy(root.join("uv.lock"), d.join("uv.lock")).expect("copy");
+    let text = fs::read_to_string(root.join("pyproject.toml")).expect("read");
+    fs::write(
+        d.join("pyproject.toml"),
+        text + "\n[tool.uv.pip]\nrequire-hashes = true\n",
+    )
+    .expect("write");
+}
+
+fn esbuild_binary_install(root: &Path) {
+    npm_install(&root.join("esbuild-binary"), &[]);
+}
+
+/// python_uv, nodejs_npm_esbuild and ruby_bundler: upstream's integration testdata projects,
+/// with the variants of their integration tests.
+fn builders_a_cases() -> Vec<Case> {
+    let ruby = |name: &str, project: &str| {
+        Case::new(
+            "RubyBundlerBuilder",
+            name,
+            "ruby_bundler/testdata",
+            "ruby",
+            "bundler",
+            RUBY_RT,
+        )
+        .src(project, &format!("{project}/Gemfile"))
+    };
+    let mut v = vec![];
+    for p in ["no-deps", "with-deps", "excluded-files", "broken-deps"] {
+        v.push(ruby(p, p));
+    }
+    let esb = |name: &str, project: &str, entry_points: &[&str]| {
+        Case::new(
+            "NodejsNpmEsbuildBuilder",
+            name,
+            "nodejs_npm_esbuild/testdata",
+            "nodejs",
+            "npm-esbuild",
+            NODE_RT,
+        )
+        .src(project, &format!("{project}/package.json"))
+        .options(json!({ "entry_points": entry_points }))
+    };
+    let opts = |c: Case, extra: Value| {
+        let mut o = c.options.clone().unwrap_or(json!({}));
+        for (k, val) in extra.as_object().expect("object") {
+            o[k] = val.clone();
+        }
+        c.options(o)
+    };
+    let outside = |name: &str| {
+        esb(name, "x", &["included.ts"]).src(
+            "esbuild-manifest-outside-root/src",
+            "esbuild-manifest-outside-root/manifest/package.json",
+        )
+    };
+    let uv = |name: &str, manifest: &str, runtime: &'static str| {
+        Case::new(
+            "PythonUvBuilder",
+            name,
+            "python_uv/testdata",
+            "python",
+            "uv",
+            runtime,
+        )
+        .src("", manifest)
+    };
+    let uv_local = |name: &str, dir: &'static str, manifest: &str| {
+        Case::new("PythonUvBuilder", name, dir, "python", "uv", PIP_RT).src("", manifest)
+    };
+    let with_setup = |mut c: Case, f: fn(&Path)| {
+        c.setup = Some(f);
+        c
+    };
+    v.extend([
+        // test_workflow_uses_requirements_txt_file / _with_dependencies_dir
+        uv(
+            "requirements-simple",
+            "requirements-simple.txt",
+            "python3.9",
+        ),
+        uv(
+            "requirements-simple+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download),
+        uv(
+            "requirements-simple+deps-dir-reuse",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Reuse),
+        uv(
+            "requirements-simple+deps-dir-no-combine",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        uv(
+            "requirements-simple+no-download+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .no_download()
+        .deps(Deps::Download),
+        // test_workflow_uses_pyproject_toml_file / _with_lock_file: testdata's own uv.lock
+        uv("pyproject+uv.lock", "pyproject.toml", "python3.9"),
+        uv("pyproject+uv.lock+deps-dir", "pyproject.toml", "python3.12").deps(Deps::Download),
+        uv("numpy+python3.13", "requirements-numpy.txt", "python3.13"),
+        uv(
+            "numpy+python3.12+arm64",
+            "requirements-numpy.txt",
+            "python3.12",
+        )
+        .arch("arm64"),
+        uv("numpy+python3.12", "requirements-numpy.txt", "python3.12"),
+        uv("wrapt+python3.13", "requirements-wrapt.txt", "python3.13"),
+        uv(
+            "invalid+python3.13",
+            "requirements-invalid.txt",
+            "python3.13",
+        ),
+        uv("inflate", "requirements-inflate.txt", "python3.12"),
+        uv("simple+python3.99", "requirements-simple.txt", "python3.99"),
+        // uv.lock is not a manifest
+        uv("uv.lock-as-manifest", "uv.lock", "python3.12"),
+        // test_workflow_builds_numpy_with_pyproject: no lock, so `uv lock` writes one in source
+        with_setup(
+            uv(
+                "pyproject-numpy+python3.13",
+                "numpy-project/pyproject.toml",
+                "python3.13",
+            ),
+            uv_numpy_project,
+        )
+        .src("numpy-project", "numpy-project/pyproject.toml"),
+        // test_workflow_reuses_existing_workspace_lock / _builds_with_dependencies_within_workspace
+        uv("workspace", "workspace/app/pyproject.toml", "python3.12")
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+        with_setup(
+            uv(
+                "workspace+no-lock",
+                "workspace/app/pyproject.toml",
+                "python3.12",
+            )
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+            uv_drop_workspace_lock,
+        ),
+        // test_workflow_detects_uv_project_over_requirements_files
+        with_setup(
+            uv(
+                "detect-uv-project",
+                "detect/no-manifest-given",
+                "python3.12",
+            )
+            .src("detect", "detect/no-manifest-given"),
+            uv_detect_project,
+        ),
+        // test_workflow_uses_lock_file_with_require_hashes
+        with_setup(
+            uv("require-hashes", "hashes/pyproject.toml", "python3.12")
+                .src("hashes", "hashes/pyproject.toml"),
+            uv_require_hashes_project,
+        ),
+        uv_local("opts+groups+extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": ["lambda"], "uv_extras": ["dns"]})),
+        uv_local("opts+all-extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_all_extras": true})),
+        uv_local("opts+bad-option", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": "lambda"})),
+        uv_local("prune+boto3", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["boto3"]})),
+        uv_local("prune+not-locked", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["not-a-locked-package"]})),
+        uv_local("prune+project-itself", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["PruneApp"]})),
+        uv_local("prune+on-requirements", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_prune": ["six"]})),
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE",
+                "local:uv-six",
+                "requirements.txt",
+            );
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE+option-false",
+                "local:uv-six",
+                "requirements.txt",
+            )
+            .options(json!({"uv_compile_bytecode": false}));
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        uv_local("six+compile-bytecode", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_compile_bytecode": true})),
+        uv_local("warnings", "local:uv-warn", "pyproject.toml"),
+        uv_local("no-manifest", "local:uv-none", "requirements.txt"),
+    ]);
+    v.extend([
+        esb("with-deps-esbuild", "with-deps-esbuild", &["included.js"]),
+        esb(
+            "with-deps-esbuild-multiple-entrypoints",
+            "with-deps-esbuild-multiple-entrypoints",
+            &["included.js", "included2.js"],
+        ),
+        esb(
+            "with-deps-esbuild-typescript",
+            "with-deps-esbuild-typescript",
+            &["included.ts"],
+        ),
+        esb("no-deps-esbuild", "no-deps-esbuild", &["included.js"]),
+        // test_no_options_passed_to_esbuild
+        {
+            let mut c = esb("with-deps-esbuild+no-options", "with-deps-esbuild", &[]);
+            c.options = None;
+            c
+        },
+        esb(
+            "implicit-file-types",
+            "implicit-file-types",
+            &["included", "implicit"],
+        ),
+        esb("no-package-esbuild", "no-package-esbuild", &["included"]),
+        esb(
+            "with-deps-no-node_modules+no-download+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download()
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir-reuse",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Reuse),
+        esb(
+            "with-deps-no-node_modules+no-download",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download(),
+        esb(
+            "with-deps-no-node_modules+deps-dir-no-combine",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        opts(
+            esb(
+                "with-deps-esbuild-externals",
+                "with-deps-esbuild-externals",
+                &["included.js"],
+            ),
+            json!({"external": ["minimal-request-promise"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+external-node_modules",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"external": ["./node_modules/*"]}),
+        ),
+        opts(
+            esb(
+                "no-deps-esbuild-loader",
+                "no-deps-esbuild-loader",
+                &["included.js"],
+            ),
+            json!({"loader": [".reference=json"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+sourcemap",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+mjs",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "out_extension": [".js=.mjs"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+no-sources-content",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "sources_content": "false"}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+use_npm_ci",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"use_npm_ci": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+bad-option",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"minify": 1}),
+        ),
+        esb(
+            "with-deps-esbuild+in-source",
+            "with-deps-esbuild",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "with-local-dependency+in-source",
+            "with-local-dependency",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "workspaces-monorepo+in-source+monorepo-flag",
+            "x",
+            &["included.js"],
+        )
+        .src(
+            "workspaces-monorepo/packages/fn",
+            "workspaces-monorepo/packages/fn/package.json",
+        )
+        .in_source()
+        .flags(&["experimentalNodejsMonorepo"]),
+        // test_shared_install_then_bundles_a_workspace_member_without_downloading
+        {
+            let mut c = esb(
+                "workspaces-monorepo+shared-install+in-source+no-download",
+                "x",
+                &["included.js"],
+            )
+            .src(
+                "workspaces-monorepo/packages/fn",
+                "workspaces-monorepo/packages/fn/package.json",
+            )
+            .in_source()
+            .no_download()
+            .flags(&["experimentalNodejsMonorepo"]);
+            c.setup = Some(esbuild_shared_install);
+            c
+        },
+        outside("esbuild-manifest-outside-root"),
+        outside("esbuild-manifest-outside-root+deps-dir-no-combine")
+            .deps(Deps::Download)
+            .no_combine(),
+        outside("esbuild-manifest-outside-root+deps-dir").deps(Deps::Download),
+        esb(
+            "esbuild-manifest-outside-root-with-local-depends+in-source",
+            "x",
+            &["included.ts"],
+        )
+        .src(
+            "esbuild-manifest-outside-root-with-local-depends/src",
+            "esbuild-manifest-outside-root-with-local-depends/manifest/package.json",
+        )
+        .in_source(),
+        // test_builds_with_external_esbuild: esbuild 0.14 from the esbuild-binary project
+        {
+            let mut c = esb(
+                "no-deps-esbuild+esbuild-binary",
+                "no-deps-esbuild",
+                &["included.js"],
+            );
+            c.exec_paths = vec!["esbuild-binary/node_modules/.bin"];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
+        {
+            let mut c = esb(
+                "with-deps-no-node_modules+esbuild-binary+deps-dir-no-combine",
+                "with-deps-no-node_modules",
+                &["included.js"],
+            )
+            .deps(Deps::Download)
+            .no_combine();
+            c.exec_paths = vec!["esbuild-binary/node_modules/.bin"];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
+        // test_must_log_warning_if_gemfile_not_found: a manifest path that does not exist
+        ruby("excludes-gemfile", "excludes-gemfile")
+            .src("excludes-gemfile", "excludes-gemfile/non/existent/manifest"),
+        ruby("with-deps+no-download+deps-dir", "with-deps")
+            .no_download()
+            .deps(Deps::Download),
+        ruby("with-deps+deps-dir", "with-deps").deps(Deps::Download),
+        ruby("with-deps+no-download", "with-deps").no_download(),
+        ruby("with-deps+deps-dir-reuse", "with-deps").deps(Deps::Reuse),
+    ]);
+    v
+}
+
 struct Side {
     root: PathBuf,
 }
@@ -430,6 +900,10 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
     if case.deps != Deps::None {
         params["dependencies_dir"] = json!(s(side.deps()));
     }
+    if !case.exec_paths.is_empty() {
+        let paths: Vec<String> = case.exec_paths.iter().map(|p| s(td.join(p))).collect();
+        params["executable_search_paths"] = json!(paths);
+    }
     json!({"jsonschema": "2.0", "id": 1, "method": "LambdaBuilder.build", "params": params})
         .to_string()
 }
@@ -441,12 +915,46 @@ type Outcome = (i32, i64, String);
 /// the `<name>_<uuid4 hex>` checkout dirs pip makes inside them.
 const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[0-9a-f]{32})?";
 
-/// The only volatile parts tolerated: npm's timestamped debug-log path and pip temp-dir names.
+/// A native gem's build logs (`gem_make.out`, `mkmf.log`, installed under `vendor/bundle`) name
+/// rubygems' `Dir.mktmpdir(".gem.")` install dir (`.gem.<date>-<pid>-<random>`) and gcc's random
+/// temp objects (`cc<6 random>.o`, `.ltrans<n>.ltrans.o` under LTO). Both are random per run, Python vs Python.
+const GEM_BUILD_TMP: &str =
+    r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
+
+/// The only volatile parts tolerated in error messages: npm's timestamped debug-log path, pip
+/// temp-dir names, uv's build temp dirs and uv's elapsed-time figures.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    let m = pip.replace_all(&m, "<PIP-TMP>");
+    // uv's per-build temp dirs (Rust `tempfile` names) under its cache, quoted in build failures.
+    let uv = regex::Regex::new(r"builds-v0/\.tmp[A-Za-z0-9]{6}").expect("regex");
+    let m = uv.replace_all(&m, "builds-v0/<UV-TMP>");
+    // uv's progress lines carry elapsed times ("Resolved 1 package in 62ms").
+    let uv_time = regex::Regex::new(
+        r"((?:Resolved|Prepared|Installed|Uninstalled|Audited|Built|Downloaded) [0-9]+ packages? in )[0-9.]+(?:µs|ms|s)",
+    )
+    .expect("regex");
+    uv_time.replace_all(&m, "${1}<T>").into_owned()
+}
+
+/// uv's `uv_cache.json` in a local package's dist-info is its cache-freshness record: wall-clock
+/// timestamps of when uv saw the source tree, different Python vs Python. Its timestamps (and so
+/// its RECORD hash) are volatile; the rest of the file is compared.
+fn is_uv_cache_info(name: &str) -> bool {
+    name == "uv_cache.json"
+}
+
+fn mask_uv_cache_info(bytes: &[u8]) -> Vec<u8> {
+    regex::bytes::Regex::new(r#"_since_epoch":[0-9]+"#)
+        .expect("regex")
+        .replace_all(bytes, &b"_since_epoch\":<T>"[..])
+        .into_owned()
+}
+
+fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && bytes.windows(needle.len()).any(|w| w == needle)
 }
 
 fn has_pip_tmp(bytes: &[u8]) -> bool {
@@ -461,11 +969,21 @@ fn has_pip_tmp(bytes: &[u8]) -> bool {
 /// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
 fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
     if !has_pip_tmp(bytes) {
-        return replace_bytes(bytes, root, b"<ROOT>");
+        // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
+        // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
+        let mut b = bytes.to_vec();
+        if contains(&b, root) {
+            mask_elf_sections(&mut b, false);
+        }
+        let b = replace_bytes(&b, root, b"<ROOT>");
+        return regex::bytes::Regex::new(GEM_BUILD_TMP)
+            .expect("regex")
+            .replace_all(&b, &b"<BUILD-TMP>"[..])
+            .into_owned();
     }
     // Mask first: the section table's offsets hold only before any replacement changes lengths.
     let mut b = bytes.to_vec();
-    mask_elf_build_dir_sections(&mut b);
+    mask_elf_sections(&mut b, true);
     let b = replace_bytes(&b, root, b"<ROOT>");
     regex::bytes::Regex::new(PIP_TMP)
         .expect("regex")
@@ -473,8 +991,9 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
         .into_owned()
 }
 
-/// Zero `.debug*` and `.note.gnu.build-id` in a 64-bit little-endian ELF (Linux x86_64/arm64).
-fn mask_elf_build_dir_sections(b: &mut [u8]) {
+/// Zero `.note.gnu.build-id`, and `.debug*` too when `debug`, in a 64-bit little-endian ELF
+/// (Linux x86_64/arm64).
+fn mask_elf_sections(b: &mut [u8], debug: bool) {
     if !b.starts_with(b"\x7fELF") || b.get(4) != Some(&2) || b.get(5) != Some(&1) {
         return;
     }
@@ -517,7 +1036,9 @@ fn mask_elf_build_dir_sections(b: &mut [u8]) {
         let name_end = name_bytes.iter().position(|c| *c == 0).unwrap_or(0);
         let name = &name_bytes[..name_end];
         const SHT_NOBITS: usize = 8;
-        if kind != SHT_NOBITS && (name.starts_with(b".debug") || name == b".note.gnu.build-id") {
+        if kind != SHT_NOBITS
+            && ((debug && name.starts_with(b".debug")) || name == b".note.gnu.build-id")
+        {
             ranges.push(off..(off + size).min(b.len()));
         }
     }
@@ -529,8 +1050,10 @@ fn mask_elf_build_dir_sections(b: &mut [u8]) {
 }
 
 /// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
-/// name (see [`normalise_content`]) that hash is masked, as it only reflects the dir name.
-fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
+/// name (see [`normalise_content`]) or the side's root (a local package's `direct_url.json`),
+/// that hash is masked: the file itself is compared after normalisation, and its hash only
+/// reflects the dir name.
+fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(record) else {
         return record.to_vec();
     };
@@ -539,8 +1062,9 @@ fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
             let mut f: Vec<&str> = line.splitn(3, ',').collect();
             if f.len() == 3
                 && fs::read(site.join(f[0]))
-                    .map(|b| has_pip_tmp(&b))
+                    .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
+                || is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""))
             {
                 f[1] = "<pip-tmp-hash>";
             }
@@ -686,7 +1210,10 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
         } else {
             let mut bytes = fs::read(&p).unwrap_or_default();
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
-                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
+                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir), &root_b);
+            }
+            if is_uv_cache_info(&name) {
+                bytes = mask_uv_cache_info(&bytes);
             }
             let mut h = DefaultHasher::new();
             h.write(&normalise_content(&bytes, &root_b));
@@ -725,6 +1252,22 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
     }
     if let Some(f) = case.setup {
         f(&side.testdata());
+    }
+    // After the setup too: removing or adding a file stamps its directory with the current time.
+    sync_dir_mtimes(&src, &side.testdata());
+}
+
+/// Give every copied directory its source's mtime, so both sides start from identical inputs:
+/// uv records a local package's source-dir mtime in the installed `uv_cache.json`.
+fn sync_dir_mtimes(src: &Path, dst: &Path) {
+    for name in listdir_os(src).unwrap_or_default() {
+        let (s, d) = (src.join(&name), dst.join(&name));
+        if fs::symlink_metadata(&s).is_ok_and(|m| m.is_dir()) {
+            sync_dir_mtimes(&s, &d);
+        }
+    }
+    if let Ok(m) = fs::metadata(src) {
+        let _ = filetime::set_file_mtime(dst, filetime::FileTime::from_last_modification_time(&m));
     }
 }
 
@@ -792,8 +1335,23 @@ fn main() {
         .unwrap_or_else(std::env::temp_dir)
         .join("lb-parity");
     fs::create_dir_all(&work).expect("work dir");
+    // Canonical, so a tool that embeds the real path (a C compiler's DWARF) embeds the root as
+    // the harness spells it, and root normalisation applies.
+    let work = fs::canonicalize(&work).expect("canonical work dir");
     let py = find_python_builder(python, &work);
     println!("reference: {}", py.display());
+    // Bundler, for both sides alike: `bundle install` (before `deployment true`) installs into
+    // GEM_HOME, root-owned for a system Ruby; and with no Gemfile, `bundle config set --local`
+    // falls back to the nearest ancestor `.bundle` dir (`~/.bundle` once bundler made its cache
+    // there) and writes `deployment true` into the user-global config. Keep both in the work dir.
+    for (var, dir) in [
+        ("GEM_HOME", "gem-home"),
+        ("BUNDLE_USER_HOME", "bundle-home"),
+    ] {
+        if std::env::var_os(var).is_none() {
+            std::env::set_var(var, work.join(dir));
+        }
+    }
 
     let mut per_workflow: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
@@ -855,7 +1413,7 @@ fn main() {
         let project = case.manifest.split('/').next().unwrap_or("");
         let pk = (
             case.workflow,
-            if case.workflow == "PythonPipBuilder" {
+            if case.workflow == "PythonPipBuilder" || case.workflow == "PythonUvBuilder" {
                 format!("{}/{}", case.testdata, case.manifest)
             } else {
                 format!("{}/{project}", case.testdata)

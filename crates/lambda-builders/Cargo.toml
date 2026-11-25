@@ -21,6 +21,8 @@ tar.workspace = true
 flate2.workspace = true
 bzip2.workspace = true
 zip.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
 
 [[bin]]
 name = "lambda-builders"

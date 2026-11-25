@@ -54,9 +54,24 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         prepare_shared_project: None,
     },
     WorkflowEntry {
+        info: &workflows::python_uv::INFO,
+        construct: workflows::python_uv::PythonUvWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
         info: &workflows::nodejs_npm::INFO,
         construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
         prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
+    WorkflowEntry {
+        info: &workflows::nodejs_npm_esbuild::INFO,
+        construct: workflows::nodejs_npm_esbuild::NodejsNpmEsbuildWorkflow::boxed,
+        prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
+    WorkflowEntry {
+        info: &workflows::ruby_bundler::INFO,
+        construct: workflows::ruby_bundler::RubyBundlerWorkflow::boxed,
+        prepare_shared_project: None,
     },
 ];
 
