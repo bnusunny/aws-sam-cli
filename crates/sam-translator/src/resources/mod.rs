@@ -23,6 +23,8 @@
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
 pub mod function;
+pub mod state_machine;
+pub mod state_machine_events;
 
 use serde_json::{Map, Value};
 
@@ -71,7 +73,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::SimpleTable"),
     pending!("AWS::Serverless::Application"),
     pending!("AWS::Serverless::LayerVersion"),
-    pending!("AWS::Serverless::StateMachine"),
+    &state_machine::KIND,
     pending!("AWS::Serverless::Connector"),
     pending!("AWS::Serverless::GraphQLApi"),
     pending!("AWS::Serverless::CapacityProvider"),

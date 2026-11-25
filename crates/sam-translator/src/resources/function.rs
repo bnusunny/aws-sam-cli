@@ -302,7 +302,7 @@ static SSM_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// `parse_s3_uri` (urlparse + parse_qs).
-fn parse_s3_uri(uri: &str) -> Option<(String, String, Option<String>)> {
+pub fn parse_s3_uri(uri: &str) -> Option<(String, String, Option<String>)> {
     let colon = uri.find(':')?;
     let scheme = &uri[..colon];
     if !scheme.eq_ignore_ascii_case("s3") {
