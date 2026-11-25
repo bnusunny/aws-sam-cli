@@ -21,7 +21,7 @@ fn main() {
         .filter(|c| filter.as_ref().is_none_or(|f| c.id.contains(f.as_str())))
         .collect();
     match mode {
-        "record" => record(&cases),
+        "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
         other => {
             eprintln!("unknown mode {other}: use check or record");
@@ -87,16 +87,22 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
     i32::from(unexpected)
 }
 
-fn record(cases: &[harness::Case]) {
+/// `record` (netns oracle, `oracle.sh`) records every case except the Docker ones; `record
+/// --docker` (`oracle_docker.sh`, outside the netns, so Python sam can reach the Docker
+/// daemon) records only the Docker cases. A netns run never drives Docker from Python sam.
+fn record(cases: &[harness::Case], docker: bool) {
     let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
         .map(PathBuf::from)
         .expect("SAM_UPSTREAM_DIR (the directory holding the aws-sam-cli checkout) must be set");
+    if docker && std::env::var_os("M2_DOCKER_ORACLE").is_none() {
+        eprintln!("record --docker runs only through tests/m2/oracle_docker.sh");
+        std::process::exit(2);
+    }
     for c in cases {
-        if c.docker() {
-            println!(
-                "SKIP {} (Docker case: expected.json is hand-recorded, see its case.json note)",
-                c.id
-            );
+        if c.docker() != docker {
+            if c.docker() {
+                println!("SKIP {} (Docker case: recorded by oracle_docker.sh)", c.id);
+            }
             continue;
         }
         match harness::run_case(
