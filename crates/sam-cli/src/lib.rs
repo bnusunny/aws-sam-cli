@@ -3,6 +3,7 @@
 
 pub mod cli;
 pub mod commands;
+pub mod cookiecutter;
 pub mod params;
 pub mod parity;
 pub mod spec;
