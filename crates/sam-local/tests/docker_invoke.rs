@@ -167,3 +167,41 @@ async fn region_reaches_the_container_env() {
     assert_eq!(v["AWS_REGION"], "eu-west-3");
     assert_eq!(v["AWS_DEFAULT_REGION"], "eu-west-3");
 }
+
+/// F5: upstream writes RIE's body to stdout, then fails with `ContainerFailureError`.
+#[tokio::test]
+async fn oom_returns_the_body_with_the_error() {
+    let Some(rie) = ready().await else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let t = app_with(
+        tmp.path(),
+        "OomFn",
+        "def handler(event, context):\n    b = b'x' * (900 * 1024 * 1024)\n    return len(b)\n",
+        "      MemorySize: 128\n      Timeout: 20\n",
+    );
+    let docker = bollard::Docker::connect_with_local_defaults().unwrap();
+    let before = lambda_containers(&docker, "OomFn").await;
+    let err = sam_local::local_invoke(LocalInvokeOptions {
+        template_file: t,
+        skip_pull_image: true,
+        rie_dir: Some(rie),
+        ..Default::default()
+    })
+    .await
+    .expect_err("OOM must fail the invoke");
+    assert_eq!(
+        err.to_string(),
+        "Container invocation failed due to maximum memory usage"
+    );
+    let sam_local::LocalError::OutOfMemory { stdout } = &err else {
+        panic!("not OutOfMemory: {err:?}")
+    };
+    let body: serde_json::Value = serde_json::from_slice(stdout).unwrap();
+    assert_eq!(body["errorType"], "Runtime.ExitError", "{body}");
+    let leaked: Vec<String> = lambda_containers(&docker, "OomFn")
+        .await
+        .into_iter()
+        .filter(|i| !before.contains(i))
+        .collect();
+    assert!(leaked.is_empty(), "OOM container removed: {leaked:?}");
+}

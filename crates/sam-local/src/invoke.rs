@@ -615,9 +615,7 @@ impl LocalLambdaRunner {
             let oom = c.oom_killed(&self.docker).await;
             c.stop_and_remove(&self.docker).await?;
             if oom {
-                return Err(LocalError::User(
-                    "Container invocation failed due to maximum memory usage".into(),
-                ));
+                return Err(LocalError::OutOfMemory { stdout: out });
             }
         }
         if let Ok(mut w) = self.sink.lock() {

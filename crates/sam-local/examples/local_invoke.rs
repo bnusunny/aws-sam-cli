@@ -32,6 +32,10 @@ async fn main() {
             std::io::stdout().flush().unwrap();
         }
         Err(e) => {
+            if let sam_local::LocalError::OutOfMemory { stdout } = &e {
+                std::io::stdout().write_all(stdout).unwrap();
+                std::io::stdout().flush().unwrap();
+            }
             eprintln!("Error: {e}");
             std::process::exit(1);
         }

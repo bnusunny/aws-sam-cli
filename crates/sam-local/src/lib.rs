@@ -57,6 +57,11 @@ pub enum LocalError {
     /// RIE's port never opened (upstream `ContainerConnectionTimeoutException`).
     #[error("{0}")]
     ConnectionTimeout(String),
+    /// The container was OOM-killed (upstream `ContainerFailureError`, exit 1). Upstream has
+    /// already written RIE's body (`Runtime.ExitError`) to stdout when it raises, so callers
+    /// print `stdout` before the error.
+    #[error("Container invocation failed due to maximum memory usage")]
+    OutOfMemory { stdout: Vec<u8> },
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
