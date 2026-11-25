@@ -1,0 +1,73 @@
+{
+  "description": "manage_stack() when aws-sam-cli-managed-default does not exist: DescribeStacks fails, CreateChangeSet InitialCreation (CAPABILITY_IAM, ManagedStackSource tag), change_set_create_complete, ExecuteChangeSet, stack_create_complete on the stack ID, DescribeStacks for the outputs. Shapes from the CloudFormation API reference; flow from samcli/lib/utils/managed_cloudformation_stack.py and tests/unit/lib/utils/test_managed_cloudformation_stack.py.",
+  "exchanges": [
+    {
+      "operation": "DescribeStacks",
+      "request": {"StackName": "aws-sam-cli-managed-default"},
+      "error": {"Code": "ValidationError", "Message": "Stack with id aws-sam-cli-managed-default does not exist"}
+    },
+    {
+      "operation": "CreateChangeSet",
+      "request": {
+        "StackName": "aws-sam-cli-managed-default",
+        "ChangeSetName": "InitialCreation",
+        "ChangeSetType": "CREATE",
+        "TemplateBody": "<any>",
+        "Capabilities": ["CAPABILITY_IAM"],
+        "Tags": [{"Key": "ManagedStackSource", "Value": "AwsSamCli"}],
+        "Parameters": []
+      },
+      "response": {
+        "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/InitialCreation/4c0a3b5e-0000-0000-0000-000000000000",
+        "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/aws-sam-cli-managed-default/0f1e2d3c-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "operation": "DescribeChangeSet",
+      "request": {"ChangeSetName": "InitialCreation", "StackName": "aws-sam-cli-managed-default"},
+      "response": {"Status": "CREATE_IN_PROGRESS", "ExecutionStatus": "UNAVAILABLE", "Changes": []}
+    },
+    {
+      "operation": "DescribeChangeSet",
+      "request": {"ChangeSetName": "InitialCreation", "StackName": "aws-sam-cli-managed-default"},
+      "response": {
+        "Status": "CREATE_COMPLETE",
+        "ExecutionStatus": "AVAILABLE",
+        "Changes": [
+          {"Action": "Add", "LogicalResourceId": "SamCliSourceBucket", "ResourceType": "AWS::S3::Bucket"},
+          {"Action": "Add", "LogicalResourceId": "SamCliSourceBucketBucketPolicy", "ResourceType": "AWS::S3::BucketPolicy"}
+        ]
+      }
+    },
+    {
+      "operation": "ExecuteChangeSet",
+      "request": {"ChangeSetName": "InitialCreation", "StackName": "aws-sam-cli-managed-default"},
+      "response": {}
+    },
+    {
+      "operation": "DescribeStacks",
+      "request": {"StackName": "arn:aws:cloudformation:us-east-1:123456789012:stack/aws-sam-cli-managed-default/0f1e2d3c-0000-0000-0000-000000000000"},
+      "response": {"Stacks": [{"StackName": "aws-sam-cli-managed-default", "StackStatus": "CREATE_IN_PROGRESS"}]}
+    },
+    {
+      "operation": "DescribeStacks",
+      "request": {"StackName": "arn:aws:cloudformation:us-east-1:123456789012:stack/aws-sam-cli-managed-default/0f1e2d3c-0000-0000-0000-000000000000"},
+      "response": {"Stacks": [{"StackName": "aws-sam-cli-managed-default", "StackStatus": "CREATE_COMPLETE"}]}
+    },
+    {
+      "operation": "DescribeStacks",
+      "request": {"StackName": "aws-sam-cli-managed-default"},
+      "response": {
+        "Stacks": [
+          {
+            "StackName": "aws-sam-cli-managed-default",
+            "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/aws-sam-cli-managed-default/0f1e2d3c-0000-0000-0000-000000000000",
+            "StackStatus": "CREATE_COMPLETE",
+            "Outputs": [{"OutputKey": "SourceBucket", "OutputValue": "aws-sam-cli-managed-default-samclisourcebucket-abcdefghijkl"}],
+            "Tags": [{"Key": "ManagedStackSource", "Value": "AwsSamCli"}]
+          }
+        ]
+      }
+    }
+  ]
+}

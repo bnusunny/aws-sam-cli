@@ -11,12 +11,12 @@
 //! CloudFormation API reference. Waiters are not here: `sam-deploy` polls with these calls.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
-use super::s3::BoxFuture;
+use super::s3::{BoxFuture, InMemoryS3};
 use super::AwsError;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,9 +280,20 @@ struct SimStack {
 /// * `ExecuteChangeSet` moves the stack to `CREATE_COMPLETE`/`UPDATE_COMPLETE` (or to the
 ///   failure status set with [`Self::fail_next_execute`]) and appends events.
 /// * Every call is logged as `(operation, request JSON)`.
+/// * A `TemplateURL` is read from the [`InMemoryS3`] given with [`Self::with_s3`]
+///   (path-style URL), or from [`Self::register_template_url`].
 #[derive(Debug, Default)]
 pub struct InMemoryCloudFormation {
     state: Mutex<SimState>,
+    s3: Option<Arc<InMemoryS3>>,
+}
+
+/// `https://<host>/<bucket>/<key>[?versionId=..]` -> `(bucket, key)`.
+fn path_style(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("https://")?;
+    let rest = rest.split('?').next()?;
+    let (_, path) = rest.split_once('/')?;
+    path.split_once('/')
 }
 
 #[derive(Debug, Default)]
@@ -362,6 +373,39 @@ fn yaml_resource_names(template: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Outputs of a JSON template once "deployed": `{"Ref": X}` becomes
+/// `<stack>-<x>` (lowercase, like a generated physical ID), strings stay, anything else
+/// is its JSON text.
+fn template_outputs(stack_name: &str, template: &str) -> Vec<StackOutput> {
+    let Ok(Value::Object(m)) = serde_json::from_str::<Value>(template) else {
+        return Vec::new();
+    };
+    let Some(outputs) = m.get("Outputs").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    outputs
+        .iter()
+        .map(|(k, o)| {
+            let v = o.get("Value").cloned().unwrap_or(Value::Null);
+            let value = match &v {
+                Value::String(s) => s.clone(),
+                Value::Object(r) if r.get("Ref").is_some_and(Value::is_string) => {
+                    format!("{stack_name}-{}", r["Ref"].as_str().unwrap_or("")).to_lowercase()
+                }
+                other => other.to_string(),
+            };
+            StackOutput {
+                output_key: k.clone(),
+                output_value: Some(value),
+                description: o
+                    .get("Description")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            }
+        })
+        .collect()
+}
+
 fn template_parameters(template: &str) -> Vec<String> {
     match serde_json::from_str::<Value>(template) {
         Ok(Value::Object(m)) => m
@@ -394,6 +438,12 @@ impl InMemoryCloudFormation {
                 },
             );
         }
+        self
+    }
+
+    /// Read `TemplateURL`s from this S3.
+    pub fn with_s3(mut self, s3: Arc<InMemoryS3>) -> Self {
+        self.s3 = Some(s3);
         self
     }
 
@@ -493,8 +543,10 @@ impl CloudFormationApi for InMemoryCloudFormation {
                 "DescribeStacks",
                 serde_json::json!({ "StackName": stack_name }),
             );
+            // StackName accepts the name or the stack ID.
             st.stacks
                 .get(stack_name)
+                .or_else(|| st.stacks.values().find(|s| s.stack.stack_id == stack_name))
                 .map(|s| vec![s.stack.clone()])
                 .ok_or_else(|| stack_does_not_exist(stack_name))
         })
@@ -526,7 +578,13 @@ impl CloudFormationApi for InMemoryCloudFormation {
             st.log("CreateChangeSet", to_value(&input));
             let template = match (&input.template_body, &input.template_url) {
                 (Some(b), _) => b.clone(),
-                (None, Some(url)) => st.url_templates.get(url).cloned().unwrap_or_default(),
+                (None, Some(url)) => match st.url_templates.get(url) {
+                    Some(t) => t.clone(),
+                    None => path_style(url)
+                        .and_then(|(b, k)| self.s3.as_ref()?.object(b, k))
+                        .map(|o| String::from_utf8_lossy(&o.body).into_owned())
+                        .unwrap_or_default(),
+                },
                 _ => {
                     return Err(AwsError::Service {
                         code: "ValidationError".into(),
@@ -747,10 +805,10 @@ impl CloudFormationApi for InMemoryCloudFormation {
                 && !s.stack.stack_status.contains("ROLLBACK")
             {
                 s.parameters = template_parameters(&cs.template);
-                s.template = Some(cs.template);
                 if s.stack.outputs.is_none() {
-                    s.stack.outputs = Some(Vec::new());
+                    s.stack.outputs = Some(template_outputs(&name, &cs.template));
                 }
+                s.template = Some(cs.template);
             }
             s.change_sets.clear();
             Ok(())

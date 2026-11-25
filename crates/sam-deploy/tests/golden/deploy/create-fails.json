@@ -1,0 +1,231 @@
+{
+ "args": {
+  "capabilities": [
+   "CAPABILITY_IAM",
+   "CAPABILITY_AUTO_EXPAND"
+  ],
+  "execute": true,
+  "params": [],
+  "tags": []
+ },
+ "description": "upstream Deployer, scenario create-fails",
+ "error": "Failed to create/update the stack: sam-app, Waiter StackCreateComplete failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"ROLLBACK_COMPLETE\" at least once",
+ "exchanges": [
+  {
+   "error": {
+    "Code": "ValidationError",
+    "Message": "Stack with id sam-app does not exist"
+   },
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   }
+  },
+  {
+   "operation": "CreateChangeSet",
+   "request": {
+    "Capabilities": [
+     "CAPABILITY_IAM",
+     "CAPABILITY_AUTO_EXPAND"
+    ],
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "CREATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [],
+    "StackName": "sam-app",
+    "Tags": [],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   },
+   "response": {
+    "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunction",
+      "ResourceType": "AWS::Lambda::Function"
+     },
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "ResourceType": "AWS::IAM::Role"
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "ServerlessRestApiProdStage",
+      "Replacement": "True",
+      "ResourceType": "AWS::ApiGateway::Stage"
+     },
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "OldBucketWithAVeryLongLogicalResourceIdName",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunction",
+      "ResourceType": "AWS::Lambda::Function"
+     },
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "ResourceType": "AWS::IAM::Role"
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "ServerlessRestApiProdStage",
+      "Replacement": "True",
+      "ResourceType": "AWS::ApiGateway::Stage"
+     },
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "OldBucketWithAVeryLongLogicalResourceIdName",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "ExecuteChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "DisableRollback": false,
+    "StackName": "sam-app"
+   },
+   "response": {}
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-24",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "ROLLBACK_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979313000000
+     },
+     {
+      "EventId": "event-23",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "HelloWorldFunction-xyz",
+      "ResourceStatus": "DELETE_COMPLETE",
+      "ResourceType": "AWS::Lambda::Function",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979312000000
+     },
+     {
+      "EventId": "event-22",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "ROLLBACK_IN_PROGRESS",
+      "ResourceStatusReason": "The following resource(s) failed to create: [HelloWorldFunction]. Rollback requested by user.",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979311000000
+     },
+     {
+      "EventId": "event-21",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "HelloWorldFunction-xyz",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource handler returned message: \"Invalid request provided: AWS::Lambda::Function\"",
+      "ResourceType": "AWS::Lambda::Function",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979310000000
+     },
+     {
+      "EventId": "event-20",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979309000000
+     },
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "ROLLBACK_COMPLETE"
+     }
+    ]
+   }
+  }
+ ],
+ "stdout": "\n\nWaiting for changeset to be created..\n\nCloudFormation stack changeset\n-------------------------------------------------------------------------------------------------\nOperation                LogicalResourceId        ResourceType             Replacement            \n-------------------------------------------------------------------------------------------------\n+ Add                    HelloWorldFunction       AWS::Lambda::Function    N/A                    \n+ Add                    HelloWorldFunctionRole   AWS::IAM::Role           N/A                    \n* Modify                 ServerlessRestApiProdS   AWS::ApiGateway::Stage   True                   \n                         tage                                                                     \n- Delete                 OldBucketWithAVeryLong   AWS::S3::Bucket          N/A                    \n                         LogicalResourceIdName                                                    \n-------------------------------------------------------------------------------------------------\n\n\n2024-05-06 07:08:09 - Waiting for stack create/update to complete\n\nCloudFormation events from stack operations (refresh every 5.0 seconds)\n-------------------------------------------------------------------------------------------------\nResourceStatus           ResourceType             LogicalResourceId        ResourceStatusReason   \n-------------------------------------------------------------------------------------------------\nCREATE_IN_PROGRESS       AWS::CloudFormation::S   sam-app                  User Initiated         \n                         tack                                                                     \nCREATE_FAILED            AWS::Lambda::Function    HelloWorldFunction       Resource handler       \n                                                                           returned message:      \n                                                                           \"Invalid request       \n                                                                           provided:              \n                                                                           AWS::Lambda::Function\" \nROLLBACK_IN_PROGRESS     AWS::CloudFormation::S   sam-app                  The following          \n                         tack                                              resource(s) failed to  \n                                                                           create:                \n                                                                           [HelloWorldFunction].  \n                                                                           Rollback requested by  \n                                                                           user.                  \nDELETE_COMPLETE          AWS::Lambda::Function    HelloWorldFunction       -                      \nROLLBACK_COMPLETE        AWS::CloudFormation::S   sam-app                  -                      \n                         tack                                                                     \n-------------------------------------------------------------------------------------------------\n\n"
+}
