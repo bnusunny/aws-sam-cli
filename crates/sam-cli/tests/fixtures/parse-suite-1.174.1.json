@@ -435,8 +435,21 @@
    "exit": 2
   },
   "multi-char-short-multiple": {
-   "error": "Missing required parameter, need the --use-container flag in order to use --build-image flag.",
-   "exit": 2
+   "args": {},
+   "exit": 0,
+   "params": {
+    "build_image": [
+     [
+      "a=1",
+      "b=2"
+     ],
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
   },
   "multi-char-short-option": {
    "args": {},
@@ -481,8 +494,22 @@
    }
   },
   "multiple-repeated": {
-   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var flag.",
-   "exit": 2
+   "args": {},
+   "exit": 0,
+   "params": {
+    "container_env_var": [
+     [
+      "A=1",
+      "B=2",
+      "C=3"
+     ],
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
   },
   "mutex-incompatible": {
    "error": "You must not provide both the --disable-rollback and --on-failure parameters.\n",
