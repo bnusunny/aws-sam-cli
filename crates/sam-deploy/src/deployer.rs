@@ -15,6 +15,7 @@ use sam_common::aws::AwsError;
 
 use crate::archive;
 use crate::console::Console;
+use crate::deploy::py_json;
 use crate::error::{client_error, error_code, DeployError, Result};
 use crate::paths::parse_s3_url;
 use crate::table::{pad, Layout, WrapOptions, MIN_OFFSET};
@@ -527,7 +528,7 @@ impl Deployer {
                 for r in rows {
                     self.console.write(&format!(
                         "{}\n",
-                        json!({"type": "changeset", "action": action, "logical_id": r[0], "resource_type": r[1], "replacement": r[2]})
+                        py_json(&json!({"type": "changeset", "action": action, "logical_id": r[0], "resource_type": r[1], "replacement": r[2]}))
                     ));
                 }
             }
@@ -730,7 +731,7 @@ impl Deployer {
                 } else {
                     self.console.write(&format!(
                         "{}\n",
-                        json!({
+                        py_json(&json!({
                             "type": "event",
                             "status": ev.resource_status,
                             "detailed_status": ev.detailed_status,
@@ -738,7 +739,7 @@ impl Deployer {
                             "logical_id": ev.logical_resource_id,
                             "reason": ev.resource_status_reason.clone().unwrap_or_default(),
                             "timestamp": isoformat_utc(ev.timestamp_micros),
-                        })
+                        }))
                     ));
                 }
                 if Self::is_root_stack_event(ev) && !ev.resource_status.contains("IN_PROGRESS") {
@@ -809,7 +810,7 @@ impl Deployer {
                         .collect();
                     self.console.write(&format!(
                         "{}\n",
-                        json!({"type": "outputs", "stack_outputs": list})
+                        py_json(&json!({"type": "outputs", "stack_outputs": list}))
                     ));
                 } else {
                     self.display_stack_outputs(&outputs);

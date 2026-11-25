@@ -235,9 +235,86 @@ def scenarios():
     }, {"params": [], "capabilities": ["CAPABILITY_IAM", "CAPABILITY_AUTO_EXPAND"], "tags": [], "execute": True}
 
 
+REPL = {"Changes": [
+    {"ResourceChange": {"Action": "Modify", "LogicalResourceId": "HelloWorldFunction", "PhysicalResourceId": "sam-app-HelloWorldFunction-abc", "ResourceType": "AWS::Lambda::Function", "Replacement": "False", "Scope": ["Properties"]}},
+    {"ResourceChange": {"Action": "Modify", "LogicalResourceId": "Table", "PhysicalResourceId": "sam-app-Table-xyz", "ResourceType": "AWS::DynamoDB::Table", "Replacement": "True", "Scope": ["Properties"]}},
+    {"ResourceChange": {"Action": "Modify", "LogicalResourceId": "Queue", "PhysicalResourceId": "q", "ResourceType": "AWS::SQS::Queue", "Replacement": "Conditional"}},
+], "Status": "CREATE_COMPLETE", "NextToken": "tok1"}
+REPL2 = {"Changes": [
+    {"ResourceChange": {"Action": "Remove", "LogicalResourceId": "Gone", "ResourceType": "AWS::SNS::Topic", "Replacement": "True"}},
+], "Status": "CREATE_COMPLETE"}
+
+
+def extra_scenarios():
+    upd = {"Stacks": [{"StackName": STACK, "StackId": STACK_ID, "StackStatus": "UPDATE_COMPLETE"}]}
+    # 1. Deploy onto a stack that is still rolling back: CreateChangeSet is refused.
+    yield "rollback-in-progress", {
+        "DescribeStacks": [{"Stacks": [{"StackName": STACK, "StackId": STACK_ID, "StackStatus": "ROLLBACK_IN_PROGRESS"}]}],
+        "GetTemplateSummary": [{"Parameters": []}],
+        "CreateChangeSet": [client_error("ValidationError", f"Stack:{STACK_ID} is in ROLLBACK_IN_PROGRESS state and can not be updated.", "CreateChangeSet")],
+    }, {"params": [], "capabilities": ["CAPABILITY_IAM"], "tags": [], "execute": True}
+
+    # 2. Update whose execution rolls back.
+    rb_events = [
+        event(38, 38, STACK, "AWS::CloudFormation::Stack", "UPDATE_ROLLBACK_COMPLETE"),
+        event(37, 37, STACK, "AWS::CloudFormation::Stack", "UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS"),
+        event(36, 36, "Table", "AWS::DynamoDB::Table", "UPDATE_COMPLETE"),
+        event(35, 35, STACK, "AWS::CloudFormation::Stack", "UPDATE_ROLLBACK_IN_PROGRESS", "The following resource(s) failed to update: [Table]. "),
+        event(34, 34, "Table", "AWS::DynamoDB::Table", "UPDATE_FAILED", "Resource handler returned message: \"1 validation error detected: Value 'x' at 'tableName' failed to satisfy constraint: Member must have length greater than or equal to 3 (Service: DynamoDb, Status Code: 400, Request ID: ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789)\""),
+        event(33, 33, STACK, "AWS::CloudFormation::Stack", "UPDATE_IN_PROGRESS", "User Initiated"),
+    ]
+    old = event(30, -100, STACK, "AWS::CloudFormation::Stack", "UPDATE_COMPLETE")
+    yield "update-rolls-back", {
+        "DescribeStacks": [upd, {"Stacks": [{"StackName": STACK, "StackId": STACK_ID, "StackStatus": "UPDATE_ROLLBACK_COMPLETE"}]}],
+        "GetTemplateSummary": [{"Parameters": [{"ParameterKey": "Stage", "ParameterType": "String"}]}],
+        "CreateChangeSet": [{"Id": CS_ID, "StackId": STACK_ID}],
+        "DescribeChangeSet": [REPL, REPL, REPL2],
+        "DescribeStackEvents": [{"StackEvents": [old]}, {"StackEvents": [old]}, {"StackEvents": rb_events + [old]}],
+        "ExecuteChangeSet": [{}],
+    }, {"params": [{"ParameterKey": "Stage", "ParameterValue": "Beta"}], "capabilities": ["CAPABILITY_IAM"], "tags": [], "execute": True}
+
+    # 3. Change set with replacements (paginated), executed successfully.
+    ok_events = [
+        event(45, 45, STACK, "AWS::CloudFormation::Stack", "UPDATE_COMPLETE"),
+        event(44, 44, "Table", "AWS::DynamoDB::Table", "DELETE_COMPLETE", physical="sam-app-Table-old"),
+        event(43, 43, STACK, "AWS::CloudFormation::Stack", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS"),
+        event(42, 42, "Table", "AWS::DynamoDB::Table", "UPDATE_COMPLETE", physical="sam-app-Table-new"),
+        event(41, 41, "Table", "AWS::DynamoDB::Table", "UPDATE_IN_PROGRESS", "Requested update requires the creation of a new physical resource; hence creating one.", physical="sam-app-Table-new"),
+        event(40, 40, STACK, "AWS::CloudFormation::Stack", "UPDATE_IN_PROGRESS", "User Initiated"),
+    ]
+    yield "replacements", {
+        "DescribeStacks": [upd, upd, upd],
+        "GetTemplateSummary": [{"Parameters": []}],
+        "CreateChangeSet": [{"Id": CS_ID, "StackId": STACK_ID}],
+        "DescribeChangeSet": [{"Status": "CREATE_IN_PROGRESS", "Changes": []}, REPL, REPL, REPL2],
+        "DescribeStackEvents": [{"StackEvents": [old]}, {"StackEvents": [old]}, {"StackEvents": ok_events + [old]}],
+        "ExecuteChangeSet": [{}],
+    }, {"params": [], "capabilities": ["CAPABILITY_IAM", "CAPABILITY_NAMED_IAM"], "tags": [{"Key": "k", "Value": "v w"}], "execute": True}
+
+
+    # 4. Change set containing an Import action (upstream: KeyError).
+    yield "import-action", {
+        "DescribeStacks": [upd],
+        "GetTemplateSummary": [{"Parameters": []}],
+        "CreateChangeSet": [{"Id": CS_ID, "StackId": STACK_ID}],
+        "DescribeChangeSet": [{"Changes": [{"ResourceChange": {"Action": "Import", "LogicalResourceId": "Imported", "ResourceType": "AWS::S3::Bucket"}}], "Status": "CREATE_COMPLETE"}] * 2,
+    }, {"params": [], "capabilities": None, "tags": [], "execute": False}
+
+
+def json_scenarios():
+    """`create` and `replacements` again with `Deployer(output_mode="json")`."""
+    import copy
+
+    for name, script, args in list(scenarios()) + list(extra_scenarios()):
+        if name in ("create", "replacements"):
+            a = dict(args)
+            a["output"] = "json"
+            yield name + "-json", copy.deepcopy(script), a
+
+
 def run(name, script, args, out_dir):
     client = ScriptedCfn(script)
-    d = Deployer(client, client_sleep=5)
+    d = Deployer(client, client_sleep=5, output_mode=args.get("output", "text"))
     out = io.StringIO()
     error = None
     with contextlib.redirect_stdout(out):
@@ -251,7 +328,8 @@ def run(name, script, args, out_dir):
         except Exception as ex:  # noqa: BLE001 - the error is part of the golden
             error = str(ex)
     left = {k: len(v) for k, v in client.script.items() if v}
-    assert not left, f"{name}: unused script entries {left}"
+    ops = [e["operation"] for e in client.log]
+    assert not left, f"{name}: unused script entries {left} error={error} log={ops}"
     golden = {
         "description": f"upstream Deployer, scenario {name}",
         "args": args,
@@ -267,7 +345,7 @@ def run(name, script, args, out_dir):
 def main():
     out_dir = sys.argv[1]
     os.makedirs(out_dir, exist_ok=True)
-    for name, script, args in scenarios():
+    for name, script, args in list(scenarios()) + list(extra_scenarios()) + list(json_scenarios()):
         run(name, script, args, out_dir)
 
 

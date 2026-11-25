@@ -13,7 +13,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use sam_common::aws::cloudformation::{Parameter, Recording, ReplayCloudFormation, Tag};
-use sam_deploy::deployer::{Deployer, FailureMode, FixedClock};
+use sam_deploy::deployer::{Deployer, FailureMode, FixedClock, OutputMode};
 use sam_deploy::Console;
 
 const STACK: &str = "sam-app";
@@ -21,7 +21,9 @@ const TEMPLATE: &str = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";
 /// 2024-05-06T07:08:09Z, the oracle's frozen clock.
 const NOW: i64 = 1_714_979_289_000_000;
 
-async fn run(name: &str) {
+/// Replays `<name>.json` into the Rust `Deployer`, checks the requests, and returns the
+/// golden, the Rust stdout and the Rust error.
+async fn replay(name: &str) -> (Value, String, Option<String>) {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/deploy/{name}.json"));
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -36,6 +38,9 @@ async fn run(name: &str) {
     let mut d = Deployer::new(cfn.clone(), console.clone());
     d.client_sleep = 5.0;
     d.clock = Arc::new(FixedClock(NOW));
+    if args["output"].as_str() == Some("json") {
+        d.output_mode = OutputMode::Json;
+    }
 
     let result: sam_deploy::Result<()> = async {
         let cs = d
@@ -70,18 +75,25 @@ async fn run(name: &str) {
 
     cfn.finish()
         .unwrap_or_else(|e| panic!("{name}: requests differ from the recording:\n{e}"));
+    (
+        golden,
+        console.stdout(),
+        result.err().map(|e| e.to_string()),
+    )
+}
+
+async fn run(name: &str) {
+    let (golden, got_stdout, got_err) = replay(name).await;
     let want_stdout = golden["stdout"].as_str().unwrap();
-    let got_stdout = console.stdout();
     if want_stdout != got_stdout {
         for (i, (w, g)) in want_stdout.lines().zip(got_stdout.lines()).enumerate() {
             assert_eq!(w, g, "{name}: stdout line {}", i + 1);
         }
         assert_eq!(want_stdout, got_stdout, "{name}: stdout");
     }
-    let want_err = golden["error"].as_str();
     assert_eq!(
-        result.err().map(|e| e.to_string()).as_deref(),
-        want_err,
+        got_err.as_deref(),
+        golden["error"].as_str(),
         "{name}: error"
     );
 }
@@ -99,4 +111,52 @@ async fn empty_update_change_set() {
 #[tokio::test(start_paused = true)]
 async fn failed_create_reports_waiter_error() {
     run("create-fails").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn create_change_set_refused_while_rolling_back() {
+    run("rollback-in-progress").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn update_that_rolls_back() {
+    run("update-rolls-back").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn paginated_change_set_with_replacements() {
+    run("replacements").await;
+}
+
+// F2: `--output json` lines are `json.dumps` text (`", "` / `": "`, ensure_ascii).
+#[tokio::test(start_paused = true)]
+async fn json_output_create() {
+    run("create-json").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn json_output_replacements() {
+    run("replacements-json").await;
+}
+
+/// Documented deviation (r3-deploy.md): upstream's `describe_changeset` has no row
+/// for an `Import` change and dies with `KeyError: 'Import'` after the table header.
+/// Rust prints the row instead. Same requests; same stdout up to the header.
+#[tokio::test(start_paused = true)]
+async fn import_action_prints_a_row_where_upstream_raises_key_error() {
+    let (golden, got_stdout, got_err) = replay("import-action").await;
+    assert_eq!(golden["error"].as_str(), Some("'Import'"));
+    assert_eq!(got_err, None);
+    let want = golden["stdout"].as_str().unwrap();
+    assert!(
+        got_stdout.starts_with(want),
+        "stdout diverges before the change rows:\n{got_stdout}"
+    );
+    let rest = &got_stdout[want.len()..];
+    assert!(
+        rest.lines().next().is_some_and(|l| l.starts_with("Import")
+            && l.contains("Imported")
+            && l.contains("AWS::S3::Bucket")),
+        "{rest}"
+    );
 }

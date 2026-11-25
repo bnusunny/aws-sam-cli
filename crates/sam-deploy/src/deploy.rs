@@ -167,7 +167,8 @@ pub fn hide_noecho_parameter_overrides(
         .collect()
 }
 
-fn py_json(v: &Value) -> String {
+/// `json.dumps(v)`: `", "` / `": "` separators, `ensure_ascii=True`.
+pub(crate) fn py_json(v: &Value) -> String {
     pyjson::dumps(v, &pyjson::DumpOptions::default())
 }
 

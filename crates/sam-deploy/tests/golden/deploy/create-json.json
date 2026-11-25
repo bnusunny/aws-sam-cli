@@ -1,0 +1,385 @@
+{
+ "args": {
+  "capabilities": [
+   "CAPABILITY_IAM"
+  ],
+  "execute": true,
+  "output": "json",
+  "params": [
+   {
+    "ParameterKey": "Stage",
+    "ParameterValue": "Prod"
+   },
+   {
+    "ParameterKey": "Old",
+    "UsePreviousValue": true
+   }
+  ],
+  "tags": [
+   {
+    "Key": "team",
+    "Value": "sam"
+   }
+  ]
+ },
+ "description": "upstream Deployer, scenario create-json",
+ "error": null,
+ "exchanges": [
+  {
+   "error": {
+    "Code": "ValidationError",
+    "Message": "Stack with id sam-app does not exist"
+   },
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   }
+  },
+  {
+   "operation": "CreateChangeSet",
+   "request": {
+    "Capabilities": [
+     "CAPABILITY_IAM"
+    ],
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "CREATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [
+     {
+      "ParameterKey": "Stage",
+      "ParameterValue": "Prod"
+     }
+    ],
+    "StackName": "sam-app",
+    "Tags": [
+     {
+      "Key": "team",
+      "Value": "sam"
+     }
+    ],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   },
+   "response": {
+    "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [],
+    "Status": "CREATE_PENDING"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunction",
+      "ResourceType": "AWS::Lambda::Function"
+     },
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "ResourceType": "AWS::IAM::Role"
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "ServerlessRestApiProdStage",
+      "Replacement": "True",
+      "ResourceType": "AWS::ApiGateway::Stage"
+     },
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "OldBucketWithAVeryLongLogicalResourceIdName",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunction",
+      "ResourceType": "AWS::Lambda::Function"
+     },
+     {
+      "Action": "Add",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "ResourceType": "AWS::IAM::Role"
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "ServerlessRestApiProdStage",
+      "Replacement": "True",
+      "ResourceType": "AWS::ApiGateway::Stage"
+     },
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "OldBucketWithAVeryLongLogicalResourceIdName",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "ExecuteChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "DisableRollback": false,
+    "StackName": "sam-app"
+   },
+   "response": {}
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-9",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "PhysicalResourceId": "HelloWorldFunctionRole-xyz",
+      "ResourceStatus": "CREATE_COMPLETE",
+      "ResourceType": "AWS::IAM::Role",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979298000000
+     },
+     {
+      "EventId": "event-8",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "HelloWorldFunction-xyz",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceStatusReason": "Resource creation Initiated",
+      "ResourceType": "AWS::Lambda::Function",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979297000000
+     },
+     {
+      "EventId": "event-7",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "PhysicalResourceId": "HelloWorldFunctionRole-xyz",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceType": "AWS::IAM::Role",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979296000000
+     },
+     {
+      "EventId": "event-6",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979295000000
+     },
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-11",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "CREATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979300000000
+     },
+     {
+      "EventId": "event-10",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "HelloWorldFunction-xyz",
+      "ResourceStatus": "CREATE_COMPLETE",
+      "ResourceType": "AWS::Lambda::Function",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979299000000
+     },
+     {
+      "EventId": "event-9",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "PhysicalResourceId": "HelloWorldFunctionRole-xyz",
+      "ResourceStatus": "CREATE_COMPLETE",
+      "ResourceType": "AWS::IAM::Role",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979298000000
+     },
+     {
+      "EventId": "event-8",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "HelloWorldFunction-xyz",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceStatusReason": "Resource creation Initiated",
+      "ResourceType": "AWS::Lambda::Function",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979297000000
+     },
+     {
+      "EventId": "event-7",
+      "LogicalResourceId": "HelloWorldFunctionRole",
+      "PhysicalResourceId": "HelloWorldFunctionRole-xyz",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceType": "AWS::IAM::Role",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979296000000
+     },
+     {
+      "EventId": "event-6",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "CREATE_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979295000000
+     },
+     {
+      "EventId": "event-1",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "REVIEW_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979289000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "CREATE_COMPLETE"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "Outputs": [
+       {
+        "Description": "API Gateway endpoint URL for Prod stage for Hello World function",
+        "OutputKey": "HelloWorldApi",
+        "OutputValue": "https://abc.execute-api.us-east-1.amazonaws.com/Prod/hello/"
+       },
+       {
+        "Description": "Implicit IAM Role created for Hello World function",
+        "OutputKey": "HelloWorldFunctionIamRole",
+        "OutputValue": "arn:aws:iam::123456789012:role/sam-app-HelloWorldFunctionRole-ABCDEFGHIJKL"
+       }
+      ],
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "CREATE_COMPLETE"
+     }
+    ]
+   }
+  }
+ ],
+ "stdout": "{\"type\": \"changeset\", \"action\": \"Add\", \"logical_id\": \"HelloWorldFunction\", \"resource_type\": \"AWS::Lambda::Function\", \"replacement\": \"N/A\"}\n{\"type\": \"changeset\", \"action\": \"Add\", \"logical_id\": \"HelloWorldFunctionRole\", \"resource_type\": \"AWS::IAM::Role\", \"replacement\": \"N/A\"}\n{\"type\": \"changeset\", \"action\": \"Modify\", \"logical_id\": \"ServerlessRestApiProdStage\", \"resource_type\": \"AWS::ApiGateway::Stage\", \"replacement\": \"True\"}\n{\"type\": \"changeset\", \"action\": \"Remove\", \"logical_id\": \"OldBucketWithAVeryLongLogicalResourceIdName\", \"resource_type\": \"AWS::S3::Bucket\", \"replacement\": \"N/A\"}\n{\"type\": \"event\", \"status\": \"CREATE_IN_PROGRESS\", \"detailed_status\": null, \"resource_type\": \"AWS::CloudFormation::Stack\", \"logical_id\": \"sam-app\", \"reason\": \"User Initiated\", \"timestamp\": \"2024-05-06T07:08:15+00:00\"}\n{\"type\": \"event\", \"status\": \"CREATE_IN_PROGRESS\", \"detailed_status\": null, \"resource_type\": \"AWS::IAM::Role\", \"logical_id\": \"HelloWorldFunctionRole\", \"reason\": \"\", \"timestamp\": \"2024-05-06T07:08:16+00:00\"}\n{\"type\": \"event\", \"status\": \"CREATE_IN_PROGRESS\", \"detailed_status\": null, \"resource_type\": \"AWS::Lambda::Function\", \"logical_id\": \"HelloWorldFunction\", \"reason\": \"Resource creation Initiated\", \"timestamp\": \"2024-05-06T07:08:17+00:00\"}\n{\"type\": \"event\", \"status\": \"CREATE_COMPLETE\", \"detailed_status\": null, \"resource_type\": \"AWS::IAM::Role\", \"logical_id\": \"HelloWorldFunctionRole\", \"reason\": \"\", \"timestamp\": \"2024-05-06T07:08:18+00:00\"}\n{\"type\": \"event\", \"status\": \"CREATE_COMPLETE\", \"detailed_status\": null, \"resource_type\": \"AWS::Lambda::Function\", \"logical_id\": \"HelloWorldFunction\", \"reason\": \"\", \"timestamp\": \"2024-05-06T07:08:19+00:00\"}\n{\"type\": \"event\", \"status\": \"CREATE_COMPLETE\", \"detailed_status\": null, \"resource_type\": \"AWS::CloudFormation::Stack\", \"logical_id\": \"sam-app\", \"reason\": \"\", \"timestamp\": \"2024-05-06T07:08:20+00:00\"}\n{\"type\": \"outputs\", \"stack_outputs\": [{\"key\": \"HelloWorldApi\", \"value\": \"https://abc.execute-api.us-east-1.amazonaws.com/Prod/hello/\", \"description\": \"API Gateway endpoint URL for Prod stage for Hello World function\"}, {\"key\": \"HelloWorldFunctionIamRole\", \"value\": \"arn:aws:iam::123456789012:role/sam-app-HelloWorldFunctionRole-ABCDEFGHIJKL\", \"description\": \"Implicit IAM Role created for Hello World function\"}]}\n"
+}

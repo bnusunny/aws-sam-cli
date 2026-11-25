@@ -1,0 +1,58 @@
+{
+ "args": {
+  "capabilities": [
+   "CAPABILITY_IAM"
+  ],
+  "execute": true,
+  "params": [],
+  "tags": []
+ },
+ "description": "upstream Deployer, scenario rollback-in-progress",
+ "error": "Failed to create changeset for the stack: sam-app, An error occurred (ValidationError) when calling the CreateChangeSet operation: Stack:arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d is in ROLLBACK_IN_PROGRESS state and can not be updated.",
+ "exchanges": [
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "ROLLBACK_IN_PROGRESS"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "GetTemplateSummary",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Parameters": []
+   }
+  },
+  {
+   "error": {
+    "Code": "ValidationError",
+    "Message": "Stack:arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d is in ROLLBACK_IN_PROGRESS state and can not be updated."
+   },
+   "operation": "CreateChangeSet",
+   "request": {
+    "Capabilities": [
+     "CAPABILITY_IAM"
+    ],
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "UPDATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [],
+    "StackName": "sam-app",
+    "Tags": [],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   }
+  }
+ ],
+ "stdout": ""
+}
