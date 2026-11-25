@@ -27,6 +27,7 @@ pub mod globals;
 pub mod http_server;
 pub mod intrinsics;
 pub mod invoke;
+pub mod lambda_service;
 pub mod providers;
 mod pyjson_redump;
 pub mod runtime;
@@ -68,6 +69,10 @@ pub enum LocalError {
     /// print `stdout` before the error.
     #[error("Container invocation failed due to maximum memory usage")]
     OutOfMemory { stdout: Vec<u8> },
+    /// `InvocationType` other than `RequestResponse`/`Event` (upstream
+    /// `UnsupportedInvocationType`).
+    #[error("{0}")]
+    UnsupportedInvocationType(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

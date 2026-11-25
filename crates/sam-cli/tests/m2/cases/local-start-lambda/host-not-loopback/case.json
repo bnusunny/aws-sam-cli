@@ -1,0 +1,4 @@
+{
+  "args": ["local", "start-lambda", "--host", "0.0.0.0", "--port", "3999"],
+  "note": "Hand-recorded: sam-rs deviation. Python sam 1.174.1 binds 0.0.0.0 and serves the Lambda endpoint on every interface; sam-rs refuses a non-loopback --host before touching the template or Docker (exit 1)."
+}

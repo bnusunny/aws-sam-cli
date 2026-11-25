@@ -185,9 +185,150 @@ fn into_hyper(r: Response) -> hyper::Response<Full<Bytes>> {
     })
 }
 
+/// What werkzeug's dev server prints on startup (`run_simple` + `log_startup`), through
+/// sam's root logging format (`%(asctime)s %(message)s`): the development-server warning,
+/// the URL and the quit hint.
+pub fn startup_banner(host: &str, port: u16) -> String {
+    let shown = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
+    let t = asctime();
+    format!(
+        "{t} \x1b[31m\x1b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\x1b[0m\n * Running on http://{shown}:{port}\n{t} \x1b[33mPress CTRL+C to quit\x1b[0m\n"
+    )
+}
+
+/// werkzeug's per-request log line (`WSGIRequestHandler.log_request`), with the status
+/// colours and sam's `%(asctime)s ` prefix; `size` is always `-` as werkzeug's.
+pub fn request_log_line(req: &Request, status: u16) -> String {
+    let mut target = uri_to_iri_part(&req.path, b"/?#");
+    if let Some(q) = req.query.as_deref().filter(|q| !q.is_empty()) {
+        target.push('?');
+        target.push_str(&uri_to_iri_part(q, b"&=+#"));
+    }
+    let msg = format!("{} {target} {}", req.method, req.version);
+    let code = status.to_string();
+    let styled = match status {
+        100..=199 => format!("\x1b[1m{msg}\x1b[0m"),
+        200 => msg,
+        304 => format!("\x1b[36m{msg}\x1b[0m"),
+        300..=399 => format!("\x1b[32m{msg}\x1b[0m"),
+        404 => format!("\x1b[33m{msg}\x1b[0m"),
+        400..=499 => format!("\x1b[31m\x1b[1m{msg}\x1b[0m"),
+        _ => format!("\x1b[35m\x1b[1m{msg}\x1b[0m"),
+    };
+    format!(
+        "{} {} - - [{}] \"{styled}\" {code} -\n",
+        asctime(),
+        req.remote_addr,
+        log_date_time()
+    )
+}
+
+/// Write `line` to stderr in one call (log lines from concurrent requests stay whole).
+pub fn log_stderr(line: &str) {
+    use std::io::Write;
+    let mut e = std::io::stderr().lock();
+    let _ = e.write_all(line.as_bytes());
+    let _ = e.flush();
+}
+
+/// werkzeug's `uri_to_iri` for one URL part: percent escapes are decoded unless they encode
+/// a control character, space, `%`, DEL or one of `keep`; a result that is not UTF-8 is
+/// left as sent.
+fn uri_to_iri_part(raw: &str, keep: &[u8]) -> String {
+    let b = raw.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                if v > 0x20 && v != b'%' && v != 0x7f && !keep.contains(&v) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_owned())
+}
+
+/// `%Y-%m-%d %H:%M:%S` (Python logging's `asctime` with sam's `datefmt`).
+///
+/// shortcut: UTC, not the local time zone (no time-zone database without a new crate).
+fn asctime() -> String {
+    let (y, mo, d, h, mi, s) = utc_now();
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
+}
+
+/// `BaseHTTPRequestHandler.log_date_time_string`: `25/Nov/2026 23:04:06` (UTC, see
+/// [`asctime`]).
+fn log_date_time() -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (y, mo, d, h, mi, s) = utc_now();
+    format!(
+        "{d:02}/{}/{y:04} {h:02}:{mi:02}:{s:02}",
+        MONTHS[(mo - 1) as usize]
+    )
+}
+
+fn utc_now() -> (i64, u32, u32, u32, u32, u32) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (
+        y,
+        m,
+        d,
+        (rem / 3600) as u32,
+        (rem % 3600 / 60) as u32,
+        (rem % 60) as u32,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn werkzeug_request_line() {
+        let req = Request {
+            method: "POST".into(),
+            path: "/2015-03-31/functions/arn%3Aaws%3As3%3A%3A%3Abucket/bad%20name%21%2F/x".into(),
+            query: Some("Qualifier=1%262".into()),
+            remote_addr: "127.0.0.1".into(),
+            version: "HTTP/1.1".into(),
+            ..Default::default()
+        };
+        let line = request_log_line(&req, 404);
+        let tail = line.split_once("] ").unwrap().1;
+        assert_eq!(
+            tail,
+            "\"\x1b[33mPOST /2015-03-31/functions/arn:aws:s3:::bucket/bad%20name!%2F/x?Qualifier=1%262 HTTP/1.1\x1b[0m\" 404 -\n"
+        );
+        assert!(request_log_line(&req, 200).ends_with("HTTP/1.1\" 200 -\n"));
+        assert!(startup_banner("::1", 3001).contains(" * Running on http://[::1]:3001\n"));
+    }
 
     #[test]
     fn only_loopback_hosts() {
