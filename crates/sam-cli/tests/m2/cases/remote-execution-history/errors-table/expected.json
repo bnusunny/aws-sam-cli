@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "┌──────────┬─────────────────────┬─────────┬──────────┬───────────┬──────────────────────────────────────────────────────────────────┬─────────────────┬──────────────────────────────────────────────────────────────┐\n│ Event Id │      Event Type     │ SubType │   Name   │ Timestamp │                             Details                              │     Payload     │                            Error                             │\n├──────────┼─────────────────────┼─────────┼──────────┼───────────┼──────────────────────────────────────────────────────────────────┼─────────────────┼──────────────────────────────────────────────────────────────┤\n│    1     │   ExecutionStarted  │    -    │ order-44 │  12:00:00 │ Timeout: 60s                                                     │ not json at all │ -                                                            │\n│    2     │      StepFailed     │   Step  │  charge  │  12:00:05 │ -                                                                │ -               │ PaymentDeclined: Card declined by issuer after three atte... │\n│    3     │ InvocationCompleted │    -    │    -     │  12:00:06 │ Invocation Id: req-0002                                          │ -               │ Unhandled                                                    │\n│    4     │  ExecutionTimedOut  │    -    │ order-44 │  12:01:00 │ Error: {'Payload': {'ErrorType': 'Timeout'}, 'Truncated': False} │ -               │ Timeout                                                      │\n│    5     │   ExecutionFailed   │    -    │ order-44 │  12:01:01 │ -                                                                │ -               │ States.Timeout: Execution timed out                          │\n└──────────┴─────────────────────┴─────────┴──────────┴───────────┴──────────────────────────────────────────────────────────────────┴─────────────────┴──────────────────────────────────────────────────────────────┘\n\nNote: Some fields were truncated. Use 'sam local execution history arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1 --format json' to view full output.\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1/history?IncludeExecutionData=true"
+  ]
+}

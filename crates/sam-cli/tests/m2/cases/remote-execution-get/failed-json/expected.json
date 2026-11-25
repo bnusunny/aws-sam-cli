@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1\",\n  \"DurableExecutionName\": \"order-44\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED\",\n  \"InputPayload\": \"not json at all\",\n  \"Error\": {\n    \"ErrorMessage\": \"Execution timed out\",\n    \"ErrorType\": \"States.Timeout\",\n    \"StackTrace\": [\n      \"a\",\n      \"b\"\n    ]\n  },\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"FAILED\",\n  \"EndTimestamp\": \"<TIME>\"\n}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote execution history [OPTIONS] DURABLE_E\n                                    XECUTION_ARN\nTry 'sam remote execution history -h' for help.\n\nError: Invalid value for 'DURABLE_EXECUTION_ARN': Invalid Durable Execution ARN format: not-an-arn\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}
