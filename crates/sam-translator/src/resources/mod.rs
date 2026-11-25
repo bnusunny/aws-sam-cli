@@ -26,7 +26,9 @@ pub mod api_plugins;
 pub mod function;
 pub mod http_api;
 pub mod http_api_event;
+pub mod http_api_generator;
 pub mod implicit_http_api;
+pub mod open_api;
 
 use serde_json::{Map, Value};
 
