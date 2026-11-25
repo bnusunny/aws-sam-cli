@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod commands;
 pub mod params;
+pub mod parity;
 pub mod spec;
 mod spec_data;
 
