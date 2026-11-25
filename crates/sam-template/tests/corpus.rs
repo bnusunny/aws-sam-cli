@@ -50,7 +50,7 @@ fn inputs() -> Option<Vec<(String, String)>> {
 #[test]
 fn round_trip_all_inputs() {
     let Some(cases) = inputs() else {
-        eprintln!("SKIP: upstream translator inputs not found (set SAM_UPSTREAM_DIR)");
+        skip("upstream translator inputs not found (set SAM_UPSTREAM_DIR)");
         return;
     };
     let mut failures = Vec::new();
@@ -113,7 +113,7 @@ for path in sys.stdin.read().splitlines():
 #[test]
 fn matches_pyyaml() {
     let Some(dir) = input_dir() else {
-        eprintln!("SKIP: upstream translator inputs not found (set SAM_UPSTREAM_DIR)");
+        skip("upstream translator inputs not found (set SAM_UPSTREAM_DIR)");
         return;
     };
     let cases = inputs().unwrap();
@@ -124,7 +124,7 @@ fn matches_pyyaml() {
         .stderr(Stdio::piped())
         .spawn();
     let Ok(mut child) = child else {
-        eprintln!("SKIP: python3 not available");
+        skip("python3 not available");
         return;
     };
     let paths: String = cases
@@ -139,10 +139,10 @@ fn matches_pyyaml() {
         .unwrap();
     let out = child.wait_with_output().unwrap();
     if !out.status.success() {
-        eprintln!(
-            "SKIP: PyYAML oracle failed (PyYAML installed?): {}",
+        skip(&format!(
+            "PyYAML oracle failed (PyYAML installed?): {}",
             String::from_utf8_lossy(&out.stderr)
-        );
+        ));
         return;
     }
     let lines: Vec<&str> = std::str::from_utf8(&out.stdout).unwrap().lines().collect();
@@ -164,4 +164,13 @@ fn matches_pyyaml() {
         cases.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A test's fixture or tool is missing: print SKIP for a dev run, fail the test when
+/// `SAM_RS_STRICT=1` (`make check-strict`), so a missing tool cannot hide a regression.
+fn skip(why: &str) {
+    if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
+        panic!("SAM_RS_STRICT=1 and {why}");
+    }
+    eprintln!("SKIP: {why}");
 }

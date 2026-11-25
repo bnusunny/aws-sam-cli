@@ -762,7 +762,11 @@ mod tests {
     use super::*;
 
     fn has_npm() -> bool {
-        !crate::utils::which("npm", &[]).is_empty()
+        let found = !crate::utils::which("npm", &[]).is_empty();
+        if !found {
+            crate::skip("npm not on PATH");
+        }
+        found
     }
 
     fn names(wf: &NodejsNpmWorkflow) -> Vec<&'static str> {

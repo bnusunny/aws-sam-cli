@@ -152,6 +152,16 @@ impl LambdaBuilder {
 }
 
 #[cfg(test)]
+/// A test's fixture or tool is missing: print SKIP for a dev run, fail the test when
+/// `SAM_RS_STRICT=1` (`make check-strict`), so a missing tool cannot hide a regression.
+pub(crate) fn skip(why: &str) {
+    if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
+        panic!("SAM_RS_STRICT=1 and {why}");
+    }
+    eprintln!("SKIP: {why}");
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

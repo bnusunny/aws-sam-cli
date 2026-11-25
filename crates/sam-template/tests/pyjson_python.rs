@@ -6,7 +6,7 @@
 //! * `random_floats_match_repr`: Python generates random IEEE-754 bit patterns and their
 //!   `repr`; `float_repr` must match.
 //!
-//! Without `python3` both tests print SKIP and pass.
+//! Without `python3` both tests print SKIP and pass (fail under `SAM_RS_STRICT=1`).
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -113,7 +113,7 @@ fn random_values_match_json_dumps() {
         .map(|v| serde_json::to_string(v).unwrap() + "\n")
         .collect();
     let Some(out) = python(DUMPS, &input) else {
-        eprintln!("SKIP: python3 not available");
+        skip("python3 not available");
         return;
     };
     let lines: Vec<&str> = out.lines().collect();
@@ -168,7 +168,7 @@ for e in range(-330, 309):
 #[test]
 fn random_floats_match_repr() {
     let Some(out) = python(FLOATS, "") else {
-        eprintln!("SKIP: python3 not available");
+        skip("python3 not available");
         return;
     };
     let mut n = 0;
@@ -208,4 +208,13 @@ fn regression_values_match_recorded_python() {
         let v: Value = serde_json::from_str(json).unwrap();
         assert_eq!(pyjson::dumps(&v, &DumpOptions::default()), *python);
     }
+}
+
+/// A test's fixture or tool is missing: print SKIP for a dev run, fail the test when
+/// `SAM_RS_STRICT=1` (`make check-strict`), so a missing tool cannot hide a regression.
+fn skip(why: &str) {
+    if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
+        panic!("SAM_RS_STRICT=1 and {why}");
+    }
+    eprintln!("SKIP: {why}");
 }

@@ -673,17 +673,20 @@ fn allowlist_sqlalchemy() {
 }
 
 fn have_setuptools() -> bool {
-    Command::new(python())
+    let found = Command::new(python())
         .args(["-c", "import setuptools"])
         .status()
         .map(|s| s.success())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    if !found {
+        crate::skip("python3 with setuptools not found");
+    }
+    found
 }
 
 #[test]
 fn can_build_sdist() {
     if !have_setuptools() {
-        eprintln!("skipped: python3 with setuptools not found");
         return;
     }
     let c = ctx(&["foo", "bar"]);
@@ -1067,7 +1070,6 @@ fn sdist_reader() -> SDistMetadataFetcher {
 #[test]
 fn sdist_metadata_from_setuptools_distutils_and_both() {
     if !have_setuptools() {
-        eprintln!("skipped: python3 with setuptools not found");
         return;
     }
     for (import, name, version, exts) in [
@@ -1133,7 +1135,6 @@ fn sdist_falls_back_to_pkg_info() {
 #[test]
 fn sdist_default_setuptools_values_use_the_pkg_info_fallback() {
     if !have_setuptools() {
-        eprintln!("skipped: python3 with setuptools not found");
         return;
     }
     let t = tempfile::tempdir().unwrap();
@@ -1406,7 +1407,7 @@ fn subprocess_pip_exec_string_and_real_pip() {
 
     // Functional: a real pip runs, and its error code and stderr propagate.
     let Ok(real) = SubprocessPip::new(&python()) else {
-        eprintln!("skipped: python3 with pip not found");
+        crate::skip("python3 with pip not found");
         return;
     };
     assert_eq!(real.main(&strings(&["--version"]), None, "").0, 0);

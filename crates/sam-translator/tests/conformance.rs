@@ -22,7 +22,8 @@
 //!
 //! Fixtures are read in place from `SAM_UPSTREAM_DIR` (the directory holding
 //! `serverless-application-model`), else from the first ancestor with
-//! `upstream/serverless-application-model`; without either the test prints SKIP.
+//! `upstream/serverless-application-model`; without either the test prints SKIP (and fails
+//! under `SAM_RS_STRICT=1`, `make check-strict`).
 //! Set `CONFORMANCE_VERBOSE=1` to list every failing case.
 //!
 //! Ratchet: `tests/conformance-passing.txt` lists case IDs that must pass. A listed case
@@ -422,7 +423,7 @@ fn family(name: &str) -> &str {
 #[test]
 fn translator_conformance() {
     let Some(dir) = upstream_dir() else {
-        println!("SKIP: upstream serverless-application-model not found (set SAM_UPSTREAM_DIR)");
+        skip("upstream serverless-application-model not found (set SAM_UPSTREAM_DIR)");
         return;
     };
     let cases = enumerate(&dir);
@@ -587,4 +588,13 @@ fn dump_case() {
         pyjson::dumps(&deep_sort_lists(&exp), &opts),
     )
     .unwrap();
+}
+
+/// A test's fixture or tool is missing: print SKIP for a dev run, fail the test when
+/// `SAM_RS_STRICT=1` (`make check-strict`), so a missing tool cannot hide a regression.
+fn skip(why: &str) {
+    if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
+        panic!("SAM_RS_STRICT=1 and {why}");
+    }
+    eprintln!("SKIP: {why}");
 }
