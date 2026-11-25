@@ -350,7 +350,117 @@ fn cases() -> Vec<Case> {
     v.extend(builders_a_cases());
     v.extend(java_dotnet_cases());
     v.extend(builders_c::cases());
+    v.extend(missing_tool_cases());
     v
+}
+
+/// Review r4: each r4 workflow with its tool missing (`PATH` holds no tools; the Python reference
+/// is started by absolute path, its interpreter by its absolute shebang). Both sides must fail
+/// with the same error code and text; these are expected errors.
+fn missing_tool_cases() -> Vec<Case> {
+    const NO_TOOLS: (&str, &str) = ("PATH", "/nonexistent-review-r4-bin");
+    let c = |wf, name: &str, td, lang, dm, rt, src: &str, manifest: &str| {
+        let mut c = Case::new(wf, name, td, lang, dm, rt).src(src, manifest);
+        c.env = vec![NO_TOOLS];
+        c
+    };
+    let gradle = "single-build/java21/with-deps";
+    let maven = "single-build/java21/no-deps";
+    vec![
+        c(
+            "RubyBundlerBuilder",
+            "missing-tool",
+            "ruby_bundler/testdata",
+            "ruby",
+            "bundler",
+            RUBY_RT,
+            "no-deps",
+            "no-deps/Gemfile",
+        ),
+        c(
+            "NodejsNpmEsbuildBuilder",
+            "missing-tool",
+            "nodejs_npm_esbuild/testdata",
+            "nodejs",
+            "npm-esbuild",
+            NODE_RT,
+            "no-deps-esbuild",
+            "no-deps-esbuild/package.json",
+        )
+        .options(json!({"entry_points": ["included.js"]})),
+        c(
+            "PythonUvBuilder",
+            "missing-tool",
+            "python_uv/testdata",
+            "python",
+            "uv",
+            PIP_RT,
+            "",
+            "requirements-simple.txt",
+        ),
+        c(
+            "JavaGradleWorkflow",
+            "missing-tool",
+            "java_gradle/testdata",
+            "java",
+            "gradle",
+            "java21",
+            gradle,
+            &format!("{gradle}/build.gradle"),
+        ),
+        c(
+            "JavaMavenWorkflow",
+            "missing-tool",
+            "java_maven/testdata",
+            "java",
+            "maven",
+            "java21",
+            maven,
+            &format!("{maven}/pom.xml"),
+        ),
+        c(
+            "DotnetCliPackageBuilder",
+            "missing-tool",
+            "dotnet_clipackage/testdata",
+            "dotnet",
+            "cli-package",
+            "dotnet8",
+            "WithDefaultsFile8",
+            "WithDefaultsFile8/aws-lambda-tools-defaults.json",
+        ),
+        c(
+            "GoModulesBuilder",
+            "missing-tool",
+            "go_modules/testdata",
+            "go",
+            "modules",
+            "go1.x",
+            "no-deps",
+            "no-deps/go.mod",
+        )
+        .options(json!({"artifact_executable_name": "no-deps-main"})),
+        c(
+            "RustCargoLambdaBuilder",
+            "missing-tool",
+            "rust_cargo/testdata",
+            "rust",
+            "cargo",
+            "provided",
+            "hello",
+            "hello/Cargo.toml",
+        ),
+        c(
+            "CustomMakeBuilder",
+            "missing-tool",
+            "custom_make/testdata",
+            "provided",
+            "",
+            "provided",
+            "makefile-root",
+            "makefile-root/Makefile",
+        )
+        .options(json!({"build_logical_id": "HelloWorldFunction"})),
+    ]
 }
 
 const JAVA_RUNTIMES: &[&str] = &["java8", "java11", "java17", "java21"];
@@ -1536,12 +1646,18 @@ fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
 
 /// In process; the exit code is the one `bin/lambda-builders` exits with.
 fn run_rust(req: &str, env: &[(&str, &str)]) -> (String, i32) {
+    // Restore what was there before: removing a pre-existing variable (`PATH`, `JAVA_HOME`)
+    // would change every later case on both sides.
+    let saved: Vec<_> = env.iter().map(|(k, _)| (*k, std::env::var_os(k))).collect();
     for (k, v) in env {
         std::env::set_var(k, v);
     }
     let resp = lambda_builders::rpc::handle_request(req);
-    for (k, _) in env {
-        std::env::remove_var(k);
+    for (k, old) in saved {
+        match old {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
     }
     resp
 }
@@ -1900,6 +2016,16 @@ const EXPECTED_ERRORS: &[(&str, &str, i64)] = &[
     ("RubyBundlerBuilder", "broken-deps", 400),
     ("RustCargoLambdaBuilder", "fail", 400),
     ("RustCargoLambdaBuilder", "multi-binary+no-handler", 400),
+    // review r4: every r4 workflow with no tools on PATH (`missing_tool_cases`)
+    ("RubyBundlerBuilder", "missing-tool", 400),
+    ("NodejsNpmEsbuildBuilder", "missing-tool", 500),
+    ("PythonUvBuilder", "missing-tool", 400),
+    ("JavaGradleWorkflow", "missing-tool", 400),
+    ("JavaMavenWorkflow", "missing-tool", 400),
+    ("DotnetCliPackageBuilder", "missing-tool", 400),
+    ("GoModulesBuilder", "missing-tool", 400),
+    ("RustCargoLambdaBuilder", "missing-tool", 400),
+    ("CustomMakeBuilder", "missing-tool", 400),
 ];
 
 fn main() {
