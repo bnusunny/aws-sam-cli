@@ -26,6 +26,9 @@ pub struct State {
     props: HashMap<String, Py>,
     /// `Resources` as a `Py27Dict` key list, when the template is py27-converted.
     resource_keys: Option<Py27Keys<String>>,
+    /// Each Function / StateMachine `Events` `Py27Dict`'s key list, by logical id, when the
+    /// template is py27-converted (the serde map mirrors its iteration order).
+    event_keys: HashMap<String, Py27Keys<String>>,
     pub usage_plan: SharedUsagePlan,
     /// `route53_record_set_groups`.
     pub record_set_groups: RecordSetGroups,
@@ -56,6 +59,32 @@ impl State {
         }
         self.resource_keys = Some(keys);
         self.reorder_resources(resources);
+    }
+
+    /// `Events = _convert_to_py27_type(Events)`: keys added in template order; the serde
+    /// map is put in the resulting iteration order.
+    pub fn track_events(&mut self, id: &str, events: &mut Map<String, Value>) {
+        let mut keys = Py27Keys::new();
+        for k in events.keys() {
+            keys.add(k.clone());
+        }
+        reorder(events, &keys.keys());
+        self.event_keys.insert(id.to_owned(), keys);
+    }
+
+    /// `function.properties["Events"].update(api_events)` (Implicit{Rest,Http}ApiPlugin):
+    /// `Py27Dict.update` merges the incoming keys first, which may resize the key table and
+    /// so reorder colliding keys. A plain dict (unconverted template) keeps its order.
+    pub fn events_updated(
+        &mut self,
+        id: &str,
+        events: &mut Map<String, Value>,
+        api_events: &[String],
+    ) {
+        if let Some(keys) = self.event_keys.get_mut(id) {
+            keys.merge(api_events);
+            reorder(events, &keys.keys());
+        }
     }
 
     /// `template.set(id, ..)` on a new id / `template.delete(id)`, then reorder.
@@ -116,4 +145,15 @@ impl State {
         }
         self.set_props(id, props);
     }
+}
+
+/// Put `map`'s keys in `order` (keys missing from `order` go last).
+fn reorder(map: &mut Map<String, Value>, order: &[String]) {
+    let mut old = std::mem::take(map);
+    for k in order {
+        if let Some(v) = old.shift_remove(k) {
+            map.insert(k.clone(), v);
+        }
+    }
+    map.extend(old);
 }

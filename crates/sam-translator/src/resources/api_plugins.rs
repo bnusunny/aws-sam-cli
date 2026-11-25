@@ -27,7 +27,23 @@ pub fn before_transform_template(template: &mut Value, state: &mut State) -> TRe
     add_default_definition_bodies(template, state);
     implicit_http_api::add_default_definition_bodies(template)?;
     implicit_rest_api(template, state)?;
-    implicit_http_api::on_before_transform_template(template)
+    implicit_http_api::on_before_transform_template(template, state)
+}
+
+/// `function.properties["Events"].update(api_events)`.
+pub(crate) fn events_updated(
+    template: &mut Value,
+    state: &mut State,
+    fid: &str,
+    api_events: &[String],
+) {
+    if let Some(Value::Object(events)) = resources_mut(template)
+        .get_mut(fid)
+        .and_then(|r| r.get_mut("Properties"))
+        .and_then(|p| p.get_mut("Events"))
+    {
+        state.events_updated(fid, events, api_events);
+    }
 }
 
 fn resources_mut(t: &mut Value) -> &mut Map<String, Value> {
@@ -60,13 +76,7 @@ fn to_py27_compatible_template(template: &mut Value, state: &mut State) {
             }
             Some(FUNCTION | STATE_MACHINE) => {
                 if let Some(Value::Object(events)) = props.get_mut("Events") {
-                    let keys: Vec<String> = events.keys().cloned().collect();
-                    let order = sam_template::py27::py27_order(&keys);
-                    let mut old = std::mem::take(events);
-                    for k in order {
-                        let v = old.shift_remove(&k).unwrap();
-                        events.insert(k, v);
-                    }
+                    state.track_events(id, events);
                 }
             }
             _ => {}
@@ -172,7 +182,7 @@ fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
         let condition = r.get("Condition").cloned();
         let deletion = r.get("DeletionPolicy").cloned();
         let update_replace = r.get("UpdateReplacePolicy").cloned();
-        if let Err(e) = process_api_events(
+        match process_api_events(
             template,
             state,
             &fid,
@@ -182,10 +192,9 @@ fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
             update_replace,
             &mut attrs,
         ) {
-            match e {
-                Error::Cause(c) if c.is_event() => errors.push(c.into_resource(&fid)),
-                other => return Err(other),
-            }
+            Ok(()) => events_updated(template, state, &fid, &api_events),
+            Err(Error::Cause(c)) if c.is_event() => errors.push(c.into_resource(&fid)),
+            Err(other) => return Err(other),
         }
     }
 

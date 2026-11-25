@@ -65,7 +65,10 @@ struct State {
 }
 
 /// `ImplicitHttpApiPlugin.on_before_transform_template`.
-pub fn on_before_transform_template(template: &mut Value) -> TResult<()> {
+pub fn on_before_transform_template(
+    template: &mut Value,
+    api_state: &mut crate::resources::api_state::State,
+) -> TResult<()> {
     let existing = resources_mut(template)
         .get(IMPLICIT_API_LOGICAL_ID)
         .cloned();
@@ -90,14 +93,17 @@ pub fn on_before_transform_template(template: &mut Value) -> TResult<()> {
             "AWS::Serverless::StateMachine" => "StateMachine",
             _ => continue,
         };
+        // `api_events = Py27Dict()` filled in Events iteration order.
         let events: Vec<String> = match r.get("Properties").and_then(|p| p.get("Events")) {
-            Some(Value::Object(ev)) => ev
-                .iter()
-                .filter(|(_, e)| {
-                    truthy(e) && e.get("Type").and_then(Value::as_str) == Some("HttpApi")
-                })
-                .map(|(k, _)| k.clone())
-                .collect(),
+            Some(Value::Object(ev)) => {
+                let mut keys = sam_template::py27::Py27Keys::new();
+                ev.iter()
+                    .filter(|(_, e)| {
+                        truthy(e) && e.get("Type").and_then(Value::as_str) == Some("HttpApi")
+                    })
+                    .for_each(|(k, _)| keys.add(k.clone()));
+                keys.keys()
+            }
             _ => continue,
         };
         if events.is_empty() {
@@ -120,7 +126,9 @@ pub fn on_before_transform_template(template: &mut Value) -> TResult<()> {
             &mut st,
         );
         match res {
-            Ok(()) => {}
+            Ok(()) => {
+                crate::resources::api_plugins::events_updated(template, api_state, &id, &events)
+            }
             Err(Error::Cause(c)) if c.is_event() => errors.push(c.into_resource(&id)),
             Err(e) => return Err(e),
         }

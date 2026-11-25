@@ -298,4 +298,19 @@ mod tests {
                 "Fn::If": ["C", {"SchemaInline": "x"}, {"Ref": "AWS::NoValue"}]}}}})));
         assert_eq!(msg, "Invalid Serverless Application Specification document. Number of errors found: 1. Resource with id [G] is invalid. Missing required property 'Auth'.");
     }
+
+    /// Review r5 finding 7 (`dup6_CompleteItem_Zed_False`): events that tie in
+    /// `order_events` run in the Events `Py27Dict`'s order, which ImplicitRestApiPlugin's
+    /// `Events.update(api_events)` reorders (a key-table resize). Upstream blames
+    /// CompleteItem; insertion order blamed Zed.
+    #[test]
+    fn tied_events_follow_py27_order_after_implicit_api_update() {
+        let ev = |path: &str, method: &str| json!({"Type": "Api", "Properties": {"Path": path, "Method": method}});
+        let msg = invalid_document(run(json!({"Resources": {"F": {
+            "Type": "AWS::Serverless::Function", "Properties": {
+                "Runtime": "python3.13", "Handler": "i.h", "CodeUri": "s3://b/k",
+                "Events": {"CompleteItem": ev("/c", "post"), "Other": ev("/o", "get"),
+                    "Zed": ev("/c", "post")}}}}})));
+        assert!(msg.contains("Event with id [CompleteItem] is invalid. API method \"post\" defined multiple times for path \"/c\"."), "{msg}");
+    }
 }
