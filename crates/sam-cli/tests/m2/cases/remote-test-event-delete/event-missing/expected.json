@@ -1,0 +1,31 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Event nope not found\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"only\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Function not found when trying to read events: arn:aws:lambda:us-east-1:123456789012:function:Nope\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:Nope/configuration"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"only\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Putting record to Kinesis data stream Stream\nError: An error occurred (ResourceNotFoundException) when calling the PutRecord operation: Stream MyStream under account 123456789012 not found.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "kinesis POST / PutRecord {\"Data\":\"e30=\",\"PartitionKey\":\"pk\",\"StreamName\":\"MyStream\"}"
+  ]
+}

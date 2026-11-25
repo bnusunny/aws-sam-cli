@@ -1,0 +1,33 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:lambda:us-east-1:123456789012:function:HelloFn",
+    "--output",
+    "json",
+    "--parameter",
+    "LogType=None"
+  ],
+  "aws": true,
+  "requests": true,
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "errorMessage": "boom",
+            "errorType": "Exception"
+          },
+          "function_error": "Unhandled"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "Remote test event saved in 'out.json'\n",
+  "stderr": "",
+  "files": {
+    "out.json": "{\"a\": [1, 2.5, null]}"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ]
+}

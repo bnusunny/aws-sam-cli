@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Can't find remote invoke executor instance for resource Other for type AWS::S3::Bucket\nError: Resource type AWS::S3::Bucket is not supported for remote invoke.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": []
+}

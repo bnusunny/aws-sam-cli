@@ -1,0 +1,44 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:sqs:us-east-1:123456789012:MyQueue",
+    "--output",
+    "json",
+    "--event-file",
+    "ev.json",
+    "--parameter",
+    "DelaySeconds=5",
+    "--parameter",
+    "QueueUrl=x"
+  ],
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "Queue": "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue",
+        "Stream": "MyStream",
+        "Function": "HelloFn"
+      }
+    },
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {}
+      }
+    },
+    "kinesis": {
+      "streams": {
+        "MyStream": {}
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {}
+      }
+    }
+  },
+  "state": [
+    "sqs"
+  ],
+  "aws": true,
+  "requests": true
+}

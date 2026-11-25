@@ -1,0 +1,38 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:states:us-east-1:123456789012:stateMachine:Machine",
+    "--output",
+    "json",
+    "--parameter",
+    "name=m2-exec"
+  ],
+  "aws": true,
+  "requests": true,
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "statusCode": 200,
+            "body": "hello"
+          }
+        },
+        "OtherFn": {}
+      }
+    },
+    "states": {
+      "stateMachines": {
+        "arn:aws:states:us-east-1:123456789012:stateMachine:Machine": {}
+      }
+    }
+  }
+}

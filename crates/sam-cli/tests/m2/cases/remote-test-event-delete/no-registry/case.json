@@ -1,0 +1,40 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "delete",
+    "--stack-name",
+    "app",
+    "HelloFunction",
+    "--name",
+    "only"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "schemas"
+  ],
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "statusCode": 200,
+            "body": "hello"
+          }
+        },
+        "OtherFn": {}
+      }
+    }
+  }
+}

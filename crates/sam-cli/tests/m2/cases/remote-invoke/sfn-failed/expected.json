@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "Invoking Step Function Machine\nThe execution failed due to the error: States.TaskFailed and cause: it broke",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "states POST / StartExecution {\"input\":\"{}\",\"name\":\"m2-exec\",\"stateMachineArn\":\"arn:aws:states:us-east-1:123456789012:stateMachine:Machine\"}",
+    "states POST / DescribeExecution {\"executionArn\":\"arn:aws:states:us-east-1:123456789012:execution:Machine:m2-exec\"}"
+  ]
+}
