@@ -6,7 +6,8 @@
 //!
 //! - `FilterLogEvents`: the group's events with `startTime <= timestamp <= endTime` that
 //!   match `filterPattern` (every term, or the quoted phrase, as a substring); one page.
-//!   An unknown group is `ResourceNotFoundException`.
+//!   An unknown group is `ResourceNotFoundException`; `startTime > endTime` is
+//!   `InvalidParameterException`.
 //! - `DescribeLogStreams`: the group's distinct stream names (`limit` honoured).
 
 use super::*;
@@ -41,6 +42,15 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
             };
             let start = body["startTime"].as_i64();
             let end = body["endTime"].as_i64();
+            if let (Some(s), Some(e)) = (start, end) {
+                if s > e {
+                    return aws_json_err(
+                        400,
+                        "InvalidParameterException",
+                        "endTime must be greater than or equal to startTime",
+                    );
+                }
+            }
             let pattern = body["filterPattern"].as_str();
             let out: Vec<Value> = events
                 .as_array()

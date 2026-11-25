@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "logs POST / DescribeLogStreams {\"limit\":1,\"logGroupName\":\"/custom/app\"}",
+    "logs POST / FilterLogEvents {\"endTime\":1704070800000,\"interleaved\":true,\"logGroupName\":\"/custom/app\",\"startTime\":1704074400000}"
+  ]
+}

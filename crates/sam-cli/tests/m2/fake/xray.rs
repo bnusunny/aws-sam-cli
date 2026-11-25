@@ -7,7 +7,7 @@
 //!
 //! - `POST /TraceSummaries`: one summary per trace whose id time (`1-<hex secs>-...`) is in
 //!   `[StartTime, EndTime]` (`Revision` from `revisions`, default 1; `IsPartial` for ids in
-//!   `partial`).
+//!   `partial`); a window over 24 hours is `InvalidRequestException`, as X-Ray limits it.
 //! - `POST /Traces`: the requested traces in request order; unknown ids are
 //!   `UnprocessedTraceIds`.
 //! - `POST /ServiceGraph`: the request's window and the seeded `services`.
@@ -26,6 +26,13 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
         ("POST", "/TraceSummaries") => {
             let start = body["StartTime"].as_f64().unwrap_or(f64::MIN);
             let end = body["EndTime"].as_f64().unwrap_or(f64::MAX);
+            if end - start > 86_400.0 {
+                return rest_json_err(
+                    400,
+                    "InvalidRequestException",
+                    "Time range cannot be longer than 24 hours",
+                );
+            }
             let partial: Vec<&str> = state["partial"]
                 .as_array()
                 .into_iter()
