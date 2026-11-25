@@ -1,0 +1,102 @@
+"""Dump the installed Python `sam` click tree as JSON (the M2 parity reference).
+
+Usage: python3 dump_click.py > click-tree.json
+   (against a source checkout: PYTHONPATH=<aws-sam-cli clone> python3 dump_click.py)
+
+Shape: {"version": str, "commands": [CommandNode]} where every command and group in the
+tree is listed (depth-first) with its options. `sam local generate-event` is emitted as a
+leaf: its ~90 per-service subcommands are data-driven and counted as one leaf (milestones.md).
+The Rust side (`cargo run -p sam-cli --example dump_cli`) emits the same shape.
+"""
+import json
+import sys
+
+import click
+from samcli import __version__
+from samcli.cli.context import Context as SamCtx
+from samcli.cli.main import cli
+
+try:
+    from samcli.commands._utils.custom_options.structured_output_option import StructuredOutputOption
+except ImportError:  # older releases
+    StructuredOutputOption = ()
+
+
+def jsonable(v):
+    if callable(v):
+        return "<dynamic>"
+    if isinstance(v, tuple):
+        return [jsonable(x) for x in v]
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return v
+    return str(v)
+
+
+def type_info(p):
+    t = p.type
+    info = {"type": getattr(t, "name", type(t).__name__)}
+    if isinstance(t, click.Choice):
+        info["choices"] = [str(c) for c in t.choices]
+        info["case_sensitive"] = bool(t.case_sensitive)
+    return info
+
+
+def option(p):
+    longs = [o for o in p.opts if o.startswith("--")]
+    shorts = [o for o in p.opts if not o.startswith("--")]
+    envvar = p.envvar
+    if isinstance(envvar, str):
+        envvar = [envvar]
+    d = {
+        "name": p.name,
+        "long": longs,
+        "short": shorts,
+        "secondary": list(p.secondary_opts),
+        "is_flag": bool(p.is_flag),
+        "is_bool_flag": bool(getattr(p, "is_bool_flag", False)),
+        "flag_value": jsonable(p.flag_value) if p.is_flag else None,
+        "count": bool(getattr(p, "count", False)),
+        "multiple": bool(p.multiple),
+        "nargs": p.nargs,
+        "required": bool(p.required),
+        "hidden": bool(p.hidden),
+        "envvar": list(envvar or []),
+        "default": jsonable(p.default),
+        "help": (p.help or "").strip(),
+        "structured_output": isinstance(p, StructuredOutputOption) if StructuredOutputOption else False,
+    }
+    d.update(type_info(p))
+    return d
+
+
+def argument(p):
+    d = {"name": p.name, "nargs": p.nargs, "required": bool(p.required)}
+    d.update(type_info(p))
+    return d
+
+
+def walk(cmd, path, ctx, out):
+    is_group = isinstance(cmd, click.Group) and path[-1:] != ["generate-event"]
+    node = {
+        "path": path,
+        "group": is_group,
+        "hidden": bool(getattr(cmd, "hidden", False)),
+        "short_help": (cmd.short_help or "").strip(),
+        "help": (cmd.help or "").strip(),
+        "options": [option(p) for p in cmd.params if isinstance(p, click.Option)],
+        "arguments": [argument(p) for p in cmd.params if isinstance(p, click.Argument)],
+    }
+    if is_group:
+        node["subcommands"] = list(cmd.list_commands(ctx))
+    out.append(node)
+    if is_group:
+        for n in cmd.list_commands(ctx):
+            c = cmd.get_command(ctx, n)
+            if c is not None:
+                walk(c, path + [n], click.Context(c, parent=ctx, info_name=n, obj=ctx.obj), out)
+
+
+out = []
+walk(cli, [], click.Context(cli, info_name="sam", obj=SamCtx()), out)
+json.dump({"version": __version__, "commands": out}, sys.stdout, indent=1, sort_keys=True)
+sys.stdout.write("\n")
