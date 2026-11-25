@@ -1,0 +1,8 @@
+{
+  "args": [
+    "logs",
+    "-n",
+    "HelloFunction"
+  ],
+  "aws": true
+}

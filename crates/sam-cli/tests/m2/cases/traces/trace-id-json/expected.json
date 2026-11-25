@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"Id\": \"1-659200f8-89abcdef0123456789abcdef\", \"Duration\": 1.25, \"LimitExceeded\": false, \"Segments\": [{\"id\": \"bbbb000000000001\", \"name\": \"hello-fn\", \"start_time\": 1704067320.0, \"end_time\": 1704067321.25, \"http\": {\"response\": {\"status\": 502}}}]}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "xray POST /Traces {\"TraceIds\":[\"1-659200f8-89abcdef0123456789abcdef\"]}"
+  ]
+}

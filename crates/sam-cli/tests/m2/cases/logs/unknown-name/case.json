@@ -1,0 +1,26 @@
+{
+  "args": [
+    "logs",
+    "--stack-name",
+    "m2-stack",
+    "-n",
+    "Nope",
+    "-s",
+    "2024-01-01 00:00:00",
+    "-e",
+    "2024-01-01 01:00:00"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn",
+        "Bucket": "m2-bucket"
+      }
+    }
+  },
+  "requests": true
+}

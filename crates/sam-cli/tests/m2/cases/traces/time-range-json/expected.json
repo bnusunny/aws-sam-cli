@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"Id\": \"1-659200bc-0123456789abcdef01234567\", \"Duration\": 0.512, \"LimitExceeded\": false, \"Segments\": [{\"id\": \"aaaa000000000001\", \"name\": \"api-gw\", \"start_time\": 1704067260.05, \"end_time\": 1704067260.562, \"http\": {\"response\": {\"status\": 200}}}, {\"id\": \"aaaa000000000002\", \"name\": \"HelloFunction\", \"start_time\": 1704067260.1, \"end_time\": 1704067260.6, \"subsegments\": [{\"id\": \"aaaa000000000004\", \"name\": \"Invocation\", \"start_time\": 1704067260.2, \"end_time\": 1704067260.55}, {\"id\": \"aaaa000000000003\", \"name\": \"Initialization\", \"start_time\": 1704067260.11, \"end_time\": 1704067260.19}]}]}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

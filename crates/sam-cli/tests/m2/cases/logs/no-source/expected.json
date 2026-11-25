@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam logs [OPTIONS]\nTry 'sam logs -h' for help.\n\nError: Missing option. Please provide '--stack-name' or '--cw-log-group'\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
