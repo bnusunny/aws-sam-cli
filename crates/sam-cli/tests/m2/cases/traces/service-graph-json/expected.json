@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"ResponseMetadata\": {\"RequestId\": \"00000000-0000-0000-0000-000000000000\", \"HTTPStatusCode\": 200, \"HTTPHeaders\": {\"content-length\": \"687\", \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\", \"content-type\": \"application/json\"}, \"RetryAttempts\": 0}, \"StartTime\": \"<TIME>\", \"EndTime\": \"<TIME>\", \"Services\": [{\"ReferenceId\": 0, \"Name\": \"client\", \"Names\": [\"client\"], \"Root\": true, \"Type\": \"client\", \"State\": \"unknown\", \"Edges\": [{\"ReferenceId\": 1, \"StartTime\": \"<TIME>\", \"EndTime\": \"<TIME>\", \"SummaryStatistics\": {\"OkCount\": 3, \"TotalCount\": 4, \"TotalResponseTime\": 1.5}}]}, {\"ReferenceId\": 1, \"Name\": \"hello-fn\", \"Names\": [\"hello-fn\"], \"Type\": \"AWS::Lambda::Function\", \"State\": \"active\", \"StartTime\": \"<TIME>\", \"EndTime\": \"<TIME>\", \"Edges\": [], \"SummaryStatistics\": {\"OkCount\": 3, \"ErrorStatistics\": {\"ThrottleCount\": 0, \"OtherCount\": 1, \"TotalCount\": 1}, \"FaultStatistics\": {\"OtherCount\": 0, \"TotalCount\": 0}, \"TotalCount\": 4, \"TotalResponseTime\": 1.25}}], \"ContainsOldGroupVersions\": false}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

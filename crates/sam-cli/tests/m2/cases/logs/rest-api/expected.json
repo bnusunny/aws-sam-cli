@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"logStreamName\": \"app/two\", \"timestamp\": 1704067204000, \"message\": \"ERROR something broke\\n\", \"ingestionTime\": 1704067204050, \"eventId\": \"30000000000000000000000000000000000000000000000000000007\"}\n{\"logStreamName\": \"app/one\", \"timestamp\": 1704067205000, \"message\": \"ERROR again: disk full\\n\", \"ingestionTime\": 1704067205050, \"eventId\": \"30000000000000000000000000000000000000000000000000000008\"}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-api CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "logs POST / FilterLogEvents {\"endTime\":1704070800000,\"filterPattern\":\"ERROR\",\"interleaved\":true,\"logGroupName\":\"API-Gateway-Execution-Logs_abc123/Prod\",\"startTime\":1704067200000}"
+  ]
+}
