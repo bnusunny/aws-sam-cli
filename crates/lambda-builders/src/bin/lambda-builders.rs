@@ -22,11 +22,18 @@ fn main() {
         .without_time()
         .with_level(false)
         .init();
-    let request = match std::env::args().nth(1) {
-        Some(r) => r,
+    // Upstream fails these with a traceback and exit 1, writing no response; so does this.
+    let request = match std::env::args_os().nth(1) {
+        Some(r) => r.into_string().unwrap_or_else(|r| {
+            eprintln!("request argument is not valid UTF-8: {r:?}");
+            std::process::exit(1)
+        }),
         None => {
             let mut s = String::new();
-            std::io::stdin().read_to_string(&mut s).expect("read stdin");
+            if let Err(e) = std::io::stdin().read_to_string(&mut s) {
+                eprintln!("could not read the request from stdin: {e}");
+                std::process::exit(1)
+            }
             s
         }
     };

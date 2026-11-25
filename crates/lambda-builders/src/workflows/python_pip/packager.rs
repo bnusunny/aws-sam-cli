@@ -567,7 +567,18 @@ impl SDistMetadataFetcher {
     }
 }
 
-/// `zipfile.ZipFile.extractall`: entries are sanitised (no absolute / `..` paths); modes are not set.
+/// `ZipFile._extract_member`'s sanitising (POSIX): drop empty, `.` and `..` parts, so an absolute
+/// or traversing name lands inside the target instead of being skipped.
+pub fn zip_member_path(name: &str) -> PathBuf {
+    name.split('/')
+        .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+        .collect()
+}
+
+/// `zipfile.ZipFile.extractall`: entries are sanitised as upstream; modes are not set.
+///
+/// shortcut: only stored and deflated members; bzip2/lzma need the `zip` crate's features, which
+/// change the shared Cargo.lock. Add them when the workspace dependencies are consolidated.
 pub fn extract_zipfile(zip_path: &Path, unpack_dir: &Path) -> Result<(), PackagerError> {
     let f = fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(f).map_err(|e| PackagerError::Io(e.to_string()))?;
@@ -575,10 +586,7 @@ pub fn extract_zipfile(zip_path: &Path, unpack_dir: &Path) -> Result<(), Package
         let mut entry = archive
             .by_index(i)
             .map_err(|e| PackagerError::Io(e.to_string()))?;
-        let Some(rel) = entry.enclosed_name() else {
-            continue;
-        };
-        let out = unpack_dir.join(rel);
+        let out = unpack_dir.join(zip_member_path(entry.name()));
         if entry.is_dir() {
             fs::create_dir_all(&out)?;
         } else {
@@ -717,9 +725,9 @@ impl DependencyBuilder<'_> {
 
     /// `_is_compatible_wheel_filename`
     pub fn is_compatible_wheel_filename(&self, filename: &str) -> Result<bool, PackagerError> {
-        let wheel = filename
-            .strip_suffix(".whl")
-            .unwrap_or(&filename[..filename.len().saturating_sub(4)]);
+        // `filename[:-4]`, counted in characters so a multi-byte name cannot split a char.
+        let cut = filename.char_indices().rev().nth(3).map_or(0, |(i, _)| i);
+        let wheel = &filename[..cut];
         let abi_rt = get_lambda_abi(&self.runtime)?;
         for (implementation, abi, platform) in iter_all_compatibility_tags(wheel) {
             if !self.is_compatible_platform_tag(abi_rt, platform)? {

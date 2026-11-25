@@ -1002,3 +1002,439 @@ fn unreadable_requirements_is_an_unknown_error() {
         .unwrap_err();
     assert!(matches!(err, PackagerError::Io(_)), "{err:?}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Upstream `TestSdistMetadataFetcher` (functional), `TestPackage` (unit + functional),
+// `TestPipRunner` and `TestSubprocessPip` (unit + functional).
+
+const SETUPTOOLS: &str = "from setuptools import setup";
+const DISTUTILS: &str = "from distutils.core import setup";
+const BOTH: &str =
+    "try:\n    from setuptools import setup\nexcept ImportError:\n    from distutils.core import setup\n";
+
+fn setup_py(import: &str, name: &str, version: &str) -> String {
+    format!("{import}\nsetup(\n    name=\"{name}\",\n    version=\"{version}\"\n)\n")
+}
+
+/// `_write_fake_sdist`: `sdist/setup.py` (+ `sdist/PKG-INFO`) as zip, tar.gz or tar.bz2; any other
+/// extension is an empty file.
+fn write_sdist(dir: &Path, setup: &str, ext: &str, pkg_info: Option<&str>) -> PathBuf {
+    let path = dir.join(format!("sdist.{ext}"));
+    let mut files = vec![("sdist/setup.py", setup)];
+    if let Some(p) = pkg_info {
+        files.push(("sdist/PKG-INFO", p));
+    }
+    let f = fs::File::create(&path).unwrap();
+    let tar = |w: Box<dyn Write>| {
+        let mut b = tar::Builder::new(w);
+        for (name, data) in &files {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            b.append_data(&mut h, name, data.as_bytes()).unwrap();
+        }
+        b.into_inner().unwrap().flush().unwrap();
+    };
+    match ext {
+        "zip" => {
+            let mut z = zip::ZipWriter::new(f);
+            for (name, data) in &files {
+                z.start_file(*name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                z.write_all(data.as_bytes()).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        "tar.gz" => tar(Box::new(flate2::write::GzEncoder::new(
+            f,
+            flate2::Compression::default(),
+        ))),
+        "tar.bz2" => tar(Box::new(bzip2::write::BzEncoder::new(
+            f,
+            bzip2::Compression::default(),
+        ))),
+        _ => {}
+    }
+    path
+}
+
+fn sdist_reader() -> SDistMetadataFetcher {
+    SDistMetadataFetcher {
+        python_exe: python(),
+    }
+}
+
+#[test]
+fn sdist_metadata_from_setuptools_distutils_and_both() {
+    if !have_setuptools() {
+        eprintln!("skipped: python3 with setuptools not found");
+        return;
+    }
+    for (import, name, version, exts) in [
+        (SETUPTOOLS, "foo", "1.0", &["tar.gz", "tar.bz2", "zip"][..]),
+        (SETUPTOOLS, "foo-bar", "1.2b2", &["tar.gz"][..]),
+        (DISTUTILS, "foo", "1.0", &["tar.gz", "tar.bz2", "zip"][..]),
+        (BOTH, "foo-bar", "1.0b2", &["tar.gz", "tar.bz2"][..]),
+        (BOTH, "foo", "1.0", &["zip"][..]),
+    ] {
+        for ext in exts {
+            let t = tempfile::tempdir().unwrap();
+            let pkg_info = format!("Name: {name}\nVersion: {version}\n");
+            let p = write_sdist(
+                t.path(),
+                &setup_py(import, name, version),
+                ext,
+                Some(&pkg_info),
+            );
+            let got = sdist_reader().get_package_name_and_version(&p).unwrap();
+            assert_eq!(got, (name.to_string(), version.to_string()), "{name} {ext}");
+        }
+    }
+}
+
+#[test]
+fn sdist_bad_format_is_invalid_name() {
+    let t = tempfile::tempdir().unwrap();
+    let p = write_sdist(t.path(), &setup_py(BOTH, "foo", "1.0"), "tar.gz2", None);
+    assert!(matches!(
+        sdist_reader().get_package_name_and_version(&p),
+        Err(PackagerError::InvalidSourceDistributionName(_))
+    ));
+}
+
+#[test]
+fn sdist_falls_back_to_pkg_info() {
+    // setup.py fails to import a build dependency: PKG-INFO in the sdist is used.
+    let t = tempfile::tempdir().unwrap();
+    let p = write_sdist(
+        t.path(),
+        &setup_py("import some_build_dependency", "foo", "1.0"),
+        "zip",
+        Some("Name: foo\nVersion: 1.0\n"),
+    );
+    assert_eq!(
+        sdist_reader().get_package_name_and_version(&p).unwrap(),
+        ("foo".into(), "1.0".into())
+    );
+    // ... and without one it is an UnsupportedPackageError.
+    let t = tempfile::tempdir().unwrap();
+    let p = write_sdist(
+        t.path(),
+        &setup_py("import build_time_dependency", "foo", "1.0"),
+        "tar.gz",
+        None,
+    );
+    assert!(matches!(
+        sdist_reader().get_package_name_and_version(&p),
+        Err(PackagerError::UnsupportedPackage(_))
+    ));
+}
+
+#[test]
+fn sdist_default_setuptools_values_use_the_pkg_info_fallback() {
+    if !have_setuptools() {
+        eprintln!("skipped: python3 with setuptools not found");
+        return;
+    }
+    let t = tempfile::tempdir().unwrap();
+    let p = write_sdist(
+        t.path(),
+        &setup_py("", "UNKNOWN", "0.0.0"),
+        "tar.gz",
+        Some("Name: mypkg\nVersion: 1.0.0\n"),
+    );
+    assert_eq!(
+        sdist_reader().get_package_name_and_version(&p).unwrap(),
+        ("mypkg".into(), "1.0.0".into())
+    );
+}
+
+#[test]
+fn package_unit_cases() {
+    let d = Path::new("");
+    let py = python();
+    let whl = |f: &str| Package::new(d, f, &py).unwrap();
+    let p = whl("foobar-1.0-py3-none-any.whl");
+    assert_eq!(p.dist_type, "wheel");
+    assert_eq!(p.filename, "foobar-1.0-py3-none-any.whl");
+    assert_eq!(p.identifier(), "foobar==1.0");
+    assert_eq!(p.to_string(), "foobar==1.0(wheel)");
+    assert_eq!(
+        whl("foobar-2.0-py3-none-any.whl").data_dir(),
+        "foobar-2.0.data"
+    );
+    assert_eq!(
+        whl("foo_bar-2.0-py3-none-any.whl").identifier(),
+        "foo-bar==2.0"
+    );
+    assert_eq!(
+        whl("foo.bar-2.0-py3-none-any.whl").identifier(),
+        "foo-bar==2.0"
+    );
+    assert_eq!(p, whl("foobar-1.0-py3-py39-manylinux1_x86_64.whl"));
+    let distinct = set_of([p.clone(), whl("badbaz-1.0-py3-none-any.whl")]);
+    assert_eq!(distinct.len(), 2);
+    assert!(matches!(
+        Package::new(d, "foobar.jpg", &py),
+        Err(PackagerError::InvalidSourceDistributionName(_))
+    ));
+}
+
+#[test]
+fn package_sdist_and_wheel_collide_after_normalisation() {
+    let py = python();
+    for (sdist_name, wheel) in [
+        ("foobar", "foobar-1.0-py3-none-any.whl"),
+        ("Foobar", "foobar-1.0-py3-none-any.whl"),
+        ("foobar", "Foobar-1.0-py3-none-any.whl"),
+    ] {
+        let t = tempfile::tempdir().unwrap();
+        write_fake_sdist(t.path(), sdist_name, "1.0");
+        let pkgs = set_of([
+            Package::new(Path::new(""), wheel, &py).unwrap(),
+            Package::new(t.path(), &format!("{sdist_name}-1.0.zip"), &py).unwrap(),
+        ]);
+        assert_eq!(pkgs.len(), 1, "{sdist_name} / {wheel}");
+    }
+}
+
+/// One recorded `pip.main` call: args, env vars, shim.
+type PipCall = (Vec<String>, Option<HashMap<String, String>>, String);
+/// A scripted `pip.main` answer: rc, stdout, stderr.
+type PipReturn = (i32, Vec<u8>, Vec<u8>);
+
+/// Upstream's unit-test `FakePip`: records every call, answers from a queue, else `(0, "", "")`.
+#[derive(Default)]
+struct RecordingPip {
+    calls: RefCell<Vec<PipCall>>,
+    returns: RefCell<VecDeque<PipReturn>>,
+}
+
+impl Pip for RecordingPip {
+    fn main(
+        &self,
+        args: &[String],
+        env_vars: Option<HashMap<String, String>>,
+        shim: &str,
+    ) -> (i32, Vec<u8>, Vec<u8>) {
+        self.calls
+            .borrow_mut()
+            .push((args.to_vec(), env_vars, shim.to_string()));
+        self.returns
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or((0, vec![], vec![]))
+    }
+}
+
+fn strings(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn pip_runner_build_wheel_args_env_and_shim() {
+    // test_does_propagate_env_vars: the original environment is passed through.
+    std::env::set_var("LB_TEST_PROPAGATED_VAR", "bar");
+    let pip = RecordingPip::default();
+    let runner = PipRunner { pip: &pip };
+    runner.build_wheel("foobar-1.0-py3-none-any.whl", Path::new("directory"), true);
+    runner.build_wheel("foobar-1.0-py3-none-any.whl", Path::new("directory"), false);
+    let calls = pip.calls.borrow();
+    assert_eq!(calls.len(), 2);
+    for (args, _, _) in calls.iter() {
+        assert_eq!(
+            *args,
+            strings(&[
+                "wheel",
+                "--no-deps",
+                "--wheel-dir",
+                "directory",
+                "foobar-1.0-py3-none-any.whl"
+            ])
+        );
+    }
+    let (with_c, without_c) = (calls[0].1.as_ref().unwrap(), calls[1].1.as_ref().unwrap());
+    assert_eq!(
+        with_c.get("LB_TEST_PROPAGATED_VAR").map(String::as_str),
+        Some("bar")
+    );
+    for k in pip_no_compile_c_env_vars().keys() {
+        assert_eq!(
+            with_c.get(k),
+            std::env::var(k).ok().as_ref(),
+            "{k} untouched with C"
+        );
+        assert_eq!(without_c.get(k), pip_no_compile_c_env_vars().get(k));
+    }
+    assert_eq!(calls[0].2, "");
+    assert_eq!(calls[1].2, PIP_NO_COMPILE_C_SHIM);
+}
+
+#[test]
+fn pip_runner_download_args() {
+    let pip = RecordingPip::default();
+    let runner = PipRunner { pip: &pip };
+    runner
+        .download_all_dependencies(Path::new("requirements.txt"), Path::new("directory"))
+        .unwrap();
+    let platforms = [
+        "any",
+        "linux_x86_64",
+        "manylinux1_x86_64",
+        "manylinux2010_x86_64",
+        "manylinux2014_x86_64",
+        "manylinux_2_17_x86_64",
+    ];
+    let packages = strings(&["foo", "bar", "baz"]);
+    runner.download_manylinux_wheels(&packages, Path::new("directory"), "abi", &platforms);
+    runner.download_manylinux_wheels(&[], Path::new("directory"), "abi", &[]);
+    let calls = pip.calls.borrow();
+    assert_eq!(calls.len(), 4, "no call for an empty package list");
+    assert_eq!(
+        calls[0].0,
+        strings(&[
+            "download",
+            "-r",
+            "requirements.txt",
+            "--dest",
+            "directory",
+            "--exists-action",
+            "i"
+        ])
+    );
+    let mut prefix = strings(&["download", "--only-binary=:all:", "--no-deps"]);
+    for p in platforms {
+        prefix.extend(strings(&["--platform", p]));
+    }
+    prefix.extend(strings(&[
+        "--implementation",
+        "cp",
+        "--abi",
+        "abi",
+        "--dest",
+        "directory",
+    ]));
+    for (i, pkg) in packages.iter().enumerate() {
+        let mut want = prefix.clone();
+        want.push(pkg.clone());
+        assert_eq!(calls[i + 1].0, want);
+    }
+    for (_, env, _) in calls.iter() {
+        assert!(env.is_none(), "downloads keep the original environment");
+    }
+}
+
+#[test]
+fn pip_runner_finds_local_directories() {
+    for (stdout, want) in [
+        (&b"Processing ../local-dir\n"[..], &["../local-dir"][..]),
+        (
+            b"Processing ../local-nested-dir (from xyz==123 and other info here)\n",
+            &["../local-nested-dir"],
+        ),
+        (
+            b"Processing ../local-dir-1\n\nsome pip output...\nProcessing ../local-dir-2\n  Link is a directory, ignoring download_dirProcessing ../local-dir-3\n",
+            &["../local-dir-1", "../local-dir-2", "../local-dir-3"],
+        ),
+    ] {
+        let pip = RecordingPip::default();
+        pip.returns.borrow_mut().push_back((0, stdout.to_vec(), vec![]));
+        PipRunner { pip: &pip }
+            .download_all_dependencies(Path::new("requirements.txt"), Path::new("directory"))
+            .unwrap();
+        let calls = pip.calls.borrow();
+        assert_eq!(calls.len(), want.len() + 1);
+        for dir in want {
+            let args = strings(&["wheel", "--no-deps", "--wheel-dir", "directory", dir]);
+            assert!(calls.iter().any(|c| c.0 == args), "{dir}");
+        }
+    }
+}
+
+#[test]
+fn pip_runner_download_errors() {
+    for (err, want) in [
+        (
+            &b"Could not find a version that satisfies the requirement BadPackageName "[..],
+            PackagerError::NoSuchPackage("BadPackageName".into()),
+        ),
+        (
+            b"SomeNetworkingError: Details here.",
+            PackagerError::PackageDownload("SomeNetworkingError: Details here.".into()),
+        ),
+        (b"", PackagerError::PackageDownload("Unknown error".into())),
+    ] {
+        let pip = RecordingPip::default();
+        pip.returns
+            .borrow_mut()
+            .push_back((1, vec![], err.to_vec()));
+        let got = PipRunner { pip: &pip }
+            .download_all_dependencies(Path::new("requirements.txt"), Path::new("directory"))
+            .unwrap_err();
+        assert_eq!(got, want);
+    }
+    assert_eq!(
+        PackagerError::NoSuchPackage("BadPackageName".into()).to_string(),
+        "Could not satisfy the requirement: BadPackageName"
+    );
+}
+
+#[test]
+fn subprocess_pip_exec_string_and_real_pip() {
+    // test_does_use_custom_pip_import_string / test_check_pip_runner_string_pip: the second
+    // `;`-separated statement is the import string, the last one calls `main`. A fake "python"
+    // prints its `-c` argument so the exec string can be inspected.
+    let t = tempfile::tempdir().unwrap();
+    let fake = t.path().join("fake-python");
+    fs::write(&fake, "#!/bin/sh\nprintf '%s' \"$2\"\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let pip = SubprocessPip {
+        python_exe: fake,
+        import_string: "foobarbaz".into(),
+    };
+    let (rc, out, _) = pip.main(&strings(&["--version"]), None, "");
+    assert_eq!(rc, 0);
+    let exec = String::from_utf8(out).unwrap();
+    let parts: Vec<&str> = exec.split(';').collect();
+    assert_eq!(parts[1].trim(), "foobarbaz");
+    assert!(parts.last().unwrap().contains("main"));
+    assert_eq!(exec, "import sys; foobarbaz; sys.exit(main(['--version']))");
+
+    // Functional: a real pip runs, and its error code and stderr propagate.
+    let Ok(real) = SubprocessPip::new(&python()) else {
+        eprintln!("skipped: python3 with pip not found");
+        return;
+    };
+    assert_eq!(real.main(&strings(&["--version"]), None, "").0, 0);
+    let (rc, _, err) = real.main(&strings(&["badcommand"]), None, "");
+    assert_ne!(rc, 0);
+    assert!(!err.is_empty());
+}
+
+/// L4: `ZipFile._extract_member` keeps absolute and `..` members, minus the unsafe parts.
+#[test]
+fn zip_member_paths_are_sanitised_like_zipfile() {
+    for (name, want) in [
+        ("/abs/x.py", "abs/x.py"),
+        ("../../evil.py", "evil.py"),
+        ("a/./b/../c", "a/b/c"),
+        ("pkg/", "pkg"),
+    ] {
+        assert_eq!(zip_member_path(name), Path::new(want), "{name}");
+    }
+}
+
+/// L5: `filename[:-4]` counts characters, so a non-`.whl` multi-byte name cannot panic.
+#[test]
+fn wheel_filename_cut_is_char_based() {
+    let pip = FakePip::default();
+    let b = builder(&pip, "python3.12", Architecture::X86_64);
+    assert!(!b
+        .is_compatible_wheel_filename("foo-1.0-py3-none-anyé€")
+        .unwrap());
+    assert!(!b.is_compatible_wheel_filename("é").unwrap());
+}

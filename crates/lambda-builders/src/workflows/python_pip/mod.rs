@@ -191,8 +191,12 @@ impl Action for PythonPipBuildAction {
         builder
             .build_site_packages(&self.manifest_path, target, &self.scratch_dir)
             .map_err(|e| match e {
-                // Upstream turns only `PackagerError` into ActionFailed (400); an OSError,
-                // UnicodeDecodeError or BadZipFile escapes as a WorkflowUnknown (500).
+                // Upstream turns only `PackagerError` into ActionFailed; an OSError,
+                // UnicodeDecodeError, BadZipFile or UnsupportedPackageError (a plain Exception
+                // upstream) escapes as WorkflowUnknown.
+                e @ packager::PackagerError::UnsupportedPackage(_) => {
+                    ActionError::Unknown(e.to_string())
+                }
                 packager::PackagerError::Io(m) => ActionError::Unknown(m),
                 e => ActionError::Failed(e.to_string()),
             })
