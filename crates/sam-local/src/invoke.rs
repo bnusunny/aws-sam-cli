@@ -267,6 +267,12 @@ impl LocalLambdaRunner {
         &self.provider
     }
 
+    /// The tenant id the next invokes send (`--tenant-id` for `local invoke`; start-api's
+    /// per-request `X-Amz-Tenant-Id` header).
+    pub fn set_tenant_id(&mut self, tenant_id: Option<String>) {
+        self.opts.tenant_id = tenant_id;
+    }
+
     /// `InvokeContext.function_identifier` when none was given.
     pub fn default_function(&self) -> Result<String, LocalError> {
         let all = self.provider.get_all();

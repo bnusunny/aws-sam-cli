@@ -208,7 +208,8 @@ impl ApiService {
         let Some(function) = route.function_name.clone() else {
             return response::lambda_failure();
         };
-        let output = match self.invoke(&function, &event).await {
+        let tenant = req.header("X-Amz-Tenant-Id").map(str::to_string);
+        let output = match self.invoke(&function, &event, tenant.as_deref()).await {
             Ok(o) => o,
             Err(InvokeError::LambdaError) => return response::lambda_body_failure(),
             Err(InvokeError::Local(e)) => return local_error_response(e),
@@ -379,7 +380,7 @@ impl ApiService {
     ) -> Result<(), Option<Response>> {
         let fail =
             |m: &str| tracing::error!("Lambda authorizer failed to invoke successfully: {m}");
-        let out = match self.invoke(&a.lambda_name, auth_event).await {
+        let out = match self.invoke(&a.lambda_name, auth_event, None).await {
             Ok(o) => o,
             Err(InvokeError::Local(LocalError::FunctionNotFound(m))) => {
                 tracing::warn!("Failed to find a Function to invoke a Lambda authorizer, verify that this Function is defined and exists locally in the template.");
@@ -423,10 +424,16 @@ impl ApiService {
     }
 
     /// `_invoke_lambda_function`.
-    async fn invoke(&self, function: &str, ev: &Value) -> Result<Vec<u8>, InvokeError> {
+    async fn invoke(
+        &self,
+        function: &str,
+        ev: &Value,
+        tenant_id: Option<&str>,
+    ) -> Result<Vec<u8>, InvokeError> {
         let text = sam_template::pyjson::dumps(&event::sort_keys(ev), &Default::default());
         let out = {
             let mut runner = self.runner.lock().await;
+            runner.set_tenant_id(tenant_id.map(str::to_string));
             runner
                 .invoke(function, &text)
                 .await
