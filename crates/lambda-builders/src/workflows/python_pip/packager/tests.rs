@@ -930,8 +930,16 @@ fn package_names_are_normalised_and_compare_by_identifier() {
 #[test]
 fn pkg_info_parser() {
     let m = parse_pkg_info("Metadata-Version: 2.1\nName: wrapt\nVersion: 1.13.3\nSummary: a\n  continued\n\nName: body\n");
-    assert_eq!(m["Name"], "wrapt");
-    assert_eq!(m["Version"], "1.13.3");
+    assert_eq!(m["name"], "wrapt");
+    assert_eq!(m["version"], "1.13.3");
+}
+
+/// M5: header names match in any case, first occurrence wins (as `Message["Name"]`).
+#[test]
+fn pkg_info_headers_are_case_insensitive() {
+    let m = parse_pkg_info("Metadata-Version: 2.1\nname: foo\nVERSION: 1.0\nName: bar\n");
+    assert_eq!(m["name"], "foo");
+    assert_eq!(m["version"], "1.0");
 }
 
 #[test]

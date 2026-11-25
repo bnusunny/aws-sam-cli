@@ -422,6 +422,7 @@ pub struct SDistMetadataFetcher {
 const SETUPTOOLS_SHIM: &str = "import setuptools, tokenize;__file__=%r;f=getattr(tokenize, 'open', open)(__file__);code=f.read().replace('\\r\\n', '\\n');f.close();exec(compile(code, __file__, 'exec'))";
 
 /// Parse RFC 822-style metadata headers (what `email.parser.FeedParser` gives upstream); first wins.
+/// Keys are lower-cased: `email.message.Message` looks headers up case-insensitively.
 pub fn parse_pkg_info(data: &str) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     let mut last: Option<String> = None;
@@ -439,7 +440,7 @@ pub fn parse_pkg_info(data: &str) -> HashMap<String, String> {
             continue;
         }
         if let Some((k, v)) = line.split_once(':') {
-            let k = k.trim().to_string();
+            let k = k.trim().to_ascii_lowercase();
             if !out.contains_key(&k) {
                 out.insert(k.clone(), v.trim().to_string());
                 last = Some(k);
@@ -475,8 +476,8 @@ impl SDistMetadataFetcher {
         let data = fs::read_to_string(pkg_info)?;
         let m = parse_pkg_info(&data);
         Ok((
-            m.get("Name").cloned().unwrap_or_default(),
-            m.get("Version").cloned().unwrap_or_default(),
+            m.get("name").cloned().unwrap_or_default(),
+            m.get("version").cloned().unwrap_or_default(),
         ))
     }
 
