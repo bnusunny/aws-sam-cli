@@ -1,0 +1,11 @@
+version = 0.1
+
+[default.sync.parameters]
+stack_name = "m2-sync-cfg"
+s3_bucket = "m2-bucket"
+dependency_layer = false
+watch = false
+parameter_overrides = "Suffix=cfg"
+
+[default.build.parameters]
+build_dir = "should-not-be-used"

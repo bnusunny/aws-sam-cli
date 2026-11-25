@@ -1,0 +1,9 @@
+{
+  "args": [
+    "publish",
+    "-t",
+    "nope.yaml"
+  ],
+  "aws": true,
+  "requests": true
+}
