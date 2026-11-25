@@ -235,13 +235,22 @@ fn rust_option(cmd: &Command, path: &[String], arg: &clap::Arg, probe: &Probe) -
         "multiple": matches!(arg.get_action(), ArgAction::Append),
         "greedy": greedy,
         "hidden": arg.is_hide_set(),
-        "envvar": arg.get_env().map(|e| e.to_string_lossy().into_owned()),
+        "envvar": arg
+            .get_env()
+            .map(|e| e.to_string_lossy().into_owned())
+            .or_else(|| self_read_envvar(&path_refs, id).map(str::to_owned)),
         "type": ty,
         "choices": if ty == "choice" { json!(possible) } else { Value::Null },
         "case_sensitive": if ty == "choice" { json!(!arg.is_ignore_case_set()) } else { Value::Null },
         "default": probe.default(id),
         "required": probe.required.contains(&id.to_owned()),
     })
+}
+
+/// The env var `params` reads itself (not through clap) for option `id` of `path`.
+fn self_read_envvar(path: &[&str], id: &str) -> Option<&'static str> {
+    let o = spec::find(path)?.option(id)?;
+    cli::splits_envvar(o).then_some(o.envvar).flatten()
 }
 
 /// Runs the real parse + merge for one command.

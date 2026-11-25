@@ -126,7 +126,11 @@ pub fn resolve(
 
     let mut params = Vec::with_capacity(spec.options.len());
     for o in spec.options {
-        let param = match from_matches(o, m) {
+        let given = match from_matches(o, m) {
+            Some(p) => Some(p),
+            None => from_split_envvar(o).map_err(|msg| usage(cmd, ErrorKind::InvalidValue, msg))?,
+        };
+        let param = match given {
             Some(p) => p,
             None => match config_value(o, &config) {
                 Some(v) => Param {
@@ -299,6 +303,37 @@ fn from_matches(o: &'static OptSpec, m: &ArgMatches) -> Option<Param> {
         value: matched_value(o, m),
         source: source_of(src),
     })
+}
+
+/// The env var of a `multiple` option, split like click's `value_from_envvar`: on
+/// whitespace, or on `os.pathsep` for path types (`click.Path.envvar_list_splitter`). An
+/// empty value counts as unset (`resolve_envvar_value`).
+fn from_split_envvar(o: &'static OptSpec) -> Result<Option<Param>, String> {
+    if !crate::cli::splits_envvar(o) {
+        return Ok(None);
+    }
+    let Some(raw) = o
+        .envvar
+        .and_then(|e| std::env::var(e).ok())
+        .filter(|v| !v.is_empty())
+    else {
+        return Ok(None);
+    };
+    let parts: Vec<Value> = match o.ty {
+        ValueType::Path | ValueType::Directory | ValueType::Filename => {
+            let sep = if cfg!(windows) { ';' } else { ':' };
+            raw.split(sep)
+                .filter(|s| !s.is_empty())
+                .map(Value::from)
+                .collect()
+        }
+        _ => raw.split_whitespace().map(Value::from).collect(),
+    };
+    Ok(Some(Param {
+        spec: o,
+        value: coerce(o, &Value::Array(parts))?,
+        source: Source::Environment,
+    }))
 }
 
 /// Typed value(s) clap holds for a non-flag option (explicit or default).

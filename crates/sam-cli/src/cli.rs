@@ -11,6 +11,7 @@
 //! - boolean flags are `SetTrue`; a `--x/--no-x` pair is two args (`x`, `x/no`) that override
 //!   each other, so the last one given wins, as in click;
 //! - `multiple=True` is `Append`; other options may repeat, last value wins (click);
+//! - the env var of a `multiple` option is split like click's (see [`splits_envvar`]);
 //! - option values may start with `-` (click consumes the next token unconditionally);
 //! - `required` (options and positionals) is not a clap requirement: samconfig can supply
 //!   them, so the check runs after the samconfig merge ([`crate::params`]).
@@ -116,6 +117,13 @@ fn strip_dashes(long: &'static str) -> &'static str {
     long.trim_start_matches('-')
 }
 
+/// click splits the env var of a `multiple` option into several values
+/// (`ParamType.split_envvar_value`); clap's `.env()` cannot, so [`crate::params`] reads
+/// those env vars itself.
+pub fn splits_envvar(o: &OptSpec) -> bool {
+    o.multiple && o.envvar.is_some()
+}
+
 /// clap args for one click option (two for a `--x/--no-x` pair).
 fn option_args(o: &'static OptSpec) -> Vec<Arg> {
     let mut arg = Arg::new(o.name).help(help_text(o)).hide(o.hidden);
@@ -128,7 +136,7 @@ fn option_args(o: &'static OptSpec) -> Vec<Arg> {
     if let Some(c) = single_char_short(o) {
         arg = arg.short(c);
     }
-    if let Some(env) = o.envvar {
+    if let Some(env) = o.envvar.filter(|_| !splits_envvar(o)) {
         arg = arg.env(env);
     }
     if o.flag {
