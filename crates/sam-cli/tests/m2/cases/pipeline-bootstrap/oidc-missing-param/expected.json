@@ -1,0 +1,12 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam pipeline bootstrap [OPTIONS]\nTry 'sam pipeline bootstrap -h' for help.\n\nError: \nMissing required parameter '--oidc-provider-url'\nMissing required parameter '--oidc-client-id'\nMissing required parameter '--deployment-branch'\n\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "prod",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:pipelineconfig-reuse"
+  ]
+}

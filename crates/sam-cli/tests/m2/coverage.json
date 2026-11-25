@@ -39,5 +39,15 @@
     "mode:no-prompts", "mode:prompt", "mode:deploy-section", "mode:profile-credentials",
     "error:missing-stack", "error:no-name-no-prompts", "error:prompt-eof",
     "error:profile-missing"
+  ],
+  "pipeline bootstrap": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:non-interactive", "mode:interactive", "mode:iam-create-user", "mode:user-provided",
+    "mode:all-provided", "mode:image-repository", "mode:confirm-changeset", "mode:update-stack",
+    "mode:pipelineconfig-reuse", "mode:cicd-provider", "mode:oidc-github", "mode:oidc-gitlab",
+    "mode:oidc-bitbucket", "mode:oidc-new-provider",
+    "error:missing-stage", "error:bad-choice", "error:profile-missing", "error:prompt-eof",
+    "error:confirm-declined", "error:no-updates", "error:unmanaged-stack",
+    "error:oidc-missing-parameter", "error:oidc-missing-provider", "error:mutex", "error:sts-failed"
   ]
 }

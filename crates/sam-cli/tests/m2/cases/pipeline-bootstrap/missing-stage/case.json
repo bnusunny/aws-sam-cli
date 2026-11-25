@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "error:missing-stage"
+  ]
+}
