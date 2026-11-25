@@ -107,7 +107,12 @@ impl BuildRequestParams {
             .map(|v| v.iter().map(PathBuf::from).collect());
         p.mode = self.mode.clone();
         p.download_dependencies = self.download_dependencies.unwrap_or(true);
-        p.dependencies_dir = self.dependencies_dir.as_ref().map(PathBuf::from);
+        // Every upstream workflow tests `if self.dependencies_dir:`, so "" means unset.
+        p.dependencies_dir = self
+            .dependencies_dir
+            .as_ref()
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from);
         p.combine_dependencies = self.combine_dependencies.unwrap_or(true);
         if let Some(a) = &self.architecture {
             p.architecture = a.clone();
@@ -178,12 +183,53 @@ fn error(id: Value, code: i64, message: &str) -> String {
 }
 
 /// Upstream `_parse_version`: `^([0-9])+.([0-9]+)$` (note the unescaped `.`), then `float()`.
+/// Python's `$` also matches before one final newline, which `float()` then strips.
 fn parse_version(v: &str) -> Option<f64> {
+    let v = v.strip_suffix('\n').unwrap_or(v);
     let re = regex::Regex::new(r"^([0-9])+.([0-9]+)$").expect("static regex");
     if !re.is_match(v) {
         return None;
     }
     v.parse::<f64>().ok()
+}
+
+/// The `params[...]` lookups upstream's `main()` makes inside its `try`, in evaluation order. A
+/// missing key raises `KeyError`, reported as a 500 whose message is the key's repr.
+fn first_missing_key(params: &Value) -> Option<&'static str> {
+    let capability = params.get("capability");
+    for key in ["language", "dependency_manager", "application_framework"] {
+        if capability.and_then(|c| c.get(key)).is_none() {
+            return Some(key);
+        }
+    }
+    [
+        "artifacts_dir",
+        "source_dir",
+        "scratch_dir",
+        "manifest_path",
+        "runtime",
+        "optimizations",
+        "options",
+    ]
+    .into_iter()
+    .find(|k| params.get(k).is_none())
+}
+
+/// `params.get(key, default)` keeps an explicit `null` as `None`: falsy for the two booleans, and
+/// `str(None)` for the architecture, which then fails validation as upstream does.
+fn apply_explicit_nulls(params: &mut Value) {
+    let Some(m) = params.as_object_mut() else {
+        return;
+    };
+    for (key, none) in [
+        ("download_dependencies", json!(false)),
+        ("combine_dependencies", json!(false)),
+        ("architecture", json!("None")),
+    ] {
+        if m.get(key) == Some(&Value::Null) {
+            m.insert(key.into(), none);
+        }
+    }
 }
 
 /// Server side: handle one request string, returning `(response_json, exit_code)`.
@@ -218,6 +264,16 @@ pub fn handle_request(request: &str) -> (String, i32) {
             )
         }
     }
+    // shortcut: a missing `capability` crashes upstream outside its try (a traceback, no JSON);
+    // here it is a 500 like the other missing keys.
+    if params.get("capability").is_none() {
+        return (error(id, CODE_INTERNAL_ERROR, "'capability'"), 1);
+    }
+    if let Some(key) = first_missing_key(&params) {
+        return (error(id, CODE_INTERNAL_ERROR, &format!("'{key}'")), 1);
+    }
+    let mut params = params;
+    apply_explicit_nulls(&mut params);
     let params: BuildRequestParams = match serde_json::from_value(params) {
         Ok(p) => p,
         Err(e) => return (error(id, CODE_INTERNAL_ERROR, &e.to_string()), 1),
@@ -347,6 +403,90 @@ mod tests {
                 ))
             );
         }
+    }
+
+    fn pip_request(edit: impl FnOnce(&mut Value)) -> (Option<RpcError>, i32) {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().display().to_string();
+        std::fs::create_dir(t.path().join("src")).unwrap();
+        std::fs::write(t.path().join("src/requirements.txt"), "").unwrap();
+        let mut params = json!({
+            "__protocol_version": "0.3",
+            "capability": {"language": "python", "dependency_manager": "pip", "application_framework": null},
+            "source_dir": format!("{d}/src"), "artifacts_dir": format!("{d}/art"), "scratch_dir": format!("{d}/scr"),
+            "manifest_path": format!("{d}/src/requirements.txt"), "runtime": "python3.12",
+            "optimizations": {}, "options": {}, "architecture": "x86_64",
+        });
+        edit(&mut params);
+        let req = json!({"jsonschema": "2.0", "id": 1, "method": METHOD_BUILD, "params": params});
+        let (resp, code) = handle_request(&req.to_string());
+        let r: Response = serde_json::from_str(&resp).unwrap();
+        (r.error, code)
+    }
+
+    /// L7: required keys upstream reads as `params[...]` give a 500 `'<key>'`, in its order.
+    /// L2: explicit nulls behave as upstream's `.get(key, default)`. Expected values were taken
+    /// from aws_lambda_builders 1.71.0.
+    #[test]
+    fn missing_keys_and_explicit_nulls_match_upstream() {
+        for key in [
+            "runtime",
+            "optimizations",
+            "options",
+            "source_dir",
+            "manifest_path",
+        ] {
+            let (err, code) = pip_request(|p| {
+                p.as_object_mut().unwrap().remove(key);
+            });
+            assert_eq!(code, 1);
+            assert_eq!(
+                err,
+                Some(RpcError {
+                    code: 500,
+                    message: format!("'{key}'")
+                })
+            );
+        }
+        let (err, _) = pip_request(|p| {
+            p["capability"]
+                .as_object_mut()
+                .unwrap()
+                .remove("application_framework");
+        });
+        assert_eq!(err.unwrap().message, "'application_framework'");
+        let (err, _) = pip_request(|p| p["architecture"] = Value::Null);
+        assert_eq!(
+            err,
+            Some(RpcError {
+                code: 400,
+                message: "PythonPipBuilder:Validation - Architecture None is not supported for runtime python3.12".into()
+            })
+        );
+        let (err, code) = pip_request(|p| p["__protocol_version"] = json!("0.3\n"));
+        assert_eq!(
+            (err, code),
+            (None, 0),
+            "L3: one trailing newline is accepted"
+        );
+        let (err, _) = pip_request(|p| p["__protocol_version"] = json!("0.3\n\n"));
+        assert_eq!(err.unwrap().code, 505);
+        let mut null = Value::Null;
+        apply_explicit_nulls(&mut null);
+        let mut p = json!({"download_dependencies": null, "combine_dependencies": null, "dependencies_dir": ""});
+        apply_explicit_nulls(&mut p);
+        let bp = BuildRequestParams {
+            download_dependencies: p["download_dependencies"].as_bool(),
+            combine_dependencies: p["combine_dependencies"].as_bool(),
+            dependencies_dir: Some(String::new()),
+            ..BuildRequestParams::from_build_params(
+                Capability::new("python", Some("pip"), None),
+                &BuildParams::new("/s", "/a", "/t", "/m"),
+            )
+        }
+        .to_build_params();
+        assert!(!bp.download_dependencies && !bp.combine_dependencies);
+        assert_eq!(bp.dependencies_dir, None, "\"\" is unset");
     }
 
     #[test]
