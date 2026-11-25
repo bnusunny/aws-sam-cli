@@ -1,76 +1,12 @@
 //! End-to-end checks against a real Docker daemon: loopback-only port publishing, warm
-//! container reuse and cleanup, timeout. SKIPs (passes with a message) when Docker, the
-//! python3.13 base image or upstream's RIE binary is unavailable.
+//! container reuse and cleanup, timeout, region and OOM behaviour. Skip/fail rules: see
+//! `common/mod.rs` (dev mode SKIPs with a message, CI mode fails).
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+mod common;
 
-use bollard::query_parameters::{InspectContainerOptions, ListContainersOptions};
+use bollard::query_parameters::InspectContainerOptions;
+use common::{app, lambda_containers, ready};
 use sam_local::{LocalInvokeOptions, LocalLambdaRunner, WarmContainers};
-
-fn rie_dir() -> Option<PathBuf> {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    std::env::var_os("SAM_RS_RIE_DIR")
-        .map(PathBuf::from)
-        .into_iter()
-        .chain(
-            ["../../../upstream", "../../../../upstream"]
-                .iter()
-                .map(|u| here.join(u).join("aws-sam-cli/samcli/local/rapid")),
-        )
-        .find(|d| d.join("aws-lambda-rie-x86_64").is_file())
-}
-
-async fn ready() -> Option<PathBuf> {
-    let Some(rie) = rie_dir() else {
-        eprintln!("SKIP: upstream RIE binaries not found (set SAM_RS_RIE_DIR)");
-        return None;
-    };
-    let Ok(d) = bollard::Docker::connect_with_local_defaults() else {
-        eprintln!("SKIP: no Docker");
-        return None;
-    };
-    if d.ping().await.is_err()
-        || d.inspect_image("public.ecr.aws/lambda/python:3.13-x86_64")
-            .await
-            .is_err()
-    {
-        eprintln!("SKIP: Docker or public.ecr.aws/lambda/python:3.13-x86_64 unavailable");
-        return None;
-    }
-    Some(rie)
-}
-
-fn app(dir: &Path, name: &str, handler_src: &str, timeout: u32) -> PathBuf {
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("src/app.py"), handler_src).unwrap();
-    let t = dir.join("template.yaml");
-    std::fs::write(
-        &t,
-        format!(
-            "Transform: AWS::Serverless-2016-10-31\nResources:\n  {name}:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: src\n      Handler: app.handler\n      Runtime: python3.13\n      Timeout: {timeout}\n"
-        ),
-    )
-    .unwrap();
-    t
-}
-
-async fn lambda_containers(d: &bollard::Docker, fn_name: &str) -> Vec<String> {
-    let filters = HashMap::from([(
-        "label".to_string(),
-        vec![format!("sam.cli.function.name={fn_name}")],
-    )]);
-    d.list_containers(Some(ListContainersOptions {
-        all: true,
-        filters: Some(filters),
-        ..Default::default()
-    }))
-    .await
-    .unwrap()
-    .into_iter()
-    .filter_map(|c| c.id)
-    .collect()
-}
 
 #[tokio::test]
 async fn warm_containers_publish_on_loopback_and_are_cleaned_up() {
