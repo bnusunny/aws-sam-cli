@@ -1,0 +1,20 @@
+Resources:
+  ImgFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: myimage:latest
+    Metadata:
+      DockerTag: v1
+  ImgFn2:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Code:
+        ImageUri: other-image
+      Role: arn:aws:iam::123456789012:role/r
+  ImgFn3:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/already:tag

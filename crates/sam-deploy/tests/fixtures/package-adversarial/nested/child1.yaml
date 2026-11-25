@@ -1,0 +1,11 @@
+Resources:
+  Fn1:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../code/odd
+      Handler: app.handler
+      Runtime: python3.12
+  Child2:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: deeper/child2.yaml

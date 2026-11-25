@@ -7,7 +7,7 @@ the CloudFormation API returns them (API reference shapes, as upstream's unit te
 them). The client records every call; the recording plus the captured stdout and the
 final error become `<scenario>.json`, which the Rust test replays.
 
-    PYTHONPATH=<upstream>/aws-sam-cli python3 -I deploy_oracle.py <out-dir>
+    PYTHONPATH=<upstream>/aws-sam-cli python3 deploy_oracle.py <out-dir>
 """
 
 import contextlib

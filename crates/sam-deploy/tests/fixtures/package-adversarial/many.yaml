@@ -1,0 +1,7 @@
+Resources:
+  Many:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: many
+      Handler: app.h
+      Runtime: python3.12

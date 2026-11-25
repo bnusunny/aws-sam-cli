@@ -8,7 +8,7 @@ transfer manager are stubbed).
 
 Usage (from anywhere; needs the Python that has sam-cli's dependencies installed):
 
-    PYTHONPATH=<upstream>/aws-sam-cli python3 -I package_oracle.py \
+    PYTHONPATH=<upstream>/aws-sam-cli python3 package_oracle.py \
         <upstream>/aws-sam-cli <out-dir>
 
 Writes, per template `<name>`:
@@ -16,6 +16,11 @@ Writes, per template `<name>`:
   <name>.error       the error message when packaging fails
   <name>.uploads     one line per upload: `<key> <md5 of body> <size>`
 and `zip-tree.zip`: `make_zip_with_lambda_permissions` of a fixed tree (see below).
+
+    PYTHONPATH=<upstream>/aws-sam-cli python3 package_oracle.py --adversarial \
+        <crate>/tests/fixtures/package-adversarial <crate>/tests/golden/package-adversarial
+
+does the same for the adversarial corpus, once per `VARIANTS` entry (`<out>/<variant>/`).
 """
 
 import base64
@@ -106,13 +111,16 @@ def make_tree(root):
     os.chmod(os.path.join(root, "pkg/sub/run.sh"), 0o755)
 
 
-def main():
-    upstream, out_dir = sys.argv[1], sys.argv[2]
+def export_all(
+    data_dir, out_dir, prefix=PREFIX, use_json=False, force=False, skip=(), placeholder=False
+):
+    """`PackageContext._export` every template in `data_dir` into `out_dir`."""
     os.makedirs(out_dir, exist_ok=True)
-    data_dir = os.path.join(upstream, "tests", "integration", "testdata", "package")
     os.chdir(data_dir)
     names = sorted(
-        n for n in os.listdir(data_dir) if n.endswith((".yaml", ".json")) and os.path.isfile(n)
+        n
+        for n in os.listdir(data_dir)
+        if n.endswith((".yaml", ".json")) and os.path.isfile(n) and n not in skip
     )
     # The client PackageContext.run builds (region inside the s3v4 config, so the
     # endpoint is regional), with dummy credentials. It is never called.
@@ -124,15 +132,15 @@ def main():
     )
     for name in names:
         log = []
-        s3 = S3Uploader(s3_client, BUCKET, PREFIX, None, False, True)
+        s3 = S3Uploader(s3_client, BUCKET, prefix, None, force, True)
         # HeadObject: only what this run already uploaded exists.
         s3.file_exists = lambda remote_path, log=log: any(k == remote_path for k, _, _ in log)
         s3.transfer_manager = FakeTransfer(log)
         ecr = ECRUploader(FakeDocker(), FakeEcr(), IMAGE_REPO, None, True)
         ctx = PackageContext(
             template_file=name, s3_bucket=BUCKET, image_repository=IMAGE_REPO, image_repositories=None,
-            s3_prefix=PREFIX, kms_key_id=None, output_template_file=None, use_json=False,
-            force_upload=False, no_progressbar=True, metadata=None, region=REGION, profile=None,
+            s3_prefix=prefix, kms_key_id=None, output_template_file=None, use_json=use_json,
+            force_upload=force, no_progressbar=True, metadata=None, region=REGION, profile=None,
         )
         ctx.uploaders = Uploaders(s3, ecr)
         ctx.code_signer = CodeSigner(None, None)
@@ -141,15 +149,72 @@ def main():
             if os.path.exists(base + ext):
                 os.remove(base + ext)
         try:
-            text = ctx._export(name, False)
+            text = ctx._export(name, use_json)
             with open(base + ".yaml", "w") as f:
                 f.write(text)
         except Exception as ex:  # noqa: BLE001 - record any failure as the expected error
             with open(base + ".error", "w") as f:
-                f.write(str(ex))
+                # A temporary data dir is not reproducible: the test substitutes it too.
+                f.write(str(ex).replace(data_dir, "<DATA>") if placeholder else str(ex))
         with open(base + ".uploads", "w") as f:
             for key, md5, size in log:
                 f.write(f"{key} {md5} {size}\n")
+
+
+# The adversarial corpus (`tests/fixtures/package-adversarial`, from the r3/deploy
+# review): (variant, s3 prefix, use_json, force_upload). Only `base` packages the two
+# generated heavy trees (many.yaml, big.yaml).
+VARIANTS = [
+    ("base", "prefix", False, False),
+    ("noprefix", None, False, False),
+    ("deepprefix", "a/b/日本", False, False),
+    ("force", "prefix", False, True),
+    ("json", "prefix", True, False),
+    ("jsonforce", "prefix", True, True),
+]
+HEAVY = ("many.yaml", "big.yaml")
+
+
+def big_blob():
+    """20,000,000 incompressible bytes: MD5 in counter mode (same in package_golden.rs)."""
+    return b"".join(hashlib.md5(str(i).encode()).digest() for i in range(1_250_000))
+
+
+def prepare_adversarial(fixture, dest):
+    """Copy the committed tree (symlinks kept) and add what git cannot hold or should
+    not: an empty directory, 70,000 small files and a 20 MB blob."""
+    shutil.copytree(fixture, dest, symlinks=True)
+    os.makedirs(os.path.join(dest, "code", "odd", "emptydir"))
+    for i in range(70_000):
+        d = os.path.join(dest, "many", "d%03d" % (i // 1000))
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, f"f{i}.txt"), "w") as f:
+            f.write(str(i))
+    os.makedirs(os.path.join(dest, "big"))
+    with open(os.path.join(dest, "big", "blob.bin"), "wb") as f:
+        f.write(big_blob())
+    with open(os.path.join(dest, "big", "app.py"), "w") as f:
+        f.write("def h(e,c): pass\n")
+
+
+def main():
+    if sys.argv[1] == "--adversarial":
+        fixture, out_dir = os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
+        # realpath: upstream reports resolved paths, and `<DATA>` must match them.
+        tmp = os.path.realpath(tempfile.mkdtemp())
+        try:
+            data = os.path.join(tmp, "package")
+            prepare_adversarial(fixture, data)
+            for variant, prefix, use_json, force in VARIANTS:
+                export_all(
+                    data, os.path.join(out_dir, variant), prefix, use_json, force,
+                    skip=() if variant == "base" else HEAVY, placeholder=True,
+                )
+        finally:
+            shutil.rmtree(tmp)
+        return
+    upstream, out_dir = sys.argv[1], os.path.abspath(sys.argv[2])
+    export_all(os.path.join(upstream, "tests", "integration", "testdata", "package"), out_dir)
 
     tree = tempfile.mkdtemp()
     try:

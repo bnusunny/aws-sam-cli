@@ -1,0 +1,7 @@
+Resources:
+  M:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: does/not/exist
+      Handler: a.h
+      Runtime: python3.12

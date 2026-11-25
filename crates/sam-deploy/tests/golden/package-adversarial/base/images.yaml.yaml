@@ -1,0 +1,25 @@
+Resources:
+  ImgFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/sam-rs-repo:myimage-0123456789ab-latest
+    Metadata:
+      DockerTag: v1
+      SamResourceId: ImgFn
+  ImgFn2:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Code:
+        ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/sam-rs-repo:other-image-0123456789ab-latest
+      Role: arn:aws:iam::123456789012:role/r
+    Metadata:
+      SamResourceId: ImgFn2
+  ImgFn3:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/already:tag
+    Metadata:
+      SamResourceId: ImgFn3

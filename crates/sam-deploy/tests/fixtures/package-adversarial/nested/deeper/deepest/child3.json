@@ -1,0 +1,3 @@
+{"Resources": {"Fn3": {"Type": "AWS::Serverless::Function",
+  "Properties": {"CodeUri": "../../../code/函数", "Handler": "app.h", "Runtime": "python3.12",
+  "Description": "deepest — ünïcødé 日本語 😀"}}}}

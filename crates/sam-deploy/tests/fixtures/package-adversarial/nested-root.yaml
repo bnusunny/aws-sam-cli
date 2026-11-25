@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Runtime: python3.12
+  Child:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: nested/child1.yaml
+  App:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: nested/child1.yaml

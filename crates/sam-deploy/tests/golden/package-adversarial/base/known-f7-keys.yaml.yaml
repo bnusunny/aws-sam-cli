@@ -1,0 +1,12 @@
+Metadata:
+  0: zero-key
+  true: bool-key
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://sam-rs-bucket/prefix/e76a2601ac7dbaa89e57898e7b88ac19
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: F

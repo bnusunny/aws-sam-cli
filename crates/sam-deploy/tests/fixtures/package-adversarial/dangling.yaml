@@ -1,0 +1,7 @@
+Resources:
+  D:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dangling
+      Handler: a.h
+      Runtime: python3.12

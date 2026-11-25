@@ -1,0 +1,65 @@
+Parameters:
+  Bucket:
+    Type: String
+Conditions:
+  C:
+    Fn::Equals:
+    - a
+    - b
+Resources:
+  F1:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Fn::Sub: s3://${Bucket}/key.zip
+      Handler: a.h
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: F1
+  F2:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Fn::If:
+        - C
+        - code/basic
+        - s3://b/k.zip
+      Handler: a.h
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: F2
+  F3:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket:
+          Ref: Bucket
+        Key: k.zip
+      Handler: a.h
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: F3
+  F4:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket:
+          Ref: Bucket
+        S3Key: k
+      Handler: a.h
+      Runtime: python3.12
+      Role:
+        Fn::GetAtt:
+        - R
+        - Arn
+    Metadata:
+      SamResourceId: F4
+  F5:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Ref: Bucket
+      Handler: a.h
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: F5

@@ -1,0 +1,9 @@
+Resources:
+  Big:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://sam-rs-bucket/prefix/4e442654cc64a154d106b6b867e2903a
+      Handler: app.h
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Big
