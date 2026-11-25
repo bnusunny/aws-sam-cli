@@ -19,15 +19,27 @@ const EVENTS_PRINCIPAL: &str = "events.amazonaws.com";
 /// What an event connects to: the state machine, or its alias with
 /// `UseAliasAsEventTarget` (both expose `arn` = `Ref` and the same pass-through attributes).
 pub struct Target {
+    pub logical_id: String,
     pub arn: Value,
     pub passthrough_attributes: Map<String, Value>,
+    /// `resource_attributes["Condition"]`.
+    pub condition: Option<Value>,
 }
 
-type TranslateFn = fn(&Parsed, &Target, Option<&Value>, &mut Ctx<'_>) -> TResult<Vec<CfnResource>>;
+/// `to_cloudformation(resource=target, **kwargs)` keyword arguments.
+pub struct Args<'a> {
+    pub permissions_boundary: Option<&'a Value>,
+    /// `resources_to_link` result.
+    pub linked: Map<String, Value>,
+}
+
+type TranslateFn = fn(&mut Parsed, &Target, &Args<'_>, &mut Ctx<'_>) -> TResult<Vec<CfnResource>>;
+type LinkFn = fn(&Parsed, &Ctx<'_>) -> TResult<Map<String, Value>>;
 
 pub struct SfnEventKind {
     pub event_type: &'static str,
     pub properties: &'static [PropSpec],
+    pub link: Option<LinkFn>,
     pub translate: TranslateFn,
 }
 
@@ -60,28 +72,46 @@ const CLOUD_WATCH_EVENT_PROPS: &[PropSpec] = &[
 static SCHEDULE: SfnEventKind = SfnEventKind {
     event_type: "Schedule",
     properties: SCHEDULE_PROPS,
+    link: None,
     translate: schedule,
 };
 static CLOUD_WATCH_EVENT: SfnEventKind = SfnEventKind {
     event_type: "CloudWatchEvent",
     properties: CLOUD_WATCH_EVENT_PROPS,
+    link: None,
     translate: cloud_watch_event,
 };
 static EVENT_BRIDGE_RULE: SfnEventKind = SfnEventKind {
     event_type: "EventBridgeRule",
     properties: CLOUD_WATCH_EVENT_PROPS,
+    link: None,
     translate: cloud_watch_event,
 };
 static SCHEDULE_V2: SfnEventKind = SfnEventKind {
     event_type: "ScheduleV2",
     properties: scheduler::KIND.properties,
+    link: None,
     translate: schedule_v2,
+};
+static API: SfnEventKind = SfnEventKind {
+    event_type: "Api",
+    properties: &[
+        prop("Path", true, V::Str),
+        prop("Method", true, V::Str),
+        prop("RestApiId", true, V::Str),
+        prop("Stage", false, V::Str),
+        prop("Auth", false, V::Dict),
+        prop_strict("UnescapeMappingTemplate", false, V::Bool),
+    ],
+    link: Some(api_link),
+    translate: api,
 };
 
 static REGISTRY: &[&SfnEventKind] = &[
     &SCHEDULE,
     &CLOUD_WATCH_EVENT,
     &EVENT_BRIDGE_RULE,
+    &API,
     &SCHEDULE_V2,
 ];
 
@@ -108,11 +138,6 @@ pub fn from_dict(
         .and_then(Value::as_str)
         .and_then(|t| REGISTRY.iter().copied().find(|k| k.event_type == t));
     let Some(kind) = kind else {
-        if ty.and_then(Value::as_str) == Some("Api") {
-            // shortcut: the StateMachine `Api` event needs the REST API (SwaggerEditor,
-            // implicit API); it lands with the Api item.
-            return Err(Error::NotImplemented("Api state machine events".into()));
-        }
         let shown = ty.map(pyrepr::str_).unwrap_or_else(|| "None".into());
         return Err(Cause::invalid_event(
             Some(event_id),
@@ -210,11 +235,12 @@ fn dead_letter_queue(
 
 /// `Schedule.to_cloudformation`.
 fn schedule(
-    p: &Parsed,
+    p: &mut Parsed,
     target: &Target,
-    permissions_boundary: Option<&Value>,
+    args: &Args<'_>,
     _: &mut Ctx<'_>,
 ) -> TResult<Vec<CfnResource>> {
+    let permissions_boundary = args.permissions_boundary;
     let attrs = &target.passthrough_attributes;
     let mut rule = CfnResource::with_attributes(&p.logical_id, "AWS::Events::Rule", attrs);
     rule.set("ScheduleExpression", p.get("Schedule").cloned());
@@ -272,11 +298,12 @@ fn schedule(
 
 /// `CloudWatchEvent.to_cloudformation` (also `EventBridgeRule`).
 fn cloud_watch_event(
-    p: &Parsed,
+    p: &mut Parsed,
     target: &Target,
-    permissions_boundary: Option<&Value>,
+    args: &Args<'_>,
     _: &mut Ctx<'_>,
 ) -> TResult<Vec<CfnResource>> {
+    let permissions_boundary = args.permissions_boundary;
     let attrs = &target.passthrough_attributes;
     let mut rule = CfnResource::with_attributes(&p.logical_id, "AWS::Events::Rule", attrs);
     rule.set("EventBusName", p.get("EventBusName").cloned());
@@ -314,9 +341,9 @@ fn cloud_watch_event(
 
 /// `SchedulerEventSource.to_cloudformation(resource=...)`.
 fn schedule_v2(
-    p: &Parsed,
+    p: &mut Parsed,
     target: &Target,
-    _: Option<&Value>,
+    _: &Args<'_>,
     _: &mut Ctx<'_>,
 ) -> TResult<Vec<CfnResource>> {
     scheduler::to_cloudformation(
@@ -325,4 +352,120 @@ fn schedule_v2(
         &target.arn,
         &target.passthrough_attributes,
     )
+}
+
+const API_PRINCIPAL: &str = "apigateway.amazonaws.com";
+
+/// `Api.resources_to_link` = `PushApi.resources_to_link_for_rest_api`.
+// shortcut: duplicates the Function `Api` event's helper; share it once the REST API
+// item lands.
+fn api_link(p: &Parsed, ctx: &Ctx<'_>) -> TResult<Map<String, Value>> {
+    let raw = p.get("RestApiId").cloned().unwrap_or(Value::Null);
+    // `get_rest_api_id_string`.
+    let rest_api_id = match raw.get("Ref") {
+        Some(r) if raw.is_object() => r.clone(),
+        _ => raw,
+    };
+    let mut stage_suffix = "AllStages".to_owned();
+    let mut explicit_api = Value::Null;
+    if let Value::String(id) = &rest_api_id {
+        let api = model::expect(
+            ctx.sam_resources().get(id),
+            model::At::Event(p.event_id()),
+            "RestApiId",
+            model::Expected::Map,
+            Some("RestApiId property of Api event must reference a valid resource in the same template."),
+        )?;
+        let empty = Value::Object(Map::new());
+        let props = model::expect(
+            Some(api.get("Properties").unwrap_or(&empty)),
+            model::At::Attribute(id),
+            "Properties",
+            model::Expected::Map,
+            None,
+        )?;
+        match props.get("StageName") {
+            Some(Value::String(s)) if s.is_empty() => {
+                return Err(Cause::invalid_resource(id, "StageName cannot be empty.").into())
+            }
+            Some(Value::String(s)) => stage_suffix = s.clone(),
+            _ => stage_suffix = "Stage".to_owned(),
+        }
+        explicit_api = props.clone();
+    }
+    let mut out = Map::new();
+    out.insert("explicit_api".into(), explicit_api);
+    out.insert("api_id".into(), rest_api_id);
+    out.insert("explicit_api_stage".into(), json!({"suffix": stage_suffix}));
+    Ok(out)
+}
+
+/// `Api.to_cloudformation`.
+fn api(
+    p: &mut Parsed,
+    target: &Target,
+    args: &Args<'_>,
+    _: &mut Ctx<'_>,
+) -> TResult<Vec<CfnResource>> {
+    if let Some(Value::String(m)) = p.get_mut("Method") {
+        *m = m.to_lowercase();
+    }
+    let role = construct_role(p, target, args.permissions_boundary, API_PRINCIPAL);
+    // shortcut: upstream calls `.get` on `explicit_api`, which is None (an AttributeError)
+    // when RestApiId is not a plain string or Ref; treated here as "not managed".
+    if args
+        .linked
+        .get("explicit_api")
+        .and_then(|a| a.get("__MANAGE_SWAGGER"))
+        .is_some_and(truthy)
+    {
+        add_swagger_integration(p, target)?;
+    }
+    Ok(vec![role])
+}
+
+/// `_add_swagger_integration`.
+fn add_swagger_integration(p: &Parsed, target: &Target) -> TResult<()> {
+    let _request_template = if p.truthy("UnescapeMappingTemplate") {
+        request_template_unescaped(&target.logical_id)
+    } else {
+        request_template(&target.logical_id)
+    };
+    // shortcut: the integration is written with SwaggerEditor
+    // (`add_state_machine_integration`, `PushApi.add_auth_to_swagger`), ported with the
+    // REST API item; `target.condition` wraps the integration URI there.
+    Err(Error::NotImplemented(
+        "Api state machine events (SwaggerEditor integration)".into(),
+    ))
+}
+
+/// `_generate_request_template`: `fnSub(json.dumps({...}))`.
+pub fn request_template(logical_id: &str) -> Value {
+    json!({"application/json": {"Fn::Sub": format!(
+        "{{\"input\": \"$util.escapeJavaScript($input.json('$'))\", \"stateMachineArn\": \"${{{logical_id}}}\"}}"
+    )}})
+}
+
+/// `_generate_request_template_unescaped`.
+pub fn request_template_unescaped(logical_id: &str) -> Value {
+    json!({"application/json": {"Fn::Sub": format!(
+        "{{\"input\": \"$util.escapeJavaScript($input.json('$')).replaceAll(\"\\\\'\",\"'\")\", \"stateMachineArn\": \"${{{logical_id}}}\"}}"
+    )}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_templates_match_upstream_text() {
+        assert_eq!(
+            request_template("SM")["application/json"]["Fn::Sub"],
+            r#"{"input": "$util.escapeJavaScript($input.json('$'))", "stateMachineArn": "${SM}"}"#
+        );
+        assert_eq!(
+            request_template_unescaped("SM")["application/json"]["Fn::Sub"],
+            r#"{"input": "$util.escapeJavaScript($input.json('$')).replaceAll("\\'","'")", "stateMachineArn": "${SM}"}"#
+        );
+    }
 }

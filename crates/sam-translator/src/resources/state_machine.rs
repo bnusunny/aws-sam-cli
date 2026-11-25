@@ -227,24 +227,31 @@ fn construct_alias(p: &Parsed, version: &CfnResource) -> CfnResource {
     a
 }
 
-/// `resources_to_link` (`_event_resources_to_link`): only the `Api` event links
-/// anything, so this just runs `from_dict` for its errors.
-fn link_events(p: &Parsed) -> TResult<()> {
+/// `resources_to_link` (`_event_resources_to_link`): event id -> linked resources.
+fn link_events(p: &Parsed, ctx: &Ctx<'_>) -> TResult<Map<String, Value>> {
+    let mut out = Map::new();
     let Some(Value::Object(evs)) = p.get("Events").filter(|e| truthy(e)) else {
-        return Ok(());
+        return Ok(out);
     };
     for (event_id, event) in evs {
-        events::from_dict(&p.logical_id, event_id, event).map_err(|e| match e {
-            // `except InvalidEventException as e: raise InvalidResourceException(...)`.
+        let linked = events::from_dict(&p.logical_id, event_id, event).and_then(|(kind, ev)| {
+            match kind.link {
+                Some(link) => link(&ev, ctx),
+                None => Ok(Map::new()),
+            }
+        });
+        // `except InvalidEventException as e: raise InvalidResourceException(...)`.
+        let linked = linked.map_err(|e| match e {
             Error::Cause(c) if c.is_event() => Error::Cause(c.into_resource(&p.logical_id)),
             other => other,
         })?;
+        out.insert(event_id.clone(), Value::Object(linked));
     }
-    Ok(())
+    Ok(out)
 }
 
 fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
-    link_events(p)?;
+    let mut linked = link_events(p, ctx)?;
     let id = p.logical_id.clone();
     let mut sm =
         CfnResource::with_attributes(&id, "AWS::StepFunctions::StateMachine", &p.attributes);
@@ -318,34 +325,38 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
         );
     }
     let mut shifting = vec![];
-    let mut alias_ref = None;
+    let mut alias_target = None;
     if auto_publish {
         let version = construct_version(p, &sm);
         let alias = construct_alias(p, &version);
-        alias_ref = Some(alias.ref_());
+        alias_target = Some((alias.logical_id.clone(), alias.ref_()));
         shifting.push(version);
         shifting.push(alias);
     }
 
     // `_generate_event_resources`.
+    let (target_id, arn) = match (use_alias, alias_target) {
+        (true, Some(a)) => a,
+        _ => (id.clone(), sm.ref_()),
+    };
     let target = Target {
-        arn: match (use_alias, alias_ref) {
-            (true, Some(a)) => a,
-            _ => sm.ref_(),
-        },
+        logical_id: target_id,
+        arn,
         passthrough_attributes: p.passthrough_attributes(),
+        condition: p.condition().cloned(),
     };
     let mut event_resources = vec![];
     if let Some(Value::Object(evs)) = p.get("Events").filter(|e| truthy(e)) {
-        let permissions_boundary = p.get("PermissionsBoundary");
         for (event_id, event) in evs {
-            let (kind, parsed) = events::from_dict(&id, event_id, event)?;
-            event_resources.extend((kind.translate)(
-                &parsed,
-                &target,
-                permissions_boundary,
-                ctx,
-            )?);
+            let (kind, mut parsed) = events::from_dict(&id, event_id, event)?;
+            let args = events::Args {
+                permissions_boundary: p.get("PermissionsBoundary"),
+                linked: match linked.remove(event_id) {
+                    Some(Value::Object(m)) => m,
+                    _ => Map::new(),
+                },
+            };
+            event_resources.extend((kind.translate)(&mut parsed, &target, &args, ctx)?);
         }
     }
 
