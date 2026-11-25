@@ -26,6 +26,7 @@ pub mod capacity_provider;
 pub mod function;
 pub mod gen_common;
 pub mod microvm_image;
+pub mod network_connector;
 pub mod schema;
 
 use serde_json::{Map, Value};
@@ -79,7 +80,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::Connector"),
     pending!("AWS::Serverless::GraphQLApi"),
     &capacity_provider::KIND,
-    pending!("AWS::Serverless::NetworkConnector"),
+    &network_connector::KIND,
     &microvm_image::KIND,
 ];
 
