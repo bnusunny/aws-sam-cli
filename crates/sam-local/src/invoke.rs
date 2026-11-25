@@ -655,18 +655,9 @@ impl LocalLambdaRunner {
 }
 
 /// `json.dumps(json.loads(body), ensure_ascii=False)`, or the body unchanged when it is not
-/// JSON.
+/// JSON. Integers keep every digit, as Python's do.
 pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
-    match serde_json::from_slice::<Value>(body) {
-        Ok(v) => {
-            let opts = sam_template::pyjson::DumpOptions {
-                ensure_ascii: false,
-                ..Default::default()
-            };
-            sam_template::pyjson::dumps(&v, &opts).into_bytes()
-        }
-        Err(_) => body.to_vec(),
-    }
+    crate::pyjson_redump::redump(body).map_or_else(|| body.to_vec(), String::into_bytes)
 }
 
 #[cfg(test)]
@@ -685,5 +676,37 @@ mod tests {
         );
         assert_eq!(python_json_roundtrip(b"not json"), b"not json");
         assert_eq!(python_json_roundtrip(b"null"), b"null");
+    }
+
+    /// F3: Python ints are unbounded; the expected text is CPython 3's
+    /// `json.dumps(json.loads(body), ensure_ascii=False)` of the same bytes.
+    #[test]
+    fn big_ints_and_python_loads_quirks_round_trip_exactly() {
+        let body = "\u{feff} {\"n\": 12345678901234567890123, \"m\": -0, \"f\": 1E2, \"z\": -0.0, \"e\":1e400, \"d\": {\"a\":1,\"b\":[],\"a\":2}, \"s\":\"\\u00e9\\ud83d\\ude00\\n\\u0001/\", \"o\":{}, \"x\":NaN}";
+        assert_eq!(
+            String::from_utf8(python_json_roundtrip(body.as_bytes())).unwrap(),
+            "{\"n\": 12345678901234567890123, \"m\": 0, \"f\": 100.0, \"z\": -0.0, \"e\": Infinity, \"d\": {\"a\": 2, \"b\": []}, \"s\": \"é😀\\n\\u0001/\", \"o\": {}, \"x\": NaN}"
+        );
+        assert_eq!(
+            python_json_roundtrip(b"[-10000000000000000000000, 18446744073709551616]"),
+            b"[-10000000000000000000000, 18446744073709551616]"
+        );
+        // Rejected by Python's json.loads (or, for the lone surrogate, not representable):
+        // returned as is.
+        for raw in [
+            &b"01"[..],
+            b"[1,]",
+            b"{\"a\" 1}",
+            b"\"\\ud800\"",
+            b"\"a\x01\"",
+            b"1 2",
+        ] {
+            assert_eq!(
+                python_json_roundtrip(raw),
+                raw,
+                "{:?}",
+                String::from_utf8_lossy(raw)
+            );
+        }
     }
 }
