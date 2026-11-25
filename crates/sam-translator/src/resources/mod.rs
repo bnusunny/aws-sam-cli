@@ -23,6 +23,7 @@
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
 pub mod function;
+pub mod graphql_api;
 
 use serde_json::{Map, Value};
 
@@ -73,7 +74,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::LayerVersion"),
     pending!("AWS::Serverless::StateMachine"),
     pending!("AWS::Serverless::Connector"),
-    pending!("AWS::Serverless::GraphQLApi"),
+    &graphql_api::KIND,
     pending!("AWS::Serverless::CapacityProvider"),
     pending!("AWS::Serverless::NetworkConnector"),
     pending!("AWS::Serverless::MicrovmImage"),
