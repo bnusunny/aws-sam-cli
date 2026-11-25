@@ -1,81 +1,154 @@
-//! Port of `aws-lambda-builders`.
+//! Port of `aws-lambda-builders` 1.71.0.
 //!
-//! A [`Workflow`] builds one function's code for one [`Capability`]
-//! (language + dependency manager + optional framework). Workflows are looked up in a
-//! registry by capability, exactly as upstream `aws_lambda_builders.registry` does.
+//! [`LambdaBuilder`] looks a workflow up by [`Capability`] in a static registry (upstream's
+//! metaclass registry) and builds one function with it:
 //!
-//! Upstream: `aws_lambda_builders/{builder,workflow,registry,actions}.py` and
-//! `aws_lambda_builders/workflows/*`.
+//! ```no_run
+//! use lambda_builders::{BuildParams, LambdaBuilder};
+//! let builder = LambdaBuilder::new("python", Some("pip"), None)?;
+//! let mut params = BuildParams::new("src", "out", "scratch", "src/requirements.txt");
+//! params.runtime = Some("python3.12".into());
+//! builder.build(params)?;
+//! # Ok::<(), lambda_builders::LambdaBuilderError>(())
+//! ```
+//!
+//! Out-of-process callers (SAM CLI `--use-container`) use the protocol-0.3 JSON-RPC types in [`rpc`].
+//!
+//! Upstream: `aws_lambda_builders/{builder,workflow,registry,actions,utils}.py`, `workflows/*`.
 
-use std::path::PathBuf;
+pub mod actions;
+pub mod error;
+pub mod rpc;
+pub mod runtimes;
+pub mod utils;
+pub mod workflow;
+pub mod workflows;
 
-/// Identifies a workflow. Upstream `Capability(language, dependency_manager, application_framework)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Capability {
-    pub language: &'static str,
-    pub dependency_manager: Option<&'static str>,
-    pub application_framework: Option<&'static str>,
+use std::path::Path;
+
+pub use error::{ActionError, LambdaBuilderError};
+pub use runtimes::Architecture;
+pub use workflow::{BuildParams, Capability, Workflow, WorkflowInfo};
+
+/// `aws_lambda_builders.__version__` this crate ports.
+pub const UPSTREAM_VERSION: &str = "1.71.0";
+/// `aws_lambda_builders.RPC_PROTOCOL_VERSION`.
+pub const RPC_PROTOCOL_VERSION: &str = "0.3";
+
+type Constructor = fn(BuildParams) -> Result<Box<dyn Workflow>, LambdaBuilderError>;
+type PrepareShared = fn(&Path, &[String]) -> Result<(), LambdaBuilderError>;
+
+/// One registry entry: a workflow class.
+pub struct WorkflowEntry {
+    pub info: &'static WorkflowInfo,
+    pub construct: Constructor,
+    /// Upstream `BaseWorkflow.prepare_shared_project` override; `None` -> not supported.
+    pub prepare_shared_project: Option<PrepareShared>,
 }
 
-const fn cap(language: &'static str, dependency_manager: Option<&'static str>) -> Capability {
-    Capability {
-        language,
-        dependency_manager,
-        application_framework: None,
-    }
-}
-
-/// Every workflow upstream ships, in upstream's naming. Porting status is tracked in
-/// `docs/PROGRESS.md`; none is implemented yet.
-pub const UPSTREAM_CAPABILITIES: &[Capability] = &[
-    cap("python", Some("pip")),
-    cap("python", Some("uv")),
-    cap("nodejs", Some("npm")),
-    cap("nodejs", Some("npm-esbuild")),
-    cap("ruby", Some("bundler")),
-    cap("java", Some("gradle")),
-    cap("java", Some("maven")),
-    cap("dotnet", Some("cli-package")),
-    cap("go", Some("modules")),
-    cap("rust", Some("cargo")),
-    cap("provided", None),
+/// Every workflow implemented so far, keyed by [`Capability::registry_key`].
+pub static REGISTRY: &[WorkflowEntry] = &[
+    WorkflowEntry {
+        info: &workflows::python_pip::INFO,
+        construct: workflows::python_pip::PythonPipWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::nodejs_npm::INFO,
+        construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
+        prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
 ];
 
-/// Inputs shared by every workflow (upstream `BaseWorkflow.__init__`).
-#[derive(Debug, Clone)]
-pub struct BuildRequest {
-    pub source_dir: PathBuf,
-    pub artifacts_dir: PathBuf,
-    pub scratch_dir: PathBuf,
-    pub manifest_path: PathBuf,
-    pub runtime: String,
-    pub architecture: Architecture,
+/// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].
+pub const UPSTREAM_CAPABILITIES: &[(&str, Option<&str>)] = &[
+    ("python", Some("pip")),
+    ("python", Some("uv")),
+    ("nodejs", Some("npm")),
+    ("nodejs", Some("npm-esbuild")),
+    ("ruby", Some("bundler")),
+    ("java", Some("gradle")),
+    ("java", Some("maven")),
+    ("dotnet", Some("cli-package")),
+    ("go", Some("modules")),
+    ("rust", Some("cargo")),
+    ("provided", None),
+];
+
+/// Upstream `registry.get_workflow`.
+pub fn get_workflow(capability: &Capability) -> Result<&'static WorkflowEntry, LambdaBuilderError> {
+    let key = capability.registry_key();
+    REGISTRY
+        .iter()
+        .find(|e| e.info.capability().registry_key() == key)
+        .ok_or_else(|| LambdaBuilderError::WorkflowNotFound {
+            language: error::py_opt(&capability.language),
+            dependency_manager: error::py_opt(&capability.dependency_manager),
+            application_framework: error::py_opt(&capability.application_framework),
+        })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Architecture {
-    #[default]
-    X86_64,
-    Arm64,
+/// Upstream `LambdaBuilder`: the library entry point.
+pub struct LambdaBuilder {
+    pub capability: Capability,
+    entry: &'static WorkflowEntry,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum BuildError {
-    #[error("no workflow registered for {0:?}")]
-    UnsupportedCapability(Capability),
-    #[error("workflow failed: {0}")]
-    WorkflowFailed(String),
-}
+impl LambdaBuilder {
+    pub fn new(
+        language: &str,
+        dependency_manager: Option<&str>,
+        application_framework: Option<&str>,
+    ) -> Result<Self, LambdaBuilderError> {
+        Self::from_capability(Capability::new(
+            language,
+            dependency_manager,
+            application_framework,
+        ))
+    }
 
-/// One build workflow.
-pub trait Workflow {
-    fn capability(&self) -> Capability;
-    fn run(&self, request: &BuildRequest) -> Result<(), BuildError>;
-}
+    pub fn from_capability(capability: Capability) -> Result<Self, LambdaBuilderError> {
+        let entry = get_workflow(&capability)?;
+        tracing::debug!(
+            "Found workflow '{}' to support capabilities '{}'",
+            entry.info.name,
+            capability
+        );
+        Ok(Self { capability, entry })
+    }
 
-/// Find the workflow for a capability. Returns an error until workflows are ported.
-pub fn find_workflow(capability: Capability) -> Result<Box<dyn Workflow>, BuildError> {
-    Err(BuildError::UnsupportedCapability(capability))
+    pub fn workflow_name(&self) -> &'static str {
+        self.entry.info.name
+    }
+
+    /// Construct the workflow without running it (for inspecting its action list).
+    pub fn workflow(&self, params: BuildParams) -> Result<Box<dyn Workflow>, LambdaBuilderError> {
+        (self.entry.construct)(params)
+    }
+
+    /// Upstream `LambdaBuilder.build`: create `scratch_dir`, construct the workflow, run it.
+    pub fn build(&self, params: BuildParams) -> Result<(), LambdaBuilderError> {
+        if !params.scratch_dir.exists() {
+            std::fs::create_dir_all(&params.scratch_dir)
+                .map_err(|e| LambdaBuilderError::Other(e.to_string()))?;
+        }
+        let wf = self.workflow(params)?;
+        workflow::run(wf.as_ref()).map(|_| ())
+    }
+
+    /// Upstream `LambdaBuilder.prepare_shared_project`.
+    pub fn prepare_shared_project(
+        &self,
+        project_root: &Path,
+        experimental_flags: &[String],
+    ) -> Result<(), LambdaBuilderError> {
+        match self.entry.prepare_shared_project {
+            Some(f) => f(project_root, experimental_flags),
+            None => Err(LambdaBuilderError::SharedProjectNotSupported {
+                capabilities: self.entry.info.capability().to_string(),
+            }),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -83,11 +156,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn upstream_capabilities_are_unique() {
+    fn upstream_capabilities_are_unique_and_eleven() {
         let mut seen = std::collections::HashSet::new();
         for c in UPSTREAM_CAPABILITIES {
             assert!(seen.insert(*c), "duplicate capability {c:?}");
         }
         assert_eq!(UPSTREAM_CAPABILITIES.len(), 11);
+    }
+
+    #[test]
+    fn registry_keys_are_unique_and_upstream() {
+        let mut seen = std::collections::HashSet::new();
+        for e in REGISTRY {
+            assert!(seen.insert(e.info.capability().registry_key()));
+            let c = e.info.capability();
+            assert!(UPSTREAM_CAPABILITIES
+                .iter()
+                .any(|(l, d)| c.language.as_deref() == Some(*l)
+                    && c.dependency_manager.as_deref() == *d));
+        }
+    }
+
+    #[test]
+    fn lookup_is_case_insensitive_and_reports_missing() {
+        assert_eq!(
+            LambdaBuilder::new("PYTHON", Some("pip"), None)
+                .unwrap()
+                .workflow_name(),
+            "PythonPipBuilder"
+        );
+        let err = LambdaBuilder::new("cobol", None, None).err().unwrap();
+        assert_eq!(
+            err.to_string(),
+            "Unable to find a workflow matching given capability: cobol, None, None"
+        );
+    }
+
+    #[test]
+    fn shared_project_unsupported_message() {
+        let b = LambdaBuilder::new("python", Some("pip"), None).unwrap();
+        assert_eq!(
+            b.prepare_shared_project(Path::new("/x"), &[]).unwrap_err().to_string(),
+            "Workflow for capability 'Capability(language='python', dependency_manager='pip', application_framework=None)' \
+             does not support preparing a project root shared by several functions"
+        );
     }
 }

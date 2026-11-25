@@ -8,8 +8,29 @@ rust-version.workspace = true
 
 # Deliberately independent of the other sam-rs crates, as upstream aws-lambda-builders
 # is a standalone library with its own JSON-RPC entry point.
+# External crates carry explicit versions here (not `workspace = true`) because the root
+# Cargo.toml is owned by another agent this round; move them to [workspace.dependencies] on merge.
 [dependencies]
 thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+regex.workspace = true
+tempfile = "3.20"
+filetime = "0.2.25"
+tar = "0.4.46"
+flate2 = "1.1"
+bzip2 = "0.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[[bin]]
+name = "lambda-builders"
+path = "src/bin/lambda-builders.rs"
+
+[[bin]]
+name = "lambda-builders-parity"
+path = "src/bin/lambda-builders-parity.rs"
 
 [lints]
 workspace = true
