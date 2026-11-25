@@ -22,7 +22,34 @@
 //! like upstream's `InvalidResourceException`s, `Error::Document` aborts the transform.
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
+pub mod api;
+pub mod api_event;
+pub mod api_plugins;
+pub mod api_state;
+pub mod api_v2_domain;
+pub mod application;
+pub mod capacity_provider;
+pub mod common;
+pub mod connector;
 pub mod function;
+pub mod gen_common;
+pub mod graphql_api;
+pub mod http_api;
+pub mod http_api_event;
+pub mod http_api_generator;
+pub mod implicit_http_api;
+pub mod layer_version;
+pub mod microvm_image;
+pub mod network_connector;
+pub mod open_api;
+pub mod pyval;
+pub mod schema;
+pub mod simple_table;
+pub mod state_machine;
+pub mod state_machine_events;
+pub mod swagger;
+pub mod web_function;
+pub mod websocket_api;
 
 use serde_json::{Map, Value};
 
@@ -33,6 +60,9 @@ use crate::translator::Ctx;
 /// One SAM resource type.
 pub struct ResourceKind {
     pub resource_type: &'static str,
+    /// Upstream `Resource.validate_setattr`: `False` (GraphQLApi) lets `from_dict` set any
+    /// property name, so an unknown property is not an error.
+    pub validate_setattr: bool,
     pub properties: &'static [PropSpec],
     /// Port of `to_cloudformation`.
     pub translate: fn(&mut Parsed, &mut Ctx<'_>) -> TResult<Vec<CfnResource>>,
@@ -41,42 +71,22 @@ pub struct ResourceKind {
     pub referable: &'static [(&'static str, &'static str)],
 }
 
-fn not_ported(p: &mut Parsed, _: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
-    Err(Error::NotImplemented(format!(
-        "resource type {}",
-        p.resource_type
-    )))
-}
-
-/// A type upstream supports that sam-rs has not ported yet: it is recognised (so it is
-/// not passed through as plain CloudFormation) and fails with `NotImplemented`.
-macro_rules! pending {
-    ($t:literal) => {
-        &ResourceKind {
-            resource_type: $t,
-            properties: &[],
-            translate: not_ported,
-            referable: &[],
-        }
-    };
-}
-
 /// Every SAM resource type, in no particular order (dispatch is by type name).
 pub static REGISTRY: &[&ResourceKind] = &[
     &function::KIND,
-    pending!("AWS::Serverless::WebFunction"),
-    pending!("AWS::Serverless::Api"),
-    pending!("AWS::Serverless::HttpApi"),
-    pending!("AWS::Serverless::WebSocketApi"),
-    pending!("AWS::Serverless::SimpleTable"),
-    pending!("AWS::Serverless::Application"),
-    pending!("AWS::Serverless::LayerVersion"),
-    pending!("AWS::Serverless::StateMachine"),
-    pending!("AWS::Serverless::Connector"),
-    pending!("AWS::Serverless::GraphQLApi"),
-    pending!("AWS::Serverless::CapacityProvider"),
-    pending!("AWS::Serverless::NetworkConnector"),
-    pending!("AWS::Serverless::MicrovmImage"),
+    &web_function::KIND,
+    &api::KIND,
+    &http_api::KIND,
+    &websocket_api::KIND,
+    &simple_table::KIND,
+    &application::KIND,
+    &layer_version::KIND,
+    &state_machine::KIND,
+    &connector::KIND,
+    &graphql_api::KIND,
+    &capacity_provider::KIND,
+    &network_connector::KIND,
+    &microvm_image::KIND,
 ];
 
 /// `ResourceTypeResolver.resolve_resource_type`.
@@ -131,12 +141,6 @@ pub fn sam_resource_types(template: &Value) -> TResult<Vec<String>> {
 
 /// `Resource.from_dict(logical_id, resource_dict, sam_plugins=...)` for a SAM resource.
 pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TResult<Parsed> {
-    if kind.properties.is_empty() {
-        return Err(Error::NotImplemented(format!(
-            "resource type {}",
-            kind.resource_type
-        )));
-    }
     if ctx
         .tctx
         .non_string_keys
@@ -158,9 +162,30 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
         Some(Value::Object(p)) => p.clone(),
         _ => Map::new(),
     };
+    ctx.serverless_app
+        .before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     crate::plugins::before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     if dict.contains_key("Properties") {
         ctx.sam_resources_mut()[logical_id]["Properties"] = Value::Object(props.clone());
+    }
+    // `for name in properties: if not isinstance(name, str)` runs before `setattr`'s
+    // unknown-property check, key by key.
+    if let Some(nsk) = ctx.tctx.non_string_keys {
+        for name in props.keys() {
+            if nsk.contains(&["Resources", logical_id, "Properties", name]) {
+                return Err(Cause::invalid_resource(
+                    logical_id,
+                    &format!("Property names must be strings, got {}.", py_key_repr(name)),
+                )
+                .into());
+            }
+            if kind.validate_setattr && !kind.properties.iter().any(|s| s.name == name) {
+                break;
+            }
+        }
+    }
+    if !kind.validate_setattr {
+        props.retain(|name, _| kind.properties.iter().any(|s| s.name == name));
     }
     model::assign_and_validate(
         logical_id,
@@ -169,4 +194,14 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
         &props,
         &dict,
     )
+}
+
+/// `repr()` of a non-string YAML key, given as sam-template writes it (`json.dumps` form).
+fn py_key_repr(key: &str) -> &str {
+    match key {
+        "true" => "True",
+        "false" => "False",
+        "null" => "None",
+        k => k,
+    }
 }

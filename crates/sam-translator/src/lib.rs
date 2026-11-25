@@ -19,7 +19,6 @@ pub mod translator;
 pub mod util;
 
 use sam_common::aws::{AwsContext, ManagedPolicyLoader, ServerlessRepo};
-use sam_template::Template;
 use serde_json::{Map, Value};
 
 pub use error::{Cause, InvalidDocument};
@@ -98,70 +97,220 @@ pub fn transform(
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum TranslateError {
-    /// Upstream `InvalidDocumentException`: one or more resources are invalid.
-    #[error("invalid SAM document: {0}")]
-    InvalidDocument(String),
-    #[error("resource type {0} is not yet supported by sam-rs")]
-    Unsupported(String),
-}
-
-/// Context the transform needs from outside the template (upstream `translate(sam_template,
-/// parameter_values, feature_toggle, passthrough_metadata)` plus the boto session region).
-#[derive(Debug, Clone, Default)]
-pub struct TranslateOptions {
-    pub region: Option<String>,
-    pub partition: Option<String>,
-    pub parameter_values: serde_json::Map<String, Value>,
-}
-
-/// Translate a SAM template to CloudFormation.
-pub fn translate(
-    template: &Template,
-    _options: &TranslateOptions,
-) -> Result<Value, TranslateError> {
-    if let Some((_, r)) = template
-        .resources
-        .iter()
-        .find(|(_, r)| r.kind.starts_with("AWS::Serverless::"))
-    {
-        return Err(TranslateError::Unsupported(r.kind.clone()));
-    }
-    // A template with no SAM resources passes through unchanged (upstream behaviour once
-    // the Transform key is stripped).
-    let mut out = serde_json::to_value(template)
-        .map_err(|e| TranslateError::InvalidDocument(e.to_string()))?;
-    if let Some(obj) = out.as_object_mut() {
-        obj.remove("Transform");
-        obj.remove("Globals");
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sam_common::aws::iam::FixtureManagedPolicies;
+    use sam_common::aws::sar::FixtureServerlessRepo;
+    use sam_common::aws::StaticAwsContext;
+    use serde_json::json;
+
+    fn run(input: Value) -> Result<Value, TransformError> {
+        let aws = StaticAwsContext::new("us-east-1");
+        let policies = FixtureManagedPolicies::for_partition("aws");
+        let sar = FixtureServerlessRepo::new();
+        let ctx = TransformContext {
+            aws: &aws,
+            managed_policies: &policies,
+            sar: &sar,
+            feature_toggle: &AllFeaturesOff,
+            passthrough_metadata: false,
+            non_string_keys: None,
+        };
+        transform(input, &Map::new(), &ctx)
+    }
 
     #[test]
     fn plain_cfn_passes_through_without_transform() {
-        let t = Template::from_json(
-            r#"{"Transform":"AWS::Serverless-2016-10-31",
-                "Resources":{"B":{"Type":"AWS::S3::Bucket"}}}"#,
-        )
+        let out = run(json!({"Transform": "AWS::Serverless-2016-10-31",
+            "Resources": {"B": {"Type": "AWS::S3::Bucket"}}}))
         .unwrap();
-        let out = translate(&t, &TranslateOptions::default()).unwrap();
         assert!(out.get("Transform").is_none());
         assert_eq!(out["Resources"]["B"]["Type"], "AWS::S3::Bucket");
     }
 
+    /// Review finding (fuzz case m1_0602): a generated condition with a non-map
+    /// `Conditions` section is a template error, not a panic.
     #[test]
-    fn serverless_resources_are_unsupported_for_now() {
-        let t = Template::from_json(r#"{"Resources":{"F":{"Type":"AWS::Serverless::Function"}}}"#)
+    fn non_map_conditions_is_an_error() {
+        let dest = json!({"Fn::If": ["C", "arn:aws:sqs:us-east-1:1:q", {"Ref": "AWS::NoValue"}]});
+        let r = run(json!({
+            "Conditions": "${",
+            "Resources": {"F": {"Type": "AWS::Serverless::Function", "Properties": {
+                "Handler": "h", "Runtime": "python3.12", "CodeUri": "s3://b/k",
+                "EventInvokeConfig": {"DestinationConfig": {
+                    "OnSuccess": {"Type": "SQS", "Destination": dest}}}}}}
+        }));
+        let Err(TransformError::InvalidDocument(d)) = r else {
+            panic!("expected InvalidDocument, got {r:?}");
+        };
+        assert!(d
+            .joined_message()
+            .contains("'Conditions' section must be a map."));
+    }
+
+    /// Review r5 finding 1: an HttpApi event writing into an `AWS::Serverless::Api`. The
+    /// expected Deployment ids are upstream 1.118.0's (`r5/oracle/hash_oracle.py`); `flat`
+    /// hashes `{u'paths': {u'/p': {u'get': {u'x': 1}}, u'/h': {...}}, u'openapi': u'3.0.1'}`.
+    #[test]
+    fn httpapi_event_into_rest_api_deployment_id_matches_upstream() {
+        let auth = json!({"DefaultAuthorizer": "T",
+            "Authorizers": {"T": {"FunctionArn": "arn:aws:lambda:us-east-1:1:function:a"}}});
+        let x4 = json!({"a3": 1, "/5": 2, "917": 3, "k16": 4});
+        let cases = [
+            (
+                "flat",
+                json!({"/p": {"get": {"x": 1}}}),
+                json!({}),
+                false,
+                None,
+                "db0e55df7a",
+            ),
+            (
+                "dict4uni",
+                json!({"/p": {"get": {"x": {"a3": 1, "/5": 2, "917": 3, "ключ16": 4}}}}),
+                json!({}),
+                false,
+                None,
+                "c5989f953b",
+            ),
+            (
+                "n31b",
+                json!({}),
+                json!({"PayloadFormatVersion": "1.0"}),
+                true,
+                None,
+                "f3ababb395",
+            ),
+            (
+                "all",
+                json!({"/p": {"get": {"x": x4}}}),
+                json!({"Path": "/h/{id}", "PayloadFormatVersion": "1.0", "TimeoutInMillis": 5000,
+                    "Auth": {"AuthorizationScopes": ["s"]}}),
+                true,
+                Some(auth),
+                "cb5e370a5f",
+            ),
+        ];
+        for (name, paths, extra, condition, api_auth, want) in cases {
+            let mut ev = json!({"ApiId": {"Ref": "Api"}, "Path": "/h", "Method": "get"});
+            ev.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let mut func = json!({"Type": "AWS::Serverless::Function", "Properties": {
+                "Runtime": "python3.13", "Handler": "i.h", "CodeUri": "s3://b/k",
+                "Events": {"H": {"Type": "HttpApi", "Properties": ev}}}});
+            if condition {
+                func["Condition"] = json!("C");
+            }
+            let mut api = json!({"StageName": "s",
+                "DefinitionBody": {"openapi": "3.0.1", "paths": paths}});
+            if let Some(a) = api_auth {
+                api["Auth"] = a;
+            }
+            let out = run(json!({"Conditions": {"C": {"Fn::Equals": ["a", "a"]}},
+                "Resources": {"Api": {"Type": "AWS::Serverless::Api", "Properties": api},
+                    "Fn": func}}))
             .unwrap();
-        assert!(matches!(
-            translate(&t, &TranslateOptions::default()),
-            Err(TranslateError::Unsupported(_))
-        ));
+            let id = format!("ApiDeployment{want}");
+            assert!(out["Resources"].get(&id).is_some(), "{name}: no {id}");
+        }
+    }
+
+    fn invalid_document(r: Result<Value, TransformError>) -> String {
+        match r {
+            Err(TransformError::InvalidDocument(d)) => d.joined_message(),
+            other => panic!("expected InvalidDocument, got {other:?}"),
+        }
+    }
+
+    /// Review r5 finding 2: a falsy `Route53.HostedZoneId` with no `HostedZoneName`
+    /// translates as upstream (`zone = None`; the group keeps the falsy id).
+    #[test]
+    fn falsy_hosted_zone_id_translates_like_upstream() {
+        for zone in [json!(""), json!({}), json!([])] {
+            let out = run(
+                json!({"Resources": {"MyApi": {"Type": "AWS::Serverless::Api",
+                "Properties": {"StageName": "Prod", "Domain": {"DomainName": "d.example.com",
+                    "CertificateArn": "arn:aws:acm:us-east-1:1:certificate/x",
+                    "Route53": {"HostedZoneId": zone.clone()}}}}}}),
+            )
+            .unwrap();
+            let g = &out["Resources"]["RecordSetGroup"]["Properties"];
+            assert_eq!(g["HostedZoneId"], zone);
+            assert_eq!(g["RecordSets"][0]["Name"], "d.example.com");
+        }
+    }
+
+    /// Review r5 finding 3: `RequestParameters: [{}]` (upstream: StopIteration).
+    #[test]
+    fn empty_request_parameter_map_is_an_error() {
+        let msg = invalid_document(run(json!({"Resources": {"F": {
+            "Type": "AWS::Serverless::Function", "Properties": {
+                "Runtime": "python3.13", "Handler": "i.h", "CodeUri": "s3://b/k",
+                "Events": {"E": {"Type": "Api", "Properties": {
+                    "Path": "/p", "Method": "get", "RequestParameters": [{}]}}}}}}})));
+        assert!(msg.contains("Event with id [E] is invalid. Invalid value for 'RequestParameters' property. Keys must be"), "{msg}");
+    }
+
+    /// Review r5 finding 4: a non-dict `x-amazon-apigateway-policy` in the body
+    /// (upstream: TypeError).
+    #[test]
+    fn non_dict_body_policy_is_an_error() {
+        let msg = invalid_document(run(json!({"Resources": {"MyApi": {
+            "Type": "AWS::Serverless::Api", "Properties": {"StageName": "Prod",
+                "DefinitionBody": {"swagger": "2.0", "paths": {},
+                    "x-amazon-apigateway-policy": ["x"]},
+                "Auth": {"ResourcePolicy": {"CustomStatements": [{"Effect": "Allow"}]}}}}}})));
+        assert!(
+            msg.contains("Value of 'x-amazon-apigateway-policy' must be a dictionary."),
+            "{msg}"
+        );
+    }
+
+    /// Review r5 finding 5: a self-referential parameter default used to overflow the
+    /// stack (abort); upstream raises RecursionError. Runs on a test thread's 2 MiB stack.
+    #[test]
+    fn self_referential_parameter_default_is_an_error() {
+        let msg = invalid_document(run(json!({
+            "Parameters": {"P": {"Type": "String", "Default": [{"Ref": "P"}]}},
+            "Resources": {"MyApi": {"Type": "AWS::Serverless::Api", "Properties": {
+                "StageName": "Prod", "Domain": {"Policy": {"Statement": [{"Condition": {
+                    "StringNotEquals": {"aws:SourceVpce": {"Ref": "P"}}}}]}}}}}})));
+        assert!(msg.contains("nested too deeply"), "{msg}");
+    }
+
+    /// Review r5 finding 6: GraphQLApi has `validate_setattr = False` upstream, so an
+    /// unknown property is ignored and `Properties: {Fn::If: ...}` reports the missing
+    /// required property instead.
+    #[test]
+    fn graphql_api_ignores_unknown_properties_like_upstream() {
+        let out = run(
+            json!({"Resources": {"G": {"Type": "AWS::Serverless::GraphQLApi",
+            "Properties": {"SchemaInline": "type Query { a: String }",
+                "Auth": {"Type": "API_KEY"}, "SchemaInline2": "x"}}}}),
+        )
+        .unwrap();
+        assert_eq!(out["Resources"]["G"]["Type"], "AWS::AppSync::GraphQLApi");
+        let msg = invalid_document(run(json!({
+            "Conditions": {"C": {"Fn::Equals": ["a", "a"]}},
+            "Resources": {"G": {"Type": "AWS::Serverless::GraphQLApi", "Properties": {
+                "Fn::If": ["C", {"SchemaInline": "x"}, {"Ref": "AWS::NoValue"}]}}}})));
+        assert_eq!(msg, "Invalid Serverless Application Specification document. Number of errors found: 1. Resource with id [G] is invalid. Missing required property 'Auth'.");
+    }
+
+    /// Review r5 finding 7 (`dup6_CompleteItem_Zed_False`): events that tie in
+    /// `order_events` run in the Events `Py27Dict`'s order, which ImplicitRestApiPlugin's
+    /// `Events.update(api_events)` reorders (a key-table resize). Upstream blames
+    /// CompleteItem; insertion order blamed Zed.
+    #[test]
+    fn tied_events_follow_py27_order_after_implicit_api_update() {
+        let ev = |path: &str, method: &str| json!({"Type": "Api", "Properties": {"Path": path, "Method": method}});
+        let msg = invalid_document(run(json!({"Resources": {"F": {
+            "Type": "AWS::Serverless::Function", "Properties": {
+                "Runtime": "python3.13", "Handler": "i.h", "CodeUri": "s3://b/k",
+                "Events": {"CompleteItem": ev("/c", "post"), "Other": ev("/o", "get"),
+                    "Zed": ev("/c", "post")}}}}})));
+        assert!(msg.contains("Event with id [CompleteItem] is invalid. API method \"post\" defined multiple times for path \"/c\"."), "{msg}");
     }
 }

@@ -329,7 +329,7 @@ fn run_case(dir: &Path, case: &Case) -> Result<(), String> {
         (Kind::Success { .. }, Err(e)) => Err(e.to_string()),
         (Kind::Error, Ok(_)) => Err("expected InvalidDocumentException, got a template".into()),
         (Kind::Error, Err(TransformError::InvalidDocument(doc))) => {
-            let got = strip_u_prefix(&doc.joined_message());
+            let got = strip_u_prefix(&sorted_error_message(&doc));
             let want = expected["errorMessage"].as_str().unwrap_or_default();
             if got == want {
                 Ok(())
@@ -464,6 +464,8 @@ fn translator_conformance() {
             println!("FAIL {id}: {e}");
         }
     }
+    let ids: BTreeSet<String> = cases.iter().map(Case::id).collect();
+    let stale: Vec<&String> = ratchet.difference(&ids).collect();
     let total = n_success + n_error;
     let pass = pass_success + pass_error;
     for (f, (p, n)) in &by_family {
@@ -473,6 +475,15 @@ fn translator_conformance() {
         "PASS {pass} / {total} (success {pass_success}/{n_success}, error {pass_error}/{n_error})"
     );
     assert_eq!(total, EXPECTED_TOTAL, "fixture denominator changed");
+    assert!(
+        stale.is_empty(),
+        "conformance-passing.txt lists ids that are not cases:\n{}",
+        stale
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     assert!(
         regressions.is_empty(),
         "cases in conformance-passing.txt now fail:\n{}",
@@ -597,4 +608,18 @@ fn skip(why: &str) {
         panic!("SAM_RS_STRICT=1 and {why}");
     }
     eprintln!("SKIP: {why}");
+}
+
+/// `get_exception_error_message` from upstream `test_translator.py`: the top message, then
+/// each cause's message sorted by `_exception_sort_key` (stable), joined with spaces. Only
+/// the test harness sorts; the library keeps raise order (`InvalidDocument::joined_message`).
+fn sorted_error_message(doc: &sam_translator::InvalidDocument) -> String {
+    let mut causes: Vec<&sam_translator::Cause> = doc.causes().iter().collect();
+    causes.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
+    let mut out = doc.message();
+    for c in causes {
+        out.push(' ');
+        out.push_str(&c.message);
+    }
+    out
 }

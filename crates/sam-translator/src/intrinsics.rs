@@ -158,15 +158,21 @@ impl IntrinsicsResolver {
     }
 }
 
+/// How deep [`children`] may recurse. A substituted value is resolved again, as upstream
+/// does, so a self-referential parameter default (`P: {Default: [{Ref: P}]}`) recurses
+/// without bound; upstream raises `RecursionError` there. The YAML loader caps nesting at
+/// 512, so only such a cycle gets this deep.
+const MAX_DEPTH: usize = 1000;
+
 /// Resolve the top level without replacing `input` itself.
 fn top(input: &mut Value, mode: Mode<'_>) -> TResult<Value> {
     match action(input, mode)? {
         Some(mut new) => {
-            children(&mut new, mode)?;
+            children(&mut new, mode, 0)?;
             Ok(new)
         }
         None => {
-            children(input, mode)?;
+            children(input, mode, 0)?;
             Ok(input.clone())
         }
     }
@@ -174,22 +180,31 @@ fn top(input: &mut Value, mode: Mode<'_>) -> TResult<Value> {
 
 /// Resolve `v` fully in place (used for children, which upstream reassigns).
 fn slot(v: &mut Value, mode: Mode<'_>) -> TResult<()> {
+    slot_at(v, mode, 0)
+}
+
+fn slot_at(v: &mut Value, mode: Mode<'_>, depth: usize) -> TResult<()> {
     if let Some(new) = action(v, mode)? {
         *v = new;
     }
-    children(v, mode)
+    children(v, mode, depth)
 }
 
-fn children(v: &mut Value, mode: Mode<'_>) -> TResult<()> {
+fn children(v: &mut Value, mode: Mode<'_>, depth: usize) -> TResult<()> {
+    if depth >= MAX_DEPTH {
+        return Err(Error::document(Cause::invalid_template(
+            "Intrinsic functions are nested too deeply to resolve (a parameter whose Default refers to itself?).",
+        )));
+    }
     match v {
         Value::Object(m) => {
             for (_, c) in m.iter_mut() {
-                slot(c, mode)?;
+                slot_at(c, mode, depth + 1)?;
             }
         }
         Value::Array(a) => {
             for c in a.iter_mut() {
-                slot(c, mode)?;
+                slot_at(c, mode, depth + 1)?;
             }
         }
         _ => {}

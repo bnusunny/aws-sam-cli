@@ -31,6 +31,10 @@ pub struct Ctx<'a> {
     pub intrinsics: IntrinsicsResolver,
     pub mappings: IntrinsicsResolver,
     pub deployment_preferences: DeploymentPreferenceCollection,
+    pub serverless_app: resources::application::ServerlessAppPlugin,
+    /// Per-transform API state: Py mirrors of `AWS::Serverless::Api` properties,
+    /// `shared_api_usage_plan` and `route53_record_set_groups`.
+    pub api: resources::api_state::State,
     managed_policies: Option<BTreeMap<String, String>>,
 }
 
@@ -48,12 +52,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// `kwargs["conditions"]`: the output template's `Conditions` (created on first write).
-    pub fn conditions_mut(&mut self) -> &mut Map<String, Value> {
+    /// A non-map `Conditions` is a template error (upstream crashes with a `TypeError`).
+    pub fn conditions_mut(&mut self) -> TResult<&mut Map<String, Value>> {
         let t = self.template.as_object_mut().expect("template is a map");
         t.entry("Conditions")
             .or_insert_with(|| Value::Object(Map::new()))
             .as_object_mut()
-            .expect("Conditions is a map")
+            .ok_or_else(|| template_error("'Conditions' section must be a map."))
     }
 
     /// `ResourceResolver.get_resource_by_logical_id` over the output template.
@@ -66,6 +71,19 @@ impl<'a> Ctx<'a> {
         self.sam_template["Resources"]
             .as_object()
             .expect("validated")
+    }
+
+    /// `AWS::Serverless::Api` Properties with provenance ([`resources::api_state::State::load`]).
+    pub fn load_api(&self, id: &str) -> resources::pyval::Py {
+        self.api.load(self.sam_resources(), id)
+    }
+
+    /// Write an API's Properties back to the SAM template and its mirror.
+    pub fn store_api(&mut self, id: &str, props: resources::pyval::Py) {
+        let resources = self.sam_template["Resources"]
+            .as_object_mut()
+            .expect("validated");
+        self.api.store(resources, id, props);
     }
 
     pub fn sam_resources_mut(&mut self) -> &mut Map<String, Value> {
@@ -254,15 +272,16 @@ pub fn translate(
 
     // Parser.parse: validation, then the before-transform-template plugins.
     validate_datatypes(&sam_template)?;
-    plugins::before_transform_template(&mut sam_template, &params)?;
-    // shortcut: embedded `Connectors:` attributes expand into AWS::Serverless::Connector
-    // resources; ported with the Connector item.
-    if sam_template["Resources"]
-        .as_object()
-        .is_some_and(|r| r.values().any(|v| v.get("Connectors").is_some()))
-    {
-        return Err(Error::NotImplemented("embedded Connectors".into()));
-    }
+    let serverless_app = resources::application::ServerlessAppPlugin::before_transform_template(
+        &mut sam_template,
+        &params,
+        &region,
+        tctx.sar,
+    )?;
+    let mut api = resources::api_state::State::default();
+    plugins::before_transform_template(&mut sam_template, &params, &mut api)?;
+    let embedded_connector_errors =
+        resources::connector::expand_embedded_connectors(&mut sam_template)?;
 
     let mut template = sam_template.clone();
     let mappings = template
@@ -287,10 +306,12 @@ pub fn translate(
         intrinsics: IntrinsicsResolver::new(params),
         mappings: IntrinsicsResolver::mappings(mappings),
         deployment_preferences: DeploymentPreferenceCollection::default(),
+        serverless_app,
+        api,
         managed_policies: None,
     };
 
-    let mut errors: Vec<Cause> = Vec::new();
+    let mut errors: Vec<Cause> = embedded_connector_errors;
     let mut refs = SupportedResourceReferences::default();
     let mut changed_ids: IndexMap<String, String> = IndexMap::new();
     let mut generated = GeneratedIds::default();
@@ -394,6 +415,10 @@ pub fn translate(
     }
 
     plugins::after_transform_template(&mut ctx.template)?;
+    match ctx.serverless_app.after_transform_template(tctx.sar) {
+        Err(Error::Cause(c)) => errors.push(c),
+        r => r?,
+    }
 
     if !errors.is_empty() {
         return Err(Error::Document(InvalidDocument::new(errors)));

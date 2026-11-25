@@ -10,8 +10,7 @@ use serde_json::{json, Map, Value};
 use crate::error::{Cause, Error, TResult};
 use crate::eventsources::{self, EventCtx, FunctionTarget};
 use crate::model::{
-    expect, pass, prop, prop_strict, propagate_tags, tag_list, At, CfnResource, Expected, Parsed,
-    PropSpec, V,
+    expect, pass, prop, prop_strict, propagate_tags, At, CfnResource, Expected, Parsed, PropSpec, V,
 };
 use crate::policies::{self, docs, ResourcePolicies, RoleSpec};
 use crate::pyrepr;
@@ -89,6 +88,7 @@ const PROPS: &[PropSpec] = &[
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: "AWS::Serverless::Function",
+    validate_setattr: true,
     properties: PROPS,
     translate,
     referable: &[
@@ -109,26 +109,8 @@ fn get(f: &Parsed, name: &str) -> Option<Value> {
 }
 
 /// `SamResourceMacro._construct_tag_list(tags)`.
-fn construct_tag_list(id: &str, tags: Option<&Value>) -> TResult<Value> {
-    let empty = Map::new();
-    let t = tags.and_then(Value::as_object).unwrap_or(&empty);
-    for reserved in [
-        "lambda:createdBy",
-        "serverlessrepo:applicationId",
-        "serverlessrepo:semanticVersion",
-    ] {
-        if t.contains_key(reserved) {
-            return err(
-                id,
-                format!(
-                    "{reserved} is a reserved Tag key name and cannot be set on your resource. Please change the tag key in the input."
-                ),
-            );
-        }
-    }
-    let mut list = vec![json!({"Key": "lambda:createdBy", "Value": "SAM"})];
-    list.extend(tag_list(tags.and_then(Value::as_object)));
-    Ok(Value::Array(list))
+pub fn construct_tag_list(id: &str, tags: Option<&Value>) -> TResult<Value> {
+    crate::resources::common::construct_tag_list(id, tags, None)
 }
 
 /// `SamResourceMacro.validate_before_transform` with the Function's rules (no schema).
@@ -302,7 +284,7 @@ static SSM_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// `parse_s3_uri` (urlparse + parse_qs).
-fn parse_s3_uri(uri: &str) -> Option<(String, String, Option<String>)> {
+pub(crate) fn parse_s3_uri(uri: &str) -> Option<(String, String, Option<String>)> {
     let colon = uri.find(':')?;
     let scheme = &uri[..colon];
     if !scheme.eq_ignore_ascii_case("s3") {
@@ -1074,7 +1056,7 @@ fn validate_and_inject(
             property_condition.clone(),
             &f.logical_id,
             ctx,
-        );
+        )?;
         if matches!(ty, Some("SQS" | "SNS")) {
             let mut r = if ty == Some("SQS") {
                 CfnResource::with_attributes(
@@ -1147,7 +1129,7 @@ fn get_or_make_condition(
     }
     if b {
         let not = gen_condition_name(&format!("NOT{cond}"), logical_id);
-        ctx.conditions_mut()
+        ctx.conditions_mut()?
             .insert(not.clone(), json!({"Fn::Not": [{"Condition": cond}]}));
         return Ok((Some(not), Some(items[1].clone())));
     }
@@ -1160,13 +1142,13 @@ fn make_and_conditions(
     property: Option<String>,
     logical_id: &str,
     ctx: &mut Ctx<'_>,
-) -> Option<String> {
-    match (resource, property) {
+) -> TResult<Option<String>> {
+    Ok(match (resource, property) {
         (None, p) => p,
         (r, None) => r,
         (Some(r), Some(p)) => {
             let name = gen_condition_name(&format!("{r}AND{p}"), logical_id);
-            ctx.conditions_mut().insert(
+            ctx.conditions_mut()?.insert(
                 name.clone(),
                 // Upstream hands pre-wrapped `{"Condition": ..}` items to
                 // `make_and_condition`, which wraps each again.
@@ -1174,7 +1156,7 @@ fn make_and_conditions(
             );
             Some(name)
         }
-    }
+    })
 }
 
 /// `_construct_role`.
@@ -1358,7 +1340,7 @@ fn translate(f: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
                 }
                 (false, true) => {
                     role.set_attribute("Condition", Value::from(format!("NOT{cond_s}")));
-                    ctx.conditions_mut().insert(
+                    ctx.conditions_mut()?.insert(
                         format!("NOT{cond_s}"),
                         json!({"Fn::Not": [{"Condition": cond}]}),
                     );
