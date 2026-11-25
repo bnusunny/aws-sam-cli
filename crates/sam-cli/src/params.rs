@@ -554,8 +554,8 @@ pub fn save_params(inv: &Invocation, config_dir: &Path) -> Result<(), Error> {
     let region = inv
         .str("region")
         .map(str::to_owned)
-        .or_else(default_aws_region);
-    if let Some(region) = region {
+        .unwrap_or_else(|| default_aws_region(inv.str("profile")));
+    {
         config.put(
             &["global"],
             PARAMETERS_SECTION,
@@ -573,11 +573,54 @@ pub fn save_params(inv: &Invocation, config_dir: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// shortcut: upstream asks botocore (env, then the profile in ~/.aws/config, then
-/// `us-east-1`); the profile lookup lands with the aws-config integration.
-fn default_aws_region() -> Option<String> {
-    ["AWS_REGION", "AWS_DEFAULT_REGION"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
-        .or_else(|| Some("us-east-1".to_owned()))
+/// `get_default_aws_region()`: botocore's `region` config variable, else `us-east-1`.
+/// botocore reads `AWS_DEFAULT_REGION` (never `AWS_REGION`), then `region` in the profile's
+/// section of the config file (`AWS_CONFIG_FILE`, default `~/.aws/config`); the profile is
+/// `--profile`, else `AWS_DEFAULT_PROFILE` / `AWS_PROFILE`, else `default`.
+pub fn default_aws_region(profile: Option<&str>) -> String {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    if let Some(r) = env("AWS_DEFAULT_REGION") {
+        return r;
+    }
+    let profile = profile
+        .map(str::to_owned)
+        .or_else(|| env("AWS_DEFAULT_PROFILE"))
+        .or_else(|| env("AWS_PROFILE"))
+        .unwrap_or_else(|| "default".to_owned());
+    let file = env("AWS_CONFIG_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(crate::spec::Dflt::home_path(".aws/config")));
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| config_file_region(&text, &profile))
+        .unwrap_or_else(|| "us-east-1".to_owned())
+}
+
+/// `region` of `profile` in an AWS config file (botocore `raw_config_parse`: `[default]`
+/// or `[profile name]`; indented lines are nested sub-sections and skipped).
+fn config_file_region(text: &str, profile: &str) -> Option<String> {
+    let mut in_section = false;
+    for line in text.lines() {
+        if line.starts_with([' ', '\t']) {
+            continue;
+        }
+        let line = line.trim();
+        if line.is_empty() || line.starts_with(['#', ';']) {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            let name = name.trim();
+            let name = name.strip_prefix("profile ").map_or(name, str::trim);
+            in_section = name == profile;
+            continue;
+        }
+        if in_section {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim() == "region" && !v.trim().is_empty() {
+                    return Some(v.trim().to_owned());
+                }
+            }
+        }
+    }
+    None
 }
