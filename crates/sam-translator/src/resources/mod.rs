@@ -23,6 +23,7 @@
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
 pub mod function;
+pub mod websocket_api;
 
 use serde_json::{Map, Value};
 
@@ -67,7 +68,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::WebFunction"),
     pending!("AWS::Serverless::Api"),
     pending!("AWS::Serverless::HttpApi"),
-    pending!("AWS::Serverless::WebSocketApi"),
+    &websocket_api::KIND,
     pending!("AWS::Serverless::SimpleTable"),
     pending!("AWS::Serverless::Application"),
     pending!("AWS::Serverless::LayerVersion"),
