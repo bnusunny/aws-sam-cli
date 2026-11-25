@@ -267,4 +267,16 @@ mod tests {
             "{msg}"
         );
     }
+
+    /// Review r5 finding 5: a self-referential parameter default used to overflow the
+    /// stack (abort); upstream raises RecursionError. Runs on a test thread's 2 MiB stack.
+    #[test]
+    fn self_referential_parameter_default_is_an_error() {
+        let msg = invalid_document(run(json!({
+            "Parameters": {"P": {"Type": "String", "Default": [{"Ref": "P"}]}},
+            "Resources": {"MyApi": {"Type": "AWS::Serverless::Api", "Properties": {
+                "StageName": "Prod", "Domain": {"Policy": {"Statement": [{"Condition": {
+                    "StringNotEquals": {"aws:SourceVpce": {"Ref": "P"}}}}]}}}}}})));
+        assert!(msg.contains("nested too deeply"), "{msg}");
+    }
 }
