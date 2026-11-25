@@ -104,9 +104,10 @@ fn random_values_match_json_dumps() {
         TestRng::deterministic_rng(RngAlgorithm::ChaCha),
     );
     let strategy = arb_value();
-    let values: Vec<Value> = (0..400)
+    let mut values: Vec<Value> = (0..400)
         .map(|_| strategy.new_tree(&mut runner).unwrap().current())
         .collect();
+    values.extend(regression_values());
     let input: String = values
         .iter()
         .map(|v| serde_json::to_string(v).unwrap() + "\n")
@@ -179,4 +180,32 @@ fn random_floats_match_repr() {
     }
     assert!(n > 3000);
     println!("FLOAT-REPR-PARITY {n} / {n}");
+}
+
+/// Values that once failed under a random seed (before the runner was seeded). Each is
+/// also checked against the Python output recorded at the time, so it runs without
+/// `python3`.
+const REGRESSIONS: &[(&str, &str)] = &[
+    // Flake seen at main bce4263, 1 in ~51 runs: 1326886527249370.25 is an exact tie
+    // between two shortest 17-digit strings; Python prints ...370.2, Rust's `{:e}`
+    // printed ...370.3. Fixed in pyjson::float_repr (b304cfa).
+    (
+        r#"{"":1326886527249370.2,"n":null,"$@`𑨢¥ৎ𑲘𝌮ৗ\"𐒥�=?< O&్`":0.1,"\u0000😀 😀":false}"#,
+        r#"{"": 1326886527249370.2, "n": null, "$@`\ud806\ude22\u00a5\u09ce\ud807\udc98\ud834\udf2e\u09d7\"\ud801\udca5\ufffd=?< O&\u0c4d`": 0.1, "\u0000\ud83d\ude00\u2028\ud83d\ude00": false}"#,
+    ),
+];
+
+fn regression_values() -> Vec<Value> {
+    REGRESSIONS
+        .iter()
+        .map(|(json, _)| serde_json::from_str(json).unwrap())
+        .collect()
+}
+
+#[test]
+fn regression_values_match_recorded_python() {
+    for (json, python) in REGRESSIONS {
+        let v: Value = serde_json::from_str(json).unwrap();
+        assert_eq!(pyjson::dumps(&v, &DumpOptions::default()), *python);
+    }
 }
