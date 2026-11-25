@@ -22,11 +22,16 @@
 //! like upstream's `InvalidResourceException`s, `Error::Document` aborts the transform.
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
+pub mod api;
+pub mod api_event;
 pub mod api_plugins;
+pub mod api_state;
 pub mod function;
 pub mod http_api;
 pub mod http_api_event;
 pub mod implicit_http_api;
+pub mod pyval;
+pub mod swagger;
 
 use serde_json::{Map, Value};
 
@@ -69,7 +74,7 @@ macro_rules! pending {
 pub static REGISTRY: &[&ResourceKind] = &[
     &function::KIND,
     pending!("AWS::Serverless::WebFunction"),
-    pending!("AWS::Serverless::Api"),
+    &api::KIND,
     &http_api::KIND,
     pending!("AWS::Serverless::WebSocketApi"),
     pending!("AWS::Serverless::SimpleTable"),
