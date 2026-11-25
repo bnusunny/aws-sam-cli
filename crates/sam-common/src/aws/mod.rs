@@ -15,8 +15,11 @@
 //! S3 and CloudFormation traits are not here yet: the translator does not call them;
 //! they arrive with `package`/`deploy`.
 
+pub mod cloudformation;
+pub mod ecr;
 pub mod iam;
 pub mod partition;
+pub mod s3;
 pub mod sar;
 
 pub use iam::{FixtureManagedPolicies, ManagedPolicyLoader};
