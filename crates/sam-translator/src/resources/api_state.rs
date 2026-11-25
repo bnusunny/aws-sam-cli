@@ -86,6 +86,11 @@ impl State {
         resources.extend(old);
     }
 
+    /// Whether `id`'s Properties have a provenance mirror (py27-converted templates).
+    pub fn has_props(&self, id: &str) -> bool {
+        self.props.contains_key(id)
+    }
+
     /// Record the provenance-carrying Properties of an API.
     pub fn set_props(&mut self, id: &str, props: Py) {
         self.props.insert(id.to_owned(), props);

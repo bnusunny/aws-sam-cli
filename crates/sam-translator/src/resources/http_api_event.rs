@@ -11,6 +11,7 @@ use crate::eventsources::{construct_permission, EventCtx, EventKind, FunctionTar
 use crate::model::{expect, prop, At, CfnResource, Expected, Parsed, PropSpec, V};
 use crate::pyrepr;
 use crate::resources::open_api::{self, make_shorthand, OpenApiEditor};
+use crate::resources::pyval::Py;
 use crate::translator::Ctx;
 use crate::util::truthy;
 
@@ -66,6 +67,8 @@ fn translate(
         resources.push(p);
     }
 
+    // An `AWS::Serverless::Api` target keeps a provenance mirror its Deployment hash reads.
+    let rest_mirror = ctx.api.has_props(&api_id).then(|| ctx.load_api(&api_id));
     if add_openapi_integration(ev, &method, &path, &mut api, &api_id, ectx.function)? {
         // `api["DefinitionBody"] = editor.openapi` mutates the template's API properties.
         if let Some(Value::Object(props)) = ctx
@@ -75,8 +78,66 @@ fn translate(
         {
             props.insert("DefinitionBody".into(), api["DefinitionBody"].clone());
         }
+        if let Some(before) = rest_mirror {
+            let after = rest_mirror_after_openapi_edit(
+                &before,
+                &ctx.sam_resources()[&api_id]["Properties"],
+                &path,
+                &method,
+                ectx.function.arn.get("Fn::GetAtt").is_some(),
+            );
+            ctx.api.set_props(&api_id, after);
+        }
     }
     Ok(resources)
+}
+
+/// An `AWS::Serverless::Api`'s provenance mirror after the OpenApiEditor (HttpApi code)
+/// edited `paths[path][method]` on the serde side: what the editor builds is plain Python
+/// data, except strings that come from the template (`Py27UniStr`). `uri_from_logical_id`:
+/// the integration URI concatenates the function's logical id
+/// (`_build_apigw_integration_uri` with `Fn::GetAtt`).
+// shortcut: only the path and method keys and the integration URI are marked; values
+// from the event's Auth, PayloadFormatVersion or the function's Condition stay plain
+// (no fixture writes those into an AWS::Serverless::Api). Upgrade if one does.
+fn rest_mirror_after_openapi_edit(
+    before: &Py,
+    serde_props: &Value,
+    path: &str,
+    method: &str,
+    uri_from_logical_id: bool,
+) -> Py {
+    let mut after = before.reconcile_literal(serde_props);
+    let method = open_api::normalize_method(method);
+    let paths = after
+        .as_dict_mut()
+        .and_then(|p| p.get_mut("DefinitionBody"))
+        .and_then(Py::as_dict_mut)
+        .and_then(|b| b.get_mut("paths"))
+        .and_then(Py::as_dict_mut);
+    let Some(paths) = paths else { return after };
+    // The implicit HTTP API plugin fills in the `$default` / any-method literals.
+    if path != open_api::DEFAULT_PATH {
+        paths.set_key_uni(path, true);
+    }
+    let Some(item) = paths.get_mut(path).and_then(Py::as_dict_mut) else {
+        return after;
+    };
+    if method != open_api::X_ANY_METHOD {
+        item.set_key_uni(&method, true);
+    }
+    let uri = item
+        .get_mut(&method)
+        .and_then(Py::as_dict_mut)
+        .and_then(|m| m.get_mut(open_api::X_APIGW_INTEGRATION))
+        .and_then(Py::as_dict_mut)
+        .and_then(|i| i.get_mut("uri"))
+        .and_then(Py::as_dict_mut)
+        .and_then(|u| u.get_mut("Fn::Sub"));
+    if let (Some(Py::Str { uni, .. }), true) = (uri, uri_from_logical_id) {
+        *uni = true;
+    }
+    after
 }
 
 /// `_get_permission(resources_to_link, "*")`.

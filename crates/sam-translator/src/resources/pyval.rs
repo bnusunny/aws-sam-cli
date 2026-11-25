@@ -107,24 +107,22 @@ impl Py {
 
     /// `_convert_to_py27_type(value)`: template data.
     pub fn from_template(v: &Value) -> Py {
-        Self::convert(v, true)
+        Self::convert(v, true, true)
     }
 
     /// Plain Python data (as a literal in upstream code would build it).
     pub fn from_plain(v: &Value) -> Py {
-        Self::convert(v, false)
+        Self::convert(v, false, false)
     }
 
-    fn convert(v: &Value, py27: bool) -> Py {
+    /// `py27`: dicts are `Py27Dict`s; `uni`: strings (and keys) are `Py27UniStr`s.
+    fn convert(v: &Value, py27: bool, uni: bool) -> Py {
         match v {
             Value::Null => Py::None,
             Value::Bool(b) => Py::Bool(*b),
             Value::Number(n) => Py::Num(n.clone()),
-            Value::String(s) => Py::Str {
-                s: s.clone(),
-                uni: py27,
-            },
-            Value::Array(a) => Py::List(a.iter().map(|x| Self::convert(x, py27)).collect()),
+            Value::String(s) => Py::Str { s: s.clone(), uni },
+            Value::Array(a) => Py::List(a.iter().map(|x| Self::convert(x, py27, uni)).collect()),
             Value::Object(m) => {
                 let mut d = if py27 {
                     PyDict::py27()
@@ -132,7 +130,7 @@ impl Py {
                     PyDict::plain()
                 };
                 for (k, x) in m {
-                    d.insert_key(k, py27, Self::convert(x, py27));
+                    d.insert_key(k, uni, Self::convert(x, py27, uni));
                 }
                 Py::Dict(d)
             }
@@ -246,9 +244,21 @@ impl Py {
     /// e.g. intrinsic resolution or a Globals merge) still matches it; anything new is
     /// template data.
     pub fn reconcile(&self, new: &Value) -> Py {
+        self.reconcile_as(new, true)
+    }
+
+    /// [`Py::reconcile`], but anything new is literal data in `Py27Dict`s (a serde-side
+    /// edit by code that builds `Py27Dict()`s of literals, e.g. the OpenApiEditor).
+    pub fn reconcile_literal(&self, new: &Value) -> Py {
+        self.reconcile_as(new, false)
+    }
+
+    fn reconcile_as(&self, new: &Value, template: bool) -> Py {
+        let fresh = |v: &Value| Self::convert(v, true, template);
         match (self, new) {
             (Py::Dict(d), Value::Object(m)) => {
-                if let Some(g) = d.globals_merge_split(m) {
+                // A literal edit (an editor adding paths) is never a Globals merge.
+                if let Some(g) = d.globals_merge_split(m).filter(|_| template) {
                     return Py::Dict(d.merged_with_globals(m, g));
                 }
                 let mut out = d.clone();
@@ -262,21 +272,24 @@ impl Py {
                 }
                 for (k, v) in m {
                     let nv = match d.get(k) {
-                        Some(old) => old.reconcile(v),
-                        None => Py::from_template(v),
+                        Some(old) => old.reconcile_as(v, template),
+                        None => fresh(v),
                     };
                     match out.get_mut(k) {
                         Some(slot) => *slot = nv,
-                        None => out.insert_key(k, true, nv),
+                        None => out.insert_key(k, template, nv),
                     }
                 }
                 Py::Dict(out)
             }
-            (Py::List(l), Value::Array(a)) if l.len() == a.len() => {
-                Py::List(l.iter().zip(a).map(|(x, v)| x.reconcile(v)).collect())
-            }
+            (Py::List(l), Value::Array(a)) if l.len() == a.len() => Py::List(
+                l.iter()
+                    .zip(a)
+                    .map(|(x, v)| x.reconcile_as(v, template))
+                    .collect(),
+            ),
             (old, v) if old.to_value() == *v => old.clone(),
-            (_, v) => Py::from_template(v),
+            (_, v) => fresh(v),
         }
     }
 }
@@ -351,6 +364,12 @@ impl PyDict {
         }
         if let Some(keys) = &mut self.py27 {
             keys.add(k.to_owned());
+        }
+    }
+    /// Mark an existing key as a `Py27UniStr` (or not).
+    pub fn set_key_uni(&mut self, k: &str, uni: bool) {
+        if let Some(slot) = self.map.get_mut(k) {
+            slot.0 = uni;
         }
     }
     /// `d["literal"] = v`.
@@ -565,6 +584,20 @@ pub fn is_no_value(v: &Py) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn reconcile_literal_keeps_old_provenance_and_adds_literals() {
+        let old = Py::from_template(&json!({"a": "x"}));
+        let new = json!({"a": "x", "b": {"c": "y"}});
+        assert_eq!(
+            old.reconcile_literal(&new).repr(),
+            "{u'a': u'x', 'b': {'c': 'y'}}"
+        );
+        assert_eq!(
+            old.reconcile(&new).repr(),
+            "{u'a': u'x', u'b': {u'c': u'y'}}"
+        );
+    }
 
     #[test]
     fn repr_mixes_dict_kinds_and_string_kinds() {
