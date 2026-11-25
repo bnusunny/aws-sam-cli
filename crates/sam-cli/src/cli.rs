@@ -374,10 +374,73 @@ pub fn click_usage_error(c: &CommandSpec, message: &str) -> String {
     } else {
         "\n"
     };
-    format!(
-        "{lead}{}\nTry '{cmd} -h' for help.\n\nError: {message}\n",
-        click_usage(c)
-    )
+    let usage = click_usage(c);
+    let usage = if lead.is_empty() {
+        usage
+    } else {
+        let prefix = format!("Usage: {cmd} ");
+        wrapped_usage(&cmd, usage.strip_prefix(&prefix).unwrap_or(&usage))
+    };
+    format!("{lead}{usage}\nTry '{cmd} -h' for help.\n\nError: {message}\n")
+}
+
+/// samcli's `CommandHelpTextFormatter.write_usage` without a terminal: click's
+/// `HelpFormatter.write_usage` at width 75 (`max(80 - 5, 60)`), with `Usage:` and the
+/// program name styled, so the first line's `TextWrapper` counts 20 invisible ANSI bytes
+/// (stripped on output) against its width.
+pub fn wrapped_usage(prog: &str, args: &str) -> String {
+    const WIDTH: usize = 75;
+    const ANSI: usize = 20;
+    let prefix = format!("Usage: {prog} ");
+    let indent = prefix.chars().count();
+    // textwrap chunks, reversed (words and the single spaces between them).
+    let mut chunks: Vec<String> = Vec::new();
+    for (i, w) in args.split(' ').enumerate() {
+        if i > 0 {
+            chunks.push(" ".into());
+        }
+        chunks.push(w.into());
+    }
+    chunks.reverse();
+    let mut lines: Vec<String> = Vec::new();
+    while !chunks.is_empty() {
+        let width = WIDTH - indent - if lines.is_empty() { ANSI } else { 0 };
+        if !lines.is_empty() && chunks.last().is_some_and(|c| c.trim().is_empty()) {
+            chunks.pop();
+        }
+        let mut cur: Vec<String> = Vec::new();
+        let mut cur_len = 0;
+        while let Some(c) = chunks.last() {
+            let l = c.chars().count();
+            if cur_len + l <= width {
+                cur_len += l;
+                cur.push(chunks.pop().unwrap_or_default());
+            } else {
+                break;
+            }
+        }
+        if let Some(c) = chunks.last_mut() {
+            if c.chars().count() > width {
+                let space_left = width.saturating_sub(cur_len).max(1);
+                let head: String = c.chars().take(space_left).collect();
+                let tail: String = c.chars().skip(space_left).collect();
+                cur.push(head);
+                *c = tail;
+            }
+        }
+        if cur.last().is_some_and(|c| c.trim().is_empty()) {
+            cur.pop();
+        }
+        if !cur.is_empty() {
+            let lead = if lines.is_empty() {
+                prefix.clone()
+            } else {
+                " ".repeat(indent)
+            };
+            lines.push(format!("{lead}{}", cur.concat()));
+        }
+    }
+    lines.join("\n")
 }
 
 /// click's wording for a clap parse error, as `UsageError.show` prints it; `None` for

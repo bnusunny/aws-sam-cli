@@ -45,78 +45,11 @@ fn execution_arn(inv: &Invocation) -> CmdResult<String> {
     let arn = argument(inv, "durable_execution_arn");
     let re = regex::Regex::new(DURABLE_EXECUTION_ARN).expect("static regex");
     if !re.is_match(&arn) {
-        // click's frame, with the usage line wrapped as samcli's formatter wraps it (the
-        // shared `cli::click_usage_error` does not wrap; see `wrapped_usage`).
-        let cmd = std::iter::once("sam")
-            .chain(inv.spec.path.iter().copied())
-            .collect::<Vec<_>>()
-            .join(" ");
-        eprint!(
-            "\n{}\nTry '{cmd} -h' for help.\n\nError: Invalid value for 'DURABLE_EXECUTION_ARN': Invalid Durable Execution ARN format: {arn}\n",
-            wrapped_usage(&cmd, "[OPTIONS] DURABLE_EXECUTION_ARN")
-        );
-        return Err(CmdError::Exit(2));
+        return Err(CmdError::Usage(format!(
+            "Invalid value for 'DURABLE_EXECUTION_ARN': Invalid Durable Execution ARN format: {arn}"
+        )));
     }
     Ok(arn)
-}
-
-/// samcli's `CommandHelpTextFormatter.write_usage` without a terminal: click's
-/// `HelpFormatter.write_usage` at width 75 (`max(80 - 5, 60)`), with `Usage:` and the
-/// program name styled, so the first line's `TextWrapper` counts 20 invisible ANSI bytes
-/// (stripped on output) against its width.
-fn wrapped_usage(prog: &str, args: &str) -> String {
-    const WIDTH: usize = 75;
-    const ANSI: usize = 20;
-    let prefix = format!("Usage: {prog} ");
-    let indent = prefix.chars().count();
-    // textwrap chunks, reversed (words and the single spaces between them).
-    let mut chunks: Vec<String> = Vec::new();
-    for (i, w) in args.split(' ').enumerate() {
-        if i > 0 {
-            chunks.push(" ".into());
-        }
-        chunks.push(w.into());
-    }
-    chunks.reverse();
-    let mut lines: Vec<String> = Vec::new();
-    while !chunks.is_empty() {
-        let width = WIDTH - indent - if lines.is_empty() { ANSI } else { 0 };
-        if !lines.is_empty() && chunks.last().is_some_and(|c| c.trim().is_empty()) {
-            chunks.pop();
-        }
-        let mut cur: Vec<String> = Vec::new();
-        let mut cur_len = 0;
-        while let Some(c) = chunks.last() {
-            let l = c.chars().count();
-            if cur_len + l <= width {
-                cur_len += l;
-                cur.push(chunks.pop().unwrap_or_default());
-            } else {
-                break;
-            }
-        }
-        if let Some(c) = chunks.last_mut() {
-            if c.chars().count() > width {
-                let space_left = width.saturating_sub(cur_len).max(1);
-                let head: String = c.chars().take(space_left).collect();
-                let tail: String = c.chars().skip(space_left).collect();
-                cur.push(head);
-                *c = tail;
-            }
-        }
-        if cur.last().is_some_and(|c| c.trim().is_empty()) {
-            cur.pop();
-        }
-        if !cur.is_empty() {
-            let lead = if lines.is_empty() {
-                prefix.clone()
-            } else {
-                " ".repeat(indent)
-            };
-            lines.push(format!("{lead}{}", cur.concat()));
-        }
-    }
-    lines.join("\n")
 }
 
 /// `Session(profile_name, region_name).client("lambda")`.
@@ -232,7 +165,7 @@ async fn execution(inv: &Invocation, client: &DurableClient, leaf: &str, arn: &s
 
 #[cfg(test)]
 mod tests {
-    use super::wrapped_usage;
+    use crate::cli::wrapped_usage;
 
     #[test]
     fn usage_wraps_like_samcli() {

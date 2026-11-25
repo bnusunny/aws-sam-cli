@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote execution get [OPTIONS]\n                                DURABLE_EXECUTION_ARN\nTry 'sam remote execution get -h' for help.\n\nError: Invalid value for '--format': 'table' is not one of 'summary', 'json'.\n"
+}
