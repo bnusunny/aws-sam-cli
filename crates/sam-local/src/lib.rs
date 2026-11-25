@@ -19,6 +19,7 @@
 pub mod docker;
 pub mod env_vars;
 pub mod globals;
+pub mod http_server;
 pub mod intrinsics;
 pub mod invoke;
 pub mod providers;

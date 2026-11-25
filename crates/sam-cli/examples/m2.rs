@@ -20,7 +20,7 @@ fn main() {
         .filter(|c| filter.as_ref().is_none_or(|f| c.id.contains(f.as_str())))
         .collect();
     match mode {
-        "record" => record(&cases),
+        "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
         other => {
             eprintln!("unknown mode {other}: use check or record");
@@ -60,12 +60,20 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
     i32::from(failed)
 }
 
-fn record(cases: &[harness::Case]) {
+/// `record` skips Docker cases; `record --docker` records only them, outside the netns
+/// (`make m2-oracle-docker`): Python sam's AWS calls go to the fake (see harness.rs).
+fn record(cases: &[harness::Case], docker: bool) {
     let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
         .map(PathBuf::from)
         .expect("SAM_UPSTREAM_DIR (the directory holding the aws-sam-cli checkout) must be set");
     for c in cases {
-        if c.docker() {
+        let hand = c.spec["note"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("Hand-recorded"));
+        if docker != c.docker() || hand {
+            if docker && !hand {
+                continue;
+            }
             println!(
                 "SKIP {} (Docker case: expected.json is hand-recorded, see its case.json note)",
                 c.id

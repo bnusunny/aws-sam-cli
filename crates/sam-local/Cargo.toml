@@ -20,7 +20,12 @@ futures-util.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
 tar.workspace = true
-tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync"] }
+tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync", "net"] }
+# HTTP listener for start-api / start-lambda. Crate-local until the integrator hoists them
+# into [workspace.dependencies] (same versions Cargo.lock already has via reqwest).
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -13,6 +13,18 @@
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
 //! - `stdin`: text fed to stdin (default: none, closed).
+//! - `server`: the command is a long-running server (`local start-api`, `start-lambda`).
+//!   `<PORT>` in `args` becomes a free 127.0.0.1 port; once the port accepts connections
+//!   the harness sends `server.requests` in order (`{"method", "path", "headers", "body"}`,
+//!   HTTP/1.1 with `Connection: close`), then SIGINT, and records every response's status,
+//!   headers (lower-cased names, sorted; `Date`, `Server` and `server.ignore_headers`
+//!   dropped) and body under `responses`. `server.ready_timeout` (seconds, default 120).
+//! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
+//!   epoch times in echoed events).
+//!
+//! Docker cases run outside the netns. On the Python side they always start the AWS fake
+//! and point `AWS_ENDPOINT_URL` at it, so a call Python sam makes on its own (STS for
+//! `AWS::AccountId`) reaches the fake and never real AWS.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
 //! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
@@ -123,7 +135,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
 
-    let fake = if case.flag("aws") {
+    let python = matches!(side, Side::Python { .. });
+    let fake = if case.flag("aws") || (python && case.docker()) {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
         for (name, file) in case.spec["stacks"].as_object().into_iter().flatten() {
             let t = std::fs::read_to_string(cwd.join(file.as_str().unwrap_or("")))
@@ -169,7 +182,16 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             c
         }
     };
-    cmd.args(case.args());
+    let port = if case.spec.get("server").is_some() {
+        free_port().map_err(|e| format!("free port: {e}"))?
+    } else {
+        0
+    };
+    cmd.args(
+        case.args()
+            .iter()
+            .map(|a| a.replace("<PORT>", &port.to_string())),
+    );
     cmd.current_dir(&cwd);
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
     cmd.env("HOME", &home);
@@ -191,10 +213,30 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let _ = stdin.write_all(s.as_bytes());
         }
     }
+    let responses = case
+        .spec
+        .get("server")
+        .map(|server| drive_server(&mut child, port, server));
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
-    let norm = |s: &str| normalize(s, &root, endpoint.as_deref());
+    let extra: Vec<(regex::Regex, String)> = case.spec["normalize"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let re = regex::Regex::new(p[0].as_str()?).ok()?;
+            Some((re, p[1].as_str()?.to_owned()))
+        })
+        .collect();
+    let norm = |s: &str| {
+        let mut s = normalize(s, &root, endpoint.as_deref())
+            .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>");
+        for (re, to) in &extra {
+            s = re.replace_all(&s, to.as_str()).into_owned();
+        }
+        s
+    };
     let mut files = Map::new();
     for f in case.spec["files"].as_array().into_iter().flatten() {
         let rel = f.as_str().unwrap_or("");
@@ -214,10 +256,165 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if !files.is_empty() {
         result["files"] = Value::Object(files);
     }
+    if let Some(rs) = responses {
+        let rs: Vec<Value> = rs?
+            .into_iter()
+            .map(|mut r| {
+                if let Some(b) = r["body"].as_str().map(&norm) {
+                    r["body"] = Value::String(b);
+                }
+                if let Some(h) = r["headers"].as_object_mut() {
+                    for v in h.values_mut() {
+                        if let Some(t) = v.as_str().map(&norm) {
+                            *v = Value::String(t);
+                        }
+                    }
+                }
+                r
+            })
+            .collect();
+        result["responses"] = Value::Array(rs);
+    }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
     }
     Ok(result)
+}
+
+fn free_port() -> std::io::Result<u16> {
+    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
+        .local_addr()?
+        .port())
+}
+
+/// Wait for the server's port, send the case's requests, then SIGINT the server. A server
+/// that exits before its port opens yields an empty list (its stderr says why).
+fn drive_server(
+    child: &mut std::process::Child,
+    port: u16,
+    server: &Value,
+) -> Result<Vec<Value>, String> {
+    use std::io::Read;
+    use std::net::TcpStream;
+    use std::time::{Duration, Instant};
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let timeout = Duration::from_secs(server["ready_timeout"].as_u64().unwrap_or(120));
+    let start = Instant::now();
+    let mut up = false;
+    while start.elapsed() < timeout {
+        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
+            return Ok(Vec::new());
+        }
+        if TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok() {
+            up = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let mut out = Vec::new();
+    let ignore: Vec<String> = server["ignore_headers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
+        .chain(["date".to_owned(), "server".to_owned()])
+        .collect();
+    if up {
+        // Let the server finish its startup banner before the first request.
+        std::thread::sleep(Duration::from_millis(500));
+        for r in server["requests"].as_array().into_iter().flatten() {
+            let method = r["method"].as_str().unwrap_or("GET");
+            let path = r["path"].as_str().unwrap_or("/");
+            let body = r["body"].as_str().unwrap_or("");
+            let mut req = format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n"
+            );
+            for (k, v) in r["headers"].as_object().into_iter().flatten() {
+                req.push_str(&format!("{k}: {}\r\n", v.as_str().unwrap_or("")));
+            }
+            if !body.is_empty() || matches!(method, "POST" | "PUT" | "PATCH") {
+                req.push_str(&format!("Content-Length: {}\r\n", body.len()));
+            }
+            req.push_str("\r\n");
+            req.push_str(body);
+            let mut s = TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
+            s.set_read_timeout(Some(Duration::from_secs(
+                server["request_timeout"].as_u64().unwrap_or(120),
+            )))
+            .ok();
+            s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+            let mut raw = Vec::new();
+            let _ = s.read_to_end(&mut raw);
+            out.push(parse_response(&raw, &ignore));
+        }
+    }
+    let _ = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status();
+    let stop = Instant::now();
+    while stop.elapsed() < Duration::from_secs(30) {
+        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
+            return Ok(out);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    Ok(out)
+}
+
+fn parse_response(raw: &[u8], ignore: &[String]) -> Value {
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(raw.len());
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let mut body = raw.get(split + 4..).unwrap_or(&[]).to_vec();
+    let mut lines = head.split("\r\n");
+    let status: u64 = lines
+        .next()
+        .and_then(|l| l.split(' ').nth(1))
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let mut headers: Vec<(String, String)> = lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
+        .collect();
+    if headers
+        .iter()
+        .any(|(k, v)| k == "transfer-encoding" && v.eq_ignore_ascii_case("chunked"))
+    {
+        body = dechunk(&body);
+        headers.retain(|(k, _)| k != "transfer-encoding");
+        headers.push(("content-length".into(), body.len().to_string()));
+    }
+    headers.retain(|(k, _)| !ignore.contains(k));
+    headers.sort();
+    let mut h = Map::new();
+    for (k, v) in headers {
+        match h.get_mut(&k) {
+            Some(Value::String(prev)) => {
+                *prev = format!("{prev}\n{v}");
+            }
+            _ => {
+                h.insert(k, Value::String(v));
+            }
+        }
+    }
+    json!({"status": status, "headers": h, "body": String::from_utf8_lossy(&body)})
+}
+
+fn dechunk(mut b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(i) = b.windows(2).position(|w| w == b"\r\n") {
+        let n = usize::from_str_radix(String::from_utf8_lossy(&b[..i]).trim(), 16).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        let start = i + 2;
+        out.extend_from_slice(&b[start..(start + n).min(b.len())]);
+        b = b.get(start + n + 2..).unwrap_or(&[]);
+    }
+    out
 }
 
 pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {

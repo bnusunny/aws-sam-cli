@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -43,3 +43,10 @@ m2:
 # (needs SAM_UPSTREAM_DIR).
 m2-oracle:
 	crates/sam-cli/tests/m2/oracle.sh
+
+# Re-record only the Docker cases (start-api, start-lambda, local invoke) from Python sam
+# 1.174.1. Docker does not work inside the netns, so this runs outside it; the harness points
+# Python sam's AWS endpoint at the 127.0.0.1 fake (needs SAM_UPSTREAM_DIR, Docker).
+m2-oracle-docker:
+	cargo build -q --locked -p sam-cli --example m2
+	target/debug/examples/m2 record --docker $(FILTER)
