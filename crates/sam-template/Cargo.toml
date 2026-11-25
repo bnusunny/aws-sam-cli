@@ -11,6 +11,13 @@ serde.workspace = true
 indexmap.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+saphyr-parser.workspace = true
+regex.workspace = true
+sha1.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true

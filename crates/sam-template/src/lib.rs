@@ -9,12 +9,15 @@
 //! `samcli/lib/intrinsic_resolver`, `samcli/lib/providers`.
 
 pub mod intrinsics;
+pub mod logical_id;
+pub mod pyjson;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use intrinsics::Intrinsic;
+pub use logical_id::LogicalIdGenerator;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TemplateError {
@@ -61,13 +64,20 @@ pub struct Resource {
 }
 
 impl Template {
-    // shortcut: JSON only; YAML (with CFN short-form tags) lands with the template-parsing phase.
     pub fn from_json(text: &str) -> Result<Self, TemplateError> {
-        let value: Value = serde_json::from_str(text)?;
+        Self::from_value(serde_json::from_str(text)?)
+    }
+
+    pub fn from_value(value: Value) -> Result<Self, TemplateError> {
         if value.get("Resources").is_none() {
             return Err(TemplateError::NoResources);
         }
         Ok(serde_json::from_value(value)?)
+    }
+
+    /// The template as a JSON value (document key order kept).
+    pub fn to_value(&self) -> Value {
+        serde_json::to_value(self).expect("a Template always serializes")
     }
 
     /// True when the template declares the SAM transform (as a string or in a list).

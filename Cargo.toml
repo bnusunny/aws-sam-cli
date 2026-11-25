@@ -27,6 +27,13 @@ sam-deploy = { path = "crates/sam-deploy" }
 
 # external (add a crate here first, then reference it with `{ workspace = true }`)
 anyhow = "1"
+hex = "0.4"
+libtest-mimic = "0.8"
+proptest = "1"
+regex = "1"
+saphyr-parser = "0.4"
+sha1 = "0.10"
+toml_edit = "0.22"
 indexmap = { version = "2", features = ["serde"] }
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
 serde = { version = "1", features = ["derive"] }
