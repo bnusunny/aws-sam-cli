@@ -1,0 +1,6 @@
+{
+  "args": ["local", "invoke", "HelloFunction", "-e", "event.json"],
+  "docker": true,
+  "ignore_stderr": true,
+  "note": "Hand-recorded: Python sam needs Docker, which cannot run under unshare -rn, so the oracle skips this case. expected.json is Python sam's stdout for this app and event from the M4 run (analysis/r3-local.md, python3.13: MATCH). stderr holds container logs with timings and is not compared."
+}

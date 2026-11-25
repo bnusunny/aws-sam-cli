@@ -1,0 +1,17 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--parameter-overrides",
+    "Suffix=abc",
+    "--tags",
+    "team=m2 env=test"
+  ],
+  "aws": true
+}

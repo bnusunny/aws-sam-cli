@@ -2723,6 +2723,7 @@ dependencies = [
  "hex",
  "indexmap 2.14.2",
  "lambda-builders",
+ "md-5 0.10.6",
  "regex",
  "sam-common",
  "sam-deploy",

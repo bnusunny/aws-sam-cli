@@ -162,7 +162,7 @@ fn init_logging(debug: bool) {
     let level = if debug {
         "debug"
     } else {
-        "warn,sam_cli=info,lambda_builders=info"
+        "warn,sam_cli=info,sam_local=info,lambda_builders=info"
     };
     let filter = tracing_subscriber::EnvFilter::try_from_env("SAM_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(level));

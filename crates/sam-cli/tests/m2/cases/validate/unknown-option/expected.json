@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam validate [OPTIONS]\nTry 'sam validate -h' for help.\n\nError: No such option: --bogus\n"
+}

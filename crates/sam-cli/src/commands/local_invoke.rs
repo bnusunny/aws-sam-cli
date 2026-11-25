@@ -94,6 +94,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         aws_creds: session_credentials(region, profile).await,
         ..Default::default()
     };
+    // shortcut: upstream asks STS (`GetCallerIdentity`) for `AWS::AccountId`; sam-rs has no
+    // STS client yet, so it takes upstream's fallback path every time. Add `aws-sdk-sts`
+    // to resolve the real account.
+    tracing::warn!("No current session found, using default AWS::AccountId");
     match sam_local::local_invoke(opts).await {
         Ok(out) => {
             let mut stdout = std::io::stdout();

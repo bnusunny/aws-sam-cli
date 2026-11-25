@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 hello world\nParameters:\n  Suffix:\n    Type: String\n    Default: from-template\nGlobals:\n  Function:\n    Timeout: 30\n    MemorySize: 512\n    Environment:\n      Variables:\n        GREETING:\n          Fn::Sub: hello from ${AWS::Region} ${Suffix}\nResources:\n  HelloFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: s3://m2-bucket/pre/dd1fc75a6dcfbb010465af805f2a01d1\n      Handler: app.lambda_handler\n      Runtime: python3.12\n      Architectures:\n      - x86_64\n    Metadata:\n      SamResourceId: HelloFunction\nOutputs:\n  HelloFunctionName:\n    Value:\n      Ref: HelloFunction\n\n",
+  "stderr": "\r\tUploading to pre/dd1fc75a6dcfbb010465af805f2a01d1  445 / 445  (100.00%)\n",
+  "aws_state": {
+    "objects": [
+      "m2-bucket/pre/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": []
+  }
+}

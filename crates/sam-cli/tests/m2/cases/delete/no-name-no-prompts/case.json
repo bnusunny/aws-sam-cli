@@ -1,0 +1,7 @@
+{
+  "args": [
+    "delete",
+    "--no-prompts"
+  ],
+  "aws": true
+}

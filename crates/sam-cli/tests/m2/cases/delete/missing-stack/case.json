@@ -1,0 +1,9 @@
+{
+  "args": [
+    "delete",
+    "--stack-name",
+    "absent",
+    "--no-prompts"
+  ],
+  "aws": true
+}

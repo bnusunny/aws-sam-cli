@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+  "stderr": "Error: [InvalidResourceException('F', \"Event with id [E] is invalid. Property 'Method' is required.\")] ('F', \"Event with id [E] is invalid. Property 'Method' is required.\")\n"
+}

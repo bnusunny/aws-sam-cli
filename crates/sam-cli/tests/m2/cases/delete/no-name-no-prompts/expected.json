@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam delete [OPTIONS]\nTry 'sam delete -h' for help.\n\nError: Missing option '--stack-name', provide a stack name that needs to be deleted.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

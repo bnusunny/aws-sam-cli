@@ -1,0 +1,13 @@
+{
+  "args": [
+    "build"
+  ],
+  "requires": [
+    "npm"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.mjs",
+    ".aws-sam/build/HelloFunction/package.json"
+  ]
+}

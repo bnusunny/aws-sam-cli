@@ -1,0 +1,11 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--use-json",
+    "--force-upload"
+  ],
+  "aws": true,
+  "objects": []
+}

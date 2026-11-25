@@ -1,0 +1,9 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "nope.json"
+  ]
+}

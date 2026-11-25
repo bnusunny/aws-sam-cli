@@ -1,0 +1,13 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--output-template-file",
+    "packaged.yaml"
+  ],
+  "aws": true,
+  "files": [
+    "packaged.yaml"
+  ]
+}

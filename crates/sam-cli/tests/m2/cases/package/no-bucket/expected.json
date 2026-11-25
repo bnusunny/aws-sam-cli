@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam package [OPTIONS]\nTry 'sam package -h' for help.\n\nError: Missing option '--s3-bucket'\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

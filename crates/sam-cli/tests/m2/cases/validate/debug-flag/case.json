@@ -1,0 +1,7 @@
+{
+  "args": [
+    "--debug",
+    "validate"
+  ],
+  "ignore_stderr": true
+}

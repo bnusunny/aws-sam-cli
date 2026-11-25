@@ -1,0 +1,9 @@
+{
+  "args": [
+    "package",
+    "--resolve-s3",
+    "--s3-bucket",
+    "b"
+  ],
+  "aws": true
+}

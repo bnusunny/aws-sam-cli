@@ -1,0 +1,9 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--output",
+    "json"
+  ],
+  "aws": true
+}

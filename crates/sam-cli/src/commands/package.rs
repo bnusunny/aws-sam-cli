@@ -4,23 +4,18 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{common, types, user, CmdResult};
+use super::{common, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     let template = common::template_file(inv, true);
     let s3_bucket = inv.str("s3_bucket").map(str::to_owned);
     let resolve_s3 = inv.flag("resolve_s3");
-    // `resolve_s3_callback` (zip artifacts need a bucket or --resolve-s3).
-    if resolve_s3 && s3_bucket.is_some() {
-        return Err(user(
-            "Cannot use both --resolve-s3 and --s3-bucket parameters. Please use only one.",
-        ));
-    }
+    // `resolve_s3_callback` never sees `--s3-bucket` (click processes `--resolve-s3`
+    // first), so upstream resolves the managed bucket and uses it even when both are given.
+    // `--s3-bucket`'s `artifact_callback`: required when the template has zip artifacts.
     if !resolve_s3 && s3_bucket.is_none() && has_zip_artifacts(&template) {
-        return Err(user(
-            "Cannot skip both --resolve-s3 and --s3-bucket parameters. Please provide one of these arguments.",
-        ));
+        return Err(CmdError::Usage("Missing option '--s3-bucket'".into()));
     }
     if inv.flag("resolve_image_repos") && s3_bucket.is_none() && !resolve_s3 {
         return Err(user(
@@ -29,7 +24,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     let opts = sam_deploy::PackageOptions {
         template_file: template.display().to_string(),
-        s3_bucket,
+        s3_bucket: if resolve_s3 { None } else { s3_bucket },
         image_repository: inv.str("image_repository").map(str::to_owned),
         image_repositories: types::image_repositories(inv.get("image_repositories"))
             .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?,

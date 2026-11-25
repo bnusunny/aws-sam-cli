@@ -1,0 +1,7 @@
+{
+  "args": [
+    "validate",
+    "-t",
+    "nope.yaml"
+  ]
+}

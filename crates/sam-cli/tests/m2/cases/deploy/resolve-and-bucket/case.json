@@ -1,0 +1,11 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "s",
+    "--resolve-s3",
+    "--s3-bucket",
+    "b"
+  ],
+  "aws": true
+}
