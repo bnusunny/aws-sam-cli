@@ -17,13 +17,16 @@
 //!
 //! Output is the event JSON plus click.echo's newline.
 //!
-//! shortcut: samconfig values for event commands are not read (only an explicit
-//! `--config-file` that does not exist is reported, exit 1, as upstream); `--debug` does not
-//! turn on upstream's debug log lines.
+//! Each event command reads `[<env>.local_generate_event_<service>_<event>.parameters]`
+//! (merged over `[<env>.global.parameters]`) from the samconfig in the working directory as
+//! option defaults, as upstream's `configuration_option(ConfigProvider(section="parameters"))`;
+//! keys that are not one of the event's options are ignored. `--debug` turns on debug
+//! logging (see `lib.rs`); upstream's telemetry/container debug lines are not reproduced.
 
 use std::collections::HashMap;
 use std::path::Path;
 
+use sam_common::samconfig;
 use sam_local::events;
 
 use super::{CmdError, CmdResult};
@@ -117,7 +120,9 @@ pub fn generate(inv: &Invocation, words: &[String], cwd: &Path) -> Outcome {
         );
         return Outcome::Fail(frame(&ev_usage, &prog, &msg), 2);
     }
-    if let Some(file) = &parsed.config_file {
+    let mut values = parsed.values.clone();
+    let explicit_file = parsed.config_file.clone();
+    if let Some(file) = &explicit_file {
         let path = cwd.join(file);
         if file != "samconfig.toml" && !(path.is_file() || is_fifo(&path)) {
             return Outcome::Fail(
@@ -126,7 +131,46 @@ pub fn generate(inv: &Invocation, words: &[String], cwd: &Path) -> Outcome {
             );
         }
     }
-    match events::generate_event(service, &event, &parsed.values) {
+    let file = explicit_file.unwrap_or_else(|| samconfig::get_default_file(cwd));
+    let path = cwd.join(&file);
+    let dir = path.parent().unwrap_or(cwd);
+    let name = path.file_name().and_then(|f| f.to_str());
+    match samconfig::SamConfig::new(dir, name) {
+        Ok(config) if config.exists() => {
+            let env = parsed
+                .config_env
+                .as_deref()
+                .unwrap_or(samconfig::DEFAULT_ENV);
+            let cmd = ["local", "generate-event", service, event.as_str()];
+            tracing::debug!(
+                "Loading configuration values from [{env}.{}.parameters] in config file at '{}'...",
+                cmd.join("_").replace('-', "_"),
+                config.path().display()
+            );
+            let cfg = config.get_all(&cmd, samconfig::PARAMETERS_SECTION, env);
+            tracing::debug!("Configuration values are: {cfg:?}");
+            for o in &opts {
+                let key = o.click_name();
+                if values.contains_key(&key) {
+                    continue;
+                }
+                if let Some(v) = cfg.get(&key) {
+                    // click's STRING type: `str()` of the TOML value.
+                    let text = match v {
+                        serde_json::Value::String(s) => s.clone(),
+                        serde_json::Value::Bool(true) => "True".into(),
+                        serde_json::Value::Bool(false) => "False".into(),
+                        serde_json::Value::Number(n) => sam_template::pyjson::number_repr(n),
+                        other => other.to_string(),
+                    };
+                    values.insert(key, text);
+                }
+            }
+        }
+        Ok(_) => {}
+        Err(e) => return Outcome::Fail(format!("Error: Error reading configuration: {e}\n"), 1),
+    }
+    match events::generate_event(service, &event, &values) {
         Ok(text) => Outcome::Stdout(format!("{text}\n")),
         Err(e) => Outcome::Fail(
             format!(
@@ -225,6 +269,7 @@ fn group_parse(words: &[String]) -> GroupParse<'_> {
 struct Leaf {
     values: HashMap<String, String>,
     config_file: Option<String>,
+    config_env: Option<String>,
     help: bool,
     extra: Vec<String>,
 }
@@ -303,7 +348,7 @@ fn leaf_parse(opts: &[events::EventOption], words: &[String]) -> Result<Leaf, Le
         };
         match key.as_str() {
             "\0config_file" => out.config_file = Some(value),
-            "\0config_env" => {}
+            "\0config_env" => out.config_env = Some(value),
             k => {
                 out.values.insert(k.to_owned(), value);
             }
