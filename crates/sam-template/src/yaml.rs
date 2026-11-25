@@ -112,6 +112,9 @@ struct Composer<'a> {
     parser: Parser<'a, saphyr_parser::StrInput<'a>>,
     anchors: std::collections::HashMap<usize, Rc<Node>>,
     depth: usize,
+    /// Character index of a double-quoted scalar the scanner rejected for an escape that
+    /// is not a Unicode scalar value (a UTF-16 surrogate, see [`join_surrogate_escapes`]).
+    bad_escape: Option<usize>,
 }
 
 const MAX_DEPTH: usize = 512;
@@ -120,7 +123,14 @@ impl<'a> Composer<'a> {
     fn next(&mut self) -> Result<(Event<'a>, Span), YamlError> {
         match self.parser.next_event() {
             Some(Ok(ev)) => Ok(ev),
-            Some(Err(e)) => Err(YamlError::Syntax(e.to_string())),
+            Some(Err(e)) => {
+                if e.info()
+                    .ends_with("found invalid Unicode character escape code")
+                {
+                    self.bad_escape = Some(e.marker().index());
+                }
+                Err(YamlError::Syntax(e.to_string()))
+            }
             None => Err(YamlError::Syntax("unexpected end of stream".into())),
         }
     }
@@ -802,21 +812,95 @@ pub fn load(text: &str, mode: LoadMode) -> Result<Value, YamlError> {
 
 /// [`load`], also returning which mapping keys were not strings in the YAML.
 pub fn load_keyed(text: &str, mode: LoadMode) -> Result<(Value, NonStringKeys), YamlError> {
+    let mut text = std::borrow::Cow::Borrowed(text);
+    loop {
+        match load_once(&text, mode) {
+            Err((e, Some(quote))) => match join_surrogate_escapes(&text, quote) {
+                Some(fixed) => text = std::borrow::Cow::Owned(fixed),
+                None => return Err(e),
+            },
+            r => return r.map_err(|(e, _)| e),
+        }
+    }
+}
+
+fn load_once(
+    text: &str,
+    mode: LoadMode,
+) -> Result<(Value, NonStringKeys), (YamlError, Option<usize>)> {
     let mut composer = Composer {
         parser: Parser::new_from_str(text),
         anchors: Default::default(),
         depth: 0,
+        bad_escape: None,
     };
-    let Some(root) = composer.document()? else {
-        return Ok((Value::Null, NonStringKeys::default()));
+    let root = match composer.document() {
+        Ok(Some(root)) => root,
+        Ok(None) => return Ok((Value::Null, NonStringKeys::default())),
+        Err(e) => return Err((e, composer.bad_escape)),
     };
     let c = Constructor {
         mode,
         path: Default::default(),
         non_string: Default::default(),
     };
-    let v = c.construct(&root)?;
+    let v = c.construct(&root).map_err(|e| (e, None))?;
     Ok((v, NonStringKeys(c.non_string.into_inner())))
+}
+
+/// `json.dump` (default `ensure_ascii`) writes a character beyond U+FFFF as a UTF-16
+/// surrogate pair (`"\ud83d\ude00"`), which the YAML scanner rejects as an escape. Rewrite
+/// the pairs inside the double-quoted scalar starting at character `quote` as one
+/// `\UXXXXXXXX` escape, as `json.loads` (sam-cli's first try) decodes them. `None` when the
+/// scalar has no such pair (a lone surrogate stays an error).
+// shortcut: PyYAML (samtranslator's own `yaml_parse`) keeps the two lone surrogates,
+// which a Rust `String` cannot hold, so a swagger body hash over such a string differs
+// from that loader's (not from sam-cli's, whose `json.loads` joins them).
+fn join_surrogate_escapes(text: &str, quote: usize) -> Option<String> {
+    let start = text.char_indices().nth(quote).map(|(i, _)| i)?;
+    if !text[start..].starts_with('"') {
+        return None;
+    }
+    let hex4 = |s: &str| {
+        let h = s.get(2..6)?;
+        (s.starts_with("\\u") && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| u32::from_str_radix(h, 16).ok())
+            .flatten()
+    };
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..=start]);
+    let mut i = start + 1;
+    let mut joined = false;
+    while let Some(c) = text[i..].chars().next() {
+        let rest = &text[i..];
+        match c {
+            '"' => break,
+            '\\' => {
+                let hi = hex4(rest).filter(|h| (0xD800..0xDC00).contains(h));
+                let lo = rest
+                    .get(6..)
+                    .and_then(hex4)
+                    .filter(|l| (0xDC00..0xE000).contains(l));
+                if let (Some(hi), Some(lo)) = (hi, lo) {
+                    let cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00);
+                    out.push_str(&format!("\\U{cp:08X}"));
+                    i += 12;
+                    joined = true;
+                } else {
+                    // Any other escape: copy the backslash and the escaped character.
+                    let next = rest[1..].chars().next().map_or(0, char::len_utf8);
+                    out.push_str(&rest[..1 + next]);
+                    i += 1 + next;
+                }
+            }
+            c => {
+                out.push(c);
+                i += c.len_utf8();
+            }
+        }
+    }
+    out.push_str(&text[i..]);
+    joined.then_some(out)
 }
 
 /// Parse a template the way the named upstream loader does. In [`LoadMode::Cli`] the text
@@ -990,6 +1074,20 @@ fn double_quoted(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// `json.dumps({"a😀": ["é😀x", "\\ud83d"]})` with the default `ensure_ascii`, and a
+    /// plain scalar whose backslashes are literal text.
+    #[test]
+    fn json_surrogate_pair_escapes_load_as_one_character() {
+        let text = r#"{"a\ud83d\ude00": ["\u00e9\ud83d\ude00x", "\\ud83d"], "b": [a\ud83d\ude00]}"#;
+        let v = load(text, LoadMode::Translator).unwrap();
+        assert_eq!(
+            v,
+            json!({"a\u{1f600}": ["\u{e9}\u{1f600}x", "\\ud83d"], "b": ["a\\ud83d\\ude00"]})
+        );
+        // A lone surrogate is still an error.
+        assert!(load(r#"{"a": "\ud83d"}"#, LoadMode::Translator).is_err());
+    }
 
     fn t(s: &str) -> Value {
         load(s, LoadMode::Translator).unwrap()
