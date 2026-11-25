@@ -9,7 +9,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::pyfmt::{fg, py_json, py_json_indent, timestamp_to_iso, underline};
-use super::{sdk_err, xray, Clients, ObsError, Output, Sink};
+use super::{sdk_err, xray, Clients, ObsError, Output, PullState, Puller, Sink};
 
 pub const AWS_LAMBDA_FUNCTION: &str = "AWS::Lambda::Function";
 pub const AWS_APIGATEWAY_RESTAPI: &str = "AWS::ApiGateway::RestApi";
@@ -193,11 +193,6 @@ pub struct LogsOptions {
     pub output: Output,
 }
 
-/// One CloudWatch log group to read.
-struct CwPuller {
-    group: String,
-}
-
 /// `ResourcePhysicalIdResolver.get_resource_information`.
 async fn resource_information(
     c: &Clients,
@@ -232,14 +227,27 @@ async fn resource_information(
     Ok(Vec::new())
 }
 
-/// `do_cli` from resource resolution on: build the pullers (`generate_puller`), then
-/// `load_time_period` on each.
-pub async fn run(c: &Clients, o: &LogsOptions, sink: &mut dyn Sink) -> Result<(), ObsError> {
+/// `generate_puller`: one CloudWatch puller per resource with a log group, one per
+/// `--cw-log-group` (checked with `DescribeLogStreams`), plus the X-Ray pullers for
+/// `--include-traces`.
+pub async fn pullers(
+    c: &Clients,
+    o: &LogsOptions,
+    sink: &mut dyn Sink,
+) -> Result<Vec<Puller>, ObsError> {
     let resources = resource_information(c, o, sink).await?;
     let mut pullers = Vec::new();
+    let cw = |group: String| {
+        Puller::Cw(CwPuller {
+            group,
+            filter: o.filter.clone(),
+            output: o.output,
+            state: PullState::default(),
+        })
+    };
     for r in &resources {
         if let Some(group) = log_group_for(c, r, sink).await? {
-            pullers.push(CwPuller { group });
+            pullers.push(cw(group));
         }
     }
     for g in &o.cw_log_groups {
@@ -259,83 +267,102 @@ pub async fn run(c: &Clients, o: &LogsOptions, sink: &mut dyn Sink) -> Result<()
             Err(e) => return Err(sdk_err("DescribeLogStreams")(e)),
             Ok(_) => {}
         }
-        pullers.push(CwPuller { group: g.clone() });
+        pullers.push(cw(g.clone()));
     }
-    if pullers.is_empty() && !o.include_traces {
+    if o.include_traces {
+        pullers.extend(xray::trace_pullers(o.output));
+    }
+    if pullers.is_empty() {
         return Err(ObsError::User(
             "No valid resources find to pull information".into(),
         ));
     }
-    for p in &pullers {
-        load_time_period(c, &p.group, o, sink).await?;
-    }
-    if o.include_traces {
-        let mut tp = xray::TracePuller::default();
-        tp.load_time_period(c, o.start_ms, o.end_ms, o.output, sink)
+    Ok(pullers)
+}
+
+/// `do_cli` from resource resolution on, without `--tail`: `load_time_period` on each
+/// puller.
+pub async fn run(c: &Clients, o: &LogsOptions, sink: &mut dyn Sink) -> Result<(), ObsError> {
+    let mut ps = pullers(c, o, sink).await?;
+    for p in &mut ps {
+        p.load_time_period(c, o.start_ms, Some(o.end_ms), sink)
             .await?;
-        xray::load_service_graph(c, o.start_ms, o.end_ms, o.output, sink).await?;
     }
     Ok(())
 }
 
-/// `CWLogPuller.load_time_period`.
-async fn load_time_period(
-    c: &Clients,
-    group: &str,
-    o: &LogsOptions,
-    sink: &mut dyn Sink,
-) -> Result<(), ObsError> {
-    let mut token: Option<String> = None;
-    loop {
-        #[allow(deprecated)]
-        let req = c
-            .logs
-            .filter_log_events()
-            .log_group_name(group)
-            .interleaved(true)
-            .set_start_time(o.start_ms)
-            .end_time(o.end_ms)
-            .set_filter_pattern(o.filter.clone().filter(|f| !f.is_empty()))
-            .set_next_token(token.clone());
-        let out = match req.send().await {
-            Ok(out) => out,
-            Err(e) => {
-                let e = sdk_err("FilterLogEvents")(e);
-                if e.code() == Some("ResourceNotFoundException") {
-                    break;
+/// `CWLogPuller`.
+#[derive(Debug, Clone)]
+pub struct CwPuller {
+    pub group: String,
+    pub filter: Option<String>,
+    pub output: Output,
+    pub state: PullState,
+}
+
+impl CwPuller {
+    /// `CWLogPuller.load_time_period`.
+    pub async fn load_time_period(
+        &mut self,
+        c: &Clients,
+        start_ms: Option<i64>,
+        end_ms: Option<i64>,
+        sink: &mut dyn Sink,
+    ) -> Result<(), ObsError> {
+        let mut token: Option<String> = None;
+        loop {
+            #[allow(deprecated)]
+            let req = c
+                .logs
+                .filter_log_events()
+                .log_group_name(&self.group)
+                .interleaved(true)
+                .set_start_time(start_ms)
+                .set_end_time(end_ms)
+                .set_filter_pattern(self.filter.clone().filter(|f| !f.is_empty()))
+                .set_next_token(token.clone());
+            let out = match req.send().await {
+                Ok(out) => out,
+                Err(e) => {
+                    let e = sdk_err("FilterLogEvents")(e);
+                    if e.code() == Some("ResourceNotFoundException") {
+                        break;
+                    }
+                    return Err(e);
                 }
-                return Err(e);
+            };
+            for ev in out.events() {
+                let mut m = Map::new();
+                if let Some(v) = ev.log_stream_name() {
+                    m.insert("logStreamName".into(), v.into());
+                }
+                if let Some(v) = ev.timestamp() {
+                    m.insert("timestamp".into(), v.into());
+                }
+                if let Some(v) = ev.message() {
+                    m.insert("message".into(), v.into());
+                }
+                if let Some(v) = ev.ingestion_time() {
+                    m.insert("ingestionTime".into(), v.into());
+                }
+                if let Some(v) = ev.event_id() {
+                    m.insert("eventId".into(), v.into());
+                }
+                self.state.had_data = true;
+                self.state.latest = self.state.latest.max(ev.timestamp().unwrap_or(0));
+                let event = Value::Object(m);
+                match self.output {
+                    Output::Json => sink.echo(&format!("{}\n", py_json(&event))),
+                    Output::Text => sink.echo(&format_text(&event, self.filter.as_deref())),
+                }
             }
-        };
-        for ev in out.events() {
-            let mut m = Map::new();
-            if let Some(v) = ev.log_stream_name() {
-                m.insert("logStreamName".into(), v.into());
-            }
-            if let Some(v) = ev.timestamp() {
-                m.insert("timestamp".into(), v.into());
-            }
-            if let Some(v) = ev.message() {
-                m.insert("message".into(), v.into());
-            }
-            if let Some(v) = ev.ingestion_time() {
-                m.insert("ingestionTime".into(), v.into());
-            }
-            if let Some(v) = ev.event_id() {
-                m.insert("eventId".into(), v.into());
-            }
-            let event = Value::Object(m);
-            match o.output {
-                Output::Json => sink.echo(&format!("{}\n", py_json(&event))),
-                Output::Text => sink.echo(&format_text(&event, o.filter.as_deref())),
+            token = out.next_token().map(str::to_owned);
+            if token.is_none() {
+                break;
             }
         }
-        token = out.next_token().map(str::to_owned);
-        if token.is_none() {
-            break;
-        }
+        Ok(())
     }
-    Ok(())
 }
 
 const NODEJS_CRASH_MESSAGE: &str = "Process exited before completing request";

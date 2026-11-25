@@ -99,12 +99,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "Missing option. Please provide '--stack-name' or '--cw-log-group'".into(),
         ));
     }
-    if inv.flag("tail") {
-        // shortcut: tailing (polling until Ctrl+C) is not ported.
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam logs --tail".into(),
-        )));
-    }
     if names.len() == 1 {
         println!(
             "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack."
@@ -124,18 +118,54 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         output: output(inv),
     };
     let mut console = Console::new();
-    obs::logs::run(&c, &opts, &mut console)
-        .await
-        .map_err(|e| match &e {
-            // `_handle_client_error`.
-            ObsError::Service {
-                operation: "ListStackResources",
-                code,
-                ..
-            } if code == "ValidationError" => super::user(format!(
-                "Invalid --stack-name parameter. Stack with id '{}' does not exist",
-                stack_name.unwrap_or_default()
-            )),
-            _ => obs_error(e),
-        })
+    let result = if inv.flag("tail") {
+        tail_logs(&c, &opts, &mut console).await
+    } else {
+        obs::logs::run(&c, &opts, &mut console).await
+    };
+    result.map_err(|e| match &e {
+        // `_handle_client_error`.
+        ObsError::Service {
+            operation: "ListStackResources",
+            code,
+            ..
+        } if code == "ValidationError" => super::user(format!(
+            "Invalid --stack-name parameter. Stack with id '{}' does not exist",
+            stack_name.unwrap_or_default()
+        )),
+        _ => obs_error(e),
+    })?;
+    if inv.flag("tail") {
+        let suggestions = format!(
+            "\nCommands you can use next\n=========================\n[*] Tail Logs from All Support Resources and X-Ray: sam logs --stack-name {} --tail --include-traces\n[*] Tail X-Ray Information: sam traces --tail\n",
+            stack_name.unwrap_or("None")
+        );
+        console.echo(&format!("{}\n", obs::pyfmt::fg(&suggestions, "yellow")));
+    }
+    Ok(())
+}
+
+async fn tail_logs(
+    c: &obs::Clients,
+    opts: &obs::logs::LogsOptions,
+    console: &mut Console,
+) -> Result<(), ObsError> {
+    let mut pullers = obs::logs::pullers(c, opts, console).await?;
+    tail_until_interrupted(c, &mut pullers, opts.start_ms, console).await
+}
+
+/// `ObservabilityCombinedPuller.tail`, ended by Ctrl+C (` CTRL+C received, cancelling...`).
+pub(super) async fn tail_until_interrupted(
+    c: &obs::Clients,
+    pullers: &mut [obs::Puller],
+    start_ms: Option<i64>,
+    console: &mut Console,
+) -> Result<(), ObsError> {
+    tokio::select! {
+        r = obs::tail(c, pullers, start_ms, console) => r,
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!(" CTRL+C received, cancelling...");
+            Ok(())
+        }
+    }
 }

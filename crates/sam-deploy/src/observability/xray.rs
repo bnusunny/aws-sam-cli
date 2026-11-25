@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::pyfmt::{iso_micros, py_float, py_json, secs_to_micros};
-use super::{sdk_err, Clients, ObsError, Output, Sink};
+use super::{sdk_err, Clients, ObsError, Output, PullState, Puller, Sink};
 
 /// `XRayTraceSegment`.
 #[derive(Debug, Clone)]
@@ -32,6 +32,14 @@ fn sort_by_start(v: &mut [Segment]) {
 }
 
 impl Segment {
+    /// `get_latest_event_time`: the latest end time in the segment tree.
+    fn latest(&self) -> f64 {
+        self.subs
+            .iter()
+            .map(Segment::latest)
+            .fold(self.end_time, f64::max)
+    }
+
     fn new(doc: Value) -> Self {
         let mut subs: Vec<Segment> = doc["subsegments"]
             .as_array()
@@ -93,7 +101,11 @@ fn format_segments(segs: &[Segment], level: usize) -> String {
 }
 
 /// One `batch_get_traces` trace: `XRayTraceEvent` through the console or JSON mapper.
-fn format_trace(t: &aws_sdk_xray::types::Trace, revision: Option<i64>, output: Output) -> String {
+fn format_trace(
+    t: &aws_sdk_xray::types::Trace,
+    revision: Option<i64>,
+    output: Output,
+) -> (String, f64) {
     let mut segments: Vec<Segment> = t
         .segments()
         .iter()
@@ -104,7 +116,8 @@ fn format_trace(t: &aws_sdk_xray::types::Trace, revision: Option<i64>, output: O
         .collect();
     sort_by_start(&mut segments);
     let id = t.id().unwrap_or_default();
-    match output {
+    let latest = segments.iter().map(Segment::latest).fold(0.0, f64::max);
+    let msg = match output {
         Output::Json => {
             let mut m = Map::new();
             if let Some(v) = t.id() {
@@ -135,7 +148,8 @@ fn format_trace(t: &aws_sdk_xray::types::Trace, revision: Option<i64>, output: O
                 format_segments(&segments, 0)
             )
         }
-    }
+    };
+    (msg, latest)
 }
 
 fn dt(ms: i64) -> DateTime {
@@ -143,19 +157,28 @@ fn dt(ms: i64) -> DateTime {
 }
 
 /// `XRayTracePuller` (the `_previous_trace_ids` memory included).
-#[derive(Debug, Default)]
+#[derive(Debug, Clone)]
 pub struct TracePuller {
+    pub output: Output,
+    pub state: PullState,
     previous: IndexMap<String, i64>,
 }
 
 impl TracePuller {
+    pub fn new(output: Output) -> Self {
+        TracePuller {
+            output,
+            state: PullState::default(),
+            previous: IndexMap::new(),
+        }
+    }
+
     /// `load_time_period`: trace summaries by trace id time, then the complete traces.
     pub async fn load_time_period(
         &mut self,
         c: &Clients,
         start_ms: Option<i64>,
-        end_ms: i64,
-        output: Output,
+        end_ms: Option<i64>,
         sink: &mut dyn Sink,
     ) -> Result<(), ObsError> {
         let mut ids: IndexMap<String, i64> = IndexMap::new();
@@ -165,7 +188,7 @@ impl TracePuller {
                 .xray
                 .get_trace_summaries()
                 .set_start_time(start_ms.map(dt))
-                .end_time(dt(end_ms))
+                .set_end_time(end_ms.map(dt))
                 .time_range_type(aws_sdk_xray::types::TimeRangeType::TraceId)
                 .set_next_token(token.clone())
                 .send()
@@ -188,43 +211,74 @@ impl TracePuller {
             }
         }
         let list: Vec<(String, Option<i64>)> = ids.into_iter().map(|(k, v)| (k, Some(v))).collect();
-        load_events(c, &list, output, sink).await
+        self.load_events(c, &list, sink).await
+    }
+
+    /// `XRayTracePuller.load_events`: `batch_get_traces` in batches of five.
+    pub async fn load_events(
+        &mut self,
+        c: &Clients,
+        ids: &[(String, Option<i64>)],
+        sink: &mut dyn Sink,
+    ) -> Result<(), ObsError> {
+        for batch in ids.chunks(5) {
+            let trace_ids: Vec<String> = batch.iter().map(|(i, _)| i.clone()).collect();
+            let mut token: Option<String> = None;
+            loop {
+                let out = c
+                    .xray
+                    .batch_get_traces()
+                    .set_trace_ids(Some(trace_ids.clone()))
+                    .set_next_token(token.clone())
+                    .send()
+                    .await
+                    .map_err(sdk_err("BatchGetTraces"))?;
+                for t in out.traces() {
+                    self.state.had_data = true;
+                    let rev = batch
+                        .iter()
+                        .find(|(i, _)| Some(i.as_str()) == t.id())
+                        .and_then(|(_, r)| *r);
+                    let (msg, latest) = format_trace(t, rev, self.output);
+                    // upstream compares the segments' end time (seconds) with the
+                    // millisecond cursor, so this rarely moves it.
+                    self.state.latest = self.state.latest.max(latest as i64);
+                    sink.echo(&format!("{msg}\n"));
+                }
+                token = out.next_token().map(str::to_owned);
+                if token.is_none() {
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
-/// `XRayTracePuller.load_events`: `batch_get_traces` in batches of five.
-pub async fn load_events(
-    c: &Clients,
-    ids: &[(String, Option<i64>)],
-    output: Output,
-    sink: &mut dyn Sink,
-) -> Result<(), ObsError> {
-    for batch in ids.chunks(5) {
-        let trace_ids: Vec<String> = batch.iter().map(|(i, _)| i.clone()).collect();
-        let mut token: Option<String> = None;
-        loop {
-            let out = c
-                .xray
-                .batch_get_traces()
-                .set_trace_ids(Some(trace_ids.clone()))
-                .set_next_token(token.clone())
-                .send()
-                .await
-                .map_err(sdk_err("BatchGetTraces"))?;
-            for t in out.traces() {
-                let rev = batch
-                    .iter()
-                    .find(|(i, _)| Some(i.as_str()) == t.id())
-                    .and_then(|(_, r)| *r);
-                sink.echo(&format!("{}\n", format_trace(t, rev, output)));
-            }
-            token = out.next_token().map(str::to_owned);
-            if token.is_none() {
-                break;
-            }
+/// `XRayServiceGraphPuller` (the seen-graph hashes included).
+#[derive(Debug, Clone)]
+pub struct GraphPuller {
+    pub output: Output,
+    pub state: PullState,
+    seen: Vec<String>,
+}
+
+impl GraphPuller {
+    pub fn new(output: Output) -> Self {
+        GraphPuller {
+            output,
+            state: PullState::default(),
+            seen: Vec::new(),
         }
     }
-    Ok(())
+}
+
+/// `generate_trace_puller`: the trace puller and the service-graph puller.
+pub fn trace_pullers(output: Output) -> [Puller; 2] {
+    [
+        Puller::Trace(TracePuller::new(output)),
+        Puller::Graph(GraphPuller::new(output)),
+    ]
 }
 
 /// `str(datetime)` of a botocore timestamp (UTC).
@@ -284,56 +338,64 @@ fn format_service(s: &aws_sdk_xray::types::Service) -> String {
 }
 
 /// `XRayServiceGraphPuller.load_time_period`.
-pub async fn load_service_graph(
-    c: &Clients,
-    start_ms: Option<i64>,
-    end_ms: i64,
-    output: Output,
-    sink: &mut dyn Sink,
-) -> Result<(), ObsError> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut token: Option<String> = None;
-    let raw = RawResponse::default();
-    loop {
-        let out = c
-            .xray
-            .get_service_graph()
-            .set_start_time(start_ms.map(dt))
-            .end_time(dt(end_ms))
-            .set_next_token(token.clone())
-            .customize()
-            .interceptor(raw.clone())
-            .send()
-            .await
-            .map_err(sdk_err("GetServiceGraph"))?;
-        if !out.services().is_empty() {
-            let hash = format!("{:?}", out.services());
-            if !seen.contains(&hash) {
-                let msg = match output {
-                    Output::Text => {
-                        let mut m = String::from("\nNew XRay Service Graph");
-                        m.push_str(&format!(
-                            "\n  Start time: {}",
-                            py_datetime(out.start_time())
-                        ));
-                        m.push_str(&format!("\n  End time: {}", py_datetime(out.end_time())));
-                        for s in out.services() {
-                            m.push_str(&format_service(s));
-                        }
-                        m
+impl GraphPuller {
+    pub async fn load_time_period(
+        &mut self,
+        c: &Clients,
+        start_ms: Option<i64>,
+        end_ms: Option<i64>,
+        sink: &mut dyn Sink,
+    ) -> Result<(), ObsError> {
+        let mut token: Option<String> = None;
+        let raw = RawResponse::default();
+        loop {
+            let out = c
+                .xray
+                .get_service_graph()
+                .set_start_time(start_ms.map(dt))
+                .set_end_time(end_ms.map(dt))
+                .set_next_token(token.clone())
+                .customize()
+                .interceptor(raw.clone())
+                .send()
+                .await
+                .map_err(sdk_err("GetServiceGraph"))?;
+            if !out.services().is_empty() {
+                if let Some(e) = out.end_time() {
+                    let ms = e.to_millis().unwrap_or(0);
+                    if ms > self.state.latest {
+                        self.state.latest = ms + 1;
                     }
-                    Output::Json => graph_json(&raw.take()),
-                };
-                sink.echo(&format!("{msg}\n"));
+                }
+                self.state.had_data = true;
+                let hash = format!("{:?}", out.services());
+                if !self.seen.contains(&hash) {
+                    let msg = match self.output {
+                        Output::Text => {
+                            let mut m = String::from("\nNew XRay Service Graph");
+                            m.push_str(&format!(
+                                "\n  Start time: {}",
+                                py_datetime(out.start_time())
+                            ));
+                            m.push_str(&format!("\n  End time: {}", py_datetime(out.end_time())));
+                            for s in out.services() {
+                                m.push_str(&format_service(s));
+                            }
+                            m
+                        }
+                        Output::Json => graph_json(&raw.take()),
+                    };
+                    sink.echo(&format!("{msg}\n"));
+                }
+                self.seen.push(hash);
             }
-            seen.push(hash);
+            token = out.next_token().map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
         }
-        token = out.next_token().map(str::to_owned);
-        if token.is_none() {
-            break;
-        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// The raw HTTP response of the last call (status, headers, body): upstream's JSON
@@ -482,8 +544,8 @@ fn graph_json(raw: &Option<RawParts>) -> String {
     py_json(&Value::Object(page))
 }
 
-/// `sam traces` `do_cli`: given trace ids, or the time window (traces, then the service
-/// graph).
+/// `sam traces` `do_cli` without `--tail`: given trace ids, or the time window (traces,
+/// then the service graph).
 pub async fn run_traces(
     c: &Clients,
     trace_ids: &[String],
@@ -492,12 +554,13 @@ pub async fn run_traces(
     output: Output,
     sink: &mut dyn Sink,
 ) -> Result<(), ObsError> {
+    let mut tp = TracePuller::new(output);
     if !trace_ids.is_empty() {
         let ids: Vec<(String, Option<i64>)> = trace_ids.iter().map(|i| (i.clone(), None)).collect();
-        return load_events(c, &ids, output, sink).await;
+        return tp.load_events(c, &ids, sink).await;
     }
-    TracePuller::default()
-        .load_time_period(c, start_ms, end_ms, output, sink)
-        .await?;
-    load_service_graph(c, start_ms, end_ms, output, sink).await
+    tp.load_time_period(c, start_ms, Some(end_ms), sink).await?;
+    GraphPuller::new(output)
+        .load_time_period(c, start_ms, Some(end_ms), sink)
+        .await
 }

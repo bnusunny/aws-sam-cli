@@ -4,8 +4,8 @@
 //!
 //! Entry points: [`logs::run`] and [`xray::run_traces`], writing through a [`Sink`].
 //! Pullers run one after the other in the order upstream creates them (upstream runs them
-//! concurrently on threads, so its interleaving is not defined).
-// shortcut: `--tail` (polling until interrupted) is not ported; the command refuses it.
+//! concurrently on threads, so its interleaving is not defined); [`tail`] polls them all
+//! in turn once a second.
 
 pub mod logs;
 pub mod pyfmt;
@@ -113,4 +113,126 @@ pub fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or_default()
+}
+
+/// The tailing cursor every upstream puller keeps (`latest_event_time`, `had_data`).
+#[derive(Debug, Clone, Default)]
+pub struct PullState {
+    pub latest: i64,
+    pub had_data: bool,
+}
+
+/// One of upstream's `ObservabilityPuller`s.
+#[derive(Debug, Clone)]
+pub enum Puller {
+    Cw(logs::CwPuller),
+    Trace(xray::TracePuller),
+    Graph(xray::GraphPuller),
+}
+
+impl Puller {
+    pub async fn load_time_period(
+        &mut self,
+        c: &Clients,
+        start_ms: Option<i64>,
+        end_ms: Option<i64>,
+        sink: &mut dyn Sink,
+    ) -> Result<(), ObsError> {
+        match self {
+            Puller::Cw(p) => p.load_time_period(c, start_ms, end_ms, sink).await,
+            Puller::Trace(p) => p.load_time_period(c, start_ms, end_ms, sink).await,
+            Puller::Graph(p) => p.load_time_period(c, start_ms, end_ms, sink).await,
+        }
+    }
+
+    fn state(&mut self) -> &mut PullState {
+        match self {
+            Puller::Cw(p) => &mut p.state,
+            Puller::Trace(p) => &mut p.state,
+            Puller::Graph(p) => &mut p.state,
+        }
+    }
+}
+
+/// `max_retries` of every upstream puller.
+const MAX_RETRIES: u32 = 1000;
+
+/// `ObservabilityCombinedPuller.tail` over the pullers' `tail` loops: each polls from its
+/// cursor (CloudWatch: no end time; X-Ray: until now) and stops after `MAX_RETRIES`
+/// polls in a row without data; throttling grows the poll interval (1s, 2s, 4s, 16s, ...).
+/// Runs until every puller stops or the future is dropped (Ctrl+C in the command).
+pub async fn tail(
+    c: &Clients,
+    pullers: &mut [Puller],
+    start_ms: Option<i64>,
+    sink: &mut dyn Sink,
+) -> Result<(), ObsError> {
+    struct Loop {
+        counter: u32,
+        poll: u64,
+        next: std::time::Instant,
+    }
+    let now = std::time::Instant::now();
+    let mut loops: Vec<Loop> = pullers
+        .iter_mut()
+        .map(|p| {
+            if let Some(s) = start_ms {
+                p.state().latest = s;
+            }
+            Loop {
+                counter: MAX_RETRIES,
+                poll: 1,
+                next: now,
+            }
+        })
+        .collect();
+    loop {
+        let Some(i) = (0..pullers.len())
+            .filter(|&i| loops[i].counter > 0)
+            .min_by_key(|&i| loops[i].next)
+        else {
+            return Ok(());
+        };
+        let wait = loops[i]
+            .next
+            .saturating_duration_since(std::time::Instant::now());
+        if !wait.is_zero() {
+            tokio::time::sleep(wait).await;
+        }
+        let p = &mut pullers[i];
+        let l = &mut loops[i];
+        l.counter -= 1;
+        let from = Some(p.state().latest);
+        let until = match p {
+            Puller::Cw(_) => None,
+            _ => Some(now_ms()),
+        };
+        if let Err(e) = p.load_time_period(c, from, until, sink).await {
+            let throttled = match p {
+                Puller::Cw(_) => e.code() == Some("ThrottlingException"),
+                _ => matches!(e.code(), Some("ThrottlingException" | "ThrottledException")),
+            };
+            if !throttled {
+                return Err(e);
+            }
+            l.poll = if l.poll == 1 { 2 } else { l.poll * l.poll };
+            match p {
+                Puller::Cw(cw) => sink.warn(&format!(
+                    "Throttled by CloudWatch Logs API, consider pulling logs for certain resources. Next poll for resource {} in {} seconds",
+                    cw.group, l.poll
+                )),
+                _ => sink.warn(&format!(
+                    "Throttled by XRay API. Next poll in {} seconds",
+                    l.poll
+                )),
+            }
+        }
+        let st = p.state();
+        if st.had_data {
+            l.counter = MAX_RETRIES;
+            st.latest += 1;
+            st.had_data = false;
+        }
+        l.next = std::time::Instant::now() + std::time::Duration::from_secs(l.poll);
+    }
 }
