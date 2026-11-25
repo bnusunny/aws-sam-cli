@@ -164,6 +164,22 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
     if dict.contains_key("Properties") {
         ctx.sam_resources_mut()[logical_id]["Properties"] = Value::Object(props.clone());
     }
+    // `for name in properties: if not isinstance(name, str)` runs before `setattr`'s
+    // unknown-property check, key by key.
+    if let Some(nsk) = ctx.tctx.non_string_keys {
+        for name in props.keys() {
+            if nsk.contains(&["Resources", logical_id, "Properties", name]) {
+                return Err(Cause::invalid_resource(
+                    logical_id,
+                    &format!("Property names must be strings, got {}.", py_key_repr(name)),
+                )
+                .into());
+            }
+            if !kind.properties.iter().any(|s| s.name == name) {
+                break;
+            }
+        }
+    }
     model::assign_and_validate(
         logical_id,
         kind.resource_type,
@@ -171,4 +187,14 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
         &props,
         &dict,
     )
+}
+
+/// `repr()` of a non-string YAML key, given as sam-template writes it (`json.dumps` form).
+fn py_key_repr(key: &str) -> &str {
+    match key {
+        "true" => "True",
+        "false" => "False",
+        "null" => "None",
+        k => k,
+    }
 }

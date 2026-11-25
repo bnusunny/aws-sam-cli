@@ -210,8 +210,13 @@ fn validate(f: &mut Parsed, ctx: &Ctx<'_>) -> TResult<()> {
                 "'RevisionWeights' does not support top-level intrinsic functions; provide a map of revision IDs to weights (e.g., {\"rev-id\": 100}). Intrinsic functions may be used for individual weight values.",
             );
         }
-        // shortcut: JSON keys are always strings here, so the "keys must be revision ID
-        // strings" check cannot fire until sam-template keeps non-string YAML keys.
+        if let Some(nsk) = ctx.tctx.non_string_keys {
+            if m.keys()
+                .any(|k| nsk.contains(&["Resources", &id, "Properties", "RevisionWeights", k]))
+            {
+                return err(&id, "'RevisionWeights' keys must be revision ID strings.");
+            }
+        }
         for w in m.values() {
             match py_int(w) {
                 None if !is_intrinsic(w) => {
