@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"MD5OfMessageBody\": \"3b7bef57d06c0021d0aafe8f6d587241\",\n  \"MessageId\": \"00000000-0000-0000-0000-000000000001\"\n}",
+  "stderr": "Sending message to SQS queue Queue\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "sqs POST / SendMessage {\"MessageBody\":\"hello sqs\",\"QueueUrl\":\"https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue\"}"
+  ],
+  "service_state": {
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {
+          "messages": [
+            {
+              "MessageBody": "hello sqs",
+              "MessageId": "00000000-0000-0000-0000-000000000001"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

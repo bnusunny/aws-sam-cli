@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote invoke [OPTIONS] [RESOURCE_ID]\nTry 'sam remote invoke -h' for help.\n\nError: Invalid value for '--event-file': 'nope.json': No such file or directory\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

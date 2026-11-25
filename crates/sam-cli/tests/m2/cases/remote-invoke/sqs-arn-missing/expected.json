@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Can't find exact resource information with given arn:aws:sqs:us-east-1:123456789012:Nope. Please provide the correct ARN or --stack-name to resolve the ambiguity.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "sqs POST / GetQueueUrl {\"QueueName\":\"Nope\"}"
+  ]
+}

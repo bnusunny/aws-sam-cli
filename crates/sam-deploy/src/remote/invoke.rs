@@ -6,9 +6,11 @@
 use std::sync::{Arc, Mutex};
 
 use aws_sdk_cloudformation as cfn;
+use aws_sdk_kinesis as kinesis;
 use aws_sdk_lambda as lambda;
 use aws_sdk_schemas as schemas;
 use aws_sdk_sfn as sfn;
+use aws_sdk_sqs as sqs;
 use base64::Engine;
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
@@ -121,6 +123,8 @@ pub struct Remote {
     pub lambda: lambda::Client,
     pub sfn: sfn::Client,
     pub schemas: schemas::Client,
+    pub sqs: sqs::Client,
+    pub kinesis: kinesis::Client,
     capture: Capture,
 }
 
@@ -140,6 +144,16 @@ impl Remote {
                     .build(),
             ),
             schemas: schemas::Client::new(cfg),
+            sqs: sqs::Client::from_conf(
+                sqs::config::Builder::from(cfg)
+                    .interceptor(capture.clone())
+                    .build(),
+            ),
+            kinesis: kinesis::Client::from_conf(
+                kinesis::config::Builder::from(cfg)
+                    .interceptor(capture.clone())
+                    .build(),
+            ),
             capture,
         }
     }
@@ -345,11 +359,15 @@ async fn from_physical_id(r: &Remote, id: &str) -> Result<ResourceSummary> {
         };
         let resource_id = match *ty {
             AWS_KINESIS_STREAM => arn_resource,
-            // shortcut: an SQS ARN needs GetQueueUrl (`get_queue_url_from_arn`); SQS
-            // targets are not ported yet.
-            AWS_SQS_QUEUE => {
-                return err("sam-rs: remote invoke of SQS queues is not implemented yet")
-            }
+            // `get_queue_url_from_arn`
+            AWS_SQS_QUEUE => match r.sqs.get_queue_url().queue_name(&arn_resource).send().await {
+                Ok(o) => o.queue_url().unwrap_or_default().to_owned(),
+                Err(_) => {
+                    return err(format!(
+                        "Can't find exact resource information with given {id}. Please provide the correct ARN or --stack-name to resolve the ambiguity."
+                    ))
+                }
+            },
             _ => id.to_owned(),
         };
         return Ok(ResourceSummary {
@@ -410,11 +428,8 @@ pub async fn run(
     match summary.resource_type.as_str() {
         AWS_LAMBDA_FUNCTION => invoke_lambda(r, summary, input, out).await,
         AWS_STEPFUNCTIONS_STATEMACHINE => start_sfn(r, summary, input, out).await,
-        // shortcut: SQS SendMessage and Kinesis PutRecord executors are not ported yet.
-        AWS_SQS_QUEUE | AWS_KINESIS_STREAM => err(format!(
-            "sam-rs: remote invoke of {} resources is not implemented yet",
-            summary.resource_type
-        )),
+        AWS_SQS_QUEUE => send_sqs(r, summary, input, out).await,
+        AWS_KINESIS_STREAM => put_kinesis(r, summary, input, out).await,
         other => {
             out(Out::Error(format!(
                 "Can't find remote invoke executor instance for resource {} for type {other}",
@@ -790,6 +805,226 @@ async fn start_sfn(
         )));
     }
     Ok(())
+}
+
+/// The awsJson body as botocore's parsed dict (members in `order`) + `ResponseMetadata`.
+fn json_protocol_output(raw: &RawResponse, order: &[&str]) -> Value {
+    let body: Map<String, Value> = serde_json::from_slice(&raw.body).unwrap_or_default();
+    let mut m = Map::new();
+    for k in order {
+        if let Some(v) = body.get(*k) {
+            m.insert((*k).to_owned(), v.clone());
+        }
+    }
+    m.insert("ResponseMetadata".into(), response_metadata(raw));
+    Value::Object(m)
+}
+
+fn unknown_key(params: &IndexMap<String, String>, members: &[&str], skip: [&str; 2]) -> Result<()> {
+    if let Some(bad) = params.keys().find(|k| !members.contains(&k.as_str())) {
+        let valid = members
+            .iter()
+            .filter(|k| !skip.contains(k))
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        return err(format!(
+            "Invalid parameter key provided. Parameter validation failed:\nUnknown parameter in input: \"{bad}\", must be one of: {valid}"
+        ));
+    }
+    Ok(())
+}
+
+const SQS_SEND_MESSAGE_KEYS: [&str; 7] = [
+    "QueueUrl",
+    "MessageBody",
+    "DelaySeconds",
+    "MessageAttributes",
+    "MessageSystemAttributes",
+    "MessageDeduplicationId",
+    "MessageGroupId",
+];
+const SQS_SEND_MESSAGE_OUTPUT: [&str; 5] = [
+    "MD5OfMessageBody",
+    "MD5OfMessageAttributes",
+    "MD5OfMessageSystemAttributes",
+    "MessageId",
+    "SequenceNumber",
+];
+
+/// `SqsSendMessageExecutor`.
+async fn send_sqs(
+    r: &Remote,
+    summary: &ResourceSummary,
+    input: InvokeInput,
+    out: &mut dyn FnMut(Out),
+) -> Result<()> {
+    out(Out::Info(format!(
+        "Sending message to SQS queue {}",
+        summary.logical_id
+    )));
+    let mut params: IndexMap<String, String> = IndexMap::new();
+    for (k, v) in &input.parameters {
+        match k.as_str() {
+            "QueueUrl" => out(Out::Warn(
+                "QueueUrl is defined using the value provided for resource_id argument.".into(),
+            )),
+            "MessageBody" => out(Out::Warn(
+                "MessageBody is defined using the value provided for either --event or --event-file options."
+                    .into(),
+            )),
+            _ => {
+                params.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    unknown_key(&params, &SQS_SEND_MESSAGE_KEYS, ["QueueUrl", "MessageBody"])?;
+    let delay = match params.get("DelaySeconds") {
+        Some(d) => Some(d.trim().parse::<i32>().map_err(|_| {
+            RemoteError(format!(
+                "('Invalid value provided for parameter DelaySeconds', ValueError(\"invalid literal for int() with base 10: '{d}'\"))"
+            ))
+        })?),
+        None => None,
+    };
+    if params.contains_key("MessageAttributes") || params.contains_key("MessageSystemAttributes") {
+        // shortcut: MessageAttributes / MessageSystemAttributes (JSON maps) are not ported.
+        return err("sam-rs: SQS MessageAttributes/MessageSystemAttributes are not supported yet");
+    }
+    let body = match input.payload_file.as_deref().or(input.payload.as_deref()) {
+        Some(p) if !p.is_empty() => p.to_owned(),
+        _ => "{}".to_owned(),
+    };
+    let resp = r
+        .sqs
+        .send_message()
+        .queue_url(&summary.physical_id)
+        .message_body(body)
+        .set_delay_seconds(delay)
+        .set_message_deduplication_id(params.get("MessageDeduplicationId").cloned())
+        .set_message_group_id(params.get("MessageGroupId").cloned())
+        .send()
+        .await
+        .map_err(|e| RemoteError(client_error("SendMessage", &e)))?;
+    let value = if input.output_json {
+        json_protocol_output(&r.last_raw(), &SQS_SEND_MESSAGE_OUTPUT)
+    } else {
+        let mut m = Map::new();
+        m.insert(
+            "MD5OfMessageBody".into(),
+            json!(resp.md5_of_message_body().unwrap_or("")),
+        );
+        m.insert("MessageId".into(), json!(resp.message_id().unwrap_or("")));
+        if let Some(a) = resp.md5_of_message_attributes() {
+            m.insert("MD5OfMessageAttributes".into(), json!(a));
+        }
+        Value::Object(m)
+    };
+    out(Out::Stdout(dumps_indent2(&value)));
+    Ok(())
+}
+
+const KINESIS_PUT_RECORD_KEYS: [&str; 8] = [
+    "StreamName",
+    "Data",
+    "PartitionKey",
+    "ExplicitHashKey",
+    "SequenceNumberForOrdering",
+    "StreamARN",
+    "StreamId",
+    "DryRun",
+];
+
+/// `KinesisPutDataExecutor`.
+async fn put_kinesis(
+    r: &Remote,
+    summary: &ResourceSummary,
+    input: InvokeInput,
+    out: &mut dyn FnMut(Out),
+) -> Result<()> {
+    out(Out::Info(format!(
+        "Putting record to Kinesis data stream {}",
+        summary.logical_id
+    )));
+    let payload = convert_to_json(&input, out);
+    let mut params: IndexMap<String, String> = IndexMap::new();
+    for (k, v) in &input.parameters {
+        match k.as_str() {
+            "StreamName" => out(Out::Warn(
+                "StreamName is defined using the value provided for resource_id argument.".into(),
+            )),
+            "Data" => out(Out::Warn(
+                "Data is defined using the value provided for either --event or --event-file options."
+                    .into(),
+            )),
+            _ => {
+                params.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if !params.contains_key("PartitionKey") {
+        params.insert("PartitionKey".into(), uuid4());
+    }
+    unknown_key(&params, &KINESIS_PUT_RECORD_KEYS, ["StreamName", "Data"])?;
+    if params.contains_key("DryRun") || params.contains_key("StreamId") {
+        // shortcut: DryRun (boolean) / StreamId are not mapped.
+        return err("sam-rs: Kinesis DryRun/StreamId parameters are not supported yet");
+    }
+    let payload = if payload.is_empty() {
+        "{}".to_owned()
+    } else {
+        payload
+    };
+    let resp = r
+        .kinesis
+        .put_record()
+        .stream_name(&summary.physical_id)
+        .data(aws_smithy_types::Blob::new(payload.into_bytes()))
+        .set_partition_key(params.get("PartitionKey").cloned())
+        .set_explicit_hash_key(params.get("ExplicitHashKey").cloned())
+        .set_sequence_number_for_ordering(params.get("SequenceNumberForOrdering").cloned())
+        .set_stream_arn(params.get("StreamARN").cloned())
+        .send()
+        .await
+        .map_err(|e| RemoteError(client_error("PutRecord", &e)))?;
+    let value = if input.output_json {
+        json_protocol_output(
+            &r.last_raw(),
+            &["ShardId", "SequenceNumber", "EncryptionType"],
+        )
+    } else {
+        json!({"ShardId": resp.shard_id(), "SequenceNumber": resp.sequence_number()})
+    };
+    out(Out::Stdout(dumps_indent2(&value)));
+    Ok(())
+}
+
+/// `str(uuid.uuid4())`, from the clock and process id (no RNG crate here).
+fn uuid4() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let mut x =
+        nanos ^ ((std::process::id() as u128) << 64) ^ 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c834;
+    let mut bytes = [0u8; 16];
+    for b in bytes.iter_mut() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *b = (x & 0xff) as u8;
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let h: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 /// `datetime.strftime("%Y-%m-%d %H:%M:%S.%f%z")` of an awsJson epoch timestamp (UTC).

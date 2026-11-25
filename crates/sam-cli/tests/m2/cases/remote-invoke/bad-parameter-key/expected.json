@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:HelloFn\nError: Invalid parameter key provided. Parameter validation failed:\nUnknown parameter in input: \"Foo\", must be one of: InvocationType, LogType, ClientContext, DurableExecutionName, Qualifier, TenantId\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url"
+  ]
+}
