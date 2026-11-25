@@ -1,5 +1,8 @@
 {
   "args": [
     "build"
+  ],
+  "covers": [
+    "error:unsupported-runtime"
   ]
 }

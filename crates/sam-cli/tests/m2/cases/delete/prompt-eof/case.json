@@ -1,0 +1,9 @@
+{
+  "args": [
+    "delete"
+  ],
+  "aws": true,
+  "covers": [
+    "error:prompt-eof"
+  ]
+}

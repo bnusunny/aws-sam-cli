@@ -18,6 +18,21 @@
 //!   `cloudformation.physical.<LogicalId>` physical ids for stack resources.
 //! - `requests`: compare the JSON services' requests (method, path, query, sorted body).
 //! - `state`: JSON services whose end state is compared (`["schemas"]`).
+//! - `env`: extra environment variables for both sides (`AWS_*` refused).
+//! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
+//!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
+//! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
+//! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//!
+//! M2 markers (they decide how a case counts, see [`report`]):
+//! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
+//!   `profile`, `region` and `error` are also derived from the args and the result).
+//! - `gap`: the case exercises a refused mode (`commands::REFUSED_MODES`) or a documented
+//!   known difference (the value says which); it is expected to fail, does not count for
+//!   the core-path reading and blocks the strict one.
+//! - `help`: a `--help` text case, tracked separately (clap renders help, not click).
+//! - `divergence`: an accepted difference (upstream crashes with a traceback); not counted.
+//! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
 //! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
@@ -34,8 +49,11 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
 
+/// `tests/m2/cases` (the author's and the reviewer's cases), or `M2_CASES_DIR`.
 pub fn cases_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/cases")
+    std::env::var_os("M2_CASES_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/cases"))
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +92,89 @@ impl Case {
     pub fn expected_path(&self) -> PathBuf {
         self.dir.join("expected.json")
     }
+    fn marker(&self, k: &str) -> Option<String> {
+        match &self.spec[k] {
+            Value::String(s) => Some(s.clone()),
+            Value::Bool(true) => Some(String::new()),
+            _ => None,
+        }
+    }
+    /// The refused mode this case exercises.
+    pub fn gap(&self) -> Option<String> {
+        self.marker("gap")
+    }
+    pub fn help(&self) -> bool {
+        self.flag("help")
+    }
+    pub fn divergence(&self) -> Option<String> {
+        self.marker("divergence")
+    }
+    pub fn hand_recorded(&self) -> Option<String> {
+        self.marker("hand_recorded")
+    }
+    /// Counts toward a command's reading (not help, not an accepted divergence).
+    pub fn counted(&self) -> bool {
+        !self.help() && self.divergence().is_none()
+    }
+    /// Coverage tags: explicit `covers`, plus `samconfig` (a samconfig file in the input or
+    /// `--config-env`/`--config-file`), `profile`, `region`, and `error` / `success` from the
+    /// recorded exit code.
+    pub fn covers(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.spec["covers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+        let args = self.args();
+        let has = |a: &str| args.iter().any(|x| x == a);
+        let input = self.dir.join("input");
+        if has("--config-env")
+            || has("--config-file")
+            || ["samconfig.toml", "samconfig.yaml", "samconfig.yml"]
+                .iter()
+                .any(|f| input.join(f).exists())
+        {
+            out.push("samconfig".into());
+        }
+        if has("--profile") {
+            out.push("profile".into());
+        }
+        if has("--region") {
+            out.push("region".into());
+        }
+        let code = std::fs::read_to_string(self.expected_path())
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v["exit_code"].as_i64());
+        match code {
+            Some(0) => out.push("success".into()),
+            Some(_) => out.push("error".into()),
+            None => {}
+        }
+        out
+    }
+}
+
+/// `coverage.json`: per command, the coverage tags its case set must hit.
+pub fn required_coverage() -> BTreeMap<String, Vec<String>> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/coverage.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let v: Value = serde_json::from_str(&text).expect("coverage.json parses");
+    v.as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| !k.starts_with('_'))
+        .map(|(k, tags)| {
+            let tags = tags
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.as_str().map(str::to_owned))
+                .collect();
+            (k.clone(), tags)
+        })
+        .collect()
 }
 
 /// Every case, sorted by id. The command is the leaf whose path joined with `-` is the
@@ -150,6 +251,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             f.put_object(b, k, b"m2");
         }
         f.seed(&case.spec["seed"]);
+        if case.flag("sts_fails") {
+            f.fail_sts();
+        }
         Some(f)
     } else {
         None
@@ -161,6 +265,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
             if let Some(f) = &fake {
                 c.args(["--endpoint", &f.endpoint()]);
+            }
+            if let Some(cfg) = case.spec["aws_config"].as_str() {
+                c.arg("--aws-config").arg(cwd.join(cfg));
             }
             c.arg("--");
             c.env_clear();
@@ -175,12 +282,19 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             c.env("AWS_ACCESS_KEY_ID", "testing");
             c.env("AWS_SECRET_ACCESS_KEY", "testing");
             c.env("AWS_DEFAULT_REGION", "us-east-1");
-            c.env("AWS_CONFIG_FILE", "/dev/null");
+            match case.spec["aws_config"].as_str() {
+                Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
+                None => c.env("AWS_CONFIG_FILE", "/dev/null"),
+            };
             c.env("AWS_SHARED_CREDENTIALS_FILE", "/dev/null");
             c.env("AWS_EC2_METADATA_DISABLED", "true");
-            if let Some(f) = &fake {
-                c.env("AWS_ENDPOINT_URL", f.endpoint());
-            }
+            // Every AWS call goes to the fake; a case without one gets a closed loopback
+            // port, so a stray call (STS for AccountId) fails fast like Python's in the
+            // netns, and never reaches real AWS.
+            match &fake {
+                Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
+                None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
+            };
             c
         }
     };
@@ -191,6 +305,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     cmd.env("LANG", "C.UTF-8");
     cmd.env("SAM_CLI_TELEMETRY", "0");
     cmd.env("SAM_CLI_POLL_DELAY", "0.1");
+    // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
+    // set only by the harness and sam_oracle.py.
+    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
+        if k.starts_with("AWS_") {
+            return Err(format!("case env may not set {k}"));
+        }
+        cmd.env(k, v.as_str().unwrap_or(""));
+    }
     for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
         if let Ok(v) = std::env::var(k) {
             cmd.env(k, v);
@@ -244,6 +366,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 m.insert(s.to_owned(), f.service_state(s));
             }
             result["service_state"] = Value::Object(m);
+        }
+        if case.flag("aws_access_keys") {
+            result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
     }
     Ok(result)
@@ -318,8 +443,19 @@ pub fn diff(expected: &Value, actual: &Value) -> Vec<String> {
                     let (el, al): (Vec<&str>, Vec<&str>) =
                         (es.lines().collect(), as_.lines().collect());
                     let i = el.iter().zip(&al).take_while(|(x, y)| x == y).count();
-                    out.push(format!("    expected[{i}]: {:?}", el.get(i)));
-                    out.push(format!("    actual  [{i}]: {:?}", al.get(i)));
+                    if el.len() == al.len() && i == el.len() {
+                        // Same lines: the difference is in line endings / the trailing newline.
+                        let tail = |s: &str| {
+                            let mut t: Vec<char> = s.chars().rev().take(40).collect();
+                            t.reverse();
+                            format!("{:?}", t.into_iter().collect::<String>())
+                        };
+                        out.push(format!("    expected tail: {}", tail(es)));
+                        out.push(format!("    actual   tail: {}", tail(as_)));
+                    } else {
+                        out.push(format!("    expected[{i}]: {:?}", el.get(i)));
+                        out.push(format!("    actual  [{i}]: {:?}", al.get(i)));
+                    }
                 }
                 _ => out.push(format!("{k}: expected {e} got {a}")),
             }
@@ -367,52 +503,156 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
     }
 }
 
-/// The M2 report: per command, its cases, and `COMMANDS WORKING n / 37`. A command works
-/// when it is implemented, has at least one case, and every case passed (none skipped).
-pub fn report(leaves: &[(String, bool)], results: &[(Case, Outcome)]) -> (String, usize) {
+/// One leaf command, as the M2 report sees it.
+pub struct Leaf {
+    /// `local invoke`.
+    pub name: String,
+    /// Has a real body (`commands::IMPLEMENTED`).
+    pub implemented: bool,
+    /// Every upstream option parses with the same names, type and default (flag parity).
+    pub flags_ok: bool,
+    /// Upstream options / input modes it refuses (`commands::REFUSED_MODES`).
+    pub refused: Vec<String>,
+}
+
+/// Both M2 readings and the report text.
+pub struct Reading {
+    pub text: String,
+    /// `COMMANDS WORKING (strict)`.
+    pub strict: usize,
+    /// `COMMANDS CORE PATH`.
+    pub core: usize,
+}
+
+/// Whether a case's outcome is what its markers say: unmarked cases must pass; `gap`,
+/// `help` and `divergence` cases are expected to fail (a passing one has a stale marker).
+pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
+    let marked = case.gap().is_some() || case.help() || case.divergence().is_some();
+    match (outcome, marked) {
+        (Outcome::Pass, false) | (Outcome::Fail(_), true) => Ok(()),
+        (Outcome::Pass, true) => Err(format!(
+            "{}: passes but is marked gap/help/divergence; remove the marker",
+            case.id
+        )),
+        (Outcome::Fail(d), false) => Err(format!("{}:\n  {}", case.id, d.join("\n  "))),
+        (Outcome::Skip(why), _) => Err(format!("{}: skipped: {why}", case.id)),
+    }
+}
+
+/// The M2 report (review r6/cli-wave1 §1.4).
+///
+/// A command is **WORKING (strict)** when (a) every upstream option parses (`flags_ok`),
+/// (b) it refuses or ignores no upstream option or input mode (`refused` is empty), (c) its
+/// case set covers every tag `coverage.json` requires (each documented mode's success path,
+/// samconfig, `--profile`/`--region`, the main error paths) with no hand-recorded case
+/// lacking a re-record plan, and (d) every counted case passes, none skipped.
+///
+/// **CORE PATH** is the earlier reading: implemented, and every counted case that does not
+/// exercise a refused mode passes (at least one, none skipped).
+///
+/// `--help` cases and accepted divergences (upstream tracebacks) do not count; help is
+/// reported on its own line.
+pub fn report(
+    leaves: &[Leaf],
+    results: &[(Case, Outcome)],
+    coverage: &BTreeMap<String, Vec<String>>,
+) -> Reading {
     let mut by_cmd: BTreeMap<&str, Vec<&(Case, Outcome)>> = BTreeMap::new();
     for r in results {
         by_cmd.entry(r.0.command.as_str()).or_default().push(r);
     }
     let mut text = String::new();
-    let mut working = 0;
-    for (name, implemented) in leaves {
-        let rs = by_cmd.get(name.as_str()).cloned().unwrap_or_default();
-        let pass = rs.iter().filter(|r| r.1 == Outcome::Pass).count();
-        let skip = rs
+    let (mut strict, mut core) = (0, 0);
+    let (mut help_pass, mut help_total) = (0, 0);
+    for leaf in leaves {
+        let rs = by_cmd.get(leaf.name.as_str()).cloned().unwrap_or_default();
+        for r in rs.iter().filter(|r| r.0.help()) {
+            help_total += 1;
+            help_pass += usize::from(r.1 == Outcome::Pass);
+        }
+        let counted: Vec<_> = rs.iter().filter(|r| r.0.counted()).collect();
+        let core_cases: Vec<_> = counted.iter().filter(|r| r.0.gap().is_none()).collect();
+        let pass = counted.iter().filter(|r| r.1 == Outcome::Pass).count();
+        let skip = counted
             .iter()
             .filter(|r| matches!(r.1, Outcome::Skip(_)))
             .count();
-        let ok = *implemented && !rs.is_empty() && pass == rs.len();
-        if ok {
-            working += 1;
-        }
-        let status = if ok {
+        let core_ok = leaf.implemented
+            && !core_cases.is_empty()
+            && core_cases.iter().all(|r| r.1 == Outcome::Pass);
+        let covered: std::collections::BTreeSet<String> =
+            counted.iter().flat_map(|r| r.0.covers()).collect();
+        let required = coverage.get(&leaf.name).cloned().unwrap_or_default();
+        let missing: Vec<&String> = required.iter().filter(|t| !covered.contains(*t)).collect();
+        let unplanned: Vec<&str> = counted
+            .iter()
+            .filter(|r| r.0.hand_recorded().is_some_and(|p| p.trim().is_empty()))
+            .map(|r| r.0.id.as_str())
+            .collect();
+        let strict_ok = core_ok
+            && leaf.flags_ok
+            && leaf.refused.is_empty()
+            && !required.is_empty()
+            && missing.is_empty()
+            && unplanned.is_empty()
+            && pass == counted.len();
+        strict += usize::from(strict_ok);
+        core += usize::from(core_ok);
+        let status = if strict_ok {
             "WORKING"
-        } else if !implemented {
+        } else if core_ok {
+            "CORE PATH"
+        } else if !leaf.implemented {
             "not implemented"
-        } else if rs.is_empty() {
+        } else if counted.is_empty() {
             "no cases"
-        } else if skip > 0 && pass + skip == rs.len() {
+        } else if skip > 0 && pass + skip == counted.len() {
             "skipped"
         } else {
             "FAILING"
         };
         text.push_str(&format!(
-            "  sam {name:<28} {status:<16} cases {pass}/{}{}\n",
-            rs.len(),
+            "  sam {:<28} {status:<16} cases {pass}/{}{}\n",
+            leaf.name,
+            counted.len(),
             if skip > 0 {
                 format!(" ({skip} skipped)")
             } else {
                 String::new()
             }
         ));
+        if !leaf.implemented {
+            continue;
+        }
+        if !leaf.flags_ok {
+            text.push_str("      NOT STRICT: flag parity incomplete (m2_parity)\n");
+        }
+        for m in &leaf.refused {
+            text.push_str(&format!("      REFUSED {m}\n"));
+        }
+        if !missing.is_empty() {
+            let m: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
+            text.push_str(&format!("      UNCOVERED {}\n", m.join(", ")));
+        }
+        for id in &unplanned {
+            text.push_str(&format!(
+                "      HAND-RECORDED without a re-record plan: {id}\n"
+            ));
+        }
         for r in &rs {
-            match &r.1 {
-                Outcome::Pass => {}
-                Outcome::Skip(why) => text.push_str(&format!("      SKIP {}: {why}\n", r.0.id)),
-                Outcome::Fail(d) => {
-                    text.push_str(&format!("      FAIL {}\n", r.0.id));
+            let id = &r.0.id;
+            match (&r.1, r.0.gap(), r.0.divergence(), r.0.help()) {
+                (Outcome::Pass, ..) => {}
+                (_, _, _, true) => {}
+                (Outcome::Fail(_), Some(g), ..) => {
+                    text.push_str(&format!("      GAP  {id} ({g})\n"))
+                }
+                (Outcome::Fail(_), None, Some(d), _) => {
+                    text.push_str(&format!("      DIVERGES (accepted) {id}: {d}\n"))
+                }
+                (Outcome::Skip(why), ..) => text.push_str(&format!("      SKIP {id}: {why}\n")),
+                (Outcome::Fail(d), None, None, _) => {
+                    text.push_str(&format!("      FAIL {id}\n"));
                     for l in d {
                         text.push_str(&format!("        {l}\n"));
                     }
@@ -420,6 +660,31 @@ pub fn report(leaves: &[(String, bool)], results: &[(Case, Outcome)]) -> (String
             }
         }
     }
-    text.push_str(&format!("COMMANDS WORKING {working} / {}\n", leaves.len()));
-    (text, working)
+    let root: Vec<_> = results.iter().filter(|r| r.0.command == "root").collect();
+    if !root.is_empty() {
+        let p = root.iter().filter(|r| r.1 == Outcome::Pass).count();
+        let failing: Vec<&str> = root
+            .iter()
+            .filter(|r| r.1 != Outcome::Pass)
+            .map(|r| r.0.id.as_str())
+            .collect();
+        text.push_str(&format!(
+            "  sam (root, not a command)          cases {p}/{}{}\n",
+            root.len(),
+            if failing.is_empty() {
+                String::new()
+            } else {
+                format!(" (not passing: {})", failing.join(", "))
+            }
+        ));
+    }
+    text.push_str(&format!(
+        "HELP TEXT {help_pass} / {help_total} cases (tracked separately: clap renders --help)\n"
+    ));
+    text.push_str(&format!(
+        "COMMANDS WORKING (strict) {strict} / {}\n",
+        leaves.len()
+    ));
+    text.push_str(&format!("COMMANDS CORE PATH {core} / {}\n", leaves.len()));
+    Reading { text, strict, core }
 }

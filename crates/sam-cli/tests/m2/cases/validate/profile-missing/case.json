@@ -1,0 +1,10 @@
+{
+  "args": [
+    "validate",
+    "--profile",
+    "nope"
+  ],
+  "covers": [
+    "error:profile-missing"
+  ]
+}

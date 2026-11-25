@@ -28,6 +28,10 @@ args = sys.argv[1:]
 if args[:1] == ["--endpoint"]:
     os.environ["AWS_ENDPOINT_URL"] = args[1]
     args = args[2:]
+# A case's own AWS config file (profiles for --profile cases), inside the case work dir.
+if args[:1] == ["--aws-config"]:
+    os.environ["AWS_CONFIG_FILE"] = args[1]
+    args = args[2:]
 if args[:1] == ["--"]:
     args = args[1:]
 

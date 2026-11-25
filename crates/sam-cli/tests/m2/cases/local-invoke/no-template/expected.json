@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "No current session found, using default AWS::AccountId\nError: Template file not found at <CASE>/template.yml\n"
+}

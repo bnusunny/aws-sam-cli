@@ -13,5 +13,8 @@
     "--tags",
     "team=m2 env=test"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:overrides-tags"
+  ]
 }

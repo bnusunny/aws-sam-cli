@@ -1,0 +1,13 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "b",
+    "-t",
+    "nope.yaml"
+  ],
+  "aws": true,
+  "covers": [
+    "error:missing-template"
+  ]
+}

@@ -64,9 +64,28 @@ pub fn fnmatch(name: &str, pattern: &str) -> bool {
 /// `os.listdir` keeping names as raw `OsString`s (Python round-trips non-UTF-8 names through
 /// surrogateescape), in directory order. Use this wherever a name is joined back into a path.
 pub fn listdir_os(path: &Path) -> io::Result<Vec<OsString>> {
-    fs::read_dir(path)?
+    fs::read_dir(path)
+        .map_err(|e| py_os_error(e, path))?
         .map(|e| e.map(|e| e.file_name()))
         .collect()
+}
+
+/// An OS error worded as Python's `OSError` str: `[Errno 2] No such file or directory: '<path>'`.
+pub fn py_os_error(e: io::Error, path: &Path) -> io::Error {
+    let Some(code) = e.raw_os_error() else {
+        return e;
+    };
+    let text = e.to_string();
+    let strerror = text
+        .strip_suffix(&format!(" (os error {code})"))
+        .unwrap_or(&text);
+    io::Error::new(
+        e.kind(),
+        format!(
+            "[Errno {code}] {strerror}: {}",
+            py_str_repr(&path.display().to_string())
+        ),
+    )
 }
 
 /// `os.listdir` as UTF-8-lossy names, in directory order.
@@ -94,9 +113,20 @@ pub fn copy2(src: &Path, dst: &Path) -> io::Result<()> {
     } else {
         dst.to_path_buf()
     };
-    fs::copy(src, &dst)?;
+    // `shutil.copyfile` opens the source first, then the destination: the error names that file.
+    fs::File::open(src).map_err(|e| py_os_error(e, src))?;
+    fs::copy(src, &dst).map_err(|e| py_os_error(e, &dst))?;
     copystat(src, &dst);
     Ok(())
+}
+
+/// `str(OSError)` from `subprocess.Popen(argv, cwd=cwd)` failing: CPython names `cwd` when the
+/// child's `chdir` failed, else the program as given (`args[0]`).
+pub fn py_spawn_error(e: io::Error, program: &Path, cwd: Option<&Path>) -> io::Error {
+    match cwd {
+        Some(c) if !c.is_dir() => py_os_error(e, c),
+        _ => py_os_error(e, program),
+    }
 }
 
 /// `shutil.copystat`, best effort (upstream swallows the error for directories).
@@ -119,7 +149,7 @@ pub fn remove_path(p: &Path) -> io::Result<()> {
     }
 }
 
-fn materialize_symlinked_destination(destination: &Path) -> io::Result<()> {
+pub(crate) fn materialize_symlinked_destination(destination: &Path) -> io::Result<()> {
     if !is_symlink(destination) {
         return Ok(());
     }
@@ -498,6 +528,52 @@ pub fn py_str_repr(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// F7 (review r4): the texts CPython 3.x gives for these failures (checked with `python3 -I`).
+    #[test]
+    fn spawn_and_copy_errors_read_like_python_oserror() {
+        use std::path::Path;
+        use std::process::Command;
+        let spawn = |prog: &str, cwd: &str| {
+            let e = Command::new(prog).current_dir(cwd).spawn().unwrap_err();
+            super::py_spawn_error(e, Path::new(prog), Some(Path::new(cwd))).to_string()
+        };
+        assert_eq!(
+            spawn("make", "/nonexist-wd"),
+            "[Errno 2] No such file or directory: '/nonexist-wd'"
+        );
+        assert_eq!(
+            spawn("/nonexist/make", "/"),
+            "[Errno 2] No such file or directory: '/nonexist/make'"
+        );
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("src");
+        std::fs::write(&src, "x").unwrap();
+        let missing = t.path().join("missing");
+        let e = super::copy2(&missing, &t.path().join("d")).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            format!(
+                "[Errno 2] No such file or directory: '{}'",
+                missing.display()
+            )
+        );
+        let dst = t.path().join("nodir/x");
+        let e = super::copy2(&src, &dst).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            format!("[Errno 2] No such file or directory: '{}'", dst.display())
+        );
+    }
+
+    #[test]
+    fn listdir_errors_read_like_python_oserror() {
+        let e = super::listdir_os(std::path::Path::new("/no/such/dir")).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "[Errno 2] No such file or directory: '/no/such/dir'"
+        );
+    }
+
     use super::*;
 
     #[test]

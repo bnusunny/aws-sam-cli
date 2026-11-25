@@ -11,5 +11,8 @@
   ],
   "files": [
     "out/template.yaml"
+  ],
+  "covers": [
+    "mode:build-dir"
   ]
 }

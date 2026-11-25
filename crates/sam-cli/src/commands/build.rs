@@ -180,6 +180,111 @@ fn workflow_config(
     }
 }
 
+/// `get_layer_subfolder(build_workflow)`: where a layer's artifacts go inside its build dir.
+fn layer_subfolder(build_method: &str) -> Result<&'static str, String> {
+    Ok(match build_method {
+        m if m.starts_with("python3.") && by_runtime(m).is_some() => "python",
+        "python-uv" => "python",
+        "nodejs8.10" => "nodejs",
+        m if m.starts_with("nodejs") && by_runtime(m).is_some() => "nodejs",
+        "ruby3.2" | "ruby3.3" | "ruby3.4" | "ruby4.0" => "ruby/lib",
+        "java8.al2" | "java8.al2023" | "java11" | "java11.al2023" | "java17" | "java17.al2023"
+        | "java21" | "java25" => "java",
+        "dotnet6" | "dotnet8" | "dotnet10" => "dotnet",
+        // The user is responsible for creating the subfolder.
+        "makefile" => "",
+        other => return Err(format!("'{other}' runtime is not supported for layers")),
+    })
+}
+
+/// A root-stack layer (`SamLayerProvider._extract_layers` + `LayerVersion`).
+struct Layer {
+    name: String,
+    codeuri: String,
+    build_method: Option<String>,
+    compatible_runtimes: Option<Vec<String>>,
+    compatible_architectures: Option<Vec<String>>,
+    build_architecture: String,
+    metadata: Option<Value>,
+    skip_build: bool,
+}
+
+impl Layer {
+    /// `BuildContext.is_layer_buildable`.
+    fn is_buildable(&self) -> bool {
+        self.build_method.as_deref().is_some_and(|m| !m.is_empty())
+            && !self.codeuri.ends_with(".zip")
+            && !self.skip_build
+    }
+}
+
+fn str_list(v: Option<&Value>) -> Option<Vec<String>> {
+    v.and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect()
+    })
+}
+
+fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
+    let Some(stack) = provider.stacks.iter().find(|s| s.is_root()) else {
+        return Vec::new();
+    };
+    let resources = stack.resources();
+    let mut out = Vec::new();
+    for (name, r) in &resources {
+        let ty = r.get("Type").and_then(Value::as_str).unwrap_or("");
+        let key = match ty {
+            providers::AWS_SERVERLESS_LAYERVERSION => "ContentUri",
+            providers::AWS_LAMBDA_LAYERVERSION => "Content",
+            _ => continue,
+        };
+        let props = r.get("Properties").and_then(Value::as_object);
+        let code = props.and_then(|p| p.get(key));
+        let is_s3 = match code {
+            Some(Value::String(s)) => s.starts_with("s3://"),
+            Some(Value::Object(m)) => m.contains_key("S3Bucket") || m.contains_key("Bucket"),
+            _ => false,
+        };
+        if is_s3 {
+            continue;
+        }
+        let raw = code.and_then(Value::as_str).unwrap_or(".");
+        let metadata = r.get("Metadata").filter(|m| m.is_object()).cloned();
+        let meta = |k: &str| metadata.as_ref().and_then(|m| m.get(k));
+        out.push(Layer {
+            name: name.clone(),
+            codeuri: providers::normalize_resource_path(&stack.location, raw),
+            build_method: meta("BuildMethod")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            compatible_runtimes: str_list(props.and_then(|p| p.get("CompatibleRuntimes"))),
+            compatible_architectures: str_list(
+                props.and_then(|p| p.get("CompatibleArchitectures")),
+            ),
+            build_architecture: meta("BuildArchitecture")
+                .and_then(Value::as_str)
+                .unwrap_or("x86_64")
+                .to_owned(),
+            skip_build: meta("SkipBuild").is_some_and(truthy),
+            metadata,
+        });
+    }
+    out
+}
+
+/// Python truthiness of a JSON value.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
 /// One `FunctionBuildDefinition`: functions that share a build.
 struct Definition<'a> {
     codeuri: PathBuf,
@@ -229,6 +334,15 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     )
     .map_err(|e| CmdError::Sam(e.into()))?;
     let provider = FunctionProvider::new(stacks).map_err(|e| CmdError::Sam(e.into()))?;
+    // shortcut: local child stacks are not built yet (upstream builds them and rewrites
+    // Location/TemplateURL); refuse rather than write a half-built template. Remote ones
+    // (s3/https) are not built upstream either and stay untouched.
+    if provider.stacks.iter().any(|s| !s.is_root()) {
+        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+            "sam build for nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)"
+                .into(),
+        )));
+    }
     let excludes: Vec<String> = inv
         .get("exclude")
         .as_array()
@@ -247,18 +361,42 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .iter()
         .filter(|f| f.stack_path.is_empty())
         .collect();
-    let selected: Vec<&Function> = match &resource {
+    let all_layers = root_layers(&provider);
+    let (selected, selected_layers): (Vec<&Function>, Vec<&Layer>) = match &resource {
         Some(id) => {
             let f: Vec<&Function> = root_functions
                 .iter()
                 .copied()
                 .filter(|f| &f.name == id || &f.full_path() == id || &f.functionname == id)
                 .collect();
-            if f.is_empty() {
+            if !f.is_empty() {
+                // `_collect_single_function_and_dependent_layers`.
+                let refs: Vec<&str> = f
+                    .iter()
+                    .flat_map(|f| f.layers.iter())
+                    .filter(|l| l.is_defined_within_template())
+                    .map(|l| l.arn.as_str())
+                    .collect();
+                let ls = all_layers
+                    .iter()
+                    .filter(|l| refs.contains(&l.name.as_str()) && l.is_buildable())
+                    .collect();
+                (f, ls)
+            } else if let Some(l) = all_layers.iter().find(|l| &l.name == id) {
+                // `_collect_single_buildable_layer`.
+                // shortcut: upstream also logs `Layer <function provider repr> is missing
+                // BuildMethod Metadata.` (an object repr), which is not reproduced.
+                if l.build_method.is_none() {
+                    return fail(json_output, format!("Build method missing in layer {id}."));
+                }
+                (Vec::new(), vec![l])
+            } else {
                 let names: Vec<String> = root_functions
                     .iter()
                     .filter(|f| f.inlinecode.is_none())
-                    .map(|f| sam_translator::pyrepr::repr_str(&f.name))
+                    .map(|f| f.name.as_str())
+                    .chain(all_layers.iter().map(|l| l.name.as_str()))
+                    .map(sam_translator::pyrepr::repr_str)
                     .collect();
                 tracing::info!(
                     "{id} not found. Possible options in your template: [{}]",
@@ -269,13 +407,18 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                     format!("Unable to find a function, layer, or MicroVM image with name '{id}'"),
                 );
             }
-            f
         }
-        None => root_functions
-            .iter()
-            .copied()
-            .filter(|f| !excludes.contains(&f.name) && is_buildable(f))
-            .collect(),
+        None => (
+            root_functions
+                .iter()
+                .copied()
+                .filter(|f| !excludes.contains(&f.name) && is_buildable(f))
+                .collect(),
+            all_layers
+                .iter()
+                .filter(|l| !excludes.contains(&l.name) && l.is_buildable())
+                .collect(),
+        ),
     };
     if selected.iter().any(|f| f.packagetype == "Image") {
         return Err(CmdError::Sam(sam_common::Error::NotImplemented(
@@ -316,6 +459,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
 
     let mut artifacts: BTreeMap<String, PathBuf> = BTreeMap::new();
+    // `DefaultBuildStrategy.build`: layers first, then functions.
+    for l in &selected_layers {
+        if let Err(msg) = build_layer(inv, l, &build_dir, &base_dir, &mut artifacts) {
+            return fail(json_output, msg);
+        }
+    }
     for d in &defs {
         if let Err(msg) = build_definition(inv, d, &build_dir, &base_dir, &mut artifacts) {
             return fail(json_output, msg);
@@ -324,15 +473,20 @@ pub async fn run(inv: &Invocation) -> CmdResult {
 
     let out_template = build_dir.join("template.yaml");
     write_template(&template, &out_template, &artifacts)?;
-    write_build_toml(&build_dir, &defs)?;
+    write_build_toml(&build_dir, &defs, &selected_layers)?;
 
     if json_output {
         let resources: Vec<Value> = selected
             .iter()
             .map(|f| {
                 json!({"resource_id": f.full_path(), "type": "function",
+                    "package_type": f.packagetype,
                     "runtime": f.runtime, "architecture": f.architecture().unwrap_or_default()})
             })
+            .chain(selected_layers.iter().map(|l| {
+                json!({"resource_id": l.name, "type": "layer",
+                    "compatible_runtimes": l.compatible_runtimes})
+            }))
             .collect();
         println!(
             "{}",
@@ -472,36 +626,28 @@ fn build_definition(
     let config = workflow_config(d.runtime.as_deref(), &d.codeuri, base_dir, specified)?;
     let first = d.functions[0];
     let artifacts_dir = build_dir.join(&first.function_id);
-    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let manifest = match inv.str("manifest") {
-        Some(m) => common::abspath(Path::new(m)),
-        None => d.codeuri.join(config.manifest_name.unwrap_or_default()),
-    };
-    let mut params = BuildParams::new(&d.codeuri, &artifacts_dir, scratch.path(), manifest);
     // `specified_workflow` names the runtime for `custom` / build-method builds.
-    params.runtime = match (d.runtime.as_deref(), specified) {
+    let runtime = match (d.runtime.as_deref(), specified) {
         (Some("custom") | None, Some(s)) if by_runtime(s).is_some() => Some(s.to_owned()),
         (rt, _) => rt.map(str::to_owned),
     };
-    params.architecture = d.architecture.clone();
-    params.options = build_options(
+    let options = build_options(
         &first.name,
         config,
         d.handler.as_deref(),
         d.metadata.as_ref(),
     );
-    params.mode = std::env::var("SAM_BUILD_MODE")
-        .ok()
-        .filter(|m| m == "debug");
-    if config.search_code_dirs {
-        params.executable_search_paths = Some(vec![d.codeuri.clone(), base_dir.to_path_buf()]);
-    }
-    if inv.flag("build_in_source") {
-        params.build_in_source = Some(true);
-    }
-    let builder = LambdaBuilder::new(config.language, config.dependency_manager, None)
-        .map_err(|e| e.to_string())?;
-    builder.build(params).map_err(|e| e.to_string())?;
+    run_builder(
+        inv,
+        config,
+        &d.codeuri,
+        &artifacts_dir,
+        base_dir,
+        runtime,
+        &d.architecture,
+        options,
+        false,
+    )?;
     for f in &d.functions {
         let dest = build_dir.join(&f.function_id);
         if dest != artifacts_dir {
@@ -512,6 +658,125 @@ fn build_definition(
     Ok(())
 }
 
+/// `DefaultBuildStrategy._do_build_single_layer_definition` + `ApplicationBuilder._build_layer`
+/// (in process).
+fn build_layer(
+    inv: &Invocation,
+    l: &Layer,
+    build_dir: &Path,
+    base_dir: &Path,
+    artifacts: &mut BTreeMap<String, PathBuf>,
+) -> Result<(), String> {
+    tracing::info!("Building layer '{}'", l.name);
+    let build_method = l.build_method.as_deref().ok_or_else(|| {
+        format!(
+            "Layer {} cannot be build without BuildMethod. Please provide BuildMethod in Metadata.",
+            l.name
+        )
+    })?;
+    if build_method == "makefile" && !["x86_64", "arm64"].contains(&l.build_architecture.as_str()) {
+        tracing::warn!(
+            "WARNING: `{}` in Layer `{}` is not a valid architecture.",
+            l.build_architecture,
+            l.name
+        );
+    }
+    let compatible = l
+        .compatible_architectures
+        .clone()
+        .unwrap_or_else(|| vec!["x86_64".into()]);
+    if !compatible.contains(&l.build_architecture) {
+        tracing::warn!(
+            "WARNING: Layer '{}' has BuildArchitecture {}, which is not listed in CompatibleArchitectures",
+            l.name,
+            l.build_architecture
+        );
+    }
+    let artifact_dir = build_dir.join(&l.name);
+    let code_dir = resolve_codeuri(base_dir, &l.codeuri);
+    let config = workflow_config(None, &code_dir, base_dir, Some(build_method))?;
+    let subfolder = layer_subfolder(build_method)?;
+    let mut runtime = build_method.to_owned();
+    if build_method == "python-uv" {
+        // uv needs a Python runtime to pick the target version.
+        runtime = l
+            .compatible_runtimes
+            .as_ref()
+            .and_then(|r| r.first())
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "Layer '{}' with BuildMethod python-uv requires CompatibleRuntimes",
+                    l.name
+                )
+            })?;
+    }
+    // Only uv layers take dependency-manager-specific options; esbuild options never apply.
+    let options = build_options_for(
+        &l.name,
+        config,
+        None,
+        l.metadata.as_ref(),
+        config.dependency_manager == Some("uv"),
+    );
+    let artifact_subdir = if subfolder.is_empty() {
+        artifact_dir.clone()
+    } else {
+        artifact_dir.join(subfolder)
+    };
+    run_builder(
+        inv,
+        config,
+        &code_dir,
+        &artifact_subdir,
+        base_dir,
+        Some(runtime),
+        &l.build_architecture,
+        options,
+        true,
+    )?;
+    artifacts.insert(l.name.clone(), artifact_dir);
+    Ok(())
+}
+
+/// `ApplicationBuilder._build_function_in_process`.
+#[allow(clippy::too_many_arguments)]
+fn run_builder(
+    inv: &Invocation,
+    config: Config,
+    code_dir: &Path,
+    artifacts_dir: &Path,
+    base_dir: &Path,
+    runtime: Option<String>,
+    architecture: &str,
+    options: Option<Map<String, Value>>,
+    is_building_layer: bool,
+) -> Result<(), String> {
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let manifest = match inv.str("manifest") {
+        Some(m) => common::abspath(Path::new(m)),
+        None => code_dir.join(config.manifest_name.unwrap_or_default()),
+    };
+    let mut params = BuildParams::new(code_dir, artifacts_dir, scratch.path(), manifest);
+    params.runtime = runtime;
+    params.architecture = architecture.to_owned();
+    params.options = options;
+    params.is_building_layer = is_building_layer;
+    params.mode = std::env::var("SAM_BUILD_MODE")
+        .ok()
+        .filter(|m| m == "debug");
+    if config.search_code_dirs {
+        params.executable_search_paths = Some(vec![code_dir.to_path_buf(), base_dir.to_path_buf()]);
+    }
+    // click's `--build-in-source/--no-build-in-source` flag always passes a bool (False when
+    // absent), so workflows that build in source by default warn about the False value.
+    params.build_in_source = Some(inv.flag("build_in_source"));
+    let builder = LambdaBuilder::new(config.language, config.dependency_manager, None)
+        .map_err(|e| e.to_string())?;
+    builder.build(params).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// `ApplicationBuilder._get_build_options` (go, provided, nodejs, esbuild, rust, python).
 fn build_options(
     function_name: &str,
@@ -519,12 +784,27 @@ fn build_options(
     handler: Option<&str>,
     metadata: Option<&Value>,
 ) -> Option<Map<String, Value>> {
+    build_options_for(function_name, config, handler, metadata, true)
+}
+
+/// `_get_build_options`; `pass_dependency_manager` is false for non-uv layers, which upstream
+/// calls with `dependency_manager=None`.
+fn build_options_for(
+    function_name: &str,
+    config: Config,
+    handler: Option<&str>,
+    metadata: Option<&Value>,
+    pass_dependency_manager: bool,
+) -> Option<Map<String, Value>> {
     let props = metadata
         .and_then(|m| m.get("BuildProperties"))
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    if config.dependency_manager == Some("npm-esbuild") && metadata.is_some() {
+    if pass_dependency_manager
+        && config.dependency_manager == Some("npm-esbuild")
+        && metadata.is_some()
+    {
         let mut out: Map<String, Value> = props
             .iter()
             .map(|(k, v)| (snake_case(k), v.clone()))
@@ -582,46 +862,374 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The original template, metadata-normalized (`SamResourceId` on every resource), with
-/// each built function's `CodeUri` pointing at its artifact dir relative to the output.
+/// `ApplicationBuilder.update_template` then `move_template`: each built resource gets the
+/// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
+/// relative to the original template dir; then every local path in the template is rebased
+/// from the template dir to the output dir (`_update_relative_paths`).
 fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
     let mut doc = providers::load_template(template).map_err(|e| CmdError::Sam(e.into()))?;
+    let original_dir = template
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(common::cwd);
+    let original_dir = original_dir.canonicalize().unwrap_or(original_dir);
     let out_dir = out.parent().unwrap_or(Path::new("."));
+
+    // `stack.resources`: the template run through `ResourceMetadataNormalizer.normalize`. The
+    // intrinsic resolver rebuilds every mapping as a plain dict, so the cloned metadata is
+    // dumped with sorted keys (`yaml.dump(sort_keys=True)` for non-OrderedDicts).
+    let mut normalized = doc.as_object().cloned().unwrap_or_default();
+    sam_deploy::exporter::normalize(
+        &mut normalized,
+        false,
+        &common::cwd().display().to_string(),
+        &sam_deploy::console::Console::capture(Vec::new()),
+    );
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (id, r) in resources.iter_mut() {
-            if id.starts_with("Fn::ForEach::") {
+            let Some(dir) = artifacts.get(id) else {
+                // Not built (or a nested stack): no path to update, metadata untouched.
                 continue;
-            }
-            let Some(r) = r.as_object_mut() else { continue };
-            let mut meta = match r.get("Metadata") {
-                Some(Value::Object(m)) => m.clone(),
-                _ => Map::new(),
             };
-            if !meta.contains_key("SamResourceId") {
-                meta.insert("SamResourceId".into(), Value::String(id.clone()));
+            let Some(r) = r.as_object_mut() else { continue };
+            if let Some(meta) = normalized
+                .get("Resources")
+                .and_then(|rs| rs.get(id))
+                .and_then(|n| n.get("Metadata"))
+                .filter(|m| truthy(m))
+            {
+                r.insert("Metadata".into(), sorted_keys(meta));
             }
-            r.insert("Metadata".into(), Value::Object(meta));
-            if let Some(dir) = artifacts.get(id) {
-                let key = match r.get("Type").and_then(Value::as_str) {
-                    Some("AWS::Lambda::Function") => "Code",
-                    _ => "CodeUri",
-                };
-                let props = r
-                    .entry("Properties")
-                    .or_insert_with(|| Value::Object(Map::new()));
-                if let Some(p) = props.as_object_mut() {
-                    p.insert(key.into(), Value::String(relpath_from(dir, out_dir)));
-                }
-            }
+            let ty = r
+                .get("Type")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let props = r
+                .entry("Properties")
+                .or_insert_with(|| Value::Object(Map::new()));
+            let Some(p) = props.as_object_mut() else {
+                continue;
+            };
+            let dir = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+            let store = Value::String(relpath_from(&dir, &original_dir));
+            let zip = p
+                .get("PackageType")
+                .and_then(Value::as_str)
+                .unwrap_or("Zip")
+                == "Zip";
+            // `_update_built_resource` (Zip functions and layers; Image is refused earlier).
+            let key = match ty.as_str() {
+                "AWS::Serverless::Function" if zip => "CodeUri",
+                "AWS::Serverless::WebFunction" => "CodeUri",
+                "AWS::Lambda::Function" if zip => "Code",
+                providers::AWS_LAMBDA_LAYERVERSION => "Content",
+                providers::AWS_SERVERLESS_LAYERVERSION => "ContentUri",
+                _ => continue,
+            };
+            p.insert(key.into(), store);
         }
     }
+    let new_root = out_dir
+        .canonicalize()
+        .unwrap_or_else(|_| out_dir.to_path_buf());
+    update_relative_paths(&mut doc, &original_dir, &new_root);
     std::fs::write(out, sam_deploy::pyyaml::dump(&doc))?;
     Ok(())
 }
 
+/// A deep copy with every mapping's keys sorted, as PyYAML dumps a plain `dict`.
+fn sorted_keys(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            Value::Object(
+                keys.into_iter()
+                    .map(|k| (k.clone(), sorted_keys(&m[k])))
+                    .collect(),
+            )
+        }
+        Value::Array(a) => Value::Array(a.iter().map(sorted_keys).collect()),
+        other => other.clone(),
+    }
+}
+
+/// `RESOURCES_WITH_LOCAL_PATHS` (`samcli/lib/utils/resources.py`).
+const RESOURCES_WITH_LOCAL_PATHS: &[(&str, &[&str])] = &[
+    ("AWS::Serverless::GraphQLApi", &["SchemaUri", "CodeUri"]),
+    ("AWS::Serverless::Function", &["CodeUri"]),
+    ("AWS::Serverless::WebFunction", &["CodeUri"]),
+    ("AWS::Serverless::Api", &["DefinitionUri"]),
+    ("AWS::Serverless::HttpApi", &["DefinitionUri"]),
+    ("AWS::Serverless::StateMachine", &["DefinitionUri"]),
+    ("AWS::AppSync::GraphQLSchema", &["DefinitionS3Location"]),
+    (
+        "AWS::AppSync::Resolver",
+        &[
+            "RequestMappingTemplateS3Location",
+            "ResponseMappingTemplateS3Location",
+            "CodeS3Location",
+        ],
+    ),
+    (
+        "AWS::AppSync::FunctionConfiguration",
+        &[
+            "RequestMappingTemplateS3Location",
+            "ResponseMappingTemplateS3Location",
+            "CodeS3Location",
+        ],
+    ),
+    ("AWS::Lambda::Function", &["Code"]),
+    ("AWS::ApiGateway::RestApi", &["BodyS3Location"]),
+    ("AWS::ApiGatewayV2::Api", &["BodyS3Location"]),
+    (
+        "AWS::ElasticBeanstalk::ApplicationVersion",
+        &["SourceBundle"],
+    ),
+    ("AWS::CloudFormation::ModuleVersion", &["ModulePackage"]),
+    (
+        "AWS::CloudFormation::ResourceVersion",
+        &["SchemaHandlerPackage"],
+    ),
+    ("AWS::CloudFormation::Stack", &["TemplateURL"]),
+    ("AWS::CloudFormation::StackSet", &["TemplateURL"]),
+    ("AWS::Serverless::Application", &["Location"]),
+    ("AWS::Lambda::LayerVersion", &["Content"]),
+    ("AWS::Serverless::LayerVersion", &["ContentUri"]),
+    ("AWS::Serverless::MicrovmImage", &["CodeUri"]),
+    (
+        "AWS::Lambda::MicrovmImage",
+        &["CodeArtifact", "CodeArtifact.Uri"],
+    ),
+    ("AWS::Glue::Job", &["Command.ScriptLocation"]),
+    (
+        "AWS::StepFunctions::StateMachine",
+        &["DefinitionS3Location"],
+    ),
+];
+
+/// `METADATA_WITH_LOCAL_PATHS`.
+const METADATA_WITH_LOCAL_PATHS: &[(&str, &[&str])] = &[(
+    "AWS::ServerlessRepo::Application",
+    &["LicenseUrl", "ReadmeUrl"],
+)];
+
+/// `_resolve_relative_to`: a relative path (relative to `original_root`) re-expressed relative
+/// to `new_root`; `None` for non-strings, S3/HTTP(S) URIs and absolute paths.
+fn resolve_relative_to(path: &Value, original_root: &Path, new_root: &Path) -> Option<String> {
+    let p = path.as_str()?;
+    if p.starts_with("s3://")
+        || p.starts_with("http://")
+        || p.starts_with("https://")
+        || Path::new(p).is_absolute()
+    {
+        return None;
+    }
+    let joined = normpath(&original_root.join(p));
+    Some(relpath_from(&joined, new_root))
+}
+
+/// `os.path.normpath` for an absolute path.
+fn normpath(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// jmespath-style dotted lookup (`a.b`).
+fn dotted_get<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(v, |cur, k| cur.get(k))
+}
+
+/// `set_value_from_jmespath`: sets `a.b`, creating intermediate mappings.
+fn dotted_set(v: &mut Value, path: &str, new: Value) {
+    let keys: Vec<&str> = path.split('.').collect();
+    let mut cur = v;
+    for k in &keys[..keys.len() - 1] {
+        let Some(m) = cur.as_object_mut() else { return };
+        cur = m
+            .entry(k.to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+    }
+    if let Some(m) = cur.as_object_mut() {
+        m.insert(keys[keys.len() - 1].to_string(), new);
+    }
+}
+
+/// `graphql_api.find_all_paths_and_values`: every `name` key under `Resolvers` / `Functions`.
+fn graphql_paths(name: &str, props: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(&Value, String)> = ["Resolvers", "Functions"]
+        .iter()
+        .filter_map(|k| props.get(*k).map(|v| (v, format!("{k}."))))
+        .collect();
+    stack.reverse();
+    while let Some((node, path)) = stack.pop() {
+        if let Some(m) = node.as_object() {
+            for (k, v) in m {
+                if k == name {
+                    out.push(format!("{path}{k}"));
+                } else if v.is_object() {
+                    stack.push((v, format!("{path}{k}.")));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `_update_relative_paths`.
+fn update_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path) {
+    if let Some(meta) = doc.get_mut("Metadata").and_then(Value::as_object_mut) {
+        for (ty, props) in meta.iter_mut() {
+            let Some((_, names)) = METADATA_WITH_LOCAL_PATHS.iter().find(|(t, _)| t == ty) else {
+                continue;
+            };
+            for name in *names {
+                let updated = props
+                    .get(*name)
+                    .and_then(|p| resolve_relative_to(p, original_root, new_root));
+                if let (Some(u), Some(m)) = (updated, props.as_object_mut()) {
+                    m.insert((*name).to_owned(), Value::String(u));
+                }
+            }
+        }
+    }
+    if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
+        for (key, r) in resources.iter_mut() {
+            if key.starts_with("Fn::ForEach::") {
+                update_foreach_relative_paths(r, original_root, new_root);
+            } else if r.is_object() {
+                update_resource_relative_paths(r, original_root, new_root);
+            }
+        }
+    }
+    // shortcut: SAM-generated Mappings (`SAMCodeUri<Loop>`, ...) only come from Language
+    // Extensions' Fn::ForEach expansion, which sam-rs refuses for now; rebase them
+    // (`_update_sam_mappings_relative_paths`) when that lands.
+    update_aws_include_relative_path(doc, original_root, new_root);
+}
+
+fn update_foreach_relative_paths(v: &mut Value, original_root: &Path, new_root: &Path) {
+    let Some(list) = v.as_array_mut() else { return };
+    if list.len() < 3 {
+        return;
+    }
+    let Some(out) = list[2].as_object_mut() else {
+        return;
+    };
+    for (key, r) in out.iter_mut() {
+        if key.starts_with("Fn::ForEach::") {
+            update_foreach_relative_paths(r, original_root, new_root);
+        } else if r.is_object() {
+            update_resource_relative_paths(r, original_root, new_root);
+        }
+    }
+}
+
+/// `_update_resource_relative_paths`.
+fn update_resource_relative_paths(r: &mut Value, original_root: &Path, new_root: &Path) {
+    let ty = r
+        .get("Type")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let Some((_, names)) = RESOURCES_WITH_LOCAL_PATHS.iter().find(|(t, _)| *t == ty) else {
+        return;
+    };
+    let empty = Value::Object(Map::new());
+    for name in *names {
+        let props = r.get("Properties").unwrap_or(&empty);
+        let is_fn = ty == "AWS::Serverless::Function" || ty == "AWS::Lambda::Function";
+        if is_fn && props.get("PackageType").and_then(Value::as_str) == Some("Image") {
+            let Some(image) = props.get("ImageUri").filter(|v| truthy(v)) else {
+                continue;
+            };
+            match resolve_relative_to(image, original_root, new_root) {
+                // `pathlib.Path(resolved).is_file()`: relative to the process cwd, as upstream.
+                Some(p) if Path::new(&p).is_file() => {}
+                _ => continue,
+            }
+        }
+        let mut updates: Vec<(String, String)> = Vec::new();
+        if ty == "AWS::Serverless::GraphQLApi" && *name == "CodeUri" {
+            for path in graphql_paths(name, props) {
+                if let Some(u) = dotted_get(props, &path)
+                    .and_then(|v| resolve_relative_to(v, original_root, new_root))
+                {
+                    updates.push((path, u));
+                }
+            }
+        }
+        if let Some(u) =
+            dotted_get(props, name).and_then(|v| resolve_relative_to(v, original_root, new_root))
+        {
+            updates.push(((*name).to_owned(), u));
+        }
+        if updates.is_empty() {
+            continue;
+        }
+        // `resource.get("Properties", {})` is a detached dict when absent, so only an existing
+        // Properties mapping is written.
+        if let Some(p) = r.get_mut("Properties") {
+            for (path, u) in updates {
+                dotted_set(p, &path, Value::String(u));
+            }
+        }
+    }
+    let updated = r
+        .get("Metadata")
+        .and_then(|m| m.get("aws:asset:path"))
+        .and_then(|p| resolve_relative_to(p, original_root, new_root));
+    if let (Some(u), Some(m)) = (
+        updated,
+        r.get_mut("Metadata").and_then(Value::as_object_mut),
+    ) {
+        m.insert("aws:asset:path".into(), Value::String(u));
+    }
+}
+
+/// `_update_aws_include_relative_path`: `Fn::Transform: {Name: AWS::Include}` anywhere.
+fn update_aws_include_relative_path(v: &mut Value, original_root: &Path, new_root: &Path) {
+    let Some(m) = v.as_object_mut() else { return };
+    for (k, val) in m.iter_mut() {
+        if k == "Fn::Transform" {
+            if val.get("Name").and_then(Value::as_str) == Some("AWS::Include") {
+                let updated = val
+                    .get("Parameters")
+                    .and_then(|p| p.get("Location"))
+                    .and_then(|l| resolve_relative_to(l, original_root, new_root));
+                if let Some(u) = updated {
+                    if let Some(p) = val.get_mut("Parameters").and_then(Value::as_object_mut) {
+                        p.insert("Location".into(), Value::String(u));
+                    }
+                }
+            }
+        } else if val.is_object() {
+            update_aws_include_relative_path(val, original_root, new_root);
+        } else if let Some(items) = val.as_array_mut() {
+            for item in items {
+                if item.is_object() {
+                    update_aws_include_relative_path(item, original_root, new_root);
+                }
+            }
+        }
+    }
+}
+
 /// `.aws-sam/build.toml` (the build graph), so `sam build --cached` and `sam sync` find the
 /// definitions. Keys are random like upstream's UUIDs.
-fn write_build_toml(build_dir: &Path, defs: &[Definition]) -> CmdResult {
+fn write_build_toml(build_dir: &Path, defs: &[Definition], layers: &[&Layer]) -> CmdResult {
     let Some(sam_dir) = build_dir.parent() else {
         return Ok(());
     };
@@ -651,6 +1259,32 @@ fn write_build_toml(build_dir: &Path, defs: &[Definition]) -> CmdResult {
         text.push_str(&format!("functions = [{}]\n\n", fns.join(", ")));
     }
     text.push_str("[layer_build_definitions]\n");
+    // `_layer_build_definition_to_toml_table`.
+    for (i, l) in layers.iter().enumerate() {
+        text.push_str(&format!(
+            "[layer_build_definitions.{}]\n",
+            pseudo_uuid(defs.len() + i, Path::new(&l.codeuri))
+        ));
+        text.push_str(&format!("layer_name = {}\n", toml_str(&l.name)));
+        text.push_str(&format!("codeuri = {}\n", toml_str(&l.codeuri)));
+        text.push_str(&format!(
+            "build_method = {}\n",
+            toml_str(l.build_method.as_deref().unwrap_or_default())
+        ));
+        let rts: Vec<String> = l
+            .compatible_runtimes
+            .iter()
+            .flatten()
+            .map(|r| toml_str(r))
+            .collect();
+        text.push_str(&format!("compatible_runtimes = [{}]\n", rts.join(", ")));
+        text.push_str(&format!(
+            "architecture = {}\n",
+            toml_str(&l.build_architecture)
+        ));
+        text.push_str("manifest_hash = \"\"\n");
+        text.push_str(&format!("layer = {}\n", toml_str(&l.name)));
+    }
     std::fs::write(sam_dir.join("build.toml"), text)?;
     Ok(())
 }
@@ -737,5 +1371,95 @@ mod tests {
                 .ends_with("[*] Deploy: sam deploy --guided")
         );
         assert_eq!(snake_case("EntryPoints"), "entry_points");
+    }
+
+    #[test]
+    fn layer_subfolders_follow_upstream() {
+        assert_eq!(layer_subfolder("python3.12"), Ok("python"));
+        assert_eq!(layer_subfolder("python-uv"), Ok("python"));
+        assert_eq!(layer_subfolder("nodejs22.x"), Ok("nodejs"));
+        assert_eq!(layer_subfolder("ruby3.3"), Ok("ruby/lib"));
+        assert_eq!(layer_subfolder("java21"), Ok("java"));
+        assert_eq!(layer_subfolder("dotnet8"), Ok("dotnet"));
+        assert_eq!(layer_subfolder("makefile"), Ok(""));
+        assert_eq!(
+            layer_subfolder("go1.x"),
+            Err("'go1.x' runtime is not supported for layers".into())
+        );
+    }
+
+    #[test]
+    fn resolve_relative_to_rebases_only_relative_paths() {
+        let (o, n) = (Path::new("/p"), Path::new("/p/.aws-sam/build"));
+        let r = |v: Value| resolve_relative_to(&v, o, n);
+        assert_eq!(
+            r(json!("api/openapi.yaml")).as_deref(),
+            Some("../../api/openapi.yaml")
+        );
+        assert_eq!(r(json!("hello/")).as_deref(), Some("../../hello"));
+        assert_eq!(r(json!(".aws-sam/build/F")).as_deref(), Some("F"));
+        assert_eq!(r(json!("s3://b/k")), None);
+        assert_eq!(r(json!("https://x/y")), None);
+        assert_eq!(r(json!("/abs/x")), None);
+        assert_eq!(r(json!({"Bucket": "b"})), None);
+    }
+
+    #[test]
+    fn relative_paths_cover_dotted_graphql_include_and_foreach() {
+        let mut t = json!({
+            "Metadata": {"AWS::ServerlessRepo::Application": {"LicenseUrl": "LICENSE"}},
+            "Resources": {
+                "J": {"Type": "AWS::Glue::Job", "Properties": {"Command": {"ScriptLocation": "s.py"}}},
+                "G": {"Type": "AWS::Serverless::GraphQLApi", "Properties": {"SchemaUri": "s.graphql",
+                    "Resolvers": {"Query": {"r": {"CodeUri": "r.js"}}}}},
+                "F": {"Type": "AWS::Serverless::Function", "Properties": {"CodeUri": "s3://b/k"},
+                    "Metadata": {"aws:asset:path": "asset"}},
+                "Fn::ForEach::L": ["X", ["a"], {"S${X}": {"Type": "AWS::Serverless::StateMachine",
+                    "Properties": {"DefinitionUri": "d.json"}}}],
+                "I": {"Fn::Transform": {"Name": "AWS::Include", "Parameters": {"Location": "inc.yaml"}}}
+            }
+        });
+        update_relative_paths(&mut t, Path::new("/p"), Path::new("/p/b"));
+        assert_eq!(
+            t["Metadata"]["AWS::ServerlessRepo::Application"]["LicenseUrl"],
+            "../LICENSE"
+        );
+        assert_eq!(
+            t["Resources"]["J"]["Properties"]["Command"]["ScriptLocation"],
+            "../s.py"
+        );
+        assert_eq!(
+            t["Resources"]["G"]["Properties"]["SchemaUri"],
+            "../s.graphql"
+        );
+        assert_eq!(
+            t["Resources"]["G"]["Properties"]["Resolvers"]["Query"]["r"]["CodeUri"],
+            "../r.js"
+        );
+        assert_eq!(t["Resources"]["F"]["Properties"]["CodeUri"], "s3://b/k");
+        assert_eq!(
+            t["Resources"]["F"]["Metadata"]["aws:asset:path"],
+            "../asset"
+        );
+        assert_eq!(
+            t["Resources"]["Fn::ForEach::L"][2]["S${X}"]["Properties"]["DefinitionUri"],
+            "../d.json"
+        );
+        assert_eq!(
+            t["Resources"]["I"]["Fn::Transform"]["Parameters"]["Location"],
+            "../inc.yaml"
+        );
+    }
+
+    #[test]
+    fn cloned_metadata_is_key_sorted() {
+        let m = sorted_keys(
+            &json!({"BuildProperties": {"Target": "es2020", "Minify": false,
+            "EntryPoints": ["app.ts"]}, "BuildMethod": "esbuild"}),
+        );
+        let keys: Vec<&String> = m.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["BuildMethod", "BuildProperties"]);
+        let inner: Vec<&String> = m["BuildProperties"].as_object().unwrap().keys().collect();
+        assert_eq!(inner, ["EntryPoints", "Minify", "Target"]);
     }
 }

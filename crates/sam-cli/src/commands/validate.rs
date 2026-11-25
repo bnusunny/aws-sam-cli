@@ -274,9 +274,8 @@ pub fn sam_cli_message(d: &InvalidDocument) -> String {
 /// Upstream exception class and constructor args recovered from a cause's message.
 ///
 /// shortcut: the exception class is inferred from the message prefix. The
-/// `InvalidResourceAttributeTypeException` and `DuplicateLogicalIdException` reprs (whose
-/// args include an enum or several ids) are rendered as their message; fix by carrying the
-/// class and args on `Cause` if a template that hits them needs byte parity.
+/// `InvalidResourceAttributeTypeException` repr (whose args include an enum) is rendered as
+/// its message; fix by carrying the class and args on `Cause` if a template needs it.
 enum Exc<'a> {
     /// `(class, args)`.
     Args(&'static str, Vec<&'a str>),
@@ -307,6 +306,20 @@ fn classify(c: &Cause) -> Exc<'_> {
     }
     if let Some(msg) = m.strip_prefix("'Globals' section is invalid. ") {
         return Exc::Args("InvalidGlobalsSectionException", vec!["Globals", msg]);
+    }
+    // `DuplicateLogicalIdException(logical_id, duplicate_id, type)`: its args are the three
+    // ids, so `str()` is the args tuple.
+    if let Some(rest) = m.strip_prefix("Transforming resource with id [") {
+        let parsed = rest
+            .split_once("] attempts to create a new resource with id [")
+            .and_then(|(id, rest)| {
+                let (dup, rest) = rest.split_once("] and type \"")?;
+                let (ty, _) = rest.split_once("\". A resource with that id already exists")?;
+                Some(vec![id, dup, ty])
+            });
+        if let Some(args) = parsed {
+            return Exc::Args("DuplicateLogicalIdException", args);
+        }
     }
     Exc::Message(m)
 }
@@ -340,16 +353,19 @@ fn cause_str(c: &Cause) -> String {
 }
 
 /// `sam validate --lint`: upstream runs cfn-lint's Python API in-process. sam-rs shells out to
-/// an installed `cfn-lint`.
+/// an installed `cfn-lint --format json` and prints the matches as upstream's
+/// `click.secho(matches)`: the list repr of cfn-lint `Match`es,
+/// `[[<id>: <shortdesc>] (<message>) matched <line>, ...]` (no filename: upstream lints the
+/// template text).
 ///
-/// shortcut: the findings are printed in cfn-lint's own CLI format, not as upstream's
-/// `click.secho(matches)` list repr; the success line, the failure exception and exit code 1
-/// match. Port when a Rust linter exists.
+/// shortcut: match order is the CLI's (sorted by location); the in-process API keeps rule
+/// order. They agree for one match per template; port when a Rust linter exists.
 fn lint(inv: &Invocation, shown: &str) -> CmdResult {
     let mut cmd = std::process::Command::new("cfn-lint");
     if let Some(r) = inv.str("region") {
         cmd.args(["--regions", r]);
     }
+    cmd.args(["--format", "json"]);
     cmd.arg("--").arg(shown);
     let out = match cmd.output() {
         Ok(o) => o,
@@ -363,11 +379,34 @@ fn lint(inv: &Invocation, shown: &str) -> CmdResult {
         println!("{shown} is a valid SAM Template");
         return Ok(());
     }
-    print!("{}", String::from_utf8_lossy(&out.stdout));
-    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    match serde_json::from_slice::<Value>(&out.stdout) {
+        Ok(Value::Array(matches)) => println!("{}", lint_matches_repr(&matches)),
+        _ => {
+            print!("{}", String::from_utf8_lossy(&out.stdout));
+            eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        }
+    }
     Err(CmdError::Sam(sam_common::Error::User(
         "Linting failed. At least one linting rule was matched to the provided template.".into(),
     )))
+}
+
+/// `str(list_of_matches)`: each element's `Match.__repr__`.
+fn lint_matches_repr(matches: &[Value]) -> String {
+    let items: Vec<String> = matches
+        .iter()
+        .map(|m| {
+            let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+            format!(
+                "[{}: {}] ({}) matched {}",
+                s(&m["Rule"]["Id"]),
+                s(&m["Rule"]["ShortDescription"]),
+                s(&m["Message"]),
+                m["Location"]["Start"]["LineNumber"]
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(", "))
 }
 
 #[cfg(test)]

@@ -6,5 +6,8 @@
     "--s3-prefix",
     "pre"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:to-stdout"
+  ]
 }

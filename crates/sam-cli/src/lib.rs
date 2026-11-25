@@ -78,6 +78,24 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
     let (parsed, root_matches) = match parse(argv) {
         Ok(p) => p,
         Err(e) => {
+            if e.kind() == clap::error::ErrorKind::InvalidSubcommand && selected.path.is_empty() {
+                // The root `BaseCommand.get_command` logs through the root logger
+                // (`%(asctime)s %(message)s`) before click's usage error; sub-groups such as
+                // `sam local` are plain click groups and log nothing.
+                // shortcut: the time is UTC; Python's asctime is local time (same on UTC hosts).
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_micros() as i64)
+                    .unwrap_or_default();
+                if let Some(clap::error::ContextValue::String(name)) =
+                    e.get(clap::error::ContextKind::InvalidSubcommand)
+                {
+                    eprintln!(
+                        "{} Command {name} not available",
+                        sam_deploy::deployer::strftime(now)
+                    );
+                }
+            }
             match cli::click_parse_error(selected, &e) {
                 Some(text) => eprint!("{text}"),
                 None => {
@@ -89,12 +107,9 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
     };
     let (spec, command, matches) = match parsed {
         Parsed::Version => {
-            // The port's own version; the upstream release whose surface it matches follows.
-            println!(
-                "SAM CLI, version {} (sam-rs; upstream parity {})",
-                env!("CARGO_PKG_VERSION"),
-                spec::UPSTREAM_VERSION
-            );
+            // click's `version_option`: `%(prog)s, version %(version)s` with the upstream
+            // release whose surface this port matches (`sam --info` names the port).
+            println!("SAM CLI, version {}", spec::UPSTREAM_VERSION);
             return 0;
         }
         Parsed::Info => {
@@ -131,6 +146,16 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
         }
     };
     init_logging(root_matches.get_flag("debug") || inv.flag("debug"));
+
+    // The `--profile` callback (`Context._refresh_session`): botocore raises
+    // `ProfileNotFound` for an explicit profile that no config or credentials file defines,
+    // and samcli reports it as `AWSServiceClientError` (exit 1) before the command runs.
+    if let Some(p) = inv.str("profile") {
+        if !params::profile_exists(p) {
+            eprintln!("Error: The config profile ({p}) could not be found");
+            return 1;
+        }
+    }
 
     let result = match params::save_params(&inv, &opts.config_dir) {
         Ok(()) => commands::run(&inv).await,

@@ -1,0 +1,20 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--profile",
+    "m2"
+  ],
+  "aws": true,
+  "aws_config": "aws-config",
+  "aws_access_keys": true,
+  "covers": [
+    "mode:profile-credentials"
+  ]
+}

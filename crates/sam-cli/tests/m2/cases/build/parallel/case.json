@@ -1,0 +1,12 @@
+{
+  "args": [
+    "build",
+    "--parallel"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "covers": [
+    "mode:parallel"
+  ]
+}

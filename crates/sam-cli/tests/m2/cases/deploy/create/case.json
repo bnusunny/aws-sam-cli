@@ -9,5 +9,8 @@
     "CAPABILITY_IAM",
     "--no-progressbar"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:create"
+  ]
 }

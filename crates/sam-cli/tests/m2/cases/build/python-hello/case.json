@@ -8,5 +8,8 @@
   "files": [
     ".aws-sam/build/template.yaml",
     ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:python"
   ]
 }
