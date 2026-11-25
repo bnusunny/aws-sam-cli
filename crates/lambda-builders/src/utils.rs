@@ -419,12 +419,39 @@ pub fn extract_tarfile(tarfile_path: &Path, unpack_dir: &Path) -> io::Result<()>
         };
         Ok(tar::Archive::new(reader))
     };
-    // First pass: the traversal check over every member, as upstream does before extracting.
+    // First pass: the traversal check over every member, as upstream does before extracting,
+    // plus the link checks of tarfile's "data" filter (Python >= 3.12), so nothing is written.
     for entry in open()?.entries()? {
         let entry = entry?;
         let member = entry.path()?.into_owned();
         if !is_within_directory(unpack_dir, &unpack_dir.join(&member)) {
             return Err(io::Error::other("Attempted Path Traversal in Tar File"));
+        }
+        let kind = entry.header().entry_type();
+        if !(kind.is_symlink() || kind.is_hard_link()) {
+            continue;
+        }
+        let Some(link) = entry.link_name()? else {
+            continue;
+        };
+        let name = member.display();
+        if link.is_absolute() {
+            return Err(io::Error::other(format!(
+                "'{name}' is a link to an absolute path"
+            )));
+        }
+        // A symlink resolves from its own directory, a hard link from the archive root.
+        let base = if kind.is_symlink() {
+            unpack_dir.join(member.parent().unwrap_or(Path::new("")))
+        } else {
+            unpack_dir.to_path_buf()
+        };
+        let resolved = base.join(&link);
+        if !is_within_directory(unpack_dir, &resolved) {
+            return Err(io::Error::other(format!(
+                "'{name}' would link to '{}', which is outside the destination",
+                abspath(&resolved).display()
+            )));
         }
     }
     fs::create_dir_all(unpack_dir)?;
@@ -554,6 +581,72 @@ mod tests {
     fn py_reprs() {
         assert_eq!(py_list_repr(&["/a", "b'c"]), "['/a', \"b'c\"]");
         assert_eq!(py_list_repr::<&str>(&[]), "[]");
+    }
+
+    fn tar_with_link(
+        kind: tar::EntryType,
+        name: &str,
+        target: &str,
+    ) -> (tempfile::TempDir, PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let tgz = t.path().join("links.tgz");
+        let f = fs::File::create(&tgz).unwrap();
+        let enc = flate2::write::GzEncoder::new(f, flate2::Compression::default());
+        let mut b = tar::Builder::new(enc);
+        let mut d = tar::Header::new_gnu();
+        d.set_entry_type(tar::EntryType::Directory);
+        d.set_mode(0o755);
+        d.set_size(0);
+        b.append_data(&mut d, "package/sub", &[][..]).unwrap();
+        let mut f = tar::Header::new_gnu();
+        f.set_mode(0o644);
+        f.set_size(1);
+        b.append_data(&mut f, "package/sub/f", &b"x"[..]).unwrap();
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(kind);
+        h.set_mode(0o777);
+        h.set_size(0);
+        b.append_link(&mut h, name, target).unwrap();
+        b.into_inner().unwrap().finish().unwrap();
+        (t, tgz)
+    }
+
+    /// M2: the "data" filter's link checks.
+    #[cfg(unix)]
+    #[test]
+    fn tar_links_outside_the_destination_are_refused() {
+        use tar::EntryType::{Link, Symlink};
+        for (kind, name, target, msg) in [
+            (Symlink, "package/abs", "/etc/passwd", "absolute path"),
+            (
+                Symlink,
+                "package/up",
+                "../../secret",
+                "outside the destination",
+            ),
+            (
+                Symlink,
+                "package/sub/up",
+                "../../../secret",
+                "outside the destination",
+            ),
+            (Link, "package/hard", "../secret", "outside the destination"),
+        ] {
+            let (t, tgz) = tar_with_link(kind, name, target);
+            let out = t.path().join("out");
+            let err = extract_tarfile(&tgz, &out).unwrap_err().to_string();
+            assert!(err.contains(msg), "{name}: {err}");
+            assert!(!out.exists(), "{name}: nothing extracted");
+        }
+        // Links that stay inside are extracted.
+        let (t, tgz) = tar_with_link(Symlink, "package/ok", "sub/f");
+        let out = t.path().join("out");
+        extract_tarfile(&tgz, &out).unwrap();
+        assert_eq!(fs::read(out.join("package/ok")).unwrap(), b"x");
+        let (t, tgz) = tar_with_link(Link, "package/hard", "package/sub/f");
+        let out = t.path().join("out");
+        extract_tarfile(&tgz, &out).unwrap();
+        assert_eq!(fs::read(out.join("package/hard")).unwrap(), b"x");
     }
 
     #[test]
