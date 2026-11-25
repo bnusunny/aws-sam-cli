@@ -1,0 +1,31 @@
+{
+  "exit_code": 0,
+  "stdout": "Put remote event 'first' completed successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "5": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "3": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "4": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "6": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"key\": \"value\", \"list\": [1, \"two\"], \"when\": \"2024-01-02\"}, \"x-metadata\": {\"invocationType\": null}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

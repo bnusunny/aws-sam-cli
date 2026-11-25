@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "z\na\nm\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ]
+}

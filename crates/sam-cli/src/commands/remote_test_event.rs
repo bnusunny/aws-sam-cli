@@ -96,9 +96,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
         _ => {
             let (file, text) = contents.unwrap_or_default();
-            if file == "-" {
-                emit(Out::Info("Reading event from stdin".into()));
-            }
+            // Upstream's `file == sys.stdin` check never holds (click wraps stdin), so it
+            // logs nothing for `--file -`.
             if text.trim().is_empty() {
                 return Err(user("Event can't be empty"));
             }
