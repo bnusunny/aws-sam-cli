@@ -53,6 +53,11 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         construct: workflows::python_pip::PythonPipWorkflow::boxed,
         prepare_shared_project: None,
     },
+    WorkflowEntry {
+        info: &workflows::nodejs_npm::INFO,
+        construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
+        prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
 ];
 
 /// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].
