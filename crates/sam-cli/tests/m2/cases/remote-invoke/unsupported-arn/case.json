@@ -1,0 +1,9 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:s3:::my-bucket"
+  ],
+  "aws": true,
+  "requests": true
+}

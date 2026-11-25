@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "{}",
+  "stderr": "Invoking Lambda Function HelloFunction\ncustom log line\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/HelloFn/url",
+    "lambda POST /2015-03-31/functions/HelloFn/invocations"
+  ]
+}

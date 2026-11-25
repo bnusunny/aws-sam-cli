@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote invoke [OPTIONS] [RESOURCE_ID]\nTry 'sam remote invoke -h' for help.\n\nError: At least 1 of --stack-name or --resource-id parameters should be provided.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

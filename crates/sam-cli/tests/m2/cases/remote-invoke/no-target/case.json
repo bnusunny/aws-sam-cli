@@ -1,0 +1,8 @@
+{
+  "args": [
+    "remote",
+    "invoke"
+  ],
+  "aws": true,
+  "requests": true
+}

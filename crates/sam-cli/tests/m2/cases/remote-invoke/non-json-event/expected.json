@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "\"hello world\"",
+  "stderr": "Invoking Lambda Function HelloFunction\nAuto converting value 'hello world' into JSON '\"hello world\"'. If you don't want auto-conversion, please provide a JSON string as event\nSTART RequestId: 11111111-2222-3333-4444-555555555555 Version: $LATEST\nEND RequestId: 11111111-2222-3333-4444-555555555555\nREPORT RequestId: 11111111-2222-3333-4444-555555555555\tDuration: 1.00 ms\tBilled Duration: 2 ms\tMemory Size: 128 MB\tMax Memory Used: 30 MB\t\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/HelloFn/url",
+    "lambda POST /2015-03-31/functions/HelloFn/invocations \"hello world\""
+  ]
+}

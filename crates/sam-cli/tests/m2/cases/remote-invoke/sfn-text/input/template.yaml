@@ -1,0 +1,5 @@
+Resources:
+  Machine:
+    Type: AWS::StepFunctions::StateMachine
+  Queue:
+    Type: AWS::SQS::Queue
