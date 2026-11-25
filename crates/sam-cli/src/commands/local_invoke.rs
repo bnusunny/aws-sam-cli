@@ -13,7 +13,6 @@ use super::{common, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
-    let template = common::template_file(inv, true);
     let function_identifier = inv
         .arguments
         .get("function_logical_id")
@@ -23,6 +22,43 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         Some(path) => Some(read_event(path)?),
         None => None,
     };
+    let opts = LocalInvokeOptions {
+        function_identifier: function_identifier.clone(),
+        event,
+        ..invoke_options(inv).await?
+    };
+    // shortcut: upstream asks STS (`GetCallerIdentity`) for `AWS::AccountId`; sam-rs has no
+    // STS client yet, so it takes upstream's fallback path every time. Add `aws-sdk-sts`
+    // to resolve the real account.
+    tracing::warn!("No current session found, using default AWS::AccountId");
+    match sam_local::local_invoke(opts).await {
+        Ok(out) => {
+            let mut stdout = std::io::stdout();
+            stdout.write_all(&out.stdout)?;
+            stdout.flush()?;
+            if out.interrupted {
+                return Err(CmdError::Exit(130));
+            }
+            Ok(())
+        }
+        Err(LocalError::FunctionNotFound(_)) => Err(user(format!(
+            "Function {} not found in template",
+            function_identifier.as_deref().unwrap_or("None")
+        ))),
+        Err(LocalError::OutOfMemory { stdout }) => {
+            std::io::stdout().write_all(&stdout)?;
+            Err(user(
+                "Container invocation failed due to maximum memory usage",
+            ))
+        }
+        Err(e) => Err(local_error(e)),
+    }
+}
+
+/// The `InvokeContext` options shared by `local invoke`, `local start-api` and
+/// `local start-lambda` (everything but the function id and the event).
+pub(crate) async fn invoke_options(inv: &Invocation) -> CmdResult<LocalInvokeOptions> {
+    let template = common::template_file(inv, true);
     let overrides = common::parameter_overrides(inv)?;
     let strings = |name: &str| -> Vec<String> {
         inv.get(name)
@@ -61,10 +97,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .collect();
     let profile = common::profile(inv);
     let region = inv.str("region").map(str::to_owned);
-    let opts = LocalInvokeOptions {
+    Ok(LocalInvokeOptions {
         template_file: template,
-        function_identifier: function_identifier.clone(),
-        event,
         parameter_overrides: common::overrides_map(&overrides),
         region: region.clone(),
         profile: profile.clone(),
@@ -93,33 +127,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         tenant_id: inv.str("tenant_id").map(str::to_owned),
         aws_creds: session_credentials(region, profile).await,
         ..Default::default()
-    };
-    // shortcut: upstream asks STS (`GetCallerIdentity`) for `AWS::AccountId`; sam-rs has no
-    // STS client yet, so it takes upstream's fallback path every time. Add `aws-sdk-sts`
-    // to resolve the real account.
-    tracing::warn!("No current session found, using default AWS::AccountId");
-    match sam_local::local_invoke(opts).await {
-        Ok(out) => {
-            let mut stdout = std::io::stdout();
-            stdout.write_all(&out.stdout)?;
-            stdout.flush()?;
-            if out.interrupted {
-                return Err(CmdError::Exit(130));
-            }
-            Ok(())
-        }
-        Err(LocalError::FunctionNotFound(_)) => Err(user(format!(
-            "Function {} not found in template",
-            function_identifier.as_deref().unwrap_or("None")
-        ))),
-        Err(LocalError::OutOfMemory { stdout }) => {
-            std::io::stdout().write_all(&stdout)?;
-            Err(user(
-                "Container invocation failed due to maximum memory usage",
-            ))
-        }
-        Err(e) => Err(local_error(e)),
-    }
+    })
 }
 
 fn local_error(e: LocalError) -> CmdError {
