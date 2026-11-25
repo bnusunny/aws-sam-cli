@@ -226,9 +226,10 @@ They have different contracts and separate test suites; they share only the `Int
   the command boundary and maps it to an exit code: `1` user error (upstream `UserException`),
   `2` not yet implemented, `255` unexpected.
 - Translator errors keep upstream's **exact message text** (`InvalidDocumentException`),
-  because 321 error fixtures compare it. The library joins causes in raise order, as
-  `sam validate` prints them; only the conformance harness sorts them by logical ID, as
-  upstream's test does.
+  because 321 error fixtures compare it. The library joins causes' `.message` in raise
+  order (the order `sam validate` prints them in; sam-cli's own text is the exception-args
+  repr, see `InvalidDocument::joined_message`); only the conformance harness sorts them by
+  logical ID, as upstream's test does.
 - `anyhow` is allowed only in tests, `xtask`, and `main` glue — never in a library API.
 - No `unwrap`/`expect` on user input; `unsafe_code = "forbid"` workspace-wide.
 

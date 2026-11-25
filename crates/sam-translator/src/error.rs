@@ -142,9 +142,13 @@ impl InvalidDocument {
         )
     }
 
-    /// What `sam validate` prints (`samcli/lib/translate/sam_template_validator.py`:
-    /// `reduce(lambda m, e: m + " " + str(e), e.causes, str(e))`): the top message, then
-    /// each cause's message in raise order, joined with spaces.
+    /// Upstream's `reduce(lambda m, e: m + " " + e.message, causes, doc.message)`: the top
+    /// message, then each cause's `.message` in raise order, joined with spaces. This is
+    /// not byte-for-byte what `sam validate` prints: sam-cli
+    /// (`samcli/lib/translate/sam_template_validator.py`) joins `str(e)` and `str(cause)`,
+    /// which for these exceptions is the repr of their args (e.g.
+    /// `[InvalidResourceException('F', '...')] ('F', '...')`); the `sam validate` port
+    /// decides whether to reproduce that.
     pub fn joined_message(&self) -> String {
         let mut out = self.message();
         for c in &self.causes {
