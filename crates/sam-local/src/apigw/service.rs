@@ -448,6 +448,11 @@ impl ApiService {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        // werkzeug `send_file` with `SEND_FILE_MAX_AGE_DEFAULT = 0`.
         let mut resp = Response::new(
             200,
             if method == "HEAD" {
@@ -459,8 +464,10 @@ impl ApiService {
         .with_header("Content-Disposition", format!("inline; filename={name}"))
         .with_header("Content-Type", mime_type(&name))
         .with_header("Last-Modified", http_date(mtime))
-        .with_header("Cache-Control", "no-cache")
-        .with_header("ETag", format!("\"{}-{}\"", mtime, body.len()));
+        .with_header("Cache-Control", "no-cache, max-age=0")
+        .with_header("Expires", http_date(now))
+        .with_header("ETag", format!("\"{}-{}\"", mtime, body.len()))
+        .with_header("Accept-Ranges", "bytes");
         if method == "HEAD" {
             resp = resp.with_header("Content-Length", body.len().to_string());
         }
