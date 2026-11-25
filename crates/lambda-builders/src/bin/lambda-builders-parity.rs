@@ -11,9 +11,12 @@
 //! For every case both sides get a fresh copy of the workflow's `testdata` directory and their own
 //! artifacts/scratch/dependencies dirs. Compared: success vs error code (and the error message with
 //! the side's root replaced by `<ROOT>`), and the artifacts dir, dependencies dir and the testdata
-//! copy (in-source side effects) as trees: same relative paths and entry kinds, symlink targets
-//! with the root normalised, byte-identical files after normalising embedded roots; native
-//! binaries (`*.so*`) by size only. Scratch is not compared (downloads, tarballs).
+//! copy (in-source side effects) as trees: same relative paths (raw `OsString` names) and entry
+//! kinds, permission bits of files and dirs, raw symlink text with the root normalised, and
+//! byte-identical file content after replacing embedded roots on the raw bytes; native binaries
+//! (`*.so`, `*.so.N`, `*.dylib`) by size and mode only. The Python process's exit code is compared
+//! with the one the Rust binary would exit with. Scratch is not compared (downloads, tarballs).
+//! The dependencies dir is not pre-created.
 //! A workflow MATCHES when all of its cases match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +28,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
-use lambda_builders::utils::{copytree, is_symlink, listdir, which};
+use lambda_builders::utils::{copytree, listdir_os, which};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Deps {
@@ -115,6 +118,17 @@ const NODE_RT: &str = "nodejs24.x";
 fn write_local_requirements(root: &Path) {
     let dir = root.join("local-dependencies");
     fs::write(dir.join("requirements.txt"), dir.display().to_string()).expect("write requirements");
+}
+
+/// npm-deps with a dependency that installs `node_modules/.bin` links.
+fn npm_bin_dependency(root: &Path) {
+    let manifest = root.join("npm-deps/package.json");
+    let text = fs::read_to_string(&manifest).expect("read package.json");
+    let text = text.replace(
+        r#""minimal-request-promise": "*""#,
+        r#""minimal-request-promise": "*", "semver": "7.6.3""#,
+    );
+    fs::write(&manifest, text).expect("write package.json");
 }
 
 fn npm_install_monorepo(root: &Path) {
@@ -247,6 +261,13 @@ fn cases() -> Vec<Case> {
         npm("npm-deps+deps-dir", "npm-deps").deps(Deps::Download),
         npm("npm-deps+deps-dir-reuse", "npm-deps").deps(Deps::Reuse),
         {
+            // H1: `.bin` links moved into a dependencies dir that does not exist yet.
+            let mut c = npm("npm-bin-links+deps-dir-no-combine", "npm-deps").deps(Deps::Download);
+            c.combine = false;
+            c.setup = Some(npm_bin_dependency);
+            c
+        },
+        {
             let mut c = npm("npm-deps+deps-dir-no-combine", "npm-deps").deps(Deps::Download);
             c.combine = false;
             c
@@ -322,8 +343,8 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
         .to_string()
 }
 
-/// (error code or 0, message)
-type Outcome = (i64, String);
+/// (process exit code, error code or 0, message)
+type Outcome = (i32, i64, String);
 
 /// Volatile parts of error messages: npm's timestamped debug-log path.
 fn normalise_message(m: &str) -> String {
@@ -331,11 +352,12 @@ fn normalise_message(m: &str) -> String {
     re.replace_all(m, "_logs/<TS>-debug.log").into_owned()
 }
 
-fn outcome(resp: &str, root: &Path) -> Outcome {
+fn outcome((resp, exit): (String, i32), root: &Path) -> Outcome {
     let v: Value = serde_json::from_str(resp.trim())
         .unwrap_or_else(|_| json!({"error": {"code": -1, "message": resp}}));
     match v.get("error") {
         Some(e) => (
+            exit,
             e["code"].as_i64().unwrap_or(-1),
             normalise_message(
                 &e["message"]
@@ -344,11 +366,11 @@ fn outcome(resp: &str, root: &Path) -> Outcome {
                     .replace(&root.display().to_string(), "<ROOT>"),
             ),
         ),
-        None => (0, String::new()),
+        None => (exit, 0, String::new()),
     }
 }
 
-fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> String {
+fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
     let mut child = Command::new(py)
         .envs(env.iter().copied())
         .env("LAMBDA_BUILDERS_LOG_LEVEL", "40")
@@ -364,14 +386,18 @@ fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> String {
         .write_all(req.as_bytes())
         .expect("write request");
     let out = child.wait_with_output().expect("python lambda-builders");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        out.status.code().unwrap_or(-1),
+    )
 }
 
-fn run_rust(req: &str, env: &[(&str, &str)]) -> String {
+/// In process; the exit code is the one `bin/lambda-builders` exits with.
+fn run_rust(req: &str, env: &[(&str, &str)]) -> (String, i32) {
     for (k, v) in env {
         std::env::set_var(k, v);
     }
-    let (resp, _) = lambda_builders::rpc::handle_request(req);
+    let resp = lambda_builders::rpc::handle_request(req);
     for (k, _) in env {
         std::env::remove_var(k);
     }
@@ -380,14 +406,20 @@ fn run_rust(req: &str, env: &[(&str, &str)]) -> String {
 
 #[derive(Debug, PartialEq)]
 enum Entry {
-    Dir,
-    File(u64),
-    Native(u64),
+    /// permission bits (`st_mode & 0o7777`)
+    Dir(u32),
+    /// content hash, permission bits
+    File(u64, u32),
+    /// size, permission bits
+    Native(u64, u32),
+    /// raw link text, root replaced
     Link(String),
 }
 
+/// `*.so`, `*.so.N…`, `*.dylib`: built native code is compared by size only.
 fn is_native(name: &str) -> bool {
-    name.contains(".so") || name.ends_with(".dylib")
+    let re = regex::Regex::new(r"\.so(\.|$)").expect("regex");
+    re.is_match(name) || name.ends_with(".dylib")
 }
 
 /// A wheel's `RECORD` hashes its native files, which a C build does not reproduce byte for byte:
@@ -406,33 +438,91 @@ fn normalise_record(record: &str) -> String {
         .join("\n")
 }
 
+/// Replace every occurrence of `from` in raw bytes.
+fn replace_bytes(data: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    if from.is_empty() {
+        return data.to_vec();
+    }
+    let mut out = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        if data[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            out.push(data[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+#[cfg(unix)]
+fn mode(meta: &fs::Metadata) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o7777
+}
+
+#[cfg(not(unix))]
+fn mode(meta: &fs::Metadata) -> u32 {
+    meta.permissions().readonly() as u32
+}
+
+#[cfg(unix)]
+fn os_bytes(s: &std::ffi::OsStr) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    s.as_bytes().to_vec()
+}
+
+#[cfg(not(unix))]
+fn os_bytes(s: &std::ffi::OsStr) -> Vec<u8> {
+    s.to_string_lossy().into_owned().into_bytes()
+}
+
+/// A tree entry's key: the name itself, or its escaped bytes when it is not UTF-8.
+fn key_name(n: &std::ffi::OsStr) -> String {
+    match n.to_str() {
+        Some(s) => s.to_string(),
+        None => format!("{:?}", String::from_utf8_lossy(&os_bytes(n)).escape_debug()),
+    }
+}
+
 fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: &str) {
-    let Ok(mut names) = listdir(dir) else { return };
+    let Ok(mut names) = listdir_os(dir) else {
+        return;
+    };
     names.sort();
-    let root_s = root.display().to_string();
+    let root_b = os_bytes(root.as_os_str());
     for n in names {
         let p = dir.join(&n);
-        let rel = format!("{prefix}{n}");
-        if is_symlink(&p) {
+        let name = key_name(&n);
+        let rel = format!("{prefix}{name}");
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
             let t = fs::read_link(&p)
-                .map(|t| t.display().to_string())
+                .map(|t| os_bytes(t.as_os_str()))
                 .unwrap_or_default();
-            out.insert(rel, Entry::Link(t.replace(&root_s, "<ROOT>")));
-        } else if p.is_dir() {
-            out.insert(rel.clone(), Entry::Dir);
+            let t = replace_bytes(&t, &root_b, b"<ROOT>");
+            out.insert(rel, Entry::Link(String::from_utf8_lossy(&t).into_owned()));
+        } else if meta.is_dir() {
+            out.insert(rel.clone(), Entry::Dir(mode(&meta)));
             snapshot(&p, root, out, &format!("{rel}/"));
         } else {
             let bytes = fs::read(&p).unwrap_or_default();
-            if is_native(&n) {
-                out.insert(rel, Entry::Native(bytes.len() as u64));
+            if is_native(&name) {
+                out.insert(rel, Entry::Native(bytes.len() as u64, mode(&meta)));
             } else {
-                let mut norm = String::from_utf8_lossy(&bytes).replace(&root_s, "<ROOT>");
-                if n == "RECORD" && prefix.contains(".dist-info/") {
-                    norm = normalise_record(&norm);
+                let mut norm = replace_bytes(&bytes, &root_b, b"<ROOT>");
+                if name == "RECORD" && prefix.contains(".dist-info/") {
+                    if let Ok(text) = std::str::from_utf8(&norm) {
+                        norm = normalise_record(text).into_bytes();
+                    }
                 }
                 let mut h = DefaultHasher::new();
-                h.write(norm.as_bytes());
-                out.insert(rel, Entry::File(h.finish()));
+                h.write(&norm);
+                out.insert(rel, Entry::File(h.finish(), mode(&meta)));
             }
         }
     }
@@ -456,7 +546,9 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
         .join("tests/integration/workflows")
         .join(case.testdata);
     copytree(&src, &side.testdata(), &[], true).expect("copy testdata");
-    for d in [side.artifacts(), side.scratch(), side.deps()] {
+    // The dependencies dir is NOT pre-created: SAM does not create `.aws-sam/deps/<uuid>` before
+    // the first build, and creating it here hides the rename-fails fallback of MoveDependencies.
+    for d in [side.artifacts(), side.scratch()] {
         fs::create_dir_all(d).expect("mkdir");
     }
     if let Some(f) = case.setup {
@@ -464,14 +556,14 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
     }
 }
 
-fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> String) -> Outcome {
-    let first = outcome(&run(&request(case, side, true)), &side.root);
-    if case.deps != Deps::Reuse || first.0 != 0 {
+fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> (String, i32)) -> Outcome {
+    let first = outcome(run(&request(case, side, true)), &side.root);
+    if case.deps != Deps::Reuse || first.1 != 0 {
         return first;
     }
     let _ = fs::remove_dir_all(side.artifacts());
     fs::create_dir_all(side.artifacts()).expect("mkdir");
-    outcome(&run(&request(case, side, false)), &side.root)
+    outcome(run(&request(case, side, false)), &side.root)
 }
 
 fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
@@ -569,10 +661,10 @@ fn main() {
         let ok = problems.is_empty();
         let status = if ok { "MATCH" } else { "DIFF " };
         let files = ps.keys().filter(|k| k.starts_with("artifacts/")).count();
-        let result = if po.0 == 0 {
+        let result = if po.1 == 0 {
             "built".to_string()
         } else {
-            format!("error {}", po.0)
+            format!("error {}", po.1)
         };
         println!(
             "{status} {:<18} {:<60} ({result}, {files} artifact entries)",
