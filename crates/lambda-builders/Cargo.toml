@@ -28,5 +28,9 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 name = "lambda-builders"
 path = "src/bin/lambda-builders.rs"
 
+[[bin]]
+name = "lambda-builders-parity"
+path = "src/bin/lambda-builders-parity.rs"
+
 [lints]
 workspace = true
