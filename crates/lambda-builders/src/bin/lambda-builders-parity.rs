@@ -2142,6 +2142,30 @@ fn main() {
         }
     }
     let upstream = upstream.expect("--upstream <aws-lambda-builders checkout> is required");
+    // Never reach a real AWS account: both sides (the Python reference is a child process,
+    // the Rust side runs in this one) see dummy credentials, no IMDS, no AWS config or
+    // credentials file and no profile, whatever the calling shell had.
+    for k in [
+        "AWS_PROFILE",
+        "AWS_DEFAULT_PROFILE",
+        "AWS_SESSION_TOKEN",
+        "AWS_SECURITY_TOKEN",
+        "AWS_ROLE_ARN",
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    ] {
+        std::env::remove_var(k);
+    }
+    for (k, v) in [
+        ("AWS_ACCESS_KEY_ID", "testing"),
+        ("AWS_SECRET_ACCESS_KEY", "testing"),
+        ("AWS_EC2_METADATA_DISABLED", "true"),
+        ("AWS_CONFIG_FILE", "/dev/null"),
+        ("AWS_SHARED_CREDENTIALS_FILE", "/dev/null"),
+    ] {
+        std::env::set_var(k, v);
+    }
     let work = std::env::var_os("KIROCREW_SCRATCH")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)

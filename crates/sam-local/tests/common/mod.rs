@@ -60,8 +60,39 @@ async fn check() -> Result<PathBuf, String> {
     Ok(rie)
 }
 
+/// Never reach a real AWS account from these tests: dummy credentials, no IMDS, no AWS config
+/// or credentials file, no profile, whatever the shell that started `cargo test` had. Tests
+/// that pass no `shell_env` read this process's environment (region lookup included).
+pub fn isolate_aws_env() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        for k in [
+            "AWS_PROFILE",
+            "AWS_DEFAULT_PROFILE",
+            "AWS_SESSION_TOKEN",
+            "AWS_SECURITY_TOKEN",
+            "AWS_ROLE_ARN",
+            "AWS_WEB_IDENTITY_TOKEN_FILE",
+            "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+            "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        ] {
+            std::env::remove_var(k);
+        }
+        for (k, v) in [
+            ("AWS_ACCESS_KEY_ID", "testing"),
+            ("AWS_SECRET_ACCESS_KEY", "testing"),
+            ("AWS_EC2_METADATA_DISABLED", "true"),
+            ("AWS_CONFIG_FILE", "/dev/null"),
+            ("AWS_SHARED_CREDENTIALS_FILE", "/dev/null"),
+        ] {
+            std::env::set_var(k, v);
+        }
+    });
+}
+
 /// The RIE directory when the Docker tests can run; `None` = skip (dev mode only).
 pub async fn ready() -> Option<PathBuf> {
+    isolate_aws_env();
     match check().await {
         Ok(rie) => Some(rie),
         Err(why) if ci_mode() => panic!("Docker test cannot run in CI mode: {why}"),

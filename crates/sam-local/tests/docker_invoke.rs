@@ -99,6 +99,7 @@ async fn cold_invoke_times_out_and_cleans_up() {
 
 #[tokio::test]
 async fn non_loopback_interface_is_refused() {
+    common::isolate_aws_env();
     let tmp = tempfile::tempdir().unwrap();
     let t = app(
         tmp.path(),
