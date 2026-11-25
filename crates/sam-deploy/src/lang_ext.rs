@@ -570,25 +570,9 @@ fn replace_with_find_in_map(
 // Callers: `PackageContext._export_with_language_extensions` and the nested-stack branch of
 // `CloudFormationStackResource._do_export_with_language_extensions`.
 
-/// `IntrinsicsSymbolTable.DEFAULT_PSEUDO_PARAM_VALUES`, in upstream's order.
-pub const DEFAULT_PSEUDO_PARAM_VALUES: [(&str, &str); 6] = [
-    ("AWS::AccountId", "123456789012"),
-    ("AWS::Partition", "aws"),
-    ("AWS::Region", "us-east-1"),
-    ("AWS::StackName", "local"),
-    (
-        "AWS::StackId",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/local/51af3dc0-da77-11e4-872e-1234567db123",
-    ),
-    ("AWS::URLSuffix", "localhost"),
-];
-
-fn default_pseudo() -> Map<String, Value> {
-    DEFAULT_PSEUDO_PARAM_VALUES
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), Value::String((*v).to_string())))
-        .collect()
-}
+use cfn_language_extensions::sam_integration::{
+    default_pseudo_parameter_values as default_pseudo, DEFAULT_PSEUDO_PARAM_VALUES,
+};
 
 /// The parameter values `sam package` expands with: the default pseudo parameters, then
 /// `--parameter-overrides`, then `{AWS::Region: --region}`.
