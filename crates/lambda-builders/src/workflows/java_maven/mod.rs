@@ -196,6 +196,9 @@ pub struct JavaMavenWorkflow {
 
 impl JavaMavenWorkflow {
     pub fn new(params: BuildParams) -> Result<Self, LambdaBuilderError> {
+        // `BaseWorkflow.__init__` resolves the build dir for every workflow, warning when
+        // the requested build-in-source value is unsupported (go, dotnet, rust: "False").
+        INFO.select_build_dir(&params, params.build_in_source);
         let maven = SubprocessMaven {
             search_paths: params.search_paths().to_vec(),
         };

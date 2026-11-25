@@ -752,7 +752,13 @@ fn run_builder(
     options: Option<Map<String, Value>>,
     is_building_layer: bool,
 ) -> Result<(), String> {
-    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    // `osutils.mkdir_temp()` -> `tempfile.mkdtemp()`: `<TMPDIR>/tmp` + 8 random characters.
+    // The name reaches logs (python-uv) and debug info (go), so keep Python's shape.
+    let scratch = tempfile::Builder::new()
+        .prefix("tmp")
+        .rand_bytes(8)
+        .tempdir()
+        .map_err(|e| e.to_string())?;
     let manifest = match inv.str("manifest") {
         Some(m) => common::abspath(Path::new(m)),
         None => code_dir.join(config.manifest_name.unwrap_or_default()),

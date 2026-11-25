@@ -439,6 +439,9 @@ impl PythonUvDependencyBuilder<'_> {
         config: &UvConfig,
     ) -> Result<(), UvError> {
         info!("Building Python dependencies using UV");
+        info!("Manifest file: {}", manifest_path.display());
+        info!("Target architecture: {architecture}");
+        info!("Using scratch directory: {}", scratch_dir.display());
         let manifest_dir = manifest_path.parent().unwrap_or(Path::new(""));
         let config = self.with_writable_cache(config, scratch_dir, manifest_dir);
         let python_version = self.extract_python_version()?;
