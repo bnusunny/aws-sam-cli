@@ -105,6 +105,17 @@ pub enum DeployError {
     Template(String),
 }
 
+impl DeployError {
+    /// The process exit code upstream ends with: click's 2 for a usage error, 1 for
+    /// every `UserException`.
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            DeployError::Usage(_) => 2,
+            _ => 1,
+        }
+    }
+}
+
 fn status_suffix(s: &Option<String>) -> String {
     match s {
         Some(s) if !s.is_empty() => format!(", status: {s}"),
@@ -184,5 +195,20 @@ pub fn error_code(e: &AwsError) -> Option<&str> {
     match e {
         AwsError::Service { code, .. } => Some(code),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // F6: click exits 2 on a UsageError; UserException exits 1.
+    #[test]
+    fn usage_errors_exit_2_like_click() {
+        let usage =
+            DeployError::Usage("--confirm-changeset is not compatible with --output json".into());
+        assert_eq!(usage.exit_code(), 2);
+        assert_eq!(DeployError::NoSuchBucket.exit_code(), 1);
+        assert_eq!(DeployError::Io("x".into()).exit_code(), 1);
     }
 }

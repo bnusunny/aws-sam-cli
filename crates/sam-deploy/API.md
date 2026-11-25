@@ -73,5 +73,10 @@ is the CLI's job (an empty name is `DeployError::Usage`).
 
 ## Exit codes
 
-Map `Err(DeployError)` to upstream's `UserException` exit code (1) and print
-`Error: {e}`, as `sam` does.
+Exit with `DeployError::exit_code()`:
+
+- `DeployError::Usage` stands in for click's `UsageError` / `BadParameter` (missing
+  `--stack-name`, `--confirm-changeset` or `--guided` with `--output json`, ...): exit
+  **2**, printed the way click prints a usage error (the command's `Usage:` line and
+  `Try '<command> -h' for help.`, a blank line, then `Error: {e}`).
+- Every other variant is upstream's `UserException`: exit **1**, print `Error: {e}`.
