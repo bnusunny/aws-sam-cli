@@ -15,23 +15,25 @@ thiserror.workspace = true
 regex.workspace = true
 indexmap.workspace = true
 tokio = { workspace = true, features = ["time"] }
-crc32fast = "1"
-flate2 = { version = "1", default-features = false, features = ["zlib"] }
-md-5 = "0.10"
-tempfile = "3"
+crc32fast.workspace = true
+# The C zlib backend (the system libz that CPython's zlib module links) for byte-identical
+# deflate streams. Feature unification also moves lambda-builders' flate2 onto it.
+flate2 = { workspace = true, features = ["zlib"] }
+md-5.workspace = true
+tempfile.workspace = true
 # SDK-backed implementations of the sam-common traits (sam_deploy::sdk); tests never
 # build a real client.
-aws-config = "1"
-aws-sdk-s3 = "1"
-aws-sdk-cloudformation = "1"
-aws-sdk-ecr = "1"
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
+aws-sdk-cloudformation.workspace = true
+aws-sdk-ecr.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time", "test-util"] }
-aws-smithy-mocks = "0.3"
-aws-sdk-s3 = { version = "1", features = ["test-util"] }
-aws-sdk-cloudformation = { version = "1", features = ["test-util"] }
-aws-sdk-ecr = { version = "1", features = ["test-util"] }
+aws-smithy-mocks.workspace = true
+aws-sdk-s3 = { workspace = true, features = ["test-util"] }
+aws-sdk-cloudformation = { workspace = true, features = ["test-util"] }
+aws-sdk-ecr = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
