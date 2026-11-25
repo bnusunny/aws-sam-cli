@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "{}",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:StreamFn\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/url",
+    "lambda POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/response-streaming-invocations?Qualifier=live"
+  ]
+}

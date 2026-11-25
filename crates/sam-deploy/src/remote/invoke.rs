@@ -540,20 +540,16 @@ async fn invoke_lambda(
         ))),
     }
     // `_is_function_invoke_mode_response_stream`
-    if let Ok(url) = r
+    let streaming = match r
         .lambda
         .get_function_url_config()
         .function_name(fname)
         .send()
         .await
     {
-        if url.invoke_mode().map(|m| m.as_str()) == Some("RESPONSE_STREAM") {
-            // shortcut: InvokeWithResponseStream (event-stream decoding) is not ported.
-            return err(
-                "sam-rs: remote invoke of response-streaming functions is not implemented yet",
-            );
-        }
-    }
+        Ok(url) => url.invoke_mode().map(|m| m.as_str()) == Some("RESPONSE_STREAM"),
+        Err(_) => false,
+    };
     let payload = convert_to_json(&input, out);
     // `validate_action_parameters`
     let mut params: IndexMap<String, String> = IndexMap::new();
@@ -580,20 +576,11 @@ async fn invoke_lambda(
             }
         }
     }
-    if let Some(bad) = params
-        .keys()
-        .find(|k| !LAMBDA_INVOKE_KEYS.contains(&k.as_str()))
-    {
-        let valid = LAMBDA_INVOKE_KEYS
-            .iter()
-            .filter(|k| !matches!(**k, "FunctionName" | "Payload"))
-            .copied()
-            .collect::<Vec<_>>()
-            .join(", ");
-        return err(format!(
-            "Invalid parameter key provided. Parameter validation failed:\nUnknown parameter in input: \"{bad}\", must be one of: {valid}"
-        ));
+    if streaming {
+        unknown_key(&params, &LAMBDA_STREAM_KEYS, ["FunctionName", "Payload"])?;
+        return invoke_lambda_stream(r, fname, payload, &params, input.output_json, out).await;
     }
+    unknown_key(&params, &LAMBDA_INVOKE_KEYS, ["FunctionName", "Payload"])?;
     let p = |k: &str| params.get(k).cloned();
     let req = r
         .lambda
@@ -652,6 +639,110 @@ async fn invoke_lambda(
         .map(|b| String::from_utf8_lossy(b.as_ref()).into_owned())
         .unwrap_or_default();
     out(Out::Stdout(body));
+    Ok(())
+}
+
+/// `InvokeWithResponseStream` keys botocore accepts (`DurableExecutionName` is not one).
+const LAMBDA_STREAM_KEYS: [&str; 7] = [
+    "FunctionName",
+    "LogType",
+    "ClientContext",
+    "Qualifier",
+    "Payload",
+    "TenantId",
+    "InvocationType",
+];
+
+/// `LambdaInvokeWithResponseStreamExecutor` (+ `LambdaStreamResponseConverter` for json).
+async fn invoke_lambda_stream(
+    r: &Remote,
+    fname: &str,
+    payload: String,
+    params: &IndexMap<String, String>,
+    output_json: bool,
+    out: &mut dyn FnMut(Out),
+) -> Result<()> {
+    use lambda::types::InvokeWithResponseStreamResponseEvent as Ev;
+    let p = |k: &str| params.get(k).cloned();
+    let mut resp = match r
+        .lambda
+        .invoke_with_response_stream()
+        .function_name(fname)
+        .payload(aws_smithy_types::Blob::new(payload.into_bytes()))
+        .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
+        .set_log_type(p("LogType").map(|v| v.as_str().into()))
+        .set_client_context(p("ClientContext"))
+        .set_qualifier(p("Qualifier"))
+        .set_tenant_id(p("TenantId"))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            let s = client_error("InvokeWithResponseStream", &e);
+            return match error_code(&e).as_deref() {
+                Some("ValidationException") => err(format!(
+                    "Invalid parameter value provided. {}",
+                    s.replace("(ValidationException) ", "")
+                )),
+                _ => err(s),
+            };
+        }
+    };
+    let raw = r.last_raw();
+    let mut events: Vec<Value> = Vec::new();
+    loop {
+        let ev = resp
+            .event_stream
+            .recv()
+            .await
+            .map_err(|e| RemoteError(lambda::error::DisplayErrorContext(&e).to_string()))?;
+        let Some(ev) = ev else { break };
+        match ev {
+            Ev::PayloadChunk(c) => {
+                let text = c
+                    .payload()
+                    .map(|b| String::from_utf8_lossy(b.as_ref()).into_owned())
+                    .unwrap_or_default();
+                if output_json {
+                    events.push(json!({"PayloadChunk": {"Payload": text}}));
+                } else {
+                    out(Out::Stdout(text));
+                }
+            }
+            Ev::InvokeComplete(c) => {
+                if output_json {
+                    let mut m = Map::new();
+                    if let Some(v) = c.error_code() {
+                        m.insert("ErrorCode".into(), json!(v));
+                    }
+                    if let Some(v) = c.error_details() {
+                        m.insert("ErrorDetails".into(), json!(v));
+                    }
+                    if let Some(v) = c.log_result() {
+                        m.insert("LogResult".into(), json!(v));
+                    }
+                    events.push(json!({"InvokeComplete": m}));
+                } else if let Some(log) = c.log_result() {
+                    out(Out::Stderr(process_log_result(log)));
+                }
+            }
+            _ => {}
+        }
+    }
+    if output_json {
+        let mut m = Map::new();
+        m.insert("ResponseMetadata".into(), response_metadata(&raw));
+        m.insert("StatusCode".into(), json!(resp.status_code));
+        if let Some(v) = &resp.executed_version {
+            m.insert("ExecutedVersion".into(), json!(v));
+        }
+        if let Some(v) = &resp.response_stream_content_type {
+            m.insert("ResponseStreamContentType".into(), json!(v));
+        }
+        m.insert("EventStream".into(), Value::Array(events));
+        out(Out::Stdout(dumps_indent2(&Value::Object(m))));
+    }
     Ok(())
 }
 
