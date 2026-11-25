@@ -922,7 +922,7 @@ const GEM_BUILD_TMP: &str =
     r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
 
 /// The only volatile parts tolerated in error messages: npm's timestamped debug-log path, pip
-/// temp-dir names and uv's build temp dirs.
+/// temp-dir names, uv's build temp dirs and uv's elapsed-time figures.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
@@ -930,7 +930,27 @@ fn normalise_message(m: &str) -> String {
     let m = pip.replace_all(&m, "<PIP-TMP>");
     // uv's per-build temp dirs (Rust `tempfile` names) under its cache, quoted in build failures.
     let uv = regex::Regex::new(r"builds-v0/\.tmp[A-Za-z0-9]{6}").expect("regex");
-    uv.replace_all(&m, "builds-v0/<UV-TMP>").into_owned()
+    let m = uv.replace_all(&m, "builds-v0/<UV-TMP>");
+    // uv's progress lines carry elapsed times ("Resolved 1 package in 62ms").
+    let uv_time = regex::Regex::new(
+        r"((?:Resolved|Prepared|Installed|Uninstalled|Audited|Built|Downloaded) [0-9]+ packages? in )[0-9.]+(?:µs|ms|s)",
+    )
+    .expect("regex");
+    uv_time.replace_all(&m, "${1}<T>").into_owned()
+}
+
+/// uv's `uv_cache.json` in a local package's dist-info is its cache-freshness record: wall-clock
+/// timestamps of when uv saw the source tree, different Python vs Python. Its timestamps (and so
+/// its RECORD hash) are volatile; the rest of the file is compared.
+fn is_uv_cache_info(name: &str) -> bool {
+    name == "uv_cache.json"
+}
+
+fn mask_uv_cache_info(bytes: &[u8]) -> Vec<u8> {
+    regex::bytes::Regex::new(r#"_since_epoch":[0-9]+"#)
+        .expect("regex")
+        .replace_all(bytes, &b"_since_epoch\":<T>"[..])
+        .into_owned()
 }
 
 fn contains(bytes: &[u8], needle: &[u8]) -> bool {
@@ -1044,6 +1064,7 @@ fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
                 && fs::read(site.join(f[0]))
                     .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
+                || is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""))
             {
                 f[1] = "<pip-tmp-hash>";
             }
@@ -1190,6 +1211,9 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
             let mut bytes = fs::read(&p).unwrap_or_default();
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
                 bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir), &root_b);
+            }
+            if is_uv_cache_info(&name) {
+                bytes = mask_uv_cache_info(&bytes);
             }
             let mut h = DefaultHasher::new();
             h.write(&normalise_content(&bytes, &root_b));
