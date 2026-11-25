@@ -63,6 +63,31 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "--ssl-cert-file / --ssl-key-file (HTTPS) are not implemented in sam-rs yet",
         ));
     }
+    // LANGUAGE-EXTENSIONS: upstream expands Fn::ForEach & co. before collecting functions and
+    // APIs (see `sam_local::apigw::provider::apply_api_plugins`); refused until the
+    // cfn-language-extensions crate lands.
+    let lang_env = std::env::var("SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS")
+        .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+    if inv.flag("language_extensions") || lang_env {
+        return Err(user(
+            "--language-extensions is not implemented in sam-rs yet",
+        ));
+    }
+    // Not ported yet: refused by name rather than ignored.
+    for (name, flag) in [
+        ("debug_function", "--debug-function"),
+        ("shutdown", "--shutdown"),
+        ("skip_prepare_infra", "--skip-prepare-infra"),
+    ] {
+        let given = match inv.get(name) {
+            Value::Bool(b) => *b,
+            Value::Null => false,
+            _ => true,
+        };
+        if given {
+            return Err(user(format!("{flag} is not implemented in sam-rs yet")));
+        }
+    }
     if inv.str("docker_network") == Some("host") {
         // sam-rs deviation (safety), refused up front rather than on every request.
         return Err(user(
@@ -74,12 +99,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         Some("LAZY") => Some(WarmContainers::Lazy),
         _ => None,
     };
-    if inv.str("debug_function").is_some() {
-        // shortcut: upstream applies the debug options to that function only; sam-rs applies
-        // them to every function.
-        tracing::debug!(
-            "--debug-function is not scoped in sam-rs; debug options apply to all functions"
-        );
+    if warm.is_some() && !inv.flag("no_watch") {
+        // shortcut: upstream watches code and template changes and reloads warm containers;
+        // sam-rs does not watch yet, so it says so instead of silently behaving as --no-watch.
+        tracing::warn!("sam-rs does not watch for code changes with --warm-containers (it behaves as --no-watch); restart the command to pick up changes");
     }
     let opts = sam_local::LocalInvokeOptions {
         warm_containers: warm,
