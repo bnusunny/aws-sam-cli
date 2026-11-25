@@ -19,7 +19,6 @@ pub mod translator;
 pub mod util;
 
 use sam_common::aws::{AwsContext, ManagedPolicyLoader, ServerlessRepo};
-use sam_template::Template;
 use serde_json::{Map, Value};
 
 pub use error::{Cause, InvalidDocument};
@@ -98,70 +97,55 @@ pub fn transform(
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum TranslateError {
-    /// Upstream `InvalidDocumentException`: one or more resources are invalid.
-    #[error("invalid SAM document: {0}")]
-    InvalidDocument(String),
-    #[error("resource type {0} is not yet supported by sam-rs")]
-    Unsupported(String),
-}
-
-/// Context the transform needs from outside the template (upstream `translate(sam_template,
-/// parameter_values, feature_toggle, passthrough_metadata)` plus the boto session region).
-#[derive(Debug, Clone, Default)]
-pub struct TranslateOptions {
-    pub region: Option<String>,
-    pub partition: Option<String>,
-    pub parameter_values: serde_json::Map<String, Value>,
-}
-
-/// Translate a SAM template to CloudFormation.
-pub fn translate(
-    template: &Template,
-    _options: &TranslateOptions,
-) -> Result<Value, TranslateError> {
-    if let Some((_, r)) = template
-        .resources
-        .iter()
-        .find(|(_, r)| r.kind.starts_with("AWS::Serverless::"))
-    {
-        return Err(TranslateError::Unsupported(r.kind.clone()));
-    }
-    // A template with no SAM resources passes through unchanged (upstream behaviour once
-    // the Transform key is stripped).
-    let mut out = serde_json::to_value(template)
-        .map_err(|e| TranslateError::InvalidDocument(e.to_string()))?;
-    if let Some(obj) = out.as_object_mut() {
-        obj.remove("Transform");
-        obj.remove("Globals");
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sam_common::aws::iam::FixtureManagedPolicies;
+    use sam_common::aws::sar::FixtureServerlessRepo;
+    use sam_common::aws::StaticAwsContext;
+    use serde_json::json;
+
+    fn run(input: Value) -> Result<Value, TransformError> {
+        let aws = StaticAwsContext::new("us-east-1");
+        let policies = FixtureManagedPolicies::for_partition("aws");
+        let sar = FixtureServerlessRepo::new();
+        let ctx = TransformContext {
+            aws: &aws,
+            managed_policies: &policies,
+            sar: &sar,
+            feature_toggle: &AllFeaturesOff,
+            passthrough_metadata: false,
+            non_string_keys: None,
+        };
+        transform(input, &Map::new(), &ctx)
+    }
 
     #[test]
     fn plain_cfn_passes_through_without_transform() {
-        let t = Template::from_json(
-            r#"{"Transform":"AWS::Serverless-2016-10-31",
-                "Resources":{"B":{"Type":"AWS::S3::Bucket"}}}"#,
-        )
+        let out = run(json!({"Transform": "AWS::Serverless-2016-10-31",
+            "Resources": {"B": {"Type": "AWS::S3::Bucket"}}}))
         .unwrap();
-        let out = translate(&t, &TranslateOptions::default()).unwrap();
         assert!(out.get("Transform").is_none());
         assert_eq!(out["Resources"]["B"]["Type"], "AWS::S3::Bucket");
     }
 
+    /// Review finding (fuzz case m1_0602): a generated condition with a non-map
+    /// `Conditions` section is a template error, not a panic.
     #[test]
-    fn serverless_resources_are_unsupported_for_now() {
-        let t = Template::from_json(r#"{"Resources":{"F":{"Type":"AWS::Serverless::Function"}}}"#)
-            .unwrap();
-        assert!(matches!(
-            translate(&t, &TranslateOptions::default()),
-            Err(TranslateError::Unsupported(_))
-        ));
+    fn non_map_conditions_is_an_error() {
+        let dest = json!({"Fn::If": ["C", "arn:aws:sqs:us-east-1:1:q", {"Ref": "AWS::NoValue"}]});
+        let r = run(json!({
+            "Conditions": "${",
+            "Resources": {"F": {"Type": "AWS::Serverless::Function", "Properties": {
+                "Handler": "h", "Runtime": "python3.12", "CodeUri": "s3://b/k",
+                "EventInvokeConfig": {"DestinationConfig": {
+                    "OnSuccess": {"Type": "SQS", "Destination": dest}}}}}}
+        }));
+        let Err(TransformError::InvalidDocument(d)) = r else {
+            panic!("expected InvalidDocument, got {r:?}");
+        };
+        assert!(d
+            .joined_message()
+            .contains("'Conditions' section must be a map."));
     }
 }

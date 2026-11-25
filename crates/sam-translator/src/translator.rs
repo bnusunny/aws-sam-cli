@@ -52,12 +52,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// `kwargs["conditions"]`: the output template's `Conditions` (created on first write).
-    pub fn conditions_mut(&mut self) -> &mut Map<String, Value> {
+    /// A non-map `Conditions` is a template error (upstream crashes with a `TypeError`).
+    pub fn conditions_mut(&mut self) -> TResult<&mut Map<String, Value>> {
         let t = self.template.as_object_mut().expect("template is a map");
         t.entry("Conditions")
             .or_insert_with(|| Value::Object(Map::new()))
             .as_object_mut()
-            .expect("Conditions is a map")
+            .ok_or_else(|| template_error("'Conditions' section must be a map."))
     }
 
     /// `ResourceResolver.get_resource_by_logical_id` over the output template.

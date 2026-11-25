@@ -1,6 +1,7 @@
 //! Translator errors with upstream's exact message text
-//! (`samtranslator/model/exceptions.py`). The 321 `error_*` fixtures compare
-//! [`InvalidDocument::joined_message`] byte for byte.
+//! (`samtranslator/model/exceptions.py`). The 321 `error_*` fixtures compare the
+//! message upstream's test harness builds (causes sorted by [`Cause::sort_key`]; see
+//! `tests/conformance.rs`) byte for byte.
 
 /// One cause of an invalid document. `message` is the full upstream `.message`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,14 +142,12 @@ impl InvalidDocument {
         )
     }
 
-    /// `get_exception_error_message` from upstream `test_translator.py`, which is also
-    /// what `sam validate` prints: the top message, then each cause's message sorted by
-    /// [`Cause::sort_key`] (stable), joined with spaces.
+    /// What `sam validate` prints (`samcli/lib/translate/sam_template_validator.py`:
+    /// `reduce(lambda m, e: m + " " + str(e), e.causes, str(e))`): the top message, then
+    /// each cause's message in raise order, joined with spaces.
     pub fn joined_message(&self) -> String {
-        let mut sorted: Vec<&Cause> = self.causes.iter().collect();
-        sorted.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
         let mut out = self.message();
-        for c in sorted {
+        for c in &self.causes {
             out.push(' ');
             out.push_str(&c.message);
         }
@@ -222,7 +221,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn joined_message_sorts_and_dedups() {
+    fn joined_message_keeps_raise_order_and_dedups() {
         let doc = InvalidDocument::new(vec![
             Cause::invalid_resource("B", "Bad."),
             Cause::invalid_resource("A", "Worse."),
@@ -231,7 +230,7 @@ mod tests {
         assert_eq!(
             doc.joined_message(),
             "Invalid Serverless Application Specification document. Number of errors found: 2. \
-             Resource with id [A] is invalid. Worse. Resource with id [B] is invalid. Bad."
+             Resource with id [B] is invalid. Bad. Resource with id [A] is invalid. Worse."
         );
         assert_eq!(
             Cause::invalid_template("Resources is empty").message,

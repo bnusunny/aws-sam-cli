@@ -329,7 +329,7 @@ fn run_case(dir: &Path, case: &Case) -> Result<(), String> {
         (Kind::Success { .. }, Err(e)) => Err(e.to_string()),
         (Kind::Error, Ok(_)) => Err("expected InvalidDocumentException, got a template".into()),
         (Kind::Error, Err(TransformError::InvalidDocument(doc))) => {
-            let got = strip_u_prefix(&doc.joined_message());
+            let got = strip_u_prefix(&sorted_error_message(&doc));
             let want = expected["errorMessage"].as_str().unwrap_or_default();
             if got == want {
                 Ok(())
@@ -597,4 +597,18 @@ fn skip(why: &str) {
         panic!("SAM_RS_STRICT=1 and {why}");
     }
     eprintln!("SKIP: {why}");
+}
+
+/// `get_exception_error_message` from upstream `test_translator.py`: the top message, then
+/// each cause's message sorted by `_exception_sort_key` (stable), joined with spaces. Only
+/// the test harness sorts; the library keeps raise order (`InvalidDocument::joined_message`).
+fn sorted_error_message(doc: &sam_translator::InvalidDocument) -> String {
+    let mut causes: Vec<&sam_translator::Cause> = doc.causes().iter().collect();
+    causes.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
+    let mut out = doc.message();
+    for c in causes {
+        out.push(' ');
+        out.push_str(&c.message);
+    }
+    out
 }

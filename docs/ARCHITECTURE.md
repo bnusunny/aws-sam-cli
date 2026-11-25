@@ -220,13 +220,15 @@ so it is built and tested first.
 They have different contracts and separate test suites; they share only the `Intrinsic` AST.
 
 ### 5.4 Error handling
-- Each library crate has its own `thiserror` enum (`TemplateError`, `TranslateError`,
+- Each library crate has its own `thiserror` enum (`TemplateError`, `TransformError`,
   `BuildError`, …) with the upstream exception names as variants.
 - `sam-common::Error` is the user-facing type; `sam-cli` converts library errors into it at
   the command boundary and maps it to an exit code: `1` user error (upstream `UserException`),
   `2` not yet implemented, `255` unexpected.
-- Translator errors keep upstream's **exact message text** (`InvalidDocumentException` with
-  causes sorted by logical ID), because 321 error fixtures compare it.
+- Translator errors keep upstream's **exact message text** (`InvalidDocumentException`),
+  because 321 error fixtures compare it. The library joins causes in raise order, as
+  `sam validate` prints them; only the conformance harness sorts them by logical ID, as
+  upstream's test does.
 - `anyhow` is allowed only in tests, `xtask`, and `main` glue — never in a library API.
 - No `unwrap`/`expect` on user input; `unsafe_code = "forbid"` workspace-wide.
 

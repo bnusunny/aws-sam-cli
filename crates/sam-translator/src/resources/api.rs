@@ -1313,7 +1313,7 @@ impl Gen {
         };
         match result.1 {
             Some(Some(v)) => {
-                ctx.conditions_mut().insert(NAME.into(), v);
+                ctx.conditions_mut()?.insert(NAME.into(), v);
             }
             Some(None) => {
                 if let Some(Value::Object(c)) = ctx.template.get_mut("Conditions") {
