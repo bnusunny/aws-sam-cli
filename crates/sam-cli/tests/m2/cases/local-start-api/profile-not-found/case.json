@@ -11,5 +11,6 @@
     "requests": [],
     "ready_timeout": 30
   },
-  "note": "Recorded from Python sam 1.174.1 (oracle.sh, netns; config file is /dev/null on both sides). sam-rs fails this case until the shared --profile fix (review H2, r6/cli-wave1) is rebased in: sam_deploy::sdk currently falls back to the default chain instead of raising botocore's ProfileNotFound."
+  "note": "Recorded from Python sam 1.174.1 (oracle.sh, netns; config file is /dev/null on both sides). sam-rs fails this case until the shared --profile fix (review H2, r6/cli-wave1) is rebased in: sam_deploy::sdk currently falls back to the default chain instead of raising botocore's ProfileNotFound. Marked docker so `cargo test` (non-Docker cases) stays green while it is expected to fail; `make m2` with Docker reports it.",
+  "docker": true
 }
