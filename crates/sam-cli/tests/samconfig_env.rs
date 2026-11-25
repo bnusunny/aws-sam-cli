@@ -125,7 +125,7 @@ fn cli_beats_env_beats_samconfig() {
         ("force_image_build", json!(true), Source::CommandLine),
         (
             "parameter_overrides",
-            json!("A=123 C=D E=F12! G=H"),
+            json!(["A=123 C=D E=F12! G=H"]),
             Source::CommandLine,
         ),
         ("invoke_image", json!(["image"]), Source::ConfigFile),

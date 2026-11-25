@@ -31,7 +31,7 @@ pub enum Parsed {
 
 /// Parses `argv` (including the binary name) against the full tree.
 pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
-    let argv = cli::rewrite_multi_char_shorts(argv);
+    let argv = cli::normalize_argv(argv);
     let mut root = cli::build();
     let matches = root.try_get_matches_from_mut(argv)?;
     if matches.get_flag("version") {

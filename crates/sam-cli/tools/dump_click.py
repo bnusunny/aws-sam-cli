@@ -10,26 +10,41 @@ The Rust side (`cargo run -p sam-cli --example dump_cli`) emits the same shape.
 """
 import json
 import sys
+from pathlib import Path
 
 import click
 from samcli import __version__
 from samcli.cli.context import Context as SamCtx
 from samcli.cli.main import cli
 
+from samcli.commands._utils.custom_options.option_nargs import OptionNargs
+
 try:
     from samcli.commands._utils.custom_options.structured_output_option import StructuredOutputOption
 except ImportError:  # older releases
     StructuredOutputOption = ()
 
+HOME = str(Path.home())
+
 
 def jsonable(v):
+    """JSON for a click default, evaluated at import time on THIS machine. Values that only
+    make sense on the dump machine are recorded symbolically, never as their repr."""
     if callable(v):
         return "<dynamic>"
-    if isinstance(v, tuple):
+    if isinstance(v, (tuple, list)):
         return [jsonable(x) for x in v]
+    if isinstance(v, dict):
+        return {str(k): jsonable(x) for k, x in v.items()}
+    if v is sys.stdout:
+        return "-"  # click.File's spelling of stdout
+    if isinstance(v, Path):
+        v = str(v)
+    if isinstance(v, str) and (v == HOME or v.startswith(HOME + "/")):
+        return {"$home": v[len(HOME) :].lstrip("/")}  # `Path.home() / ...`, resolved at runtime
     if isinstance(v, (str, int, float, bool)) or v is None:
         return v
-    return str(v)
+    raise TypeError(f"default {v!r} has no JSON form; teach jsonable about it")
 
 
 def type_info(p):
@@ -58,6 +73,9 @@ def option(p):
         "count": bool(getattr(p, "count", False)),
         "multiple": bool(p.multiple),
         "nargs": p.nargs,
+        # OptionNargs: greedily takes every following token up to the next `-`-prefixed one.
+        "nargs_greedy": isinstance(p, OptionNargs),
+        "expose_value": bool(p.expose_value),
         "required": bool(p.required),
         "hidden": bool(p.hidden),
         "envvar": list(envvar or []),

@@ -4,8 +4,10 @@
 //!
 //! - long names: the first is the clap long, the rest are visible aliases (`--template`);
 //! - one-character shorts are clap shorts; click's multi-character shorts (`-ef`, `-bi`) have
-//!   no clap equivalent, so [`rewrite_multi_char_shorts`] turns them into the long name
+//!   no clap equivalent, so [`normalize_argv`] turns them into the long name
 //!   before parsing (`-ef x` and `-ef=x`, as click accepts);
+//! - upstream `OptionNargs` options take several tokens; [`normalize_argv`] groups them
+//!   exactly as click does and the clap arg splits them on [`GREEDY_SEP`];
 //! - boolean flags are `SetTrue`; a `--x/--no-x` pair is two args (`x`, `x/no`) that override
 //!   each other, so the last one given wins, as in click;
 //! - `multiple=True` is `Append`; other options may repeat, last value wins (click);
@@ -143,6 +145,9 @@ fn option_args(o: &'static OptSpec) -> Vec<Arg> {
             } else {
                 ArgAction::Set
             });
+        if o.nargs_greedy {
+            arg = arg.value_delimiter(GREEDY_SEP);
+        }
         match o.ty {
             ValueType::Choice {
                 choices,
@@ -159,7 +164,8 @@ fn option_args(o: &'static OptSpec) -> Vec<Arg> {
             Dflt::Str(s) => arg.default_value(s),
             Dflt::Int(i) => arg.default_value(i.to_string()),
             Dflt::List(l) => arg.default_values(l.iter().copied()),
-            Dflt::None | Dflt::Bool(_) => arg,
+            // Resolved per run in `params::default_value`, not baked into the clap tree.
+            Dflt::None | Dflt::Bool(_) | Dflt::Home(_) | Dflt::Map => arg,
         };
     }
     let Some((first, rest)) = o.secondary.split_first() else {
@@ -178,23 +184,69 @@ fn option_args(o: &'static OptSpec) -> Vec<Arg> {
     vec![arg.overrides_with(id), neg]
 }
 
-/// Rewrites click multi-character short options (`-ef`, `-ef=x`) of the command being parsed
-/// into their long names, so clap can parse them. Stops at `--`.
-pub fn rewrite_multi_char_shorts(args: Vec<OsString>) -> Vec<OsString> {
+/// Joins the tokens a greedy (`OptionNargs`) option took into one `--x=a\u{1f}b` token; the
+/// clap arg splits them back with `value_delimiter`.
+/// shortcut: a value containing U+001F would be split too; no real CLI value does.
+pub const GREEDY_SEP: char = '\u{1f}';
+
+/// The click option `token` names in `c`, and the value attached to it (`--x=v`, `-xv`).
+fn lookup<'a>(
+    c: &'static CommandSpec,
+    token: &'a str,
+) -> Option<(&'static OptSpec, Option<&'a str>)> {
+    let (name, attached) = match token.split_once('=') {
+        Some((n, v)) if n.starts_with("--") || multi_char_shorts_of(c).any(|m| m == n) => {
+            (n, Some(v))
+        }
+        _ => (token, None),
+    };
+    let by_name = |n: &str| {
+        c.options
+            .iter()
+            .find(|o| o.long.contains(&n) || o.short.contains(&n) || o.secondary.contains(&n))
+    };
+    if let Some(o) = by_name(name) {
+        return Some((o, attached));
+    }
+    // `-tvalue`: a one-character short with its value attached (click's `_match_short_opt`).
+    if !token.starts_with("--") && token.len() > 2 && token.is_char_boundary(2) {
+        let (short, rest) = token.split_at(2);
+        if let Some(o) = by_name(short).filter(|o| !o.flag) {
+            return Some((o, Some(rest)));
+        }
+    }
+    None
+}
+
+fn multi_char_shorts_of(c: &'static CommandSpec) -> impl Iterator<Item = &'static str> {
+    c.options.iter().flat_map(multi_char_shorts)
+}
+
+/// Pre-parses `argv` the way click's `OptionParser` walks it, so clap sees click's token
+/// boundaries:
+///
+/// - multi-character shorts (`-ef`, `-ef=x`) become their long name, which clap can parse;
+/// - a greedy `OptionNargs` option (`--parameter-overrides A=1 B=2`) keeps its first value
+///   unconditionally and then every token up to the next `-`-prefixed one, as upstream's
+///   `parser_process` does; they are joined with [`GREEDY_SEP`] into one `--x=...` token;
+/// - the value of any value-taking option is passed through untouched (`--docker-network -ef`
+///   keeps `-ef` as the value).
+///
+/// Stops at `--`.
+pub fn normalize_argv(args: Vec<OsString>) -> Vec<OsString> {
     let mut current = spec::find(&[]).expect("root");
     let mut out = Vec::with_capacity(args.len());
-    let mut iter = args.into_iter();
+    let mut iter = args.into_iter().peekable();
     out.extend(iter.next());
-    let mut passthrough = false;
-    for arg in iter {
-        let Some(s) = arg.to_str().filter(|_| !passthrough) else {
+    while let Some(arg) = iter.next() {
+        let Some(s) = arg.to_str() else {
             out.push(arg);
             continue;
         };
         if s == "--" {
-            passthrough = true;
             out.push(arg);
-            continue;
+            out.extend(iter);
+            break;
         }
         // Groups only take flags, so a bare word at a group level is the next subcommand.
         if current.group {
@@ -206,20 +258,52 @@ pub fn rewrite_multi_char_shorts(args: Vec<OsString>) -> Vec<OsString> {
                 continue;
             }
         }
-        let (name, value) = match s.split_once('=') {
-            Some((n, v)) => (n, Some(v)),
-            None => (s, None),
+        let Some((o, attached)) = s.starts_with('-').then(|| lookup(current, s)).flatten() else {
+            out.push(arg);
+            continue;
         };
-        let long = current
-            .options
-            .iter()
-            .find(|o| multi_char_shorts(o).any(|m| m == name))
-            .and_then(|o| o.long.first());
-        out.push(match (long, value) {
-            (Some(long), Some(v)) => format!("{long}={v}").into(),
-            (Some(long), None) => (*long).into(),
-            (None, _) => arg,
-        });
+        let spelled = s.split_once('=').map_or(s, |(n, _)| n);
+        let long = o.long.first().copied();
+        let renamed = |name: &str| -> String {
+            match long {
+                Some(l) if multi_char_shorts(o).any(|m| m == name) => l.to_owned(),
+                _ => name.to_owned(),
+            }
+        };
+        if o.flag {
+            out.push(renamed(spelled).into());
+            continue;
+        }
+        if !o.nargs_greedy {
+            match attached {
+                Some(v)
+                    if spelled.starts_with("--") || multi_char_shorts(o).any(|m| m == spelled) =>
+                {
+                    out.push(format!("{}={v}", renamed(spelled)).into());
+                }
+                // `-tvalue` stays as clap parses it.
+                Some(_) => out.push(arg),
+                None => {
+                    out.push(renamed(spelled).into());
+                    out.extend(iter.next()); // the value, whatever it looks like
+                }
+            }
+            continue;
+        }
+        let first = match attached {
+            Some(v) => Some(v.to_owned()),
+            None => iter.next().map(|v| v.to_string_lossy().into_owned()),
+        };
+        let Some(first) = first else {
+            out.push(arg); // no value: clap reports it
+            continue;
+        };
+        let mut values = vec![first];
+        while let Some(next) = iter.next_if(|n| n.to_str().is_some_and(|n| !n.starts_with('-'))) {
+            values.push(next.to_string_lossy().into_owned());
+        }
+        let name = long.unwrap_or(spelled);
+        out.push(format!("{name}={}", values.join(&GREEDY_SEP.to_string())).into());
     }
     out
 }
@@ -264,7 +348,7 @@ mod tests {
     fn rewrites_multi_char_shorts_only_for_their_command() {
         let argv = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
         assert_eq!(
-            rewrite_multi_char_shorts(argv(&["sam", "build", "-ef", "f.json", "-bi=img", "-u"])),
+            normalize_argv(argv(&["sam", "build", "-ef", "f.json", "-bi=img", "-u"])),
             argv(&[
                 "sam",
                 "build",
@@ -276,11 +360,11 @@ mod tests {
         );
         // `-ef` is not an option of `deploy`: left for clap to reject.
         assert_eq!(
-            rewrite_multi_char_shorts(argv(&["sam", "deploy", "-ef"])),
+            normalize_argv(argv(&["sam", "deploy", "-ef"])),
             argv(&["sam", "deploy", "-ef"])
         );
         assert_eq!(
-            rewrite_multi_char_shorts(argv(&["sam", "build", "--", "-ef"])),
+            normalize_argv(argv(&["sam", "build", "--", "-ef"])),
             argv(&["sam", "build", "--", "-ef"])
         );
     }

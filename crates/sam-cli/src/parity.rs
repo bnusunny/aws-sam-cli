@@ -6,8 +6,8 @@
 //! accepted), not from the generated table, so a wrong clap mapping shows up here.
 //!
 //! Shape of one option record (both sides):
-//! `{name, long[], short[], secondary[], flag, sets, multiple, hidden, envvar, type, choices,
-//! case_sensitive, default, required}` with `type` one of `string|integer|boolean|choice`
+//! `{name, long[], short[], secondary[], flag, sets, multiple, greedy, hidden, envvar, type,
+//! choices, case_sensitive, default, required}` with `type` one of `string|integer|boolean|choice`
 //! (click's text/path/directory/filename and samcli custom types are all `string`: sam-rs
 //! does not validate paths at parse time).
 
@@ -61,9 +61,17 @@ pub fn python_tree(dump: &Value) -> Tree {
                 json!({"name": a["name"], "many": a["nargs"] == json!(-1), "required": a["required"]})
             })
             .collect();
+        // The dump's own defaults, before `python_default` resolves them, for `baked_defaults`.
+        let raw_defaults: Map<String, Value> = c["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|o| Some((o["name"].as_str()?.to_owned(), o["default"].clone())))
+            .collect();
         tree.insert(
             key(&path),
-            json!({"group": c["group"], "options": options, "arguments": arguments}),
+            json!({"group": c["group"], "options": options, "arguments": arguments,
+                   "raw_defaults": raw_defaults}),
         );
     }
     tree
@@ -100,14 +108,26 @@ fn python_option(o: &Value) -> Value {
         "flag": flag,
         "sets": sets,
         "multiple": o["multiple"],
+        "greedy": o["nargs_greedy"].as_bool().unwrap_or(false),
         "hidden": o["hidden"],
         "envvar": o["envvar"].get(0).cloned().unwrap_or(Value::Null),
         "type": ty,
         "choices": if ty == "choice" { o["choices"].clone() } else { Value::Null },
         "case_sensitive": if ty == "choice" { o["case_sensitive"].clone() } else { Value::Null },
-        "default": o["default"],
+        "default": python_default(o),
         "required": o["required"],
     })
+}
+
+/// The value click ends up with for an unset option on this machine: `{"$home": rel}` is
+/// `$HOME/rel`, and a `None` default of a `multiple` option is `()` (`type_cast_value`).
+fn python_default(o: &Value) -> Value {
+    let d = &o["default"];
+    match d.get("$home").and_then(Value::as_str) {
+        Some(rel) => json!(spec::Dflt::home_path(rel)),
+        None if d.is_null() && o["multiple"] == json!(true) => json!([]),
+        None => d.clone(),
+    }
 }
 
 // ---------------------------------------------------------------- sam-rs (clap) side
@@ -200,6 +220,11 @@ fn rust_option(cmd: &Command, path: &[String], arg: &clap::Arg, probe: &Probe) -
     } else {
         Value::Null
     };
+    // Probed, not read from the table: does `--x v w` give both tokens to `x`?
+    let greedy = !flag && {
+        let got = probe.value_with(id, &[&names(arg)[0], "v", "w"]);
+        got == json!(["v", "w"])
+    };
     json!({
         "name": id,
         "long": sorted(names(arg)),
@@ -208,6 +233,7 @@ fn rust_option(cmd: &Command, path: &[String], arg: &clap::Arg, probe: &Probe) -
         "flag": flag,
         "sets": sets,
         "multiple": matches!(arg.get_action(), ArgAction::Append),
+        "greedy": greedy,
         "hidden": arg.is_hide_set(),
         "envvar": arg.get_env().map(|e| e.to_string_lossy().into_owned()),
         "type": ty,
@@ -316,7 +342,8 @@ fn acceptance_failures(path: &str, o: &Value, probe: &Probe) -> Vec<String> {
     let flag = o["flag"].as_bool().unwrap_or(false);
     let sample = sample(o);
     let expected = |v: Value| {
-        if o["multiple"] == json!(true) {
+        // click hands a greedy option its token tuple (`('v',)`).
+        if o["multiple"] == json!(true) || o["greedy"] == json!(true) {
             json!([v])
         } else {
             v
@@ -374,6 +401,7 @@ pub struct Report {
 
 pub fn compare(upstream: &Tree, ours: &Tree) -> Report {
     let mut r = Report::default();
+    r.differences.extend(baked_defaults(upstream));
     for (path, up) in upstream {
         let Some(rs) = ours.get(path) else {
             r.differences.push(format!("`sam {path}`: missing command"));
@@ -485,6 +513,71 @@ impl Report {
             }
         }
         out
+    }
+}
+
+/// Defaults that only make sense on the machine that ran the dump: an absolute home path,
+/// a Python object repr (`<_io.TextIOWrapper ...>`), or a stringified container (`"{}"`).
+/// Both sides come from the same dump, so the record diff cannot see these; this scan of
+/// the shipped table and of the reference dump can.
+pub fn baked_defaults(upstream: &Tree) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut check = |where_: String, s: &str| {
+        if let Some(why) = baked_reason(s) {
+            found.push(format!("{where_}: default {s:?} {why}"));
+        }
+    };
+    for c in spec::COMMANDS {
+        for o in c.options {
+            let strs: Vec<&str> = match o.default {
+                spec::Dflt::Str(s) => vec![s],
+                spec::Dflt::List(l) => l.to_vec(),
+                _ => Vec::new(),
+            };
+            for s in strs {
+                check(
+                    format!("`sam {}` {} (spec_data.rs)", key(c.path), o.name),
+                    s,
+                );
+            }
+        }
+    }
+    for (path, c) in upstream {
+        for (name, default) in c["raw_defaults"].as_object().into_iter().flatten() {
+            let mut stack = vec![default];
+            while let Some(v) = stack.pop() {
+                match v {
+                    Value::String(s) => check(format!("`sam {path}` {name} (dump)"), s),
+                    Value::Array(a) => stack.extend(a),
+                    Value::Object(m) => stack.extend(m.values()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    found
+}
+
+fn baked_reason(s: &str) -> Option<&'static str> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let abs_home = ["/home/", "/Users/", "/root/", "C:\\Users\\"]
+        .iter()
+        .any(|p| s.starts_with(p))
+        || (home.len() > 1 && s.starts_with(&home));
+    if abs_home {
+        Some("is an absolute home path (use Dflt::Home)")
+    } else if s.contains("<_io.")
+        || (s.starts_with('<') && s.ends_with('>'))
+        || s.contains(" object at 0x")
+    {
+        Some("is a Python object repr")
+    } else if matches!(s, "{}" | "()" | "[]" | "None" | "True" | "False")
+        || s.starts_with("{'")
+        || s.starts_with("('")
+    {
+        Some("is a stringified Python value")
+    } else {
+        None
     }
 }
 

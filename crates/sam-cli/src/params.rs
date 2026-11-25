@@ -331,7 +331,8 @@ fn matched_value(o: &OptSpec, m: &ArgMatches) -> Value {
         .flatten()
         .map(|s| one(s))
         .collect();
-    if o.multiple {
+    // A greedy option's tokens are one value (click passes the tuple to the type).
+    if o.multiple || (o.nargs_greedy && !strs.is_empty()) {
         Value::Array(strs)
     } else {
         strs.into_iter().last().unwrap_or(Value::Null)
@@ -346,7 +347,11 @@ fn default_value(o: &OptSpec, m: &ArgMatches) -> Value {
         };
     }
     match o.default {
+        // click gives `()` for an unset `multiple=True` option.
+        Dflt::None if o.multiple => Value::Array(Vec::new()),
         Dflt::None => Value::Null,
+        Dflt::Home(rel) => Value::String(Dflt::home_path(rel)),
+        Dflt::Map => Value::Object(Map::new()),
         // A list default on a single-value option (`sync --capabilities`) stays a list.
         Dflt::List(l) if !o.multiple => Value::Array(l.iter().map(|s| Value::from(*s)).collect()),
         _ => matched_value(o, m),

@@ -1,0 +1,136 @@
+//! How a command line is split into option values, checked against click's parser
+//! (`click/parser.py` 8.1 + upstream `OptionNargs`). Expected values are what Python sam
+//! 1.174.1 puts in its parser `opts` for the same argv.
+
+use std::ffi::OsString;
+
+use sam_cli::params::{self, Invocation, ResolveOptions, Source};
+use sam_cli::Parsed;
+use serde_json::{json, Value};
+
+fn resolve(argv: &[&str]) -> Result<Invocation, String> {
+    let argv: Vec<OsString> = std::iter::once("sam")
+        .chain(argv.iter().copied())
+        .map(OsString::from)
+        .collect();
+    let (parsed, _) = sam_cli::parse(argv).map_err(|e| e.to_string())?;
+    let Parsed::Leaf {
+        spec,
+        command,
+        matches,
+    } = parsed
+    else {
+        panic!("not a leaf")
+    };
+    let opts = ResolveOptions {
+        use_config: false,
+        check_required: false,
+        ..ResolveOptions::default()
+    };
+    params::resolve(&command, spec, &matches, &opts).map_err(|e| format!("{e:?}"))
+}
+
+fn ok(argv: &[&str]) -> Invocation {
+    resolve(argv).unwrap_or_else(|e| panic!("{argv:?}: {e}"))
+}
+
+#[test]
+fn greedy_option_takes_tokens_up_to_the_next_option() {
+    let inv = ok(&["build", "--parameter-overrides", "A=1", "B=2", "--cached"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["A=1", "B=2"]));
+    assert_eq!(
+        inv.param("parameter_overrides").unwrap().source,
+        Source::CommandLine
+    );
+    assert!(inv.flag("cached"));
+    // B=2 is not the RESOURCE_LOGICAL_ID positional.
+    assert_eq!(inv.arguments["resource_logical_id"], Value::Null);
+}
+
+#[test]
+fn deploy_with_two_greedy_options_parses() {
+    let inv = ok(&[
+        "deploy",
+        "--stack-name",
+        "s",
+        "--parameter-overrides",
+        "A=1",
+        "B=2",
+        "--capabilities",
+        "CAPABILITY_IAM",
+        "CAPABILITY_NAMED_IAM",
+    ]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["A=1", "B=2"]));
+    assert_eq!(
+        inv.get("capabilities"),
+        &json!(["CAPABILITY_IAM", "CAPABILITY_NAMED_IAM"])
+    );
+    assert_eq!(inv.str("stack_name"), Some("s"));
+}
+
+#[test]
+fn greedy_option_edge_cases_follow_click() {
+    // `--x=v` keeps collecting after the attached value.
+    let inv = ok(&["build", "--parameter-overrides=A=1", "B=2"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["A=1", "B=2"]));
+    // The first value is taken unconditionally, even when it starts with `-`.
+    let inv = ok(&["build", "--parameter-overrides", "-x", "B=2"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["-x", "B=2"]));
+    // A trailing positional is swallowed too (click: there is no way to tell them apart).
+    let inv = ok(&["build", "--parameter-overrides", "A=1", "Fn"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["A=1", "Fn"]));
+    assert_eq!(inv.arguments["resource_logical_id"], Value::Null);
+    // ... unless the positional comes first.
+    let inv = ok(&["build", "Fn", "--parameter-overrides", "A=1"]);
+    assert_eq!(inv.arguments["resource_logical_id"], json!("Fn"));
+    // `--` and `-` stop collection (they start with `-`).
+    let inv = ok(&["build", "--parameter-overrides", "A=1", "--", "Fn"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["A=1"]));
+    assert_eq!(inv.arguments["resource_logical_id"], json!("Fn"));
+    // Repeating a non-multiple greedy option: the last occurrence wins as a whole.
+    let inv = ok(&[
+        "build",
+        "--parameter-overrides",
+        "A=1",
+        "B=2",
+        "--parameter-overrides",
+        "C=3",
+    ]);
+    assert_eq!(inv.get("parameter_overrides"), &json!(["C=3"]));
+}
+
+#[test]
+fn unset_greedy_dict_default_is_an_empty_map() {
+    let inv = ok(&["build"]);
+    assert_eq!(inv.get("parameter_overrides"), &json!({}));
+    let inv = ok(&["deploy"]);
+    assert_eq!(inv.get("signing_profiles"), &json!({}));
+}
+
+#[test]
+fn output_file_default_is_stdout_not_a_python_repr() {
+    let inv = ok(&["remote", "test-event", "get", "fn"]);
+    assert_eq!(inv.get("output_file"), &json!("-"));
+}
+
+#[test]
+fn value_of_an_option_is_never_rewritten() {
+    // `-ef` is build's `--container-env-var-file` short, but here it is --docker-network's value.
+    let inv = ok(&["build", "--docker-network", "-ef"]);
+    assert_eq!(inv.str("docker_network"), Some("-ef"));
+    assert_eq!(inv.get("container_env_var_file"), &Value::Null);
+    // `--x=v` values containing `=` stay intact.
+    let inv = ok(&["build", "--docker-network=a=b"]);
+    assert_eq!(inv.str("docker_network"), Some("a=b"));
+    // Multi-char shorts still work in option position.
+    let inv = ok(&["build", "-u", "-ef", "f.json"]);
+    assert_eq!(inv.str("container_env_var_file"), Some("f.json"));
+}
+
+#[test]
+fn unset_multiple_option_is_an_empty_list() {
+    // click gives `()` for an unset `multiple=True` option.
+    let inv = ok(&["local", "invoke"]);
+    assert_eq!(inv.get("debug_port"), &json!([]));
+    assert_eq!(inv.get("container_dns"), &json!([]));
+}

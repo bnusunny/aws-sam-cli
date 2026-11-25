@@ -71,7 +71,13 @@ def default(o):
         return f"Dflt::Int({d})"
     if isinstance(d, list):
         return f"Dflt::List({strs(d)})"
-    return f"Dflt::Str({lit(str(d))})"
+    if isinstance(d, dict) and set(d) == {"$home"}:
+        return f"Dflt::Home({lit(d['$home'])})"
+    if isinstance(d, dict):
+        assert not d, f"non-empty dict default {d!r}: add a Dflt variant"
+        return "Dflt::Map"
+    assert isinstance(d, str), f"default {d!r} is not a literal"
+    return f"Dflt::Str({lit(d)})"
 
 
 def option(o):
@@ -89,6 +95,8 @@ def option(o):
         f"            flag: {str(o['is_flag']).lower()},\n"
         f"            flag_sets: {sets},\n"
         f"            multiple: {str(o['multiple']).lower()},\n"
+        f"            nargs_greedy: {str(o.get('nargs_greedy', False)).lower()},\n"
+        f"            expose_value: {str(o.get('expose_value', True)).lower()},\n"
         f"            required: {str(o['required']).lower()},\n"
         f"            hidden: {str(o['hidden']).lower()},\n"
         f"            structured_output: {str(o.get('structured_output', False)).lower()},\n"

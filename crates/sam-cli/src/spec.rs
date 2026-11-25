@@ -36,6 +36,12 @@ pub struct OptSpec {
     /// Value a primary flag sets (click `flag_value`); only `--no-event` sets `false`.
     pub flag_sets: bool,
     pub multiple: bool,
+    /// upstream `OptionNargs`: after its first value, the option keeps every following token
+    /// up to the next one starting with `-` (`--parameter-overrides A=1 B=2`).
+    pub nargs_greedy: bool,
+    /// click `expose_value`; `false` for `--debug`, `--region`, `--profile`,
+    /// `--beta-features` (handled by callbacks, absent from `ctx.params`, never saved).
+    pub expose_value: bool,
     pub required: bool,
     pub hidden: bool,
     /// The shared `--output` structured-output option, never written by `--save-params`.
@@ -82,6 +88,24 @@ pub enum Dflt {
     Int(i64),
     Str(&'static str),
     List(&'static [&'static str]),
+    /// `Path.home() / rel`, resolved when the command runs (never the dump machine's home).
+    Home(&'static str),
+    /// An empty dict (`default={}`).
+    Map,
+}
+
+impl Dflt {
+    /// The home-relative default as a path string, for the current user.
+    pub fn home_path(rel: &str) -> String {
+        // Python's `Path.home()`: $HOME on POSIX, %USERPROFILE% on Windows.
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .unwrap_or_default();
+        std::path::Path::new(&home)
+            .join(rel)
+            .to_string_lossy()
+            .into_owned()
+    }
 }
 
 impl CommandSpec {

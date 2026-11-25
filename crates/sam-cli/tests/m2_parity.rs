@@ -55,3 +55,42 @@ fn harness_reports_a_missing_alias_and_a_changed_default() {
         "{text}"
     );
 }
+
+#[test]
+fn harness_rejects_machine_specific_defaults() {
+    // The checked-in dump and the shipped table are clean ...
+    assert_eq!(
+        parity::baked_defaults(&parity::python_tree(&upstream())),
+        Vec::<String>::new()
+    );
+    // ... and the three kinds of baked-in default the r2 review found are each reported.
+    let mut dump = upstream();
+    for c in dump["commands"].as_array_mut().unwrap() {
+        for o in c["options"].as_array_mut().unwrap() {
+            match o["name"].as_str() {
+                Some("layer_cache_basedir") => {
+                    o["default"] = json!("/home/someone/.aws-sam/layers-pkg")
+                }
+                Some("output_file") => {
+                    o["default"] =
+                        json!("<_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>")
+                }
+                Some("signing_profiles") => o["default"] = json!("{}"),
+                _ => {}
+            }
+        }
+    }
+    let found = parity::baked_defaults(&parity::python_tree(&dump));
+    assert!(
+        found.iter().any(|d| d.contains("absolute home path")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|d| d.contains("Python object repr")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|d| d.contains("stringified Python value")),
+        "{found:?}"
+    );
+}
