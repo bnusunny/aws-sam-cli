@@ -151,6 +151,7 @@ impl FakeAws {
                 id,
                 status: "CREATE_COMPLETE".into(),
                 template: template.into(),
+                outputs: template_outputs(template),
                 ..Default::default()
             },
         );

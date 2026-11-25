@@ -363,14 +363,19 @@ pub fn click_usage(c: &CommandSpec) -> String {
 }
 
 /// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
-/// starts it with a blank line).
+/// starts it with a blank line; the `sam list` leaves are plain `click.command`s and do not).
 pub fn click_usage_error(c: &CommandSpec, message: &str) -> String {
     let cmd = std::iter::once("sam")
         .chain(c.path.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
+    let lead = if c.path.first() == Some(&"list") {
+        ""
+    } else {
+        "\n"
+    };
     format!(
-        "\n{}\nTry '{cmd} -h' for help.\n\nError: {message}\n",
+        "{lead}{}\nTry '{cmd} -h' for help.\n\nError: {message}\n",
         click_usage(c)
     )
 }
