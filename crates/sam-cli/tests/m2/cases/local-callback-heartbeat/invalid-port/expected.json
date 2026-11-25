@@ -1,0 +1,6 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Invalid port number in DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT: not-a-port\n",
+  "durable_requests": []
+}

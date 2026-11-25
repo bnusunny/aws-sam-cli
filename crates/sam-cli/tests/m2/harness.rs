@@ -21,6 +21,9 @@
 //!   dropped) and body under `responses`. `server.ready_timeout` (seconds, default 120).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
+//! - `durable`: start the 127.0.0.1 durable-emulator fake (`fake_durable.rs`, state from this
+//!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
+//!   overrides the value); its received requests are compared as `durable_requests`.
 //!
 //! Docker cases run outside the netns. On the Python side they always start the AWS fake
 //! and point `AWS_ENDPOINT_URL` at it, so a call Python sam makes on its own (STS for
@@ -33,6 +36,8 @@
 
 #[path = "fake_aws.rs"]
 pub mod fake_aws;
+#[path = "fake_durable.rs"]
+pub mod fake_durable;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -163,6 +168,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
+    let durable = match case.spec.get("durable") {
+        Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
+        None => None,
+    };
+
     let mut cmd = match side {
         Side::Python { upstream } => {
             let mut c = Command::new("python3");
@@ -202,6 +212,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .iter()
             .map(|a| a.replace("<PORT>", &port.to_string())),
     );
+    if let Some(d) = &durable {
+        let port = case.spec["durable"]["port"]
+            .as_str()
+            .map_or_else(|| d.port().to_string(), str::to_owned);
+        cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
+    }
     cmd.current_dir(&cwd);
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
     cmd.env("HOME", &home);
@@ -239,11 +255,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             Some((re, p[1].as_str()?.to_owned()))
         })
         .collect();
+    let durable_port = durable.as_ref().map(|d| format!("localhost:{}", d.port()));
     let norm = |s: &str| {
         let mut s = normalize(s, &root, endpoint.as_deref())
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>");
         for (re, to) in &extra {
             s = re.replace_all(&s, to.as_str()).into_owned();
+        }
+        if let Some(p) = &durable_port {
+            s = s.replace(p.as_str(), "localhost:<DURABLE>");
         }
         s
     };
@@ -287,6 +307,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+    }
+    if let Some(d) = &durable {
+        result["durable_requests"] = Value::Array(d.requests());
     }
     Ok(result)
 }

@@ -5,6 +5,8 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
+mod local_callback;
+mod local_execution;
 mod local_generate_event;
 mod local_invoke;
 mod package;
@@ -25,6 +27,12 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["deploy"],
     &["delete"],
     &["local", "generate-event"],
+    &["local", "callback", "fail"],
+    &["local", "callback", "heartbeat"],
+    &["local", "callback", "succeed"],
+    &["local", "execution", "get"],
+    &["local", "execution", "history"],
+    &["local", "execution", "stop"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -72,6 +80,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
         ["local", "generate-event"] => local_generate_event::run(inv).await,
+        ["local", "callback", "fail"] => local_callback::fail(inv).await,
+        ["local", "callback", "heartbeat"] => local_callback::heartbeat(inv).await,
+        ["local", "callback", "succeed"] => local_callback::succeed(inv).await,
+        ["local", "execution", "get"] => local_execution::get(inv).await,
+        ["local", "execution", "history"] => local_execution::history(inv).await,
+        ["local", "execution", "stop"] => local_execution::stop(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")

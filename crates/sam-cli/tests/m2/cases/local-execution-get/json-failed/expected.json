@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/order-2/aa01\",\n  \"DurableExecutionName\": \"order-2\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST\",\n  \"InputPayload\": \"{}\",\n  \"Error\": {\n    \"ErrorMessage\": \"bad order \\u00e9\",\n    \"ErrorType\": \"ValueError\",\n    \"StackTrace\": [\n      \"a.py:1\",\n      \"b.py:2\"\n    ]\n  },\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"FAILED\",\n  \"EndTimestamp\": \"<TIME>\"\n}\n",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ahello%3A%24LATEST%2Fdurable-execution%2Forder-2%2Faa01",
+      "body": ""
+    }
+  ]
+}
