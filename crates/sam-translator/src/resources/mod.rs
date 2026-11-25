@@ -23,6 +23,9 @@
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
 pub mod function;
+pub mod gen_common;
+pub mod microvm_image;
+pub mod schema;
 
 use serde_json::{Map, Value};
 
@@ -76,7 +79,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::GraphQLApi"),
     pending!("AWS::Serverless::CapacityProvider"),
     pending!("AWS::Serverless::NetworkConnector"),
-    pending!("AWS::Serverless::MicrovmImage"),
+    &microvm_image::KIND,
 ];
 
 /// `ResourceTypeResolver.resolve_resource_type`.
