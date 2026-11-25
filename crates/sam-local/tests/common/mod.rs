@@ -2,8 +2,9 @@
 //!
 //! Dev mode: when Docker, the python3.13 base image or upstream's RIE binary is missing, the
 //! test prints `SKIP: ...` (straight to stderr, so it shows without `--nocapture`) and passes.
-//! CI mode (`CI` set to anything but `""`/`0`/`false`, or `SAM_RS_REQUIRE_DOCKER=1`): the same
-//! conditions FAIL the test, and `SAM_RS_RIE_DIR` must be set explicitly (no layout guessing).
+//! CI mode (`CI` set to anything but `""`/`0`/`false`, `SAM_RS_STRICT=1` as `make
+//! check-strict` sets, or `SAM_RS_REQUIRE_DOCKER=1`): the same conditions FAIL the test, and
+//! `SAM_RS_RIE_DIR` must be set explicitly (no layout guessing).
 
 #![allow(dead_code)] // each test binary uses a different subset
 
@@ -20,7 +21,7 @@ pub fn ci_mode() -> bool {
         std::env::var(k)
             .is_ok_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "false"))
     };
-    set("CI") || set("SAM_RS_REQUIRE_DOCKER")
+    set("CI") || set("SAM_RS_STRICT") || set("SAM_RS_REQUIRE_DOCKER")
 }
 
 fn rie_dir(ci: bool) -> Result<PathBuf, String> {
