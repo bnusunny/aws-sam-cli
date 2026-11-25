@@ -49,7 +49,8 @@ pub fn cases_dir() -> PathBuf {
 pub struct Case {
     /// `<command>/<case>`.
     pub id: String,
-    /// The command path (`local invoke`).
+    /// The command path (`local invoke`; `local start lambda` for `local-start-lambda`, so
+    /// the report matches cases by directory instead).
     pub command: String,
     pub dir: PathBuf,
     pub spec: Value,
@@ -275,7 +276,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .collect();
         result["responses"] = Value::Array(rs);
     }
-    if let Some(f) = &fake {
+    // Only AWS cases compare the fake's state (Docker cases start it on the Python side just
+    // to catch stray calls).
+    if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
     }
     Ok(result)
@@ -514,6 +517,9 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
     let expected: Value = serde_json::from_str(&text).expect("expected.json parses");
     match run_case(case, &Side::Rust { bin: bin.into() }) {
         Ok(actual) => {
+            if std::env::var_os("M2_SHOW_ACTUAL").is_some() {
+                eprintln!("{}: {actual:#}", case.id);
+            }
             let d = diff(&expected, &actual);
             if d.is_empty() {
                 Outcome::Pass
@@ -528,14 +534,20 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
 /// The M2 report: per command, its cases, and `COMMANDS WORKING n / 37`. A command works
 /// when it is implemented, has at least one case, and every case passed (none skipped).
 pub fn report(leaves: &[(String, bool)], results: &[(Case, Outcome)]) -> (String, usize) {
+    // Keyed by the case directory (`local-start-lambda`): a leaf's own `-` (start-lambda)
+    // makes the space-separated `Case::command` ambiguous.
     let mut by_cmd: BTreeMap<&str, Vec<&(Case, Outcome)>> = BTreeMap::new();
     for r in results {
-        by_cmd.entry(r.0.command.as_str()).or_default().push(r);
+        let group = r.0.id.split('/').next().unwrap_or("");
+        by_cmd.entry(group).or_default().push(r);
     }
     let mut text = String::new();
     let mut working = 0;
     for (name, implemented) in leaves {
-        let rs = by_cmd.get(name.as_str()).cloned().unwrap_or_default();
+        let rs = by_cmd
+            .get(name.replace(' ', "-").as_str())
+            .cloned()
+            .unwrap_or_default();
         let pass = rs.iter().filter(|r| r.1 == Outcome::Pass).count();
         let skip = rs
             .iter()

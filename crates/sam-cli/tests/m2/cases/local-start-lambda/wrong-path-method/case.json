@@ -1,0 +1,81 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/2015-03-31/functions/HelloFunction/invocations"
+      },
+      {
+        "method": "PUT",
+        "path": "/2015-03-31/functions/HelloFunction/invocations",
+        "body": "{}"
+      },
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/HelloFunction",
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions//invocations",
+        "body": "{}"
+      },
+      {
+        "method": "PUT",
+        "path": "/2025-12-01/durable-executions/x/stop",
+        "body": "{}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/2025-12-01/durable-execution-callbacks/abc/succeed"
+      },
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/HelloFunction/invocations/",
+        "body": "{}"
+      },
+      {
+        "method": "HEAD",
+        "path": "/2015-03-31/functions/HelloFunction/invocations"
+      },
+      {
+        "method": "OPTIONS",
+        "path": "/2015-03-31/functions/HelloFunction/invocations"
+      }
+    ]
+  },
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ]
+  ]
+}

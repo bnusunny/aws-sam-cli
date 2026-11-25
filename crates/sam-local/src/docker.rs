@@ -460,7 +460,13 @@ impl LambdaContainer {
         let mut out = attach.output;
         self.logs = Some(tokio::spawn(async move {
             while let Some(Ok(chunk)) = out.next().await {
-                let bytes = chunk.into_bytes();
+                // `_handle_data_writing`: RIE stack traces use `\r` between lines; upstream
+                // prints them as line breaks.
+                let bytes: Vec<u8> = chunk
+                    .into_bytes()
+                    .iter()
+                    .map(|&b| if b == b'\r' { b'\n' } else { b })
+                    .collect();
                 if let Ok(mut w) = sink.lock() {
                     let _ = w.write_all(&bytes);
                     let _ = w.flush();
