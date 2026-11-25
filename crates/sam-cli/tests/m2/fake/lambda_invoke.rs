@@ -1,10 +1,11 @@
 //! The m2 fake's non-durable Lambda function calls that `sam remote invoke` and
 //! `sam remote test-event` make: `Invoke`, `GetFunctionConfiguration` and
-//! `GetFunctionUrlConfig` (restJson).
+//! `GetFunctionUrlConfig`, and `InvokeWithResponseStream` (an event stream) for a function
+//! whose URL `invoke_mode` is `RESPONSE_STREAM`.
 //!
 //! State (case.json `seed.lambda`):
 //! `{"functions": {"<name>": {"payload": <value>, "log": "<text>", "function_error": "Unhandled",
-//!   "durable": true, "invoke_mode": "BUFFERED"}}}`. A function is found by name or by its
+//!   "durable": true, "invoke_mode": "BUFFERED", "stream_chunks": ["..."]}}}`. A function is found by name or by its
 //! ARN (`arn:aws:lambda:<region>:<account>:function:<name>[:<qualifier>]`). Without
 //! `payload` an invocation answers with the request payload (an echo); `payload` that is a
 //! string is sent as-is, anything else as JSON. Without `invoke_mode` the function has no
@@ -75,6 +76,10 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
             Some(f) => invoke(req, &f),
             None => not_found(),
         },
+        ("2021-11-15", "POST", "response-streaming-invocations") => match func {
+            Some(f) => invoke_stream(req, &f),
+            None => not_found(),
+        },
         _ => return None,
     })
 }
@@ -110,6 +115,94 @@ fn invoke(req: &Request, f: &Value) -> Response {
         v => v.to_string().into_bytes(),
     };
     (200, headers, body)
+}
+
+/// `InvokeWithResponseStream`: one `PayloadChunk` event per `stream_chunks` entry (default:
+/// the request payload as one chunk), then `InvokeComplete` (with `LogResult` for `Tail`).
+fn invoke_stream(req: &Request, f: &Value) -> Response {
+    let mut body = Vec::new();
+    let chunks: Vec<Vec<u8>> = match f["stream_chunks"].as_array() {
+        Some(a) => a
+            .iter()
+            .map(|c| c.as_str().unwrap_or("").as_bytes().to_vec())
+            .collect(),
+        None => vec![req.body.clone()],
+    };
+    for c in chunks {
+        body.extend(event_message(
+            "PayloadChunk",
+            "application/octet-stream",
+            &c,
+        ));
+    }
+    let mut complete = json!({});
+    if req.header("x-amz-log-type") == Some("Tail") {
+        let log = f["log"].as_str().unwrap_or("streamed log line\n");
+        complete["LogResult"] = json!(b64(log.as_bytes()));
+    }
+    if let Some(e) = f["function_error"].as_str() {
+        complete["ErrorCode"] = json!(e);
+        complete["ErrorDetails"] = json!("function failed");
+    }
+    body.extend(event_message(
+        "InvokeComplete",
+        "application/json",
+        complete.to_string().as_bytes(),
+    ));
+    (
+        200,
+        vec![
+            (
+                "Content-Type".to_owned(),
+                "application/vnd.amazon.eventstream".to_owned(),
+            ),
+            ("X-Amz-Executed-Version".to_owned(), "$LATEST".to_owned()),
+        ],
+        body,
+    )
+}
+
+/// One `application/vnd.amazon.eventstream` message (string headers, CRC32 prelude and
+/// message checksums).
+fn event_message(event_type: &str, content_type: &str, payload: &[u8]) -> Vec<u8> {
+    let mut headers = Vec::new();
+    for (k, v) in [
+        (":event-type", event_type),
+        (":content-type", content_type),
+        (":message-type", "event"),
+    ] {
+        headers.push(k.len() as u8);
+        headers.extend(k.as_bytes());
+        headers.push(7);
+        headers.extend((v.len() as u16).to_be_bytes());
+        headers.extend(v.as_bytes());
+    }
+    let total = 12 + headers.len() + payload.len() + 4;
+    let mut m = Vec::with_capacity(total);
+    m.extend((total as u32).to_be_bytes());
+    m.extend((headers.len() as u32).to_be_bytes());
+    let prelude_crc = crc32(&m);
+    m.extend(prelude_crc.to_be_bytes());
+    m.extend(headers);
+    m.extend(payload);
+    let crc = crc32(&m);
+    m.extend(crc.to_be_bytes());
+    m
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 /// The function name in a `FunctionName` (a name, partial or full ARN, with or without a
