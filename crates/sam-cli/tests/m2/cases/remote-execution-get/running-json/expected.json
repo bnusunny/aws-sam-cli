@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:3/durable-execution/order-43/run-1\",\n  \"DurableExecutionName\": \"order-43\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:3\",\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"RUNNING\",\n  \"Version\": \"3\"\n}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:3/durable-execution/order-43/run-1"
+  ]
+}
