@@ -17,11 +17,13 @@ use std::path::Path;
 
 use md5::{Digest, Md5};
 
+use crate::error::py_oserror;
 use crate::paths;
 
 /// `file_checksum`: MD5 hex of the file's bytes.
 pub fn file_checksum(path: &Path) -> std::io::Result<String> {
-    Ok(md5_hex(&std::fs::read(path)?))
+    let data = std::fs::read(path).map_err(|e| py_oserror(e, &paths::path_str(path)))?;
+    Ok(md5_hex(&data))
 }
 
 pub fn md5_hex(data: &[u8]) -> String {
@@ -97,8 +99,8 @@ pub fn make_zip(source_root: &str, permissions: ZipPermissions) -> std::io::Resu
         for filename in files {
             let full = paths::join(&root, &filename);
             let rel = relpath(&full, source_root);
-            let data = std::fs::read(&full)?;
-            let mode = st_mode(Path::new(&full))?;
+            let data = std::fs::read(&full).map_err(|e| py_oserror(e, &full))?;
+            let mode = st_mode(Path::new(&full)).map_err(|e| py_oserror(e, &full))?;
             let mut external_attr = mode << 16;
             if permissions == ZipPermissions::Lambda {
                 external_attr |= 0o100444 << 16;
@@ -361,6 +363,19 @@ mod tests {
         std::fs::write(f.path(), &z1).unwrap();
         assert!(is_zip_file(f.path()));
         assert!(!is_zip_file(Path::new("/nonexistent")));
+    }
+
+    // F8: Python's `open()` text, not Rust's `No such file or directory (os error 2)`.
+    #[cfg(unix)]
+    #[test]
+    fn dangling_symlink_reports_python_oserror_text() {
+        let d = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("/nonexistent/zzz", d.path().join("broken.py")).unwrap();
+        let root = paths::path_str(d.path());
+        let want = format!("[Errno 2] No such file or directory: '{root}/broken.py'");
+        assert_eq!(dir_checksum(&root).unwrap_err().to_string(), want);
+        let err = make_zip(&root, ZipPermissions::Lambda).unwrap_err();
+        assert_eq!(err.to_string(), want);
     }
 
     fn unhex(s: &str) -> Vec<u8> {

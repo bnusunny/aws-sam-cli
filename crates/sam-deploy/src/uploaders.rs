@@ -95,7 +95,11 @@ impl S3Uploader {
 
     /// `upload(file_name, remote_path)`.
     pub async fn upload(&self, file: &Path, remote_path: &str) -> Result<String> {
-        let body = std::fs::read(file)?;
+        // shortcut: the whole artifact is held in memory and sent as one PutObject
+        // (capped at 5 GB by S3); upstream streams through s3transfer with multipart
+        // above 8 MB. Stream from a temp file + multipart when large artifacts matter.
+        let body = std::fs::read(file)
+            .map_err(|e| crate::error::py_oserror(e, &crate::paths::path_str(file)))?;
         self.upload_bytes(body, remote_path).await
     }
 
