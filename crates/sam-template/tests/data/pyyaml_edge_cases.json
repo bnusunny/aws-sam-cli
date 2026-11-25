@@ -1,0 +1,154 @@
+[
+ {
+  "yaml": "a: !Ref\nb: 1\n",
+  "pyyaml": "{\"a\": {\"Ref\": \"\"}, \"b\": 1}"
+ },
+ {
+  "yaml": "a: !GetAtt\n",
+  "pyyaml": "{\"a\": {\"Fn::GetAtt\": [\"\"]}}"
+ },
+ {
+  "yaml": "%YAML 1.1\n---\na: yes\n",
+  "pyyaml": "{\"a\": true}"
+ },
+ {
+  "yaml": "﻿a: 1\n",
+  "pyyaml": "{\"a\": 1}"
+ },
+ {
+  "yaml": "a: |\n  line1\n  line2\nb: >-\n  folded\n  text\n",
+  "pyyaml": "{\"a\": \"line1\\nline2\\n\", \"b\": \"folded text\"}"
+ },
+ {
+  "yaml": "a: [1, 2, {b: c}]\nd: {e: f, g: [h]}\n",
+  "pyyaml": "{\"a\": [1, 2, {\"b\": \"c\"}], \"d\": {\"e\": \"f\", \"g\": [\"h\"]}}"
+ },
+ {
+  "yaml": "? [a, b]\n: c\n",
+  "pyyaml": "ERROR"
+ },
+ {
+  "yaml": "a: 'it''s'\nb: \"tab\\tq\\\"\\u00e9\\x41\"\n",
+  "pyyaml": "{\"a\": \"it's\", \"b\": \"tab\\tq\\\"\\u00e9A\"}"
+ },
+ {
+  "yaml": "a: multi\n  line plain\n  scalar\n",
+  "pyyaml": "{\"a\": \"multi line plain scalar\"}"
+ },
+ {
+  "yaml": "a: &x !Sub '${A}'\nb: *x\n",
+  "pyyaml": "{\"a\": {\"Fn::Sub\": \"${A}\"}, \"b\": {\"Fn::Sub\": \"${A}\"}}"
+ },
+ {
+  "yaml": "- !Ref a\n- !Join [',', [a, b]]\n- !If [C, !Ref A, !Ref 'AWS::NoValue']\n",
+  "pyyaml": "[{\"Ref\": \"a\"}, {\"Fn::Join\": [\",\", [\"a\", \"b\"]]}, {\"Fn::If\": [\"C\", {\"Ref\": \"A\"}, {\"Ref\": \"AWS::NoValue\"}]}]"
+ },
+ {
+  "yaml": "a: 1.0e+3\nb: 6.8523015e+5\nc: -.5\nd: 1_0.5\ne: 0o17\nf: 0x_1\n",
+  "pyyaml": "{\"a\": 1000.0, \"b\": 685230.15, \"c\": \"-.5\", \"d\": 10.5, \"e\": \"0o17\", \"f\": 1}"
+ },
+ {
+  "yaml": "a: !!str 123\nb: !!int '42'\nc: !!float '1e5'\nd: !!bool yes\ne: !!null x\n",
+  "pyyaml": "{\"a\": \"123\", \"b\": 42, \"c\": 100000.0, \"d\": true, \"e\": null}"
+ },
+ {
+  "yaml": "a: !Sub\n  - '${x}'\n  - x: !Ref y\n",
+  "pyyaml": "{\"a\": {\"Fn::Sub\": [\"${x}\", {\"x\": {\"Ref\": \"y\"}}]}}"
+ },
+ {
+  "yaml": "key with spaces: value with: colon\n'quoted key': x\n",
+  "pyyaml": "ERROR"
+ },
+ {
+  "yaml": "a: null\nb: Null\nc: NULL\nd: ~\ne: ''\n",
+  "pyyaml": "{\"a\": null, \"b\": null, \"c\": null, \"d\": null, \"e\": \"\"}"
+ },
+ {
+  "yaml": "a:\n- 1\n- - 2\n  - 3\n",
+  "pyyaml": "{\"a\": [1, [2, 3]]}"
+ },
+ {
+  "yaml": "a: \"\\\n  continued\"\n",
+  "pyyaml": "{\"a\": \"continued\"}"
+ },
+ {
+  "yaml": "a: !Condition IsProd\nb: !Not [!Condition X]\n",
+  "pyyaml": "{\"a\": {\"Condition\": \"IsProd\"}, \"b\": {\"Fn::Not\": [{\"Condition\": \"X\"}]}}"
+ },
+ {
+  "yaml": "x: ü日本\ny: \"\\U0001F600\"\n",
+  "pyyaml": "{\"x\": \"\\u00fc\\u65e5\\u672c\", \"y\": \"\\ud83d\\ude00\"}"
+ },
+ {
+  "yaml": "a: 2002-1-1\nb: 2002-01-01 10:00:00\n",
+  "pyyaml": "{\"a\": \"2002-1-1\", \"b\": \"2002-01-01 10:00:00\"}"
+ },
+ {
+  "yaml": "a: <<\n",
+  "pyyaml": "ERROR"
+ },
+ {
+  "yaml": "base: &b\n  k: 1\nm:\n  <<: *b\n  j: 2\n",
+  "pyyaml": "{\"base\": {\"k\": 1}, \"m\": {\"k\": 1, \"j\": 2}}"
+ },
+ {
+  "yaml": "a: 0b1_0\nb: 0777\nc: -0x1F\nd: 12:30:00\ne: +1\n",
+  "pyyaml": "{\"a\": 2, \"b\": 511, \"c\": -31, \"d\": 45000, \"e\": 1}"
+ },
+ {
+  "yaml": "a: !Base64\n  Fn::Sub: x\n",
+  "pyyaml": "{\"a\": {\"Fn::Base64\": {\"Fn::Sub\": \"x\"}}}"
+ },
+ {
+  "yaml": "a: '  '\nb: \" \"\n",
+  "pyyaml": "{\"a\": \"  \", \"b\": \" \"}"
+ },
+ {
+  "yaml": "a:   # comment\n  b: 1   # trailing\n",
+  "pyyaml": "{\"a\": {\"b\": 1}}"
+ },
+ {
+  "yaml": "a: !GetAtt [A, B]\nb: !GetAtt A.B.C\n",
+  "pyyaml": "{\"a\": {\"Fn::GetAtt\": [\"A\", \"B\"]}, \"b\": {\"Fn::GetAtt\": [\"A\", \"B.C\"]}}"
+ },
+ {
+  "yaml": "empty_map: {}\nempty_list: []\n",
+  "pyyaml": "{\"empty_map\": {}, \"empty_list\": []}"
+ },
+ {
+  "yaml": "long: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+  "pyyaml": "{\"long\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+ },
+ {
+  "yaml": "a: !!python/object:foo {}\n",
+  "pyyaml": "ERROR"
+ },
+ {
+  "yaml": "a: !Ref 'quoted'\nb: !Ref \"dq\"\n",
+  "pyyaml": "{\"a\": {\"Ref\": \"quoted\"}, \"b\": {\"Ref\": \"dq\"}}"
+ },
+ {
+  "yaml": "? a\n? b\n",
+  "pyyaml": "{\"a\": null, \"b\": null}"
+ },
+ {
+  "yaml": "a: yes\nb: Y\nc: n\nd: On\n",
+  "pyyaml": "{\"a\": true, \"b\": \"Y\", \"c\": \"n\", \"d\": true}"
+ },
+ {
+  "yaml": "a: '\\n'\n",
+  "pyyaml": "{\"a\": \"\\\\n\"}"
+ },
+ {
+  "yaml": "--- \n...\n",
+  "pyyaml": "null"
+ },
+ {
+  "yaml": "a: !ImportValue\n  !Sub '${A}-x'\n",
+  "pyyaml": "ERROR"
+ },
+ {
+  "yaml": "- a\n-\n- c\n",
+  "pyyaml": "[\"a\", null, \"c\"]"
+ }
+]

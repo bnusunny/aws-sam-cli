@@ -11,6 +11,7 @@
 pub mod intrinsics;
 pub mod logical_id;
 pub mod pyjson;
+pub mod yaml;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -18,11 +19,14 @@ use serde_json::{Map, Value};
 
 pub use intrinsics::Intrinsic;
 pub use logical_id::LogicalIdGenerator;
+pub use yaml::LoadMode;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TemplateError {
     #[error("template is not valid JSON: {0}")]
     Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Yaml(#[from] yaml::YamlError),
     #[error("template is missing the Resources section")]
     NoResources,
 }
@@ -66,6 +70,12 @@ pub struct Resource {
 impl Template {
     pub fn from_json(text: &str) -> Result<Self, TemplateError> {
         Self::from_value(serde_json::from_str(text)?)
+    }
+
+    /// Parse JSON or YAML (CloudFormation short-form tags included) the way the given
+    /// upstream loader does; see [`yaml::load_template`].
+    pub fn parse(text: &str, mode: LoadMode) -> Result<Self, TemplateError> {
+        Self::from_value(yaml::load_template(text, mode)?)
     }
 
     pub fn from_value(value: Value) -> Result<Self, TemplateError> {
