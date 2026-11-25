@@ -8,7 +8,9 @@
 //!   `writestr(info, data, ZIP_DEFLATED)` to a seekable file: entries in `os.walk`
 //!   order, a 1980-01-01 00:00 timestamp, `create_system = 3`, versions 20, raw deflate
 //!   at zlib's default level, `external_attr = st_mode << 16` (plus `0o100444` for
-//!   Lambda resources), no data descriptors, no extra fields.
+//!   Lambda resources), no data descriptors, and no extra fields except CPython 3.12's
+//!   ZIP64 ones (a 0x0001 extra for sizes or offsets past `ZIP64_LIMIT`, and the ZIP64
+//!   end record + locator past 65,535 entries or a 2 GiB central directory offset/size).
 
 use std::io::Write as _;
 use std::path::Path;
@@ -71,11 +73,21 @@ struct Entry {
     name: Vec<u8>,
     utf8: bool,
     crc: u32,
-    compressed: usize,
-    size: usize,
+    compressed: u64,
+    size: u64,
     external_attr: u32,
-    offset: usize,
+    offset: u64,
+    /// `ZipInfo.extract_version` / `create_version` after `FileHeader` ran: 45 once the
+    /// local header carried a ZIP64 extra, else 20.
+    version: u8,
 }
+
+/// `zipfile.ZIP64_LIMIT`.
+const ZIP64_LIMIT: u64 = (1 << 31) - 1;
+/// `zipfile.ZIP_FILECOUNT_LIMIT`.
+const ZIP_FILECOUNT_LIMIT: usize = (1 << 16) - 1;
+const ZIP64_VERSION: u8 = 45;
+const DEFAULT_VERSION: u8 = 20;
 
 /// `make_zip_with_permissions(_, source_root, mappers)`, returned as bytes.
 pub fn make_zip(source_root: &str, permissions: ZipPermissions) -> std::io::Result<Vec<u8>> {
@@ -97,34 +109,62 @@ pub fn make_zip(source_root: &str, permissions: ZipPermissions) -> std::io::Resu
             let (name, utf8) = zip_name(&rel);
             let compressed = deflate(&data)?;
             let crc = crc32fast::hash(&data);
-            let offset = out.len();
-            local_header(&mut out, &name, utf8, crc, compressed.len(), data.len());
-            out.extend_from_slice(&compressed);
-            entries.push(Entry {
+            let mut e = Entry {
                 name,
                 utf8,
                 crc,
-                compressed: compressed.len(),
-                size: data.len(),
+                compressed: compressed.len() as u64,
+                size: data.len() as u64,
                 external_attr,
-                offset,
-            });
+                offset: out.len() as u64,
+                version: DEFAULT_VERSION,
+            };
+            local_header(&mut out, &mut e);
+            out.extend_from_slice(&compressed);
+            entries.push(e);
         }
     }
-    let cd_start = out.len();
+    let cd_start = out.len() as u64;
     for e in &entries {
         central_header(&mut out, e);
     }
-    let cd_size = out.len() - cd_start;
+    let cd_size = out.len() as u64 - cd_start;
+    end_record(&mut out, entries.len(), cd_start, cd_size);
+    Ok(out)
+}
+
+/// `ZipFile._write_end_record` after the central directory: the ZIP64 end record and
+/// locator when the count, offset or size overflows, then the classic record with
+/// clamped fields.
+fn end_record(out: &mut Vec<u8>, count: usize, cd_start: u64, cd_size: u64) {
+    let pos2 = cd_start + cd_size;
+    if count > ZIP_FILECOUNT_LIMIT || cd_start > ZIP64_LIMIT || cd_size > ZIP64_LIMIT {
+        out.extend_from_slice(b"PK\x06\x06");
+        out.extend_from_slice(&44u64.to_le_bytes()); // sizeEndCentDir64 - 12
+        out.push(ZIP64_VERSION);
+        out.push(0);
+        out.push(ZIP64_VERSION);
+        out.push(0);
+        out.extend_from_slice(&0u32.to_le_bytes()); // this disk
+        out.extend_from_slice(&0u32.to_le_bytes()); // disk with the central directory
+        out.extend_from_slice(&(count as u64).to_le_bytes());
+        out.extend_from_slice(&(count as u64).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_start.to_le_bytes());
+        out.extend_from_slice(b"PK\x06\x07");
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&pos2.to_le_bytes());
+        out.extend_from_slice(&1u32.to_le_bytes());
+    }
+    let count = count.min(0xFFFF) as u16;
     out.extend_from_slice(b"PK\x05\x06");
     out.extend_from_slice(&0u16.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(cd_size as u32).to_le_bytes());
-    out.extend_from_slice(&(cd_start as u32).to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&(cd_size.min(0xFFFF_FFFF) as u32).to_le_bytes());
+    out.extend_from_slice(&(cd_start.min(0xFFFF_FFFF) as u32).to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
-    Ok(out)
 }
 
 #[cfg(unix)]
@@ -160,43 +200,92 @@ fn deflate(data: &[u8]) -> std::io::Result<Vec<u8>> {
 const DOS_TIME: u16 = 0;
 const DOS_DATE: u16 = (1 << 5) | 1; // 1980-01-01
 
-fn local_header(out: &mut Vec<u8>, name: &[u8], utf8: bool, crc: u32, csize: usize, size: usize) {
+/// The final `ZipInfo.FileHeader(zip64)` that `_ZipWriteFile.close` seeks back to write
+/// (CPython 3.12). `zip64` is `_open_to_write`'s `file_size * 1.05 > ZIP64_LIMIT`;
+/// when set, both 32-bit sizes become `0xffffffff`, the real ones go in a 0x0001 extra and
+/// the entry's versions are raised to 45 (which the central directory then reuses).
+fn local_header(out: &mut Vec<u8>, e: &mut Entry) {
+    let zip64 = e.size as f64 * 1.05 > ZIP64_LIMIT as f64;
+    let (csize, size) = if zip64 {
+        e.version = ZIP64_VERSION;
+        (0xFFFF_FFFF, 0xFFFF_FFFF)
+    } else {
+        (e.compressed as u32, e.size as u32)
+    };
     out.extend_from_slice(b"PK\x03\x04");
-    out.push(20); // extract_version
+    out.push(e.version); // extract_version
     out.push(0); // reserved
-    out.extend_from_slice(&(if utf8 { 0x800u16 } else { 0 }).to_le_bytes());
+    out.extend_from_slice(&(if e.utf8 { 0x800u16 } else { 0 }).to_le_bytes());
     out.extend_from_slice(&8u16.to_le_bytes()); // ZIP_DEFLATED
     out.extend_from_slice(&DOS_TIME.to_le_bytes());
     out.extend_from_slice(&DOS_DATE.to_le_bytes());
-    out.extend_from_slice(&crc.to_le_bytes());
-    out.extend_from_slice(&(csize as u32).to_le_bytes());
-    out.extend_from_slice(&(size as u32).to_le_bytes());
-    out.extend_from_slice(&(name.len() as u16).to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(name);
+    out.extend_from_slice(&e.crc.to_le_bytes());
+    out.extend_from_slice(&csize.to_le_bytes());
+    out.extend_from_slice(&size.to_le_bytes());
+    out.extend_from_slice(&(e.name.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(if zip64 { 20u16 } else { 0 }).to_le_bytes());
+    out.extend_from_slice(&e.name);
+    if zip64 {
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(&e.size.to_le_bytes());
+        out.extend_from_slice(&e.compressed.to_le_bytes());
+    }
 }
 
+/// One `_write_end_record` central-directory entry: a 0x0001 extra holding, in order,
+/// the sizes (when either exceeds `ZIP64_LIMIT`) and the header offset (when it does).
 fn central_header(out: &mut Vec<u8>, e: &Entry) {
+    let mut extra: Vec<u64> = Vec::new();
+    let (csize, size) = if e.size > ZIP64_LIMIT || e.compressed > ZIP64_LIMIT {
+        extra.extend([e.size, e.compressed]);
+        (0xFFFF_FFFF, 0xFFFF_FFFF)
+    } else {
+        (e.compressed as u32, e.size as u32)
+    };
+    let offset = if e.offset > ZIP64_LIMIT {
+        extra.push(e.offset);
+        0xFFFF_FFFF
+    } else {
+        e.offset as u32
+    };
+    let version = if extra.is_empty() {
+        e.version
+    } else {
+        ZIP64_VERSION
+    };
+    let extra_len = if extra.is_empty() {
+        0
+    } else {
+        4 + 8 * extra.len()
+    };
     out.extend_from_slice(b"PK\x01\x02");
-    out.push(20); // create_version
+    out.push(version); // create_version
     out.push(3); // create_system: Unix
-    out.push(20); // extract_version
+    out.push(version); // extract_version
     out.push(0); // reserved
     out.extend_from_slice(&(if e.utf8 { 0x800u16 } else { 0 }).to_le_bytes());
     out.extend_from_slice(&8u16.to_le_bytes());
     out.extend_from_slice(&DOS_TIME.to_le_bytes());
     out.extend_from_slice(&DOS_DATE.to_le_bytes());
     out.extend_from_slice(&e.crc.to_le_bytes());
-    out.extend_from_slice(&(e.compressed as u32).to_le_bytes());
-    out.extend_from_slice(&(e.size as u32).to_le_bytes());
+    out.extend_from_slice(&csize.to_le_bytes());
+    out.extend_from_slice(&size.to_le_bytes());
     out.extend_from_slice(&(e.name.len() as u16).to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes()); // extra
+    out.extend_from_slice(&(extra_len as u16).to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // comment
     out.extend_from_slice(&0u16.to_le_bytes()); // disk
     out.extend_from_slice(&0u16.to_le_bytes()); // internal_attr
     out.extend_from_slice(&e.external_attr.to_le_bytes());
-    out.extend_from_slice(&(e.offset as u32).to_le_bytes());
+    out.extend_from_slice(&offset.to_le_bytes());
     out.extend_from_slice(&e.name);
+    if !extra.is_empty() {
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&((8 * extra.len()) as u16).to_le_bytes());
+        for v in extra {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
 }
 
 /// `zipfile.is_zipfile`: an end-of-central-directory record is found at the end of the
@@ -272,5 +361,110 @@ mod tests {
         std::fs::write(f.path(), &z1).unwrap();
         assert!(is_zip_file(f.path()));
         assert!(!is_zip_file(Path::new("/nonexistent")));
+    }
+
+    fn unhex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn synthetic(name: &str, size: u64, compressed: u64, offset: u64) -> Entry {
+        Entry {
+            name: name.as_bytes().to_vec(),
+            utf8: false,
+            crc: 0x1234_5678,
+            compressed,
+            size,
+            external_attr: 0o100644 << 16,
+            offset,
+            version: DEFAULT_VERSION,
+        }
+    }
+
+    // Expected bytes are CPython 3.12's `ZipInfo.FileHeader(zip64)` and
+    // `ZipFile._write_end_record` for the same ZipInfo (analysis/fix-r3-deploy.md has
+    // the generator).
+    #[test]
+    fn zip64_headers_match_cpython() {
+        let cases = [
+            (
+                synthetic("big.bin", 5 << 30, (5 << 30) + 10, 3 << 30),
+                "504b03042d00000008000000210078563412ffffffffffffffff070014006269672e62696e0100100000000040010000000a00004001000000",
+                "504b01022d032d00000008000000210078563412ffffffffffffffff07001c000000000000000000a481ffffffff6269672e62696e0100180000000040010000000a00004001000000000000c000000000",
+            ),
+            (
+                synthetic("mid.bin", 2_050_000_000, 2_000_000_000, 7),
+                "504b03042d00000008000000210078563412ffffffffffffffff070014006d69642e62696e010010008084307a000000000094357700000000",
+                "504b01022d032d00000008000000210078563412009435778084307a070000000000000000000000a481070000006d69642e62696e",
+            ),
+            (
+                synthetic("off.bin", 10, 12, 1 << 31),
+                "504b030414000000080000002100785634120c0000000a000000070000006f66662e62696e",
+                "504b01022d032d000000080000002100785634120c0000000a00000007000c000000000000000000a481ffffffff6f66662e62696e010008000000008000000000",
+            ),
+        ];
+        for (mut e, local, central) in cases {
+            let mut out = Vec::new();
+            local_header(&mut out, &mut e);
+            assert_eq!(out, unhex(local), "local header");
+            let mut out = Vec::new();
+            central_header(&mut out, &e);
+            assert_eq!(out, unhex(central), "central entry");
+        }
+    }
+
+    #[test]
+    fn zip64_end_record_for_a_central_directory_past_2_gib() {
+        // structEndArchive64 / structEndArchive64Locator / structEndArchive as
+        // `_write_end_record` packs them for 1 entry, start_dir = 2^32 + 5, size 51.
+        let mut out = Vec::new();
+        end_record(&mut out, 1, (1 << 32) + 5, 51);
+        let mut want = b"PK\x06\x06".to_vec();
+        want.extend(44u64.to_le_bytes());
+        want.extend([45, 0, 45, 0]);
+        want.extend([0u8; 8]);
+        want.extend(1u64.to_le_bytes());
+        want.extend(1u64.to_le_bytes());
+        want.extend(51u64.to_le_bytes());
+        want.extend(((1u64 << 32) + 5).to_le_bytes());
+        want.extend(b"PK\x06\x07");
+        want.extend(0u32.to_le_bytes());
+        want.extend(((1u64 << 32) + 56).to_le_bytes());
+        want.extend(1u32.to_le_bytes());
+        want.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+        want.extend(51u32.to_le_bytes());
+        want.extend(0xFFFF_FFFFu32.to_le_bytes());
+        want.extend([0, 0]);
+        assert_eq!(out, want);
+    }
+
+    // F1: 65,536 entries need CPython's ZIP64 end record and locator (56 + 20 bytes) and
+    // the classic record's counts clamped to 0xFFFF.
+    #[test]
+    fn more_than_65535_entries_write_zip64_end_records() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..65_536 {
+            std::fs::write(d.path().join(format!("{i}")), b"").unwrap();
+        }
+        let z = make_zip(&paths::path_str(d.path()), ZipPermissions::Plain).unwrap();
+        let n = z.len();
+        let eocd = &z[n - 22..];
+        assert_eq!(&eocd[..4], b"PK\x05\x06");
+        assert_eq!(u16::from_le_bytes([eocd[8], eocd[9]]), 0xFFFF);
+        assert_eq!(u16::from_le_bytes([eocd[10], eocd[11]]), 0xFFFF);
+        let loc = &z[n - 42..n - 22];
+        assert_eq!(&loc[..4], b"PK\x06\x07");
+        let rec_at = u64::from_le_bytes(loc[8..16].try_into().unwrap()) as usize;
+        assert_eq!(rec_at, n - 42 - 56);
+        let rec = &z[rec_at..rec_at + 56];
+        assert_eq!(&rec[..4], b"PK\x06\x06");
+        assert_eq!(u64::from_le_bytes(rec[24..32].try_into().unwrap()), 65_536);
+        assert_eq!(u64::from_le_bytes(rec[32..40].try_into().unwrap()), 65_536);
+        let cd_size = u64::from_le_bytes(rec[40..48].try_into().unwrap()) as usize;
+        let cd_start = u64::from_le_bytes(rec[48..56].try_into().unwrap()) as usize;
+        assert_eq!(cd_start + cd_size, rec_at);
+        assert_eq!(&z[cd_start..cd_start + 4], b"PK\x01\x02");
     }
 }
