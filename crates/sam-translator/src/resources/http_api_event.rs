@@ -79,65 +79,164 @@ fn translate(
             props.insert("DefinitionBody".into(), api["DefinitionBody"].clone());
         }
         if let Some(before) = rest_mirror {
+            let edit = TemplateEdit {
+                path: &path,
+                method: &method,
+                condition: ectx.function.attributes.contains_key("Condition"),
+                uri_from_logical_id: ectx.function.arn.get("Fn::GetAtt").is_some(),
+                payload_format_version: ev.truthy("PayloadFormatVersion"),
+                path_parameters: path.contains('{'),
+            };
             let after = rest_mirror_after_openapi_edit(
                 &before,
                 &ctx.sam_resources()[&api_id]["Properties"],
-                &path,
-                &method,
-                ectx.function.arn.get("Fn::GetAtt").is_some(),
+                &edit,
             );
-            ctx.api.set_props(&api_id, after);
+            // The serde body takes the mirror's key order: a later `reconcile` would read a
+            // reordered dict as a Globals merge.
+            ctx.store_api(&api_id, after);
         }
     }
     Ok(resources)
 }
 
+/// What `_add_openapi_integration` wrote into `paths[path][method]` from template data,
+/// which upstream's `to_py27_compatible_template` made `Py27UniStr` (the event's
+/// `Events`, the function's `Condition`, the API's `Auth`).
+struct TemplateEdit<'a> {
+    path: &'a str,
+    method: &'a str,
+    /// `make_conditional(function.Condition, ...)` wraps the URI and the method.
+    condition: bool,
+    /// The integration URI concatenates the function's logical id
+    /// (`_build_apigw_integration_uri` with `Fn::GetAtt`).
+    uri_from_logical_id: bool,
+    /// `add_payload_format_version_to_method(self.PayloadFormatVersion)`.
+    payload_format_version: bool,
+    /// `add_path_parameters_to_method`: `Py27UniStr(param)` names.
+    path_parameters: bool,
+}
+
 /// An `AWS::Serverless::Api`'s provenance mirror after the OpenApiEditor (HttpApi code)
 /// edited `paths[path][method]` on the serde side: what the editor builds is plain Python
-/// data, except strings that come from the template (`Py27UniStr`). `uri_from_logical_id`:
-/// the integration URI concatenates the function's logical id
-/// (`_build_apigw_integration_uri` with `Fn::GetAtt`).
-// shortcut: only the path and method keys and the integration URI are marked; values
-// from the event's Auth, PayloadFormatVersion or the function's Condition stay plain
-// (no fixture writes those into an AWS::Serverless::Api). Upgrade if one does.
-fn rest_mirror_after_openapi_edit(
-    before: &Py,
-    serde_props: &Value,
-    path: &str,
-    method: &str,
-    uri_from_logical_id: bool,
-) -> Py {
+/// data, except strings that come from the template (`Py27UniStr`, see [`TemplateEdit`]).
+fn rest_mirror_after_openapi_edit(before: &Py, serde_props: &Value, edit: &TemplateEdit<'_>) -> Py {
+    // `OpenApiEditor.__init__` deep-copies the body, and `editor.openapi` deep-copies it
+    // again; a `Py27Dict` deepcopy re-adds its keys in iteration order, which reorders
+    // colliding keys. Both copies change the hashed `str(swagger)`.
+    let mut before = before.clone();
+    deepcopy_body(&mut before);
     let mut after = before.reconcile_literal(serde_props);
-    let method = open_api::normalize_method(method);
+    mark_uni_edits(&mut after, edit);
+    deepcopy_body(&mut after);
+    after
+}
+
+/// `props["DefinitionBody"] = copy.deepcopy(props["DefinitionBody"])`.
+fn deepcopy_body(props: &mut Py) {
+    if let Some(b) = props
+        .as_dict_mut()
+        .and_then(|p| p.get_mut("DefinitionBody"))
+    {
+        *b = b.deepcopy();
+    }
+}
+
+/// `{"Fn::If": [cond, then, else]}`: mark `cond` as a `Py27UniStr`, return `then`.
+fn conditional_then(v: &mut Py) -> Option<&mut Py> {
+    let Some(Py::List(l)) = v.as_dict_mut()?.get_mut("Fn::If") else {
+        return None;
+    };
+    if let Some(Py::Str { uni, .. }) = l.get_mut(0) {
+        *uni = true;
+    }
+    l.get_mut(1)
+}
+
+/// Every string and key in `v` is a `Py27UniStr`.
+fn mark_all_uni(v: &mut Py) {
+    match v {
+        Py::Str { uni, .. } => *uni = true,
+        Py::List(l) => l.iter_mut().for_each(mark_all_uni),
+        Py::Dict(d) => {
+            for k in d.keys() {
+                d.set_key_uni(&k, true);
+                if let Some(x) = d.get_mut(&k) {
+                    mark_all_uni(x);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Mark what the editor took from the template as `Py27UniStr`.
+fn mark_uni_edits(after: &mut Py, edit: &TemplateEdit<'_>) {
+    let method = open_api::normalize_method(edit.method);
     let paths = after
         .as_dict_mut()
         .and_then(|p| p.get_mut("DefinitionBody"))
         .and_then(Py::as_dict_mut)
         .and_then(|b| b.get_mut("paths"))
         .and_then(Py::as_dict_mut);
-    let Some(paths) = paths else { return after };
+    let Some(paths) = paths else { return };
     // The implicit HTTP API plugin fills in the `$default` / any-method literals.
-    if path != open_api::DEFAULT_PATH {
-        paths.set_key_uni(path, true);
+    if edit.path != open_api::DEFAULT_PATH {
+        paths.set_key_uni(edit.path, true);
     }
-    let Some(item) = paths.get_mut(path).and_then(Py::as_dict_mut) else {
-        return after;
+    let Some(item) = paths.get_mut(edit.path).and_then(Py::as_dict_mut) else {
+        return;
     };
     if method != open_api::X_ANY_METHOD {
         item.set_key_uni(&method, true);
     }
-    let uri = item
-        .get_mut(&method)
-        .and_then(Py::as_dict_mut)
-        .and_then(|m| m.get_mut(open_api::X_APIGW_INTEGRATION))
-        .and_then(Py::as_dict_mut)
-        .and_then(|i| i.get_mut("uri"))
-        .and_then(Py::as_dict_mut)
-        .and_then(|u| u.get_mut("Fn::Sub"));
-    if let (Some(Py::Str { uni, .. }), true) = (uri, uri_from_logical_id) {
-        *uni = true;
+    let Some(mut def) = item.get_mut(&method) else {
+        return;
+    };
+    if edit.condition {
+        match conditional_then(def) {
+            Some(then) => def = then,
+            None => return,
+        }
     }
-    after
+    let Some(def) = def.as_dict_mut() else { return };
+    if let Some(integration) = def
+        .get_mut(open_api::X_APIGW_INTEGRATION)
+        .and_then(Py::as_dict_mut)
+    {
+        if let Some(mut uri) = integration.get_mut("uri") {
+            if edit.condition && matches!(uri.get("Fn::If"), Some(Py::List(l)) if l.len() > 1) {
+                uri = conditional_then(uri).expect("checked above");
+            }
+            if let (Some(Py::Str { uni, .. }), true) = (
+                uri.as_dict_mut().and_then(|u| u.get_mut("Fn::Sub")),
+                edit.uri_from_logical_id,
+            ) {
+                *uni = true;
+            }
+        }
+        if edit.payload_format_version {
+            if let Some(v) = integration.get_mut("payloadFormatVersion") {
+                mark_all_uni(v);
+            }
+        }
+    }
+    // Existing entries came from the template; added ones name the event's (or the API's
+    // default) authorizer and its scopes.
+    if let Some(security) = def.get_mut("security") {
+        mark_all_uni(security);
+    }
+    if edit.path_parameters {
+        if let Some(Py::List(params)) = def.get_mut("parameters") {
+            for name in params
+                .iter_mut()
+                .filter_map(Py::as_dict_mut)
+                .filter_map(|p| p.get_mut("name"))
+            {
+                mark_all_uni(name);
+            }
+        }
+    }
 }
 
 /// `_get_permission(resources_to_link, "*")`.
