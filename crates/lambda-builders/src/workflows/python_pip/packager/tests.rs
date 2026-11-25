@@ -939,8 +939,58 @@ fn has_package_ignores_comments_and_blanks() {
     let t = tempfile::tempdir().unwrap();
     let p = t.path().join("r.txt");
     fs::write(&p, "# c\n\n   \n").unwrap();
-    assert!(!has_at_least_one_package(&p));
+    assert!(!has_at_least_one_package(&p).unwrap());
     fs::write(&p, "# c\nfoo\n").unwrap();
-    assert!(has_at_least_one_package(&p));
-    assert!(!has_at_least_one_package(&t.path().join("missing")));
+    assert!(has_at_least_one_package(&p).unwrap());
+    assert!(!has_at_least_one_package(&t.path().join("missing")).unwrap());
+    assert!(
+        !has_at_least_one_package(t.path()).unwrap(),
+        "a dir is not a file"
+    );
+}
+
+/// M3: an undecodable requirements file is an error (upstream: UnicodeDecodeError, a 500),
+/// not "no packages".
+#[test]
+fn unreadable_requirements_is_an_unknown_error() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("r.txt");
+    fs::write(&p, b"caf\xe9==1.0\n").unwrap();
+    // The reasons and spans of Python's utf-8 codec (checked against python3).
+    for (data, msg) in [
+        (
+            &b"caf\xe9==1.0\n"[..],
+            "'utf-8' codec can't decode byte 0xe9 in position 3: invalid continuation byte",
+        ),
+        (
+            b"a\x80",
+            "'utf-8' codec can't decode byte 0x80 in position 1: invalid start byte",
+        ),
+        (
+            b"\xe2\x82=",
+            "'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte",
+        ),
+        (
+            b"ab\xe2\x82",
+            "'utf-8' codec can't decode bytes in position 2-3: unexpected end of data",
+        ),
+        (
+            b"\xff",
+            "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+        ),
+        (
+            b"\xed\xa0\x80",
+            "'utf-8' codec can't decode byte 0xed in position 0: invalid continuation byte",
+        ),
+    ] {
+        fs::write(&p, data).unwrap();
+        assert_eq!(has_at_least_one_package(&p).unwrap_err().to_string(), msg);
+    }
+    fs::write(&p, b"caf\xe9==1.0\n").unwrap();
+    let pip = FakePip::default();
+    let b = builder(&pip, "python3.12", Architecture::X86_64);
+    let err = b
+        .build_site_packages(&p, &t.path().join("out"), t.path())
+        .unwrap_err();
+    assert!(matches!(err, PackagerError::Io(_)), "{err:?}");
 }

@@ -190,7 +190,12 @@ impl Action for PythonPipBuildAction {
             .unwrap_or(&self.artifacts_dir);
         builder
             .build_site_packages(&self.manifest_path, target, &self.scratch_dir)
-            .map_err(|e| ActionError::Failed(e.to_string()))
+            .map_err(|e| match e {
+                // Upstream turns only `PackagerError` into ActionFailed (400); an OSError,
+                // UnicodeDecodeError or BadZipFile escapes as a WorkflowUnknown (500).
+                packager::PackagerError::Io(m) => ActionError::Unknown(m),
+                e => ActionError::Failed(e.to_string()),
+            })
     }
     fn describe(&self) -> String {
         format!(

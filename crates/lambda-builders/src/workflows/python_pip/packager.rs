@@ -607,7 +607,7 @@ impl DependencyBuilder<'_> {
         target_directory: &Path,
         scratch_directory: &Path,
     ) -> Result<(), PackagerError> {
-        if has_at_least_one_package(requirements) {
+        if has_at_least_one_package(requirements)? {
             let (wheels, missing) = self.download_dependencies(scratch_directory, requirements)?;
             self.install_wheels(scratch_directory, target_directory, &wheels)?;
             if !missing.is_empty() {
@@ -813,14 +813,52 @@ fn simple_copytree(source: &Path, destination: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// `_has_at_least_one_package`: any non-blank, non-comment line.
-pub fn has_at_least_one_package(path: &Path) -> bool {
-    let Ok(data) = fs::read_to_string(path) else {
-        return false;
-    };
-    data.lines()
+/// `_has_at_least_one_package`: any non-blank, non-comment line. A path that is not a file has
+/// none; a file that cannot be read or decoded as UTF-8 is an error, as `open(..., "r")` raises.
+pub fn has_at_least_one_package(path: &Path) -> std::io::Result<bool> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let bytes = fs::read(path)?;
+    let text = std::str::from_utf8(&bytes).map_err(|e| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, py_utf8_error(&bytes, &e))
+    })?;
+    Ok(text
+        .lines()
         .map(str::trim)
-        .any(|l| !l.is_empty() && !l.starts_with('#'))
+        .any(|l| !l.is_empty() && !l.starts_with('#')))
+}
+
+/// `str(UnicodeDecodeError)` for Python's utf-8 codec, so the error reason matches upstream.
+///
+/// shortcut: Python decodes text files in 8 KiB chunks, so for a bad byte past the first chunk its
+/// position is chunk-relative; this reports the absolute offset. Fine for requirements files.
+fn py_utf8_error(bytes: &[u8], e: &std::str::Utf8Error) -> String {
+    let start = e.valid_up_to();
+    let (len, reason) = match e.error_len() {
+        None => (bytes.len() - start, "unexpected end of data"),
+        Some(n) => {
+            let lead = bytes[start];
+            let invalid_start = n == 1 && ((0x80..=0xC1).contains(&lead) || lead >= 0xF5);
+            let reason = if invalid_start {
+                "invalid start byte"
+            } else {
+                "invalid continuation byte"
+            };
+            (n, reason)
+        }
+    };
+    if len == 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
+            bytes[start]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            start + len - 1
+        )
+    }
 }
 
 /// `_iter_all_compatibility_tags`: expand PEP 425 compressed tag sets.
