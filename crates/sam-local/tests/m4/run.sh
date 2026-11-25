@@ -5,7 +5,8 @@
 # stdout byte for byte. Prints `RUNTIMES MATCHED n / 6`.
 #
 # Needs: Docker, Python `sam` on PATH, upstream's RIE binaries (SAM_RS_RIE_DIR, default: the
-# upstream clone next to the repo). Toolchains: python3.13 + go via mise, maven + JDK 21,
+# upstream clone next to the repo; must be set explicitly under SAM_RS_STRICT=1). Python sam and
+# sam-rs run with dummy AWS credentials only (no profile, IMDS or config files). Toolchains: python3.13 + go via mise, maven + JDK 21,
 # node/npm; ruby3.4 and dotnet8 build in containers (--use-container).
 # Usage: run.sh [runtime ...]   (default: all six). Work dir: $M4_WORK or $KIROCREW_SCRATCH/m4.
 set -uo pipefail
@@ -15,6 +16,10 @@ REPO="$(cd "$HERE/../../../.." && pwd)"
 APPS="$HERE/apps"
 EVENT="$HERE/event.json"
 WORK="${M4_WORK:-${KIROCREW_SCRATCH:-/tmp}/m4}"
+if [ -z "${SAM_RS_RIE_DIR:-}" ] && [ "${SAM_RS_STRICT:-}" = 1 ]; then
+  echo "SAM_RS_STRICT=1 and SAM_RS_RIE_DIR is not set; M4 cannot run." >&2
+  exit 2
+fi
 if [ -z "${SAM_RS_RIE_DIR:-}" ]; then
   # The upstream clone sits next to the main checkout (sam-rs/) or two levels up from a
   # worktree (sam-rs-wt/<name>/).
@@ -22,8 +27,18 @@ if [ -z "${SAM_RS_RIE_DIR:-}" ]; then
     [ -d "$c/aws-sam-cli/samcli/local/rapid" ] && SAM_RS_RIE_DIR="$(cd "$c/aws-sam-cli/samcli/local/rapid" && pwd)" && break
   done
 fi
+if [ ! -f "${SAM_RS_RIE_DIR:-}/aws-lambda-rie-x86_64" ]; then
+  echo "upstream RIE binaries not found (SAM_RS_RIE_DIR=${SAM_RS_RIE_DIR:-unset}); M4 cannot run." >&2
+  exit 2
+fi
 export SAM_RS_RIE_DIR
 export SAM_CLI_TELEMETRY=0
+# Never reach a real AWS account. Both sides pass these to the container, so the comparison
+# is unaffected.
+unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_ROLE_ARN \
+  AWS_WEB_IDENTITY_TOKEN_FILE AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
+export AWS_ACCESS_KEY_ID=testing AWS_SECRET_ACCESS_KEY=testing AWS_EC2_METADATA_DISABLED=true \
+  AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
 SAM="$(command -v sam)"
 RUNTIMES=("$@")
 [ ${#RUNTIMES[@]} -eq 0 ] && RUNTIMES=(python3.13 nodejs22.x java21 dotnet8 ruby3.4 provided.al2023)
