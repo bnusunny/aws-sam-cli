@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "batch",
+    "get-job"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "rekognition",
+    "s3-request",
+    "--key",
+    "dir/file name+1.jpg",
+    "--bucket",
+    "bk"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "cloudwatch-logs-processor"
+  ]
+}

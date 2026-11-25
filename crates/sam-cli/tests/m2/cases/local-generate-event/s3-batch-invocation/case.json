@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "batch-invocation"
+  ]
+}

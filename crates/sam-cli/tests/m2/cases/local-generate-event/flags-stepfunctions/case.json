@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "stepfunctions",
+    "error",
+    "--error",
+    "E",
+    "--cause",
+    "because"
+  ]
+}

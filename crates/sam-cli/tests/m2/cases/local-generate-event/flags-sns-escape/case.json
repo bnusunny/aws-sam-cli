@@ -1,0 +1,14 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sns",
+    "notification",
+    "--message",
+    "hi 😀",
+    "--subject",
+    "tab\\there",
+    "--topic",
+    "t"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "authorizer",
+    "--restapiid",
+    "x"
+  ]
+}

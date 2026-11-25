@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam local generate-event alexa-smart-home smart-home-control-turn-off-request \n           [OPTIONS]\nTry 'sam local generate-event alexa-smart-home smart-home-control-turn-off-request -h' for help.\n\nError: No such option: --x\n"
+}

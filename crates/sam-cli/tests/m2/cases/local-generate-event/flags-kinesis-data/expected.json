@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"kinesis\": {\n        \"partitionKey\": \"pk\",\n        \"kinesisSchemaVersion\": \"1.0\",\n        \"data\": \"cGF5bG9hZA==\",\n        \"sequenceNumber\": \"42\",\n        \"approximateArrivalTimestamp\": 1428537600.0\n      },\n      \"eventSource\": \"aws:kinesis\",\n      \"eventID\": \"shardId-000000000000:42\",\n      \"invokeIdentityArn\": \"arn:aws:iam::EXAMPLE\",\n      \"eventVersion\": \"1.0\",\n      \"eventName\": \"aws:kinesis:record\",\n      \"eventSourceARN\": \"arn:aws:kinesis:EXAMPLE\",\n      \"awsRegion\": \"us-east-1\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "get-records",
+    "--data",
+    "payload",
+    "--partition-key",
+    "pk",
+    "--sequence",
+    "42"
+  ]
+}

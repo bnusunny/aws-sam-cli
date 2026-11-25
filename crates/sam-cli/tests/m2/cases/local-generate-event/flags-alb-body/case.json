@@ -1,0 +1,14 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "alb",
+    "request",
+    "--body",
+    "{\"k\": \"v\"}",
+    "--method",
+    "PUT",
+    "--path",
+    "/x"
+  ]
+}
