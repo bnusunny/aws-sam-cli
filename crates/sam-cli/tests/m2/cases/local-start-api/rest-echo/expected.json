@@ -1,0 +1,30 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1310",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Connection\": \"close\", \"Cookie\": \"c1=x\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Custom-Header\": \"v1\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\"}, \"httpMethod\": \"GET\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Connection\": [\"close\"], \"Cookie\": [\"c1=x\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Custom-Header\": [\"v1\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"]}, \"multiValueQueryStringParameters\": {\"flag\": [\"\"], \"name\": [\"a\", \"b\"]}, \"path\": \"/users/42\", \"pathParameters\": {\"id\": \"42\"}, \"queryStringParameters\": {\"flag\": \"\", \"name\": \"b\"}, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"GET\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/users/{id}\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/users/{id}\", \"stage\": \"Prod\"}, \"resource\": \"/users/{id}\", \"stageVariables\": null}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1218",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Connection\": \"close\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\"}, \"httpMethod\": \"DELETE\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Connection\": [\"close\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"]}, \"multiValueQueryStringParameters\": {\"q\": [\"1\"]}, \"path\": \"/files/a/b/c.txt\", \"pathParameters\": {\"proxy\": \"a/b/c.txt\"}, \"queryStringParameters\": {\"q\": \"1\"}, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"DELETE\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/files/{proxy+}\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/files/{proxy+}\", \"stage\": \"Prod\"}, \"resource\": \"/files/{proxy+}\", \"stageVariables\": null}"
+    },
+    {
+      "status": 201,
+      "headers": {
+        "content-length": "19",
+        "content-type": "text/plain"
+      },
+      "body": "got {\"name\": \"sam\"}"
+    }
+  ]
+}

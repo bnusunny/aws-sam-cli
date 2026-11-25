@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 502,
+      "headers": {
+        "content-length": "36",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Internal server error\"}\n"
+    },
+    {
+      "status": 502,
+      "headers": {
+        "content-length": "36",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Internal server error\"}\n"
+    }
+  ]
+}

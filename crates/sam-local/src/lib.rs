@@ -1,5 +1,6 @@
-//! Local emulation for sam-rs. Ported: `sam local invoke` ([`local_invoke`]).
-//! `sam local generate-event`'s sample events ([`events`]). Later: `start-api`, `start-lambda`.
+//! Local emulation for sam-rs. Ported: `sam local invoke` ([`local_invoke`]), the API
+//! Gateway emulation behind `sam local start-api` ([`apigw`]), `sam local generate-event`'s
+//! sample events ([`events`]) and the durable-functions client ([`durable`]).
 //!
 //! Modules (upstream in parentheses):
 //! - [`intrinsics`]: CLI-side intrinsic resolver (`samcli/lib/intrinsic_resolver`).
@@ -17,6 +18,7 @@
 //! Safety: container ports are published on loopback only; the library never reads AWS
 //! credentials or calls AWS (containers get dummy credentials unless the caller passes some).
 
+pub mod apigw;
 pub mod docker;
 pub mod durable;
 pub mod env_vars;

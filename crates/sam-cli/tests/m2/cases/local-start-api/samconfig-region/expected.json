@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "accept-ranges": "bytes",
+        "cache-control": "no-cache, max-age=0",
+        "content-disposition": "inline; filename=index.html",
+        "content-length": "33",
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<p>from samconfig static_dir</p>\n"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "17",
+        "content-type": "text/plain"
+      },
+      "body": "eu-central-1 Prod"
+    }
+  ]
+}

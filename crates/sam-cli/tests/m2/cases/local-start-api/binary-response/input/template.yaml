@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+  Api:
+    BinaryMediaTypes:
+      - image~1png
+Resources:
+  BinaryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.binary
+      Events:
+        Img:
+          Type: Api
+          Properties:
+            Path: /img
+            Method: get

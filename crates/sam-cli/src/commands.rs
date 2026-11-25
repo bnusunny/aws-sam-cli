@@ -9,6 +9,7 @@ mod local_callback;
 mod local_execution;
 mod local_generate_event;
 mod local_invoke;
+mod local_start_api;
 mod package;
 mod validate;
 
@@ -23,6 +24,7 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["validate"],
     &["build"],
     &["local", "invoke"],
+    &["local", "start-api"],
     &["package"],
     &["deploy"],
     &["delete"],
@@ -76,6 +78,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ["validate"] => validate::run(inv).await,
         ["build"] => build::run(inv).await,
         ["local", "invoke"] => local_invoke::run(inv).await,
+        ["local", "start-api"] => local_start_api::run(inv).await,
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,

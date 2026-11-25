@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "14",
+        "content-type": "image/png"
+      },
+      "body": "PNGDATA-binary"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "20",
+        "content-type": "image/png"
+      },
+      "body": "UE5HREFUQS1iaW5hcnk="
+    }
+  ]
+}

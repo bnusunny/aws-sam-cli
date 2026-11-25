@@ -305,7 +305,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .collect();
         result["responses"] = Value::Array(rs);
     }
-    if let Some(f) = &fake {
+    // Only cases that asked for the fake record its state (Docker cases start it on the
+    // Python side for safety alone).
+    if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
     }
     if let Some(d) = &durable {
