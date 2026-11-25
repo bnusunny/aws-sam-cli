@@ -210,10 +210,13 @@ fn construct_version(p: &Parsed, sm: &CfnResource) -> CfnResource {
 }
 
 /// `_construct_alias`.
-fn construct_alias(p: &Parsed, version: &CfnResource) -> CfnResource {
+fn construct_alias(p: &Parsed, version: &CfnResource) -> TResult<CfnResource> {
     let name = p.get("AutoPublishAlias").cloned().unwrap_or(Value::Null);
+    // `Resource.__init__` validates the f-string id.
+    let alias_id = format!("{}Alias{}", p.logical_id, pyrepr::str_(&name));
+    crate::model::validate_logical_id(&alias_id)?;
     let mut a = CfnResource::with_attributes(
-        format!("{}Alias{}", p.logical_id, pyrepr::str_(&name)),
+        alias_id,
         "AWS::StepFunctions::StateMachineAlias",
         &p.passthrough_attributes(),
     );
@@ -224,7 +227,7 @@ fn construct_alias(p: &Parsed, version: &CfnResource) -> CfnResource {
     };
     dp.insert("StateMachineVersionArn".into(), version.ref_());
     a.set("DeploymentPreference", Value::Object(dp));
-    a
+    Ok(a)
 }
 
 /// `resources_to_link` (`_event_resources_to_link`): event id -> linked resources.
@@ -328,7 +331,7 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
     let mut alias_target = None;
     if auto_publish {
         let version = construct_version(p, &sm);
-        let alias = construct_alias(p, &version);
+        let alias = construct_alias(p, &version)?;
         alias_target = Some((alias.logical_id.clone(), alias.ref_()));
         shifting.push(version);
         shifting.push(alias);
