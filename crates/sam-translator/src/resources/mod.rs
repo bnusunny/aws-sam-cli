@@ -23,12 +23,18 @@
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
 pub mod application;
+pub mod capacity_provider;
 pub mod common;
 pub mod connector;
 pub mod function;
+pub mod gen_common;
 pub mod graphql_api;
 pub mod layer_version;
+pub mod microvm_image;
+pub mod network_connector;
+pub mod schema;
 pub mod simple_table;
+pub mod web_function;
 pub mod websocket_api;
 
 use serde_json::{Map, Value};
@@ -71,7 +77,7 @@ macro_rules! pending {
 /// Every SAM resource type, in no particular order (dispatch is by type name).
 pub static REGISTRY: &[&ResourceKind] = &[
     &function::KIND,
-    pending!("AWS::Serverless::WebFunction"),
+    &web_function::KIND,
     pending!("AWS::Serverless::Api"),
     pending!("AWS::Serverless::HttpApi"),
     &websocket_api::KIND,
@@ -81,9 +87,9 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::StateMachine"),
     &connector::KIND,
     &graphql_api::KIND,
-    pending!("AWS::Serverless::CapacityProvider"),
-    pending!("AWS::Serverless::NetworkConnector"),
-    pending!("AWS::Serverless::MicrovmImage"),
+    &capacity_provider::KIND,
+    &network_connector::KIND,
+    &microvm_image::KIND,
 ];
 
 /// `ResourceTypeResolver.resolve_resource_type`.
