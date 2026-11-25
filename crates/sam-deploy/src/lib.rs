@@ -21,10 +21,15 @@ pub mod deploy;
 pub mod deployer;
 pub mod error;
 pub mod exporter;
+pub mod list;
+pub mod observability;
 pub mod package;
 pub mod paths;
+pub mod publish;
 pub mod pyyaml;
+pub mod remote;
 pub mod sdk;
+pub mod sync;
 pub mod table;
 pub mod uploaders;
 

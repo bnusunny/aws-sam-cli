@@ -58,10 +58,8 @@ fn groups_without_subcommand_print_help_and_exit_0() {
 fn unported_commands_exit_2_with_not_implemented() {
     let d = tempfile::tempdir().unwrap();
     for args in [
-        &["traces"][..],
-        &["list", "resources"],
-        &["local", "generate-event", "s3", "put"],
-        &["docs"],
+        &["docs"][..],
+        &["pipeline", "bootstrap", "--no-interactive"],
     ] {
         let out = sam(args, d.path());
         assert_eq!(out.status.code(), Some(2), "{args:?}");

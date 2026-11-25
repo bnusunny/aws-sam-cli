@@ -16,7 +16,32 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{json, Value};
+
+// JSON services (r7). Each module owns its service's state, a `serde_json::Value` seeded
+// from case.json `seed.<service>`, and answers `handle(req, &mut state) -> Response`.
+#[path = "fake/apigateway.rs"]
+mod apigateway;
+#[path = "fake/cfn_extra.rs"]
+mod cfn_extra;
+#[path = "fake/cloudcontrol.rs"]
+mod cloudcontrol;
+#[path = "fake/kinesis.rs"]
+mod kinesis;
+#[path = "fake/lambda.rs"]
+mod lambda;
+#[path = "fake/logs.rs"]
+mod logs;
+#[path = "fake/sar.rs"]
+mod sar;
+#[path = "fake/schemas.rs"]
+mod schemas;
+#[path = "fake/sfn.rs"]
+mod sfn;
+#[path = "fake/sqs.rs"]
+mod sqs;
+#[path = "fake/xray.rs"]
+mod xray;
 
 const ACCOUNT: &str = "123456789012";
 const NS: &str = "http://cloudformation.amazonaws.com/doc/2010-05-15/";
@@ -57,6 +82,9 @@ struct State {
     change_sets: Vec<ChangeSet>,
     objects: BTreeMap<(String, String), Vec<u8>>,
     log: Vec<String>,
+    /// Per-service JSON state of the r7 services (`logs`, `xray`, `serverlessrepo`,
+    /// `lambda`, `schemas`, `states`, `apigateway` (v1 and v2), `cloudcontrolapi`, `kinesis`, `sqs`), seeded from case.json `seed`.
+    ext: BTreeMap<String, Value>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -148,6 +176,39 @@ impl FakeAws {
             .iter()
             .map(|(n, s)| format!("{n} {}", s.status))
             .collect()
+    }
+
+    /// Seeds the JSON services from case.json `seed` (`{"lambda": {...}, "logs": {...}}`).
+    pub fn seed(&self, seed: &Value) {
+        let mut st = self.state.lock().unwrap();
+        for (k, v) in seed.as_object().into_iter().flatten() {
+            st.ext.insert(k.clone(), v.clone());
+        }
+    }
+
+    /// The JSON services' requests (`<service> <METHOD> <path>[?query] <sorted JSON body>`),
+    /// for case.json `requests: true`. CloudFormation and S3 are left out (their end state
+    /// is compared through `aws_state`).
+    pub fn service_requests(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .log
+            .iter()
+            .filter(|l| !l.starts_with("CFN ") && !l.starts_with("S3 "))
+            .cloned()
+            .collect()
+    }
+
+    /// The JSON services' end state, for case.json `state: ["lambda", ...]`.
+    pub fn service_state(&self, service: &str) -> Value {
+        self.state
+            .lock()
+            .unwrap()
+            .ext
+            .get(service)
+            .cloned()
+            .unwrap_or(Value::Null)
     }
 
     /// One line per request served (`CFN <Action>` / `S3 <METHOD> <path>`).
@@ -314,7 +375,135 @@ fn reason(status: u16) -> &'static str {
 
 type Response = (u16, Vec<(String, String)>, Vec<u8>);
 
+/// The SigV4 signing name in `Authorization` (`Credential=<key>/<date>/<region>/<svc>/...`).
+fn signing_service(req: &Request) -> Option<String> {
+    let auth = req.header("authorization")?;
+    let cred = auth.split("Credential=").nth(1)?;
+    cred.split([',', ' '])
+        .next()?
+        .split('/')
+        .nth(3)
+        .map(str::to_owned)
+}
+
+/// A JSON body with its object keys sorted (both SDKs order fields differently).
+fn canonical_json(body: &[u8]) -> String {
+    fn sort(v: &Value) -> Value {
+        match v {
+            Value::Object(m) => {
+                let mut keys: Vec<&String> = m.keys().collect();
+                keys.sort();
+                let mut out = serde_json::Map::new();
+                for k in keys {
+                    out.insert(k.clone(), sort(&m[k]));
+                }
+                Value::Object(out)
+            }
+            Value::Array(a) => Value::Array(a.iter().map(sort).collect()),
+            other => other.clone(),
+        }
+    }
+    if body.is_empty() {
+        return String::new();
+    }
+    match serde_json::from_slice::<Value>(body) {
+        Ok(v) if v == json!({}) => String::new(),
+        Ok(v) => sort(&v).to_string(),
+        Err(_) => String::from_utf8_lossy(body).into_owned(),
+    }
+}
+
+/// A JSON response (`application/json`, both awsJson and restJson).
+fn json_ok(status: u16, body: &Value) -> Response {
+    (
+        status,
+        vec![("Content-Type".into(), "application/json".into())],
+        body.to_string().into_bytes(),
+    )
+}
+
+/// An awsJson 1.0/1.1 error (`__type` + `message`).
+fn aws_json_err(status: u16, code: &str, message: &str) -> Response {
+    (
+        status,
+        vec![("Content-Type".into(), "application/x-amz-json-1.1".into())],
+        json!({"__type": code, "message": message})
+            .to_string()
+            .into_bytes(),
+    )
+}
+
+/// A restJson error (`x-amzn-ErrorType` + `Message`/`message`).
+fn rest_json_err(status: u16, code: &str, message: &str) -> Response {
+    (
+        status,
+        vec![
+            ("Content-Type".into(), "application/json".into()),
+            ("x-amzn-ErrorType".into(), code.into()),
+        ],
+        json!({"Message": message, "message": message})
+            .to_string()
+            .into_bytes(),
+    )
+}
+
+/// The request body as JSON (`{}` when empty or not JSON).
+fn body_json(req: &Request) -> Value {
+    serde_json::from_slice(&req.body).unwrap_or_else(|_| json!({}))
+}
+
+/// The awsJson operation (`X-Amz-Target: Prefix.Operation`).
+fn target_op(req: &Request) -> String {
+    req.header("x-amz-target")
+        .and_then(|t| t.rsplit('.').next())
+        .unwrap_or("")
+        .to_owned()
+}
+
 fn handle(req: &Request, state: &Mutex<State>) -> Response {
+    if let Some(svc) = signing_service(req).filter(|s| {
+        matches!(
+            s.as_str(),
+            "logs"
+                | "xray"
+                | "serverlessrepo"
+                | "lambda"
+                | "schemas"
+                | "states"
+                | "apigateway"
+                | "cloudcontrolapi"
+                | "kinesis"
+                | "sqs"
+        )
+    }) {
+        let mut st = state.lock().unwrap();
+        let line = format!(
+            "{svc} {} {}{}{} {}",
+            req.method,
+            url_decode(&req.path),
+            if req.query.is_empty() { "" } else { "?" },
+            url_decode(&req.query),
+            if req.header("x-amz-target").is_some() {
+                format!("{} {}", target_op(req), canonical_json(&req.body))
+            } else {
+                canonical_json(&req.body)
+            }
+        );
+        st.log.push(line.trim_end().to_owned());
+        let ext = st.ext.entry(svc.clone()).or_insert_with(|| json!({}));
+        return match svc.as_str() {
+            "logs" => logs::handle(req, ext),
+            "xray" => xray::handle(req, ext),
+            "serverlessrepo" => sar::handle(req, ext),
+            "lambda" => lambda::handle(req, ext),
+            "schemas" => schemas::handle(req, ext),
+            "apigateway" => apigateway::handle(req, ext),
+            "cloudcontrolapi" => cloudcontrol::handle(req, ext),
+            "kinesis" => kinesis::handle(req, ext),
+            "sqs" => sqs::handle(req, ext),
+            _ => sfn::handle(req, ext),
+        };
+    }
     let form = if req.method == "POST" && req.path == "/" {
         parse_form(&String::from_utf8_lossy(&req.body))
     } else {
@@ -720,6 +909,7 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
             cfn_ok(action, "")
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
+        other if cfn_extra::handles(other) => cfn_extra::handle(other, form, &name, &mut st),
         other => cfn_err("InvalidAction", &format!("m2 fake: unsupported CloudFormation action {other}")),
     }
 }

@@ -13,6 +13,11 @@
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
 //! - `stdin`: text fed to stdin (default: none, closed).
+//! - `seed`: JSON state of the fake's JSON services before the run, by signing name
+//!   (`logs`, `xray`, `serverlessrepo`, `lambda`, `schemas`, `states`, `apigateway` (v1 and v2), `cloudcontrolapi`, `kinesis`, `sqs`), plus
+//!   `cloudformation.physical.<LogicalId>` physical ids for stack resources.
+//! - `requests`: compare the JSON services' requests (method, path, query, sorted body).
+//! - `state`: JSON services whose end state is compared (`["schemas"]`).
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
 //! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
@@ -135,6 +140,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let (b, k) = s.split_once('/').unwrap_or((s, ""));
             f.put_object(b, k, b"m2");
         }
+        f.seed(&case.spec["seed"]);
         Some(f)
     } else {
         None
@@ -216,6 +222,20 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        if case.flag("requests") {
+            result["requests"] = json!(f
+                .service_requests()
+                .iter()
+                .map(|l| norm(l))
+                .collect::<Vec<_>>());
+        }
+        if let Some(svcs) = case.spec["state"].as_array() {
+            let mut m = Map::new();
+            for s in svcs.iter().filter_map(Value::as_str) {
+                m.insert(s.to_owned(), f.service_state(s));
+            }
+            result["service_state"] = Value::Object(m);
+        }
     }
     Ok(result)
 }

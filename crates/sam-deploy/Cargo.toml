@@ -29,6 +29,21 @@ aws-credential-types.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-ecr.workspace = true
+# r7 cloud commands. Versioned here, not in [workspace.dependencies]: the root Cargo.toml is
+# the integrator's to hoist (see analysis/r7-cli-cloud.md).
+aws-sdk-cloudwatchlogs = "1"
+aws-sdk-xray = "1"
+aws-sdk-serverlessapplicationrepository = "1"
+aws-sdk-lambda = "1"
+aws-sdk-schemas = "1"
+aws-sdk-sfn = "1"
+aws-sdk-apigateway = "1"
+aws-sdk-apigatewayv2 = "1"
+aws-sdk-cloudcontrol = "1"
+aws-sdk-kinesis = "1"
+aws-sdk-sqs = "1"
+aws-smithy-types = "1"
+base64.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time", "test-util"] }

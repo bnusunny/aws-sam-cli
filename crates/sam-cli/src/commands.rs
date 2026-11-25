@@ -5,8 +5,16 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
+mod list;
 mod local_invoke;
+mod logs;
 mod package;
+mod publish;
+mod remote_durable;
+mod remote_invoke;
+mod remote_test_event;
+mod sync;
+mod traces;
 mod validate;
 
 pub mod types;
@@ -23,6 +31,25 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["package"],
     &["deploy"],
     &["delete"],
+    // r7 cloud commands.
+    &["sync"],
+    &["logs"],
+    &["traces"],
+    &["publish"],
+    &["list", "endpoints"],
+    &["list", "resources"],
+    &["list", "stack-outputs"],
+    &["remote", "invoke"],
+    &["remote", "callback", "fail"],
+    &["remote", "callback", "heartbeat"],
+    &["remote", "callback", "succeed"],
+    &["remote", "execution", "get"],
+    &["remote", "execution", "history"],
+    &["remote", "execution", "stop"],
+    &["remote", "test-event", "delete"],
+    &["remote", "test-event", "get"],
+    &["remote", "test-event", "list"],
+    &["remote", "test-event", "put"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -69,6 +96,14 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
+        ["sync"] => sync::run(inv).await,
+        ["logs"] => logs::run(inv).await,
+        ["traces"] => traces::run(inv).await,
+        ["publish"] => publish::run(inv).await,
+        ["list", _] => list::run(inv).await,
+        ["remote", "invoke"] => remote_invoke::run(inv).await,
+        ["remote", "test-event", _] => remote_test_event::run(inv).await,
+        ["remote", "callback" | "execution", _] => remote_durable::run(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")
