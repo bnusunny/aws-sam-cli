@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! cargo run -p lambda-builders --bin lambda-builders-parity -- \
-//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep] [--py-vs-py]
+//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep] [--py-vs-py] [--exact (--only is a comma list of case names)]
 //!     (env `PARITY_UNMASK=<name>,..|all` turns normalisations off; see `mask`)
 //! ```
 //!
@@ -1846,52 +1846,60 @@ const EXPECTED_ERRORS: &[(&str, &str, i64)] = &[
     (
         "CustomMakeBuilder",
         "makefile-in-different-working-directory",
-        0,
+        400,
     ),
-    ("CustomMakeBuilder", "makefile-root+missing-makefile", 0),
-    ("CustomMakeBuilder", "makefile-root+no-logical-id", 0),
-    ("CustomMakeBuilder", "makefile-root+unknown-target", 0),
-    ("GoModulesBuilder", "broken-deps", 0),
-    ("GoModulesBuilder", "no-deps+no-handler", 0),
-    ("JavaGradleWorkflow", "gradle-java11-with-deps-broken", 0),
-    ("JavaGradleWorkflow", "gradle-java17-with-deps-broken", 0),
-    ("JavaGradleWorkflow", "gradle-java21-with-deps-broken", 0),
-    ("JavaGradleWorkflow", "gradle-java8-with-deps-broken", 0),
-    ("JavaMavenWorkflow", "maven-java11-with-deps-broken", 0),
-    ("JavaMavenWorkflow", "maven-java17-with-deps-broken", 0),
-    ("JavaMavenWorkflow", "maven-java21-with-deps-broken", 0),
-    ("JavaMavenWorkflow", "maven-java8-with-deps-broken", 0),
-    ("NodejsNpmBuilder", "broken-deps", 2),
-    ("NodejsNpmBuilder", "npm-deps+nodejs12.x", 0),
-    ("NodejsNpmBuilder", "npm-workspaces", 2),
-    ("NodejsNpmBuilder", "npm-workspaces+monorepo-flag", 2),
-    ("NodejsNpmEsbuildBuilder", "with-deps-esbuild+bad-option", 0),
-    ("NodejsNpmEsbuildBuilder", "with-deps-esbuild+no-options", 0),
+    ("CustomMakeBuilder", "makefile-root+missing-makefile", 400),
+    ("CustomMakeBuilder", "makefile-root+no-logical-id", 400),
+    ("CustomMakeBuilder", "makefile-root+unknown-target", 400),
+    ("GoModulesBuilder", "broken-deps", 400),
+    ("GoModulesBuilder", "no-deps+no-handler", 500),
+    ("JavaGradleWorkflow", "gradle-java11-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java17-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java21-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java8-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java11-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java17-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java21-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java8-with-deps-broken", 400),
+    ("NodejsNpmBuilder", "broken-deps", 400),
+    ("NodejsNpmBuilder", "npm-deps+nodejs12.x", 400),
+    ("NodejsNpmBuilder", "npm-workspaces", 400),
+    ("NodejsNpmBuilder", "npm-workspaces+monorepo-flag", 400),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-esbuild+bad-option",
+        400,
+    ),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-esbuild+no-options",
+        400,
+    ),
     (
         "NodejsNpmEsbuildBuilder",
         "with-deps-no-node_modules+no-download",
-        0,
+        500,
     ),
-    ("PythonPipBuilder", "invalid-requirement", 0),
-    ("PythonPipBuilder", "numpy+python3.99", 0),
-    ("PythonPipBuilder", "numpy+sparc", 0),
-    ("PythonPipBuilder", "py-unknown-package", 0),
-    ("PythonUvBuilder", "inflate", 0),
-    ("PythonUvBuilder", "invalid+python3.13", 0),
-    ("PythonUvBuilder", "opts+bad-option", 0),
-    ("PythonUvBuilder", "prune+not-locked", 0),
-    ("PythonUvBuilder", "prune+on-requirements", 0),
-    ("PythonUvBuilder", "prune+project-itself", 0),
+    ("PythonPipBuilder", "invalid-requirement", 400),
+    ("PythonPipBuilder", "numpy+python3.99", 400),
+    ("PythonPipBuilder", "numpy+sparc", 400),
+    ("PythonPipBuilder", "py-unknown-package", 400),
+    ("PythonUvBuilder", "inflate", 400),
+    ("PythonUvBuilder", "invalid+python3.13", 400),
+    ("PythonUvBuilder", "opts+bad-option", 400),
+    ("PythonUvBuilder", "prune+not-locked", 400),
+    ("PythonUvBuilder", "prune+on-requirements", 400),
+    ("PythonUvBuilder", "prune+project-itself", 400),
     (
         "PythonUvBuilder",
         "requirements-simple+no-download+deps-dir",
-        0,
+        400,
     ),
-    ("PythonUvBuilder", "uv.lock-as-manifest", 0),
-    ("PythonUvBuilder", "wrapt+python3.13", 1),
-    ("RubyBundlerBuilder", "broken-deps", 4),
-    ("RustCargoLambdaBuilder", "fail", 0),
-    ("RustCargoLambdaBuilder", "multi-binary+no-handler", 0),
+    ("PythonUvBuilder", "uv.lock-as-manifest", 400),
+    ("PythonUvBuilder", "wrapt+python3.13", 400),
+    ("RubyBundlerBuilder", "broken-deps", 400),
+    ("RustCargoLambdaBuilder", "fail", 400),
+    ("RustCargoLambdaBuilder", "multi-binary+no-handler", 400),
 ];
 
 fn main() {
@@ -1900,12 +1908,14 @@ fn main() {
     let mut python = None;
     let mut only: Option<String> = None;
     let mut keep = false;
+    let mut exact = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--upstream" => upstream = args.next().map(PathBuf::from),
             "--python-builder" => python = args.next().map(PathBuf::from),
             "--only" => only = args.next(),
             "--keep" => keep = true,
+            "--exact" => exact = true,
             "--py-vs-py" => PY_VS_PY.store(true, std::sync::atomic::Ordering::Relaxed),
             other => panic!("unknown argument {other}"),
         }
@@ -1939,10 +1949,13 @@ fn main() {
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
     let mut diffs: Vec<String> = Vec::new();
     for case in cases() {
-        if only
-            .as_ref()
-            .is_some_and(|o| !case.name.contains(o.as_str()) && !case.workflow.contains(o.as_str()))
-        {
+        if only.as_ref().is_some_and(|o| {
+            if exact {
+                !o.split(',').any(|n| n == case.name)
+            } else {
+                !case.name.contains(o.as_str()) && !case.workflow.contains(o.as_str())
+            }
+        }) {
             continue;
         }
         let dir = work.join(case.name.replace(['+', '/'], "_"));
