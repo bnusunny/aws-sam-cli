@@ -9,8 +9,23 @@ leaf: its ~90 per-service subcommands are data-driven and counted as one leaf (m
 The Rust side (`cargo run -p sam-cli --example dump_cli`) emits the same shape.
 """
 import json
+import os
 import sys
 from pathlib import Path
+
+# Never reach a real AWS account: dummy credentials, no IMDS, no config/credential files.
+for _k in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_SESSION_TOKEN", "AWS_SECURITY_TOKEN",
+           "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+           "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"):
+    os.environ.pop(_k, None)
+os.environ.update({
+    "AWS_ACCESS_KEY_ID": "testing",
+    "AWS_SECRET_ACCESS_KEY": "testing",
+    "AWS_EC2_METADATA_DISABLED": "true",
+    "AWS_CONFIG_FILE": "/dev/null",
+    "AWS_SHARED_CREDENTIALS_FILE": "/dev/null",
+    "SAM_CLI_TELEMETRY": "0",
+})
 
 import click
 from samcli import __version__
