@@ -631,6 +631,8 @@ dependencies = [
 name = "sam-translator"
 version = "0.1.0"
 dependencies = [
+ "indexmap",
+ "regex",
  "sam-common",
  "sam-template",
  "serde_json",

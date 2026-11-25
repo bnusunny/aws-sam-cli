@@ -9,6 +9,8 @@ pub struct Cause {
     /// logical ID, else the event ID, else the message. `None` is an event ID of `None`.
     pub sort_key: Option<String>,
     pub message: String,
+    /// An `InvalidEventException` (re-raised by functions as a resource error).
+    event: bool,
 }
 
 impl Cause {
@@ -18,6 +20,7 @@ impl Cause {
         Cause {
             sort_key: Some(message.clone()),
             message,
+            event: false,
         }
     }
 
@@ -27,6 +30,7 @@ impl Cause {
         Cause {
             sort_key: Some(logical_id.to_owned()),
             message: format!("Resource with id [{logical_id}] is invalid. {message}"),
+            event: false,
         }
     }
 
@@ -38,7 +42,41 @@ impl Cause {
                 "Event with id [{}] is invalid. {message}",
                 event_id.unwrap_or("None")
             ),
+            event: true,
         }
+    }
+
+    /// `InvalidResourcePropertyTypeException` default message: `expected` is the
+    /// `ExpectedType` description (`map`, `string`, ...), `None` for a generic message.
+    pub fn property_type(logical_id: &str, key_path: &str, expected: Option<&str>) -> Self {
+        let msg = match expected {
+            Some(t) => format!("Property '{key_path}' should be a {t}."),
+            None => format!("Type of property '{key_path}' is invalid."),
+        };
+        Self::invalid_resource(logical_id, &msg)
+    }
+
+    /// `InvalidResourceAttributeTypeException` default message.
+    pub fn attribute_type(logical_id: &str, key_path: &str, expected: Option<&str>) -> Self {
+        let msg = match expected {
+            Some(t) => format!("Attribute '{key_path}' should be a {t}."),
+            None => format!("Type of attribute '{key_path}' is invalid."),
+        };
+        Self::invalid_resource(logical_id, &msg)
+    }
+
+    /// `InvalidGlobalsSectionException("Globals", message)`.
+    pub fn invalid_globals(message: &str) -> Self {
+        Cause {
+            sort_key: Some("Globals".into()),
+            message: format!("'Globals' section is invalid. {message}"),
+            event: false,
+        }
+    }
+
+    /// Re-raise an event or nested error as `InvalidResourceException(logical_id, e.message)`.
+    pub fn into_resource(self, logical_id: &str) -> Self {
+        Self::invalid_resource(logical_id, &self.message)
     }
 
     /// `DuplicateLogicalIdException`.
@@ -62,7 +100,13 @@ impl Cause {
         Cause {
             sort_key: Some(logical_id.to_owned()),
             message,
+            event: false,
         }
+    }
+
+    /// Whether this is an `InvalidEventException`.
+    pub fn is_event(&self) -> bool {
+        self.event
     }
 }
 
@@ -119,6 +163,59 @@ impl std::fmt::Display for InvalidDocument {
 }
 
 impl std::error::Error for InvalidDocument {}
+
+/// What a translation step can raise. `Cause` is one of upstream's per-resource
+/// exceptions (`InvalidResourceException`, `InvalidEventException`,
+/// `InvalidTemplateException`, ...), which the translate loop collects; `Document` is an
+/// `InvalidDocumentException` raised mid-way (plugins, intrinsics), which aborts the
+/// whole transform as it does upstream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Cause(Cause),
+    Document(InvalidDocument),
+    /// A feature that a later sam-rs item ports; fails the transform with a clear message.
+    NotImplemented(String),
+}
+
+pub type TResult<T> = Result<T, Error>;
+
+impl From<Cause> for Error {
+    fn from(c: Cause) -> Self {
+        Error::Cause(c)
+    }
+}
+
+impl From<InvalidDocument> for Error {
+    fn from(d: InvalidDocument) -> Self {
+        Error::Document(d)
+    }
+}
+
+impl Error {
+    /// `except InvalidEventException as e: raise InvalidResourceException(id, e.message)`;
+    /// a document error passes through.
+    pub fn into_resource(self, logical_id: &str) -> Self {
+        match self {
+            Error::Cause(c) => Error::Cause(c.into_resource(logical_id)),
+            d => d,
+        }
+    }
+
+    /// `InvalidDocumentException([cause])`.
+    pub fn document(cause: Cause) -> Self {
+        Error::Document(InvalidDocument::new(vec![cause]))
+    }
+}
+
+/// `Err(InvalidResourceException(logical_id, message))`.
+pub fn resource_err<T>(logical_id: &str, message: impl AsRef<str>) -> TResult<T> {
+    Err(Cause::invalid_resource(logical_id, message.as_ref()).into())
+}
+
+/// `Err(InvalidEventException(event_id, message))`.
+pub fn event_err<T>(event_id: &str, message: impl AsRef<str>) -> TResult<T> {
+    Err(Cause::invalid_event(Some(event_id), message.as_ref()).into())
+}
 
 #[cfg(test)]
 mod tests {
