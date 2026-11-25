@@ -1,0 +1,341 @@
+{
+ "args": {
+  "capabilities": [
+   "CAPABILITY_IAM",
+   "CAPABILITY_NAMED_IAM"
+  ],
+  "execute": true,
+  "params": [],
+  "tags": [
+   {
+    "Key": "k",
+    "Value": "v w"
+   }
+  ]
+ },
+ "description": "upstream Deployer, scenario replacements",
+ "error": null,
+ "exchanges": [
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_COMPLETE"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "GetTemplateSummary",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Parameters": []
+   }
+  },
+  {
+   "operation": "CreateChangeSet",
+   "request": {
+    "Capabilities": [
+     "CAPABILITY_IAM",
+     "CAPABILITY_NAMED_IAM"
+    ],
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "UPDATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [],
+    "StackName": "sam-app",
+    "Tags": [
+     {
+      "Key": "k",
+      "Value": "v w"
+     }
+    ],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   },
+   "response": {
+    "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [],
+    "Status": "CREATE_IN_PROGRESS"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "sam-app-HelloWorldFunction-abc",
+      "Replacement": "False",
+      "ResourceType": "AWS::Lambda::Function",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-xyz",
+      "Replacement": "True",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Queue",
+      "PhysicalResourceId": "q",
+      "Replacement": "Conditional",
+      "ResourceType": "AWS::SQS::Queue"
+     }
+    ],
+    "NextToken": "tok1",
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "sam-app-HelloWorldFunction-abc",
+      "Replacement": "False",
+      "ResourceType": "AWS::Lambda::Function",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-xyz",
+      "Replacement": "True",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Queue",
+      "PhysicalResourceId": "q",
+      "Replacement": "Conditional",
+      "ResourceType": "AWS::SQS::Queue"
+     }
+    ],
+    "NextToken": "tok1",
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "NextToken": "tok1",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "Gone",
+      "Replacement": "True",
+      "ResourceType": "AWS::SNS::Topic"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "ExecuteChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "DisableRollback": false,
+    "StackName": "sam-app"
+   },
+   "response": {}
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-45",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979334000000
+     },
+     {
+      "EventId": "event-44",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-old",
+      "ResourceStatus": "DELETE_COMPLETE",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979333000000
+     },
+     {
+      "EventId": "event-43",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979332000000
+     },
+     {
+      "EventId": "event-42",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-new",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979331000000
+     },
+     {
+      "EventId": "event-41",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-new",
+      "ResourceStatus": "UPDATE_IN_PROGRESS",
+      "ResourceStatusReason": "Requested update requires the creation of a new physical resource; hence creating one.",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979330000000
+     },
+     {
+      "EventId": "event-40",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979329000000
+     },
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_COMPLETE"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_COMPLETE"
+     }
+    ]
+   }
+  }
+ ],
+ "stdout": "\n\nWaiting for changeset to be created..\n\nCloudFormation stack changeset\n-------------------------------------------------------------------------------------------------\nOperation                LogicalResourceId        ResourceType             Replacement            \n-------------------------------------------------------------------------------------------------\n* Modify                 HelloWorldFunction       AWS::Lambda::Function    False                  \n* Modify                 Table                    AWS::DynamoDB::Table     True                   \n* Modify                 Queue                    AWS::SQS::Queue          Conditional            \n- Delete                 Gone                     AWS::SNS::Topic          True                   \n-------------------------------------------------------------------------------------------------\n\n\n2024-05-06 07:08:09 - Waiting for stack create/update to complete\n\nCloudFormation events from stack operations (refresh every 5.0 seconds)\n-------------------------------------------------------------------------------------------------\nResourceStatus           ResourceType             LogicalResourceId        ResourceStatusReason   \n-------------------------------------------------------------------------------------------------\nUPDATE_IN_PROGRESS       AWS::CloudFormation::S   sam-app                  User Initiated         \n                         tack                                                                     \nUPDATE_IN_PROGRESS       AWS::DynamoDB::Table     Table                    Requested update       \n                                                                           requires the creation  \n                                                                           of a new physical      \n                                                                           resource; hence        \n                                                                           creating one.          \nUPDATE_COMPLETE          AWS::DynamoDB::Table     Table                    -                      \nUPDATE_COMPLETE_CLEANU   AWS::CloudFormation::S   sam-app                  -                      \nP_IN_PROGRESS            tack                                                                     \nDELETE_COMPLETE          AWS::DynamoDB::Table     Table                    -                      \nUPDATE_COMPLETE          AWS::CloudFormation::S   sam-app                  -                      \n                         tack                                                                     \n-------------------------------------------------------------------------------------------------\n\n"
+}

@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: >
+  A folded description with ünïcødé 日本語 and a very long line that should exceed the eighty column width of the emitter so wrapping kicks in somewhere around here.
+Metadata:
+  Bools: [yes, no, on, off, "yes", "on", True, ~, null, "null", "~"]
+  Nums: [010, 0o17, 0x1F, 1e3, "1e3", 1_000, 3.0, 0.1, 1.5e-10, 12345678901234567890]
+  Strs: [":x", "- y", "# z", "a: b", "  lead", "trail  ", "", "'", '"', "tab\there", "multi\nline\n", "multi\nline no trail", "😀", "é", "\x07bell"]
+  Date: 2024-01-02
+  Stamp: 2024-01-02T03:04:05Z
+  "": empty-key
+  Literal: |
+    line1
+      indented
+    trailing space
+  Anchors: &a {k: v}
+  Ref: *a
+  Merge:
+    <<: *a
+    k2: v2
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Runtime: python3.12
+      Environment:
+        Variables:
+          A: !GetAtt [X, Y]
+          B: !Join ["", [!Ref "AWS::Region", "-", !Select [0, !GetAZs ""]]]
+          C: !Base64 "hello"
+          D: !Sub
+            - "${a}"
+            - {a: !ImportValue foo}

@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: AWS Serverless LayerVersion Example
+Resources:
+  MyLayerVersion:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: MyLayer
+      Description: Layer description
+      ContentUri: s3://sam-rs-bucket/prefix/7015fe2d0ef60019ec17fa7762ce748c
+      CompatibleRuntimes:
+      - nodejs10.x
+      LicenseInfo: Available under the MIT-0 license.
+      RetentionPolicy: Retain
+    Metadata:
+      SamResourceId: MyLayerVersion

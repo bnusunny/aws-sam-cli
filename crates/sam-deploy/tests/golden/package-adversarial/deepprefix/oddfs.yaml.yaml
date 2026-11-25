@@ -1,0 +1,49 @@
+Resources:
+  Odd:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/c1337f847da791430f957605d912c656"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Odd
+  Uni:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/b89bd4c9eaa0a024c3df5517ad2db9ac"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Uni
+  Zip:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/51dddc81ad360dd3651aa98a4db978e2"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Zip
+  Single:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/8d532a5cbcff0d2d7080270d580c2098"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Single
+  Dup:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/e76a2601ac7dbaa89e57898e7b88ac19"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Dup
+  Dup2:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/e76a2601ac7dbaa89e57898e7b88ac19"
+      Handler: app.handler
+      Runtime: python3.12
+    Metadata:
+      SamResourceId: Dup2

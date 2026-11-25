@@ -1,0 +1,38 @@
+Globals:
+  Function:
+    Runtime: python3.12
+    Layers:
+    - Ref: L1
+Resources:
+  L1:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/89295ed6067086fc01f55d6523661339"
+      CompatibleRuntimes:
+      - python3.12
+    Metadata:
+      SamResourceId: L1
+  L2:
+    Type: AWS::Lambda::LayerVersion
+    Properties:
+      Content:
+        S3Bucket: sam-rs-bucket
+        S3Key: "a/b/\u65E5\u672C/89295ed6067086fc01f55d6523661339"
+    Metadata:
+      SamResourceId: L2
+  L3:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/51dddc81ad360dd3651aa98a4db978e2"
+    Metadata:
+      SamResourceId: L3
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: "s3://sam-rs-bucket/a/b/\u65E5\u672C/e76a2601ac7dbaa89e57898e7b88ac19"
+      Handler: app.handler
+      Layers:
+      - Ref: L2
+      - arn:aws:lambda:us-east-1:123456789012:layer:x:1
+    Metadata:
+      SamResourceId: F

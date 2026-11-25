@@ -1,0 +1,24 @@
+Globals:
+  Function:
+    Runtime: python3.12
+    Layers: [!Ref L1]
+Resources:
+  L1:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: layer
+      CompatibleRuntimes: [python3.12]
+  L2:
+    Type: AWS::Lambda::LayerVersion
+    Properties:
+      Content: layer
+  L3:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: code/prebuilt.zip
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Layers: [!Ref L2, arn:aws:lambda:us-east-1:123456789012:layer:x:1]

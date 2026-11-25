@@ -1,0 +1,2 @@
+Unable to upload artifact does/not/exist referenced by CodeUri parameter of M resource.
+Parameter CodeUri of resource M refers to a file or folder that does not exist <DATA>/does/not/exist

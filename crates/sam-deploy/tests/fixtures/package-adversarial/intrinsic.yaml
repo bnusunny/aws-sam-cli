@@ -1,0 +1,36 @@
+Parameters:
+  Bucket: {Type: String}
+Conditions:
+  C: !Equals [a, b]
+Resources:
+  F1:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: !Sub "s3://${Bucket}/key.zip"
+      Handler: a.h
+      Runtime: python3.12
+  F2:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: !If [C, code/basic, s3://b/k.zip]
+      Handler: a.h
+      Runtime: python3.12
+  F3:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: {Bucket: !Ref Bucket, Key: k.zip}
+      Handler: a.h
+      Runtime: python3.12
+  F4:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: {S3Bucket: !Ref Bucket, S3Key: k}
+      Handler: a.h
+      Runtime: python3.12
+      Role: !GetAtt R.Arn
+  F5:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: !Ref Bucket
+      Handler: a.h
+      Runtime: python3.12

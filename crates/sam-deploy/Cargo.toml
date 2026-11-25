@@ -9,6 +9,33 @@ rust-version.workspace = true
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+indexmap.workspace = true
+tokio = { workspace = true, features = ["time"] }
+crc32fast.workspace = true
+# The C zlib backend (the system libz that CPython's zlib module links) for byte-identical
+# deflate streams. Feature unification also moves lambda-builders' flate2 onto it.
+flate2 = { workspace = true, features = ["zlib"] }
+md-5.workspace = true
+tempfile.workspace = true
+# SDK-backed implementations of the sam-common traits (sam_deploy::sdk); tests never
+# build a real client.
+aws-config.workspace = true
+# CredentialsError, to word "no credentials" as botocore does (already in the SDK's tree).
+aws-credential-types.workspace = true
+aws-sdk-s3.workspace = true
+aws-sdk-cloudformation.workspace = true
+aws-sdk-ecr.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time", "test-util"] }
+aws-smithy-mocks.workspace = true
+aws-sdk-s3 = { workspace = true, features = ["test-util"] }
+aws-sdk-cloudformation = { workspace = true, features = ["test-util"] }
+aws-sdk-ecr = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

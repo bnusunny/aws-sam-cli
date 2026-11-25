@@ -1,0 +1,9 @@
+Metadata:
+  Nums: [.inf, -.inf, .nan]
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Runtime: python3.12

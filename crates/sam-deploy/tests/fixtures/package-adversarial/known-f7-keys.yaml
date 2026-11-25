@@ -1,0 +1,10 @@
+Metadata:
+  0: zero-key
+  true: bool-key
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Runtime: python3.12

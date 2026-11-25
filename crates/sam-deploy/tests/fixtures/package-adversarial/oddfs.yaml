@@ -1,0 +1,37 @@
+Resources:
+  Odd:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/odd
+      Handler: app.handler
+      Runtime: python3.12
+  Uni:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/函数
+      Handler: app.handler
+      Runtime: python3.12
+  Zip:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/prebuilt.zip
+      Handler: app.handler
+      Runtime: python3.12
+  Single:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/single.txt
+      Handler: app.handler
+      Runtime: python3.12
+  Dup:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: code/basic
+      Handler: app.handler
+      Runtime: python3.12
+  Dup2:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./code/basic/
+      Handler: app.handler
+      Runtime: python3.12

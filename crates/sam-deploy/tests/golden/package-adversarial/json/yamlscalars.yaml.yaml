@@ -1,0 +1,117 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Description": "A folded description with ünïcødé 日本語 and a very long line that should exceed the eighty column width of the emitter so wrapping kicks in somewhere around here.\n",
+    "Metadata": {
+        "Bools": [
+            true,
+            false,
+            true,
+            false,
+            "yes",
+            "on",
+            true,
+            null,
+            null,
+            "null",
+            "~"
+        ],
+        "Nums": [
+            8,
+            "0o17",
+            31,
+            "1e3",
+            "1e3",
+            1000,
+            3.0,
+            0.1,
+            1.5e-10,
+            12345678901234567890
+        ],
+        "Strs": [
+            ":x",
+            "- y",
+            "# z",
+            "a: b",
+            "  lead",
+            "trail  ",
+            "",
+            "'",
+            "\"",
+            "tab\there",
+            "multi\nline\n",
+            "multi\nline no trail",
+            "😀",
+            "é",
+            "\u0007bell"
+        ],
+        "Date": "2024-01-02",
+        "Stamp": "2024-01-02T03:04:05Z",
+        "": "empty-key",
+        "Literal": "line1\n  indented\ntrailing space\n",
+        "Anchors": {
+            "k": "v"
+        },
+        "Ref": {
+            "k": "v"
+        },
+        "Merge": {
+            "k": "v",
+            "k2": "v2"
+        }
+    },
+    "Resources": {
+        "F": {
+            "Type": "AWS::Serverless::Function",
+            "Properties": {
+                "CodeUri": "s3://sam-rs-bucket/prefix/e76a2601ac7dbaa89e57898e7b88ac19",
+                "Handler": "app.handler",
+                "Runtime": "python3.12",
+                "Environment": {
+                    "Variables": {
+                        "A": {
+                            "Fn::GetAtt": [
+                                "X",
+                                "Y"
+                            ]
+                        },
+                        "B": {
+                            "Fn::Join": [
+                                "",
+                                [
+                                    {
+                                        "Ref": "AWS::Region"
+                                    },
+                                    "-",
+                                    {
+                                        "Fn::Select": [
+                                            0,
+                                            {
+                                                "Fn::GetAZs": ""
+                                            }
+                                        ]
+                                    }
+                                ]
+                            ]
+                        },
+                        "C": {
+                            "Fn::Base64": "hello"
+                        },
+                        "D": {
+                            "Fn::Sub": [
+                                "${a}",
+                                {
+                                    "a": {
+                                        "Fn::ImportValue": "foo"
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "Metadata": {
+                "SamResourceId": "F"
+            }
+        }
+    }
+}

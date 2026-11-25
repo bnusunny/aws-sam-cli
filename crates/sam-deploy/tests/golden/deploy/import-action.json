@@ -1,0 +1,87 @@
+{
+ "args": {
+  "capabilities": null,
+  "execute": false,
+  "params": [],
+  "tags": []
+ },
+ "description": "upstream Deployer, scenario import-action",
+ "error": "'Import'",
+ "exchanges": [
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_COMPLETE"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "GetTemplateSummary",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Parameters": []
+   }
+  },
+  {
+   "operation": "CreateChangeSet",
+   "request": {
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "UPDATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [],
+    "StackName": "sam-app",
+    "Tags": [],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   },
+   "response": {
+    "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Import",
+      "LogicalResourceId": "Imported",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Import",
+      "LogicalResourceId": "Imported",
+      "ResourceType": "AWS::S3::Bucket"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  }
+ ],
+ "stdout": "\n\nWaiting for changeset to be created..\n\nCloudFormation stack changeset\n-------------------------------------------------------------------------------------------------\nOperation                LogicalResourceId        ResourceType             Replacement            \n-------------------------------------------------------------------------------------------------\n"
+}

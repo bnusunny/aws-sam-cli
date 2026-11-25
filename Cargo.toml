@@ -27,13 +27,21 @@ sam-deploy = { path = "crates/sam-deploy" }
 
 # external (add a crate here first, then reference it with `{ workspace = true }`)
 anyhow = "1"
+aws-config = "1"
+aws-credential-types = "1"
+aws-sdk-cloudformation = "1"
+aws-sdk-ecr = "1"
+aws-sdk-s3 = "1"
+aws-smithy-mocks = "0.3"
 base64 = "0.22"
 bollard = "0.19"
 bzip2 = "0.5"
+crc32fast = "1"
 filetime = "0.2.25"
 flate2 = "1.1"
 futures-util = "0.3"
 hex = "0.4"
+md-5 = "0.10"
 proptest = "1"
 regex = "1"
 reqwest = { version = "0.12", default-features = false }

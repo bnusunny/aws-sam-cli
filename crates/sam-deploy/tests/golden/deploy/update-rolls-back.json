@@ -1,0 +1,318 @@
+{
+ "args": {
+  "capabilities": [
+   "CAPABILITY_IAM"
+  ],
+  "execute": true,
+  "params": [
+   {
+    "ParameterKey": "Stage",
+    "ParameterValue": "Beta"
+   }
+  ],
+  "tags": []
+ },
+ "description": "upstream Deployer, scenario update-rolls-back",
+ "error": "Failed to create/update the stack: sam-app, Waiter StackUpdateComplete failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"UPDATE_ROLLBACK_COMPLETE\" at least once",
+ "exchanges": [
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_COMPLETE"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "GetTemplateSummary",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Parameters": [
+     {
+      "ParameterKey": "Stage"
+     }
+    ]
+   }
+  },
+  {
+   "operation": "CreateChangeSet",
+   "request": {
+    "Capabilities": [
+     "CAPABILITY_IAM"
+    ],
+    "ChangeSetName": "samcli-deploy1714979289",
+    "ChangeSetType": "UPDATE",
+    "Description": "Created by SAM CLI at 2024-05-06T07:08:09+00:00 UTC",
+    "Parameters": [
+     {
+      "ParameterKey": "Stage",
+      "ParameterValue": "Beta"
+     }
+    ],
+    "StackName": "sam-app",
+    "Tags": [],
+    "TemplateBody": "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+   },
+   "response": {
+    "Id": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "sam-app-HelloWorldFunction-abc",
+      "Replacement": "False",
+      "ResourceType": "AWS::Lambda::Function",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-xyz",
+      "Replacement": "True",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Queue",
+      "PhysicalResourceId": "q",
+      "Replacement": "Conditional",
+      "ResourceType": "AWS::SQS::Queue"
+     }
+    ],
+    "NextToken": "tok1",
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "HelloWorldFunction",
+      "PhysicalResourceId": "sam-app-HelloWorldFunction-abc",
+      "Replacement": "False",
+      "ResourceType": "AWS::Lambda::Function",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "sam-app-Table-xyz",
+      "Replacement": "True",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "Scope": [
+       "Properties"
+      ]
+     },
+     {
+      "Action": "Modify",
+      "LogicalResourceId": "Queue",
+      "PhysicalResourceId": "q",
+      "Replacement": "Conditional",
+      "ResourceType": "AWS::SQS::Queue"
+     }
+    ],
+    "NextToken": "tok1",
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "NextToken": "tok1",
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Changes": [
+     {
+      "Action": "Remove",
+      "LogicalResourceId": "Gone",
+      "Replacement": "True",
+      "ResourceType": "AWS::SNS::Topic"
+     }
+    ],
+    "Status": "CREATE_COMPLETE"
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "ExecuteChangeSet",
+   "request": {
+    "ChangeSetName": "arn:aws:cloudformation:us-east-1:123456789012:changeSet/samcli-deploy1714979289/5e6f7a8b",
+    "DisableRollback": false,
+    "StackName": "sam-app"
+   },
+   "response": {}
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStackEvents",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "StackEvents": [
+     {
+      "EventId": "event-38",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_ROLLBACK_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979327000000
+     },
+     {
+      "EventId": "event-37",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979326000000
+     },
+     {
+      "EventId": "event-36",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "Table-xyz",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979325000000
+     },
+     {
+      "EventId": "event-35",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_ROLLBACK_IN_PROGRESS",
+      "ResourceStatusReason": "The following resource(s) failed to update: [Table]. ",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979324000000
+     },
+     {
+      "EventId": "event-34",
+      "LogicalResourceId": "Table",
+      "PhysicalResourceId": "Table-xyz",
+      "ResourceStatus": "UPDATE_FAILED",
+      "ResourceStatusReason": "Resource handler returned message: \"1 validation error detected: Value 'x' at 'tableName' failed to satisfy constraint: Member must have length greater than or equal to 3 (Service: DynamoDb, Status Code: 400, Request ID: ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789)\"",
+      "ResourceType": "AWS::DynamoDB::Table",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979323000000
+     },
+     {
+      "EventId": "event-33",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_IN_PROGRESS",
+      "ResourceStatusReason": "User Initiated",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979322000000
+     },
+     {
+      "EventId": "event-30",
+      "LogicalResourceId": "sam-app",
+      "PhysicalResourceId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "ResourceStatus": "UPDATE_COMPLETE",
+      "ResourceType": "AWS::CloudFormation::Stack",
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "TimestampMicros": 1714979189000000
+     }
+    ]
+   }
+  },
+  {
+   "operation": "DescribeStacks",
+   "request": {
+    "StackName": "sam-app"
+   },
+   "response": {
+    "Stacks": [
+     {
+      "StackId": "arn:aws:cloudformation:us-east-1:123456789012:stack/sam-app/1a2b3c4d",
+      "StackName": "sam-app",
+      "StackStatus": "UPDATE_ROLLBACK_COMPLETE"
+     }
+    ]
+   }
+  }
+ ],
+ "stdout": "\n\nWaiting for changeset to be created..\n\nCloudFormation stack changeset\n-------------------------------------------------------------------------------------------------\nOperation                LogicalResourceId        ResourceType             Replacement            \n-------------------------------------------------------------------------------------------------\n* Modify                 HelloWorldFunction       AWS::Lambda::Function    False                  \n* Modify                 Table                    AWS::DynamoDB::Table     True                   \n* Modify                 Queue                    AWS::SQS::Queue          Conditional            \n- Delete                 Gone                     AWS::SNS::Topic          True                   \n-------------------------------------------------------------------------------------------------\n\n\n2024-05-06 07:08:09 - Waiting for stack create/update to complete\n\nCloudFormation events from stack operations (refresh every 5.0 seconds)\n-------------------------------------------------------------------------------------------------\nResourceStatus           ResourceType             LogicalResourceId        ResourceStatusReason   \n-------------------------------------------------------------------------------------------------\nUPDATE_IN_PROGRESS       AWS::CloudFormation::S   sam-app                  User Initiated         \n                         tack                                                                     \nUPDATE_FAILED            AWS::DynamoDB::Table     Table                    Resource handler       \n                                                                           returned message: \"1   \n                                                                           validation error       \n                                                                           detected: Value 'x' at \n                                                                           'tableName' failed to  \n                                                                           satisfy constraint:    \n                                                                           Member must have       \n                                                                           length greater than or \n                                                                           equal to 3 (Service:   \n                                                                           DynamoDb, Status Code: \n                                                                           400, Request ID: ABCDE \n                                                                           FGHIJKLMNOPQRSTUVWXYZ0 \n                                                                           123456789)\"            \nUPDATE_ROLLBACK_IN_PRO   AWS::CloudFormation::S   sam-app                  The following          \nGRESS                    tack                                              resource(s) failed to  \n                                                                           update: [Table].       \nUPDATE_COMPLETE          AWS::DynamoDB::Table     Table                    -                      \nUPDATE_ROLLBACK_COMPLE   AWS::CloudFormation::S   sam-app                  -                      \nTE_CLEANUP_IN_PROGRESS   tack                                                                     \nUPDATE_ROLLBACK_COMPLE   AWS::CloudFormation::S   sam-app                  -                      \nTE                       tack                                                                     \n-------------------------------------------------------------------------------------------------\n\n"
+}

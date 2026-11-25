@@ -1,0 +1,35 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Transform": "AWS::Serverless-2016-10-31",
+    "Resources": {
+        "Fn": {
+            "Type": "AWS::Serverless::Function",
+            "Properties": {
+                "CodeUri": "s3://sam-rs-bucket/prefix/e76a2601ac7dbaa89e57898e7b88ac19",
+                "Handler": "app.handler",
+                "Runtime": "python3.12"
+            },
+            "Metadata": {
+                "SamResourceId": "Fn"
+            }
+        },
+        "Child": {
+            "Type": "AWS::CloudFormation::Stack",
+            "Properties": {
+                "TemplateURL": "https://s3.us-east-1.amazonaws.com/sam-rs-bucket/prefix/b3eb0d5b5a9140dfad755ead22ddf77d.template"
+            },
+            "Metadata": {
+                "SamResourceId": "Child"
+            }
+        },
+        "App": {
+            "Type": "AWS::Serverless::Application",
+            "Properties": {
+                "Location": "https://s3.us-east-1.amazonaws.com/sam-rs-bucket/prefix/b3eb0d5b5a9140dfad755ead22ddf77d.template"
+            },
+            "Metadata": {
+                "SamResourceId": "App"
+            }
+        }
+    }
+}

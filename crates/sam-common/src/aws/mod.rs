@@ -15,8 +15,11 @@
 //! S3 and CloudFormation traits are not here yet: the translator does not call them;
 //! they arrive with `package`/`deploy`.
 
+pub mod cloudformation;
+pub mod ecr;
 pub mod iam;
 pub mod partition;
+pub mod s3;
 pub mod sar;
 
 pub use iam::{FixtureManagedPolicies, ManagedPolicyLoader};
@@ -32,6 +35,10 @@ pub enum AwsError {
     /// A service returned an error (botocore `ClientError`).
     #[error("{code}: {message}")]
     Service { code: String, message: String },
+    /// The call failed without a service response (botocore's non-`ClientError`
+    /// exceptions: no credentials, connection, timeout), with botocore's message.
+    #[error("{0}")]
+    Client(String),
 }
 
 /// Where the code "runs": the region (and so partition) and the account.
