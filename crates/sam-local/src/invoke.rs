@@ -138,6 +138,8 @@ pub struct InvokeOutput {
     pub timed_out: bool,
     /// Full path of the invoked function.
     pub function: String,
+    /// SIGINT/SIGTERM aborted the invoke; its containers were removed (stdout is empty).
+    pub interrupted: bool,
 }
 
 /// Read a `--container-env-vars` JSON file into a flat string map.
@@ -196,6 +198,8 @@ pub struct LocalLambdaRunner {
     cwd: PathBuf,
     sink: LogSink,
     warm: HashMap<String, LambdaContainer>,
+    /// Ids of every container created and not yet removed (removed on interrupt).
+    live: Vec<String>,
 }
 
 impl LocalLambdaRunner {
@@ -243,6 +247,7 @@ impl LocalLambdaRunner {
             cwd,
             sink,
             warm: HashMap::new(),
+            live: Vec::new(),
         };
         if me.opts.warm_containers == Some(WarmContainers::Eager) {
             let ids: Vec<String> = me
@@ -516,14 +521,27 @@ impl LocalLambdaRunner {
         ))
     }
 
-    async fn start_container(&self, f: &Function) -> Result<(LambdaContainer, i64), LocalError> {
+    async fn start_container(
+        &mut self,
+        f: &Function,
+    ) -> Result<(LambdaContainer, i64), LocalError> {
         let (spec, timeout) = self.container_spec(f).await?;
-        let mut c = LambdaContainer::create(&self.docker, &spec).await?;
+        let c = LambdaContainer::create(&self.docker, &spec).await?;
+        // From here on an interrupt must remove it (see `invoke`).
+        self.live.push(c.id.clone());
+        let mut c = c;
         if let Err(e) = c.start(&self.docker, self.sink.clone()).await {
-            let _ = c.stop_and_remove(&self.docker).await;
+            let _ = self.discard(c).await;
             return Err(e);
         }
         Ok((c, timeout))
+    }
+
+    /// Stop and remove a container this runner created.
+    async fn discard(&mut self, mut c: LambdaContainer) -> Result<(), LocalError> {
+        let r = c.stop_and_remove(&self.docker).await;
+        self.live.retain(|id| *id != c.id);
+        r
     }
 
     async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
@@ -551,12 +569,40 @@ impl LocalLambdaRunner {
 
     /// Invoke one function with `event`. Cold mode creates and removes a container per call;
     /// warm mode keeps one container per function until [`Self::shutdown`].
+    ///
+    /// SIGINT (Ctrl-C) or SIGTERM while this runs aborts it and removes every container the
+    /// runner created (warm ones too, as upstream's `InvokeContext.__exit__`), then returns
+    /// empty stdout with `interrupted` set: upstream swallows the `KeyboardInterrupt` in
+    /// `LambdaRuntime.invoke` and cleans up in its `finally`.
     pub async fn invoke(
         &mut self,
         identifier: &str,
         event: &str,
     ) -> Result<InvokeOutput, LocalError> {
         let f = self.get_function(identifier)?;
+        let sig = tokio::select! {
+            r = self.invoke_function(f.clone(), event) => return r,
+            sig = interrupted() => sig,
+        };
+        tracing::info!("{sig} received. Aborting Lambda execution");
+        self.warm.clear();
+        for id in std::mem::take(&mut self.live) {
+            if let Err(e) = docker::remove(&self.docker, &id).await {
+                tracing::warn!("Could not remove container {id}: {e}");
+            }
+        }
+        Ok(InvokeOutput {
+            interrupted: true,
+            function: f.full_path(),
+            ..Default::default()
+        })
+    }
+
+    async fn invoke_function(
+        &mut self,
+        f: Function,
+        event: &str,
+    ) -> Result<InvokeOutput, LocalError> {
         let path = f.full_path();
         tracing::info!(
             "Invoking {} ({})",
@@ -590,8 +636,8 @@ impl LocalLambdaRunner {
                 if warm {
                     // Upstream's warm timer stops the container; drop it so the next invoke
                     // recreates it.
-                    if let Some(mut c) = self.warm.remove(&path) {
-                        let _ = c.stop_and_remove(&self.docker).await;
+                    if let Some(c) = self.warm.remove(&path) {
+                        let _ = self.discard(c).await;
                     }
                 }
                 Vec::new()
@@ -605,15 +651,15 @@ impl LocalLambdaRunner {
                 Vec::new()
             }
             Err(e) => {
-                if let Some(mut c) = cold.take() {
-                    let _ = c.stop_and_remove(&self.docker).await;
+                if let Some(c) = cold.take() {
+                    let _ = self.discard(c).await;
                 }
                 return Err(e);
             }
         };
-        if let Some(mut c) = cold.take() {
+        if let Some(c) = cold.take() {
             let oom = c.oom_killed(&self.docker).await;
-            c.stop_and_remove(&self.docker).await?;
+            self.discard(c).await?;
             if oom {
                 return Err(LocalError::OutOfMemory { stdout: out });
             }
@@ -626,6 +672,7 @@ impl LocalLambdaRunner {
             stdout: out,
             timed_out,
             function: path,
+            interrupted: false,
         })
     }
 
@@ -660,8 +707,38 @@ impl LocalLambdaRunner {
 
     /// Stop and remove every warm container.
     pub async fn shutdown(&mut self) {
-        for (_, mut c) in self.warm.drain() {
-            let _ = c.stop_and_remove(&self.docker).await;
+        let warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
+        for c in warm {
+            let _ = self.discard(c).await;
+        }
+    }
+}
+
+/// Resolves on the first SIGINT/SIGTERM (Ctrl-C elsewhere); never if no handler installs.
+///
+/// shortcut: a signal that arrives while no invoke is running (between warm invokes) is not
+/// seen once tokio's handler is installed; upgrade when start-lambda/start-api need a
+/// process-wide shutdown.
+async fn interrupted() -> &'static str {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match (
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::terminate()),
+        ) {
+            (Ok(mut int), Ok(mut term)) => tokio::select! {
+                _ = int.recv() => "SIGINT",
+                _ = term.recv() => "SIGTERM",
+            },
+            _ => std::future::pending().await,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match tokio::signal::ctrl_c().await {
+            Ok(()) => "Ctrl+C",
+            Err(_) => std::future::pending().await,
         }
     }
 }

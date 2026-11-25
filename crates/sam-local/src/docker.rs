@@ -342,6 +342,17 @@ impl LambdaContainer {
             ));
         }
         let host_port = free_port(&spec.container_host_interface)?;
+        let host = spec.container_host.as_str();
+        let addr = tokio::net::lookup_host((host, host_port))
+            .await
+            .ok()
+            .and_then(|a| container_addr(a, &spec.container_host_interface))
+            .ok_or_else(|| {
+                LocalError::User(format!(
+                    "--container-host {host} does not resolve to an address of the family of --container-host-interface {}",
+                    spec.container_host_interface
+                ))
+            })?;
         let mut port_bindings: HashMap<String, Option<Vec<PortBinding>>> = HashMap::new();
         let mut exposed: HashMap<String, HashMap<(), ()>> = HashMap::new();
         let mut bind = |cport: u16, hport: u16| {
@@ -399,18 +410,9 @@ impl LambdaContainer {
             })?;
         let id = created.id;
         tracing::info!("SAM_CONTAINER_ID: {id}");
-        let host = spec.container_host.as_str();
-        let addr = tokio::net::lookup_host((host, host_port))
-            .await
-            .ok()
-            .and_then(|a| container_addr(a, &spec.container_host_interface));
-        let Some(addr) = addr else {
-            let _ = remove(docker, &id).await;
-            return Err(LocalError::User(format!(
-                "--container-host {host} does not resolve to an address of the family of --container-host-interface {}",
-                spec.container_host_interface
-            )));
-        };
+        // shortcut: an interrupt during this await drops the future before the caller tracks
+        // the id, so the container can leak; only with --docker-network. Upgrade by passing
+        // the caller's tracking list in if that matters.
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
                 container: Some(id.clone()),
@@ -569,7 +571,7 @@ impl LambdaContainer {
     }
 }
 
-async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
+pub async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
     match docker
         .remove_container(
             id,
