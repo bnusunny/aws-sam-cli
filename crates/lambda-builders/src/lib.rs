@@ -23,6 +23,7 @@ pub mod runtimes;
 pub mod utils;
 pub mod workflow;
 pub mod workflows;
+pub mod zipinfo;
 
 use std::path::Path;
 
@@ -71,6 +72,21 @@ pub static REGISTRY: &[WorkflowEntry] = &[
     WorkflowEntry {
         info: &workflows::ruby_bundler::INFO,
         construct: workflows::ruby_bundler::RubyBundlerWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::java_gradle::INFO,
+        construct: workflows::java_gradle::JavaGradleWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::java_maven::INFO,
+        construct: workflows::java_maven::JavaMavenWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::dotnet_clipackage::INFO,
+        construct: workflows::dotnet_clipackage::DotnetCliPackageWorkflow::boxed,
         prepare_shared_project: None,
     },
 ];
