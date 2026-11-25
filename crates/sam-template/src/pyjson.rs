@@ -209,8 +209,21 @@ pub fn float_repr(f: f64) -> String {
     if f.is_infinite() {
         return if f > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
-    let sci = format!("{:e}", f.abs()); // shortest digits, e.g. "1.5e-5"
+    let mut sci = format!("{:e}", f.abs()); // shortest digits, e.g. "1.5e-5"
+                                            // When several shortest strings round-trip (an exact decimal tie such as
+                                            // 1326886527249370.25), Rust may pick either; Python picks the correctly rounded
+                                            // (half-even) one. Re-round to the same digit count and keep it if it round-trips.
+    let ndigits = sci
+        .split_once('e')
+        .map_or(0, |(m, _)| m.chars().filter(char::is_ascii_digit).count());
+    if ndigits > 1 {
+        let exact = format!("{:.*e}", ndigits - 1, f.abs());
+        if exact.parse::<f64>() == Ok(f.abs()) {
+            sci = exact;
+        }
+    }
     let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let mant = mant.trim_end_matches('0').trim_end_matches('.');
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let exp: i32 = exp.parse().unwrap_or(0);
     let decpt = exp + 1;
@@ -268,6 +281,8 @@ mod tests {
             (1.7976931348623157e308, "1.7976931348623157e+308"),
             (0.30000000000000004, "0.30000000000000004"),
             (9999999999999998.0, "9999999999999998.0"),
+            // Exact ties between two 17-digit candidates: Python rounds half to even.
+            (1326886527249370.2, "1326886527249370.2"),
         ];
         for (f, want) in cases {
             assert_eq!(float_repr(f), want, "{f:?}");

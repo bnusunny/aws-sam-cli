@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
-use proptest::test_runner::{Config, TestRunner};
+use proptest::test_runner::{Config, RngAlgorithm, TestRng, TestRunner};
 use sam_template::logical_id::sha1_hex;
 use sam_template::pyjson::{self, DumpOptions};
 use serde_json::{Map, Number, Value};
@@ -97,10 +97,12 @@ for line in sys.stdin:
 
 #[test]
 fn random_values_match_json_dumps() {
-    let mut runner = TestRunner::new(Config {
-        rng_algorithm: proptest::test_runner::RngAlgorithm::ChaCha,
-        ..Config::default()
-    });
+    // Fixed seed so a failure reproduces; float edge cases (ties) are covered
+    // exhaustively-by-construction in `random_floats_match_repr`.
+    let mut runner = TestRunner::new_with_rng(
+        Config::default(),
+        TestRng::deterministic_rng(RngAlgorithm::ChaCha),
+    );
     let strategy = arb_value();
     let values: Vec<Value> = (0..400)
         .map(|_| strategy.new_tree(&mut runner).unwrap().current())
@@ -153,6 +155,10 @@ while n < 3000:
     f = struct.unpack("<d", struct.pack("<Q", bits))[0]
     if math.isfinite(f):
         print(bits, repr(f)); n += 1
+# Values on a 0.25 / 0.5 grid near 2**50..2**53: 17-digit shortest-repr ties.
+for _ in range(2000):
+    f = r.randrange(2**48, 2**53) / 4.0
+    print(struct.unpack("<Q", struct.pack("<d", f))[0], repr(f))
 for e in range(-330, 309):
     f = float("1e%d" % e) if e > -324 else 5e-324
     print(struct.unpack("<Q", struct.pack("<d", f))[0], repr(f))
