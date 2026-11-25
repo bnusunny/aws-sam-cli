@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
-use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -98,6 +98,17 @@ pub fn check_loopback(interface: &str) -> Result<(), LocalError> {
             "--container-host-interface {interface} is not a loopback address; sam-rs only publishes container ports on loopback (e.g. 127.0.0.1)"
         ))),
     }
+}
+
+/// Which resolved address of `--container-host` to connect to: the first one in the family of
+/// the interface the ports are published on (upstream connects with `AF_INET`; taking the
+/// first address of any family polls `[::1]` on hosts that list it first for `localhost`).
+pub fn container_addr(
+    addrs: impl IntoIterator<Item = SocketAddr>,
+    interface: &str,
+) -> Option<SocketAddr> {
+    let v6 = interface.parse::<IpAddr>().is_ok_and(|ip| ip.is_ipv6());
+    addrs.into_iter().find(|a| a.is_ipv6() == v6)
 }
 
 pub fn connect() -> Result<Docker, LocalError> {
@@ -307,6 +318,8 @@ pub struct LambdaContainer {
     pub id: String,
     pub host_port: u16,
     pub container_host: String,
+    /// `container_host` resolved with [`container_addr`]; every connection goes here.
+    pub addr: SocketAddr,
     logs: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -386,6 +399,18 @@ impl LambdaContainer {
             })?;
         let id = created.id;
         tracing::info!("SAM_CONTAINER_ID: {id}");
+        let host = spec.container_host.as_str();
+        let addr = tokio::net::lookup_host((host, host_port))
+            .await
+            .ok()
+            .and_then(|a| container_addr(a, &spec.container_host_interface));
+        let Some(addr) = addr else {
+            let _ = remove(docker, &id).await;
+            return Err(LocalError::User(format!(
+                "--container-host {host} does not resolve to an address of the family of --container-host-interface {}",
+                spec.container_host_interface
+            )));
+        };
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
                 container: Some(id.clone()),
@@ -402,6 +427,7 @@ impl LambdaContainer {
             id,
             host_port,
             container_host: spec.container_host.clone(),
+            addr,
             logs: None,
         })
     }
@@ -449,12 +475,10 @@ impl LambdaContainer {
             .and_then(|v| v.parse().ok())
             .unwrap_or(20.0);
         let start = Instant::now();
-        let addr = (self.container_host.as_str(), self.host_port)
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| LocalError::User(format!("cannot resolve {}", self.container_host)))?;
+        let addr = self.addr;
         loop {
-            if TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok() {
+            let probe = tokio::net::TcpStream::connect(addr);
+            if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(200), probe).await {
                 return Ok(());
             }
             if start.elapsed().as_secs_f64() > limit {
@@ -477,7 +501,9 @@ impl LambdaContainer {
             "http://{}:{}/2015-03-31/functions/function/invocations",
             self.container_host, self.host_port
         );
+        // Pin the address `wait_for_socket` checked; the Host header keeps the name.
         let client = reqwest::Client::builder()
+            .resolve(&self.container_host, self.addr)
             .connect_timeout(Duration::from_secs(1))
             .no_proxy()
             .build()
@@ -607,6 +633,17 @@ mod tests {
         assert!(check_loopback("::").is_err());
         assert!(check_loopback("192.168.1.5").is_err());
         assert!(check_loopback("localhost").is_err());
+    }
+
+    /// F4: Debian/Ubuntu/macOS resolve `localhost` to `::1` first, but ports are published on
+    /// the (IPv4) interface; upstream's socket check uses `AF_INET`.
+    #[test]
+    fn container_addr_matches_the_published_interface_family() {
+        let v6: SocketAddr = "[::1]:4000".parse().unwrap();
+        let v4: SocketAddr = "127.0.0.1:4000".parse().unwrap();
+        assert_eq!(container_addr([v6, v4], "127.0.0.1"), Some(v4));
+        assert_eq!(container_addr([v4, v6], "::1"), Some(v6));
+        assert_eq!(container_addr([v6], "127.0.0.1"), None);
     }
 
     #[test]
