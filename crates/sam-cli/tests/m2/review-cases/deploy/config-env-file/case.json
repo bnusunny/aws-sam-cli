@@ -1,0 +1,10 @@
+{
+  "args": [
+    "deploy",
+    "--config-file",
+    "c.toml",
+    "--config-env",
+    "stg"
+  ],
+  "aws": true
+}

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate",
+    "--lint"
+  ],
+  "requires": [
+    "cfn-lint"
+  ]
+}

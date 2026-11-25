@@ -1,0 +1,12 @@
+{
+  "args": [
+    "delete",
+    "--config-env",
+    "x",
+    "--no-prompts"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-x": "deployed.yaml"
+  }
+}

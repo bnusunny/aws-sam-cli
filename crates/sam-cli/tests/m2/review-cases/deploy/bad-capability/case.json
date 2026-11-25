@@ -1,0 +1,13 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "s",
+    "--s3-bucket",
+    "b",
+    "--capabilities",
+    "NOPE",
+    "--no-progressbar"
+  ],
+  "aws": true
+}

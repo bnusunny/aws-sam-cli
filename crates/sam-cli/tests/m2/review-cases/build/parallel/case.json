@@ -1,0 +1,9 @@
+{
+  "args": [
+    "build",
+    "--parallel"
+  ],
+  "requires": [
+    "python3.12"
+  ]
+}

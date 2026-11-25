@@ -1,0 +1,10 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "s",
+    "-t",
+    "nope.yaml"
+  ],
+  "aws": true
+}

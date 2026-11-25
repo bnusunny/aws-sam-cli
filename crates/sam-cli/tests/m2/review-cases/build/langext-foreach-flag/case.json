@@ -1,0 +1,12 @@
+{
+  "args": [
+    "build",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ]
+}

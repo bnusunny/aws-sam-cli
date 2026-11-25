@@ -1,0 +1,10 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--region",
+    "eu-west-1"
+  ],
+  "aws": true
+}

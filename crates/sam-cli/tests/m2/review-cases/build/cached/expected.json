@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBuild Succeeded\n\nBuilt Artifacts  : .aws-sam/build\nBuilt Template   : .aws-sam/build/template.yaml\n\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Invoke Function: sam local invoke\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n",
+  "stderr": "Starting Build use cache\nManifest file is changed (new hash: d41d8cd98f00b204e9800998ecf8427e) or dependency folder (.aws-sam/deps/6f39a22b-dcee-4975-81f6-4bfb0d347596) is missing for (HelloFunction), downloading dependencies and copying/building source\nBuilding codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\n Running PythonPipBuilder:CleanUp\n Running PythonPipBuilder:ResolveDependencies\n Running PythonPipBuilder:CopySource\nSkipping copy operation since source .aws-sam/deps/6f39a22b-dcee-4975-81f6-4bfb0d347596 does not exist\n Running PythonPipBuilder:CopySource\n"
+}

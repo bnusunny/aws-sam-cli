@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "\tEnter stack name you want to delete: ",
+  "stderr": "Aborted!\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
