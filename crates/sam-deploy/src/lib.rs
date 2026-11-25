@@ -11,7 +11,7 @@
 //! AWS is reached only through the `sam_common::aws::{s3, cloudformation, ecr}` traits
 //! (in-memory fakes and recorded-response replays live next to them); Docker through
 //! [`uploaders::ImageClient`]. All output goes through a [`Console`]. See
-//! `docs/deploy-api.md` for the CLI wiring contract.
+//! `crates/sam-deploy/API.md` for the CLI wiring contract.
 
 pub mod archive;
 pub mod bootstrap;

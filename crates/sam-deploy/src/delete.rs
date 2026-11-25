@@ -382,4 +382,58 @@ mod tests {
         assert!(n.starts_with("sam-app-") && n.ends_with("-CompanionStack"));
         assert_eq!(n.len(), "sam-app".len() + 1 + 8 + "-CompanionStack".len());
     }
+
+    use sam_common::aws::cloudformation::ReplayCloudFormation;
+    use serde_json::json;
+
+    fn utils(exchanges: serde_json::Value) -> (CfnUtils, Arc<ReplayCloudFormation>) {
+        let r = Arc::new(
+            ReplayCloudFormation::from_json(&json!({ "exchanges": exchanges }).to_string())
+                .unwrap(),
+        );
+        (CfnUtils { cfn: r.clone() }, r)
+    }
+
+    // tests/unit/lib/delete/test_cfn_utils.py::test_cf_utils_get_stack_template_with_changeset
+    #[tokio::test]
+    async fn template_falls_back_to_the_first_change_set() {
+        let (u, r) = utils(json!([
+            {"operation": "GetTemplate", "request": {"StackName": "s", "TemplateStage": "Original"}, "response": {"TemplateBody": ""}},
+            {"operation": "ListChangeSets", "request": {"StackName": "s"}, "response": {"Summaries": [{"ChangeSetName": "cs1"}, {"ChangeSetName": "cs2"}]}},
+            {"operation": "GetTemplate", "request": {"StackName": "s", "TemplateStage": "Original", "ChangeSetName": "cs1"}, "response": {"TemplateBody": "{}"}}
+        ]));
+        assert_eq!(u.get_stack_template("s", "Original").await.unwrap(), "{}");
+        r.finish().unwrap();
+        let (u, _) = utils(json!([
+            {"operation": "GetTemplate", "request": {}, "response": {"TemplateBody": ""}},
+            {"operation": "ListChangeSets", "request": {}, "response": {"Summaries": []}}
+        ]));
+        assert_eq!(
+            u.get_stack_template("s", "Original").await.unwrap_err().to_string(),
+            "Failed to fetch the template for the stack: s, Failed to find a change set to fetch the template"
+        );
+    }
+
+    // test_cfn_utils.py: can_delete_stack / wait_for_delete error mapping
+    #[tokio::test(start_paused = true)]
+    async fn stack_checks_and_delete_waiter() {
+        let (u, _) = utils(json!([
+            {"operation": "DescribeStacks", "request": {}, "error": {"Code": "ValidationError", "Message": "Stack with id s does not exist"}},
+            {"operation": "DescribeStacks", "request": {}, "error": {"Code": "Throttling", "Message": "Rate exceeded"}}
+        ]));
+        assert!(!u.can_delete_stack("s").await.unwrap());
+        assert_eq!(
+            u.can_delete_stack("s").await.unwrap_err().to_string(),
+            "Failed to complete an API call to fetch stack information for s: An error occurred (Throttling) when calling the DescribeStacks operation: Rate exceeded"
+        );
+        let (u, _) = utils(json!([
+            {"operation": "DescribeStacks", "request": {}, "response": {"Stacks": [{"StackName": "s", "StackStatus": "DELETE_FAILED", "StackStatusReason": "bucket not empty"}]}}
+        ]));
+        let e = u.wait_for_delete("s").await.unwrap_err();
+        assert!(matches!(e, DeployError::CfDeleteFailedStatus { .. }));
+        assert_eq!(
+            e.to_string(),
+            "Stack s could not be deleted as it encountered DELETE_FAILED, msg: ex: Waiter StackDeleteComplete failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"DELETE_FAILED\" at least once, status: bucket not empty"
+        );
+    }
 }
