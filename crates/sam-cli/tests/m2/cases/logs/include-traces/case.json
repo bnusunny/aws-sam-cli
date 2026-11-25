@@ -1,0 +1,44 @@
+{
+  "args": [
+    "logs",
+    "--cw-log-group",
+    "/custom/app",
+    "--include-traces",
+    "-s",
+    "2024-01-01 00:00:00",
+    "-e",
+    "2024-01-01 01:00:00"
+  ],
+  "aws": true,
+  "seed": {
+    "logs": {
+      "groups": {
+        "/custom/app": [
+          {
+            "logStreamName": "app/one",
+            "timestamp": 1704067203000,
+            "message": "INFO all good\n",
+            "ingestionTime": 1704067203050,
+            "eventId": "30000000000000000000000000000000000000000000000000000006"
+          },
+          {
+            "logStreamName": "app/two",
+            "timestamp": 1704067204000,
+            "message": "ERROR something broke\n",
+            "ingestionTime": 1704067204050,
+            "eventId": "30000000000000000000000000000000000000000000000000000007"
+          },
+          {
+            "logStreamName": "app/one",
+            "timestamp": 1704067205000,
+            "message": "ERROR again: disk full\n",
+            "ingestionTime": 1704067205050,
+            "eventId": "30000000000000000000000000000000000000000000000000000008"
+          }
+        ]
+      }
+    },
+    "xray": {}
+  },
+  "note": "Python runs the log and X-Ray pullers concurrently, so the request order is not stable: requests are not compared. X-Ray has nothing in the window, so stdout is."
+}

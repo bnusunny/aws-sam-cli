@@ -1,0 +1,67 @@
+{
+  "args": [
+    "traces",
+    "--output",
+    "json",
+    "-s",
+    "2024-01-01 00:00:00",
+    "-e",
+    "2024-01-01 01:00:00"
+  ],
+  "aws": true,
+  "seed": {
+    "xray": {
+      "services": [
+        {
+          "ReferenceId": 0,
+          "Name": "client",
+          "Names": [
+            "client"
+          ],
+          "Root": true,
+          "Type": "client",
+          "State": "unknown",
+          "Edges": [
+            {
+              "ReferenceId": 1,
+              "StartTime": 1704067260,
+              "EndTime": 1704067320,
+              "SummaryStatistics": {
+                "OkCount": 3,
+                "TotalCount": 4,
+                "TotalResponseTime": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "ReferenceId": 1,
+          "Name": "hello-fn",
+          "Names": [
+            "hello-fn"
+          ],
+          "Type": "AWS::Lambda::Function",
+          "State": "active",
+          "StartTime": 1704067260,
+          "EndTime": 1704067320,
+          "Edges": [],
+          "SummaryStatistics": {
+            "OkCount": 3,
+            "ErrorStatistics": {
+              "ThrottleCount": 0,
+              "OtherCount": 1,
+              "TotalCount": 1
+            },
+            "FaultStatistics": {
+              "OtherCount": 0,
+              "TotalCount": 0
+            },
+            "TotalCount": 4,
+            "TotalResponseTime": 1.25
+          }
+        }
+      ]
+    }
+  },
+  "note": "Only the service graph has data (JSON). Requests not compared (concurrent pullers)."
+}

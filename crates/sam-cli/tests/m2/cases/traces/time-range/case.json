@@ -1,0 +1,57 @@
+{
+  "args": [
+    "traces",
+    "-s",
+    "2024-01-01 00:00:00",
+    "-e",
+    "2024-01-01 01:00:00"
+  ],
+  "aws": true,
+  "seed": {
+    "xray": {
+      "traces": [
+        {
+          "Id": "1-659200bc-0123456789abcdef01234567",
+          "Duration": 0.512,
+          "LimitExceeded": false,
+          "Segments": [
+            {
+              "Id": "aaaa000000000002",
+              "Document": "{\"id\": \"aaaa000000000002\", \"name\": \"HelloFunction\", \"start_time\": 1704067260.1, \"end_time\": 1704067260.6, \"subsegments\": [{\"id\": \"aaaa000000000004\", \"name\": \"Invocation\", \"start_time\": 1704067260.2, \"end_time\": 1704067260.55}, {\"id\": \"aaaa000000000003\", \"name\": \"Initialization\", \"start_time\": 1704067260.11, \"end_time\": 1704067260.19}]}"
+            },
+            {
+              "Id": "aaaa000000000001",
+              "Document": "{\"id\": \"aaaa000000000001\", \"name\": \"api-gw\", \"start_time\": 1704067260.05, \"end_time\": 1704067260.562, \"http\": {\"response\": {\"status\": 200}}}"
+            }
+          ]
+        },
+        {
+          "Id": "1-659200f8-89abcdef0123456789abcdef",
+          "Duration": 1.25,
+          "LimitExceeded": false,
+          "Segments": [
+            {
+              "Id": "bbbb000000000001",
+              "Document": "{\"id\": \"bbbb000000000001\", \"name\": \"hello-fn\", \"start_time\": 1704067320.0, \"end_time\": 1704067321.25, \"http\": {\"response\": {\"status\": 502}}}"
+            }
+          ]
+        },
+        {
+          "Id": "1-6590af00-ffffffffffffffffffffffff",
+          "Duration": 0.1,
+          "LimitExceeded": false,
+          "Segments": [
+            {
+              "Id": "cccc000000000001",
+              "Document": "{\"id\": \"cccc000000000001\", \"name\": \"old\", \"start_time\": 1703980800.0, \"end_time\": 1703980800.1}"
+            }
+          ]
+        }
+      ],
+      "revisions": {
+        "1-659200f8-89abcdef0123456789abcdef": 3
+      }
+    }
+  },
+  "note": "Python runs the trace and service-graph pullers concurrently: request order is not stable, so requests are not compared. The graph is empty, so stdout is stable."
+}

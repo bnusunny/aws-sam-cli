@@ -1,0 +1,18 @@
+{
+  "args": [
+    "logs",
+    "--cw-log-group",
+    "/custom/none",
+    "-s",
+    "2024-01-01 00:00:00",
+    "-e",
+    "2024-01-01 01:00:00"
+  ],
+  "aws": true,
+  "seed": {
+    "logs": {
+      "groups": {}
+    }
+  },
+  "requests": true
+}
