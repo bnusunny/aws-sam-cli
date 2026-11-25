@@ -22,6 +22,7 @@ pub mod rpc;
 pub mod runtimes;
 pub mod utils;
 pub mod workflow;
+pub mod workflows;
 
 use std::path::Path;
 
@@ -47,6 +48,11 @@ pub struct WorkflowEntry {
 
 /// Every workflow implemented so far, keyed by [`Capability::registry_key`].
 pub static REGISTRY: &[WorkflowEntry] = &[
+    WorkflowEntry {
+        info: &workflows::python_pip::INFO,
+        construct: workflows::python_pip::PythonPipWorkflow::boxed,
+        prepare_shared_project: None,
+    },
 ];
 
 /// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].
@@ -166,4 +172,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn lookup_is_case_insensitive_and_reports_missing() {
+        assert_eq!(
+            LambdaBuilder::new("PYTHON", Some("pip"), None)
+                .unwrap()
+                .workflow_name(),
+            "PythonPipBuilder"
+        );
+        let err = LambdaBuilder::new("cobol", None, None).err().unwrap();
+        assert_eq!(
+            err.to_string(),
+            "Unable to find a workflow matching given capability: cobol, None, None"
+        );
+    }
+
+    #[test]
+    fn shared_project_unsupported_message() {
+        let b = LambdaBuilder::new("python", Some("pip"), None).unwrap();
+        assert_eq!(
+            b.prepare_shared_project(Path::new("/x"), &[]).unwrap_err().to_string(),
+            "Workflow for capability 'Capability(language='python', dependency_manager='pip', application_framework=None)' \
+             does not support preparing a project root shared by several functions"
+        );
+    }
 }
