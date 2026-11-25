@@ -6,8 +6,76 @@
 //!
 //! Upstream: `samtranslator/{translator,parser,model,plugins,intrinsics,policy_template_processor,swagger,open_api}`.
 
+pub mod error;
+
+use sam_common::aws::{AwsContext, ManagedPolicyLoader, ServerlessRepo};
 use sam_template::Template;
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+pub use error::{Cause, InvalidDocument};
+
+/// Upstream `FeatureToggle.is_enabled`. Off by default; `feature_toggle_*` fixtures run
+/// with every feature on.
+pub trait FeatureToggle: Send + Sync {
+    fn is_enabled(&self, feature_name: &str) -> bool;
+}
+
+/// Every feature off (upstream `FeatureToggleDefaultConfigProvider`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AllFeaturesOff;
+
+impl FeatureToggle for AllFeaturesOff {
+    fn is_enabled(&self, _: &str) -> bool {
+        false
+    }
+}
+
+/// Every feature on (the `MagicMock` upstream uses for `feature_toggle_*` cases).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AllFeaturesOn;
+
+impl FeatureToggle for AllFeaturesOn {
+    fn is_enabled(&self, _: &str) -> bool {
+        true
+    }
+}
+
+/// Everything [`transform`] needs from outside the template. All AWS access goes
+/// through these traits, so the transform is pure and needs no async runtime.
+pub struct TransformContext<'a> {
+    /// Region (and so partition) the template is transformed for.
+    pub aws: &'a dyn AwsContext,
+    pub managed_policies: &'a dyn ManagedPolicyLoader,
+    pub sar: &'a dyn ServerlessRepo,
+    pub feature_toggle: &'a dyn FeatureToggle,
+    /// Upstream `passthrough_metadata`.
+    pub passthrough_metadata: bool,
+}
+
+/// Why [`transform`] produced no template.
+#[derive(Debug, thiserror::Error)]
+pub enum TransformError {
+    /// Upstream `InvalidDocumentException`.
+    #[error("{0}")]
+    InvalidDocument(InvalidDocument),
+    /// Not ported yet; counts as a failure everywhere.
+    #[error("not yet implemented in sam-rs: {0}")]
+    NotImplemented(String),
+}
+
+/// Upstream `samtranslator.translator.transform.transform(input_fragment,
+/// parameter_values, managed_policy_loader, feature_toggle, passthrough_metadata)`.
+///
+/// This is the contract the conformance runner and `sam validate`/`build` call; the
+/// pipeline behind it is ported in phase 2.
+pub fn transform(
+    input: Value,
+    parameter_values: &Map<String, Value>,
+    ctx: &TransformContext<'_>,
+) -> Result<Value, TransformError> {
+    let _ = (input, parameter_values, ctx);
+    Err(TransformError::NotImplemented("SAM transform".into()))
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum TranslateError {

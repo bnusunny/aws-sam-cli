@@ -1,0 +1,4 @@
+# Translator conformance ratchet: one case ID per line, `<fixture>[<partition>]` for
+# success cases and `<fixture>` for error_* cases. Every listed case must pass; the
+# conformance test also fails when a case passes but is not listed, so add new passes
+# here in the same commit that makes them pass.

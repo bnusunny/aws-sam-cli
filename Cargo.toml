@@ -28,7 +28,6 @@ sam-deploy = { path = "crates/sam-deploy" }
 # external (add a crate here first, then reference it with `{ workspace = true }`)
 anyhow = "1"
 hex = "0.4"
-libtest-mimic = "0.8"
 proptest = "1"
 regex = "1"
 saphyr-parser = "0.4"
