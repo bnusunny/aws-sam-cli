@@ -286,7 +286,7 @@ fn chmod(_p: &Path, _mode: u32) -> io::Result<()> {
 /// `dotnet_clipackage.utils.OSUtils.unzip(zip, output_dir)`: extract every entry (symlink entries
 /// become symlinks), apply each entry's unix permission bits when it has any, delete the zip.
 pub fn unzip(zip_path: &Path, output_dir: &Path) -> io::Result<()> {
-    let bytes = fs::read(zip_path)?;
+    let bytes = fs::read(zip_path).map_err(|e| utils::py_os_error(e, zip_path))?;
     let entries = zipinfo::central_directory(&bytes)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "File is not a zip file"))?;
     // Each central-directory record is read at its own local header, so duplicate names are

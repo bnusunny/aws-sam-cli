@@ -1965,6 +1965,11 @@ const EXPECTED_ERRORS: &[(&str, &str, i64)] = &[
         400,
     ),
     ("CustomMakeBuilder", "makefile-root+missing-makefile", 400),
+    (
+        "CustomMakeBuilder",
+        "makefile-root+missing-working-directory",
+        400,
+    ),
     ("CustomMakeBuilder", "makefile-root+no-logical-id", 400),
     ("CustomMakeBuilder", "makefile-root+unknown-target", 400),
     ("GoModulesBuilder", "broken-deps", 400),

@@ -264,7 +264,8 @@ impl<'a> EsbuildCommandBuilder<'a> {
 
     /// Mark every `dependencies` entry of the manifest external.
     pub fn build_with_no_dependencies(&mut self) -> Result<&mut Self, ActionError> {
-        let text = std::fs::read_to_string(self.manifest)?;
+        let text = std::fs::read_to_string(self.manifest)
+            .map_err(|e| crate::utils::py_os_error(e, self.manifest))?;
         let package: Value = serde_json::from_str(&text)
             .map_err(|e| ActionError::Unknown(format!("invalid package.json: {e}")))?;
         match package.get("dependencies") {

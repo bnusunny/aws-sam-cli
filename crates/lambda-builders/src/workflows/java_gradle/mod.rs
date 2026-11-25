@@ -100,7 +100,7 @@ impl Action for JavaGradleBuildAction {
     fn execute(&self) -> Result<(), ActionError> {
         let init_script = self.scratch_dir.join(INIT_SCRIPT);
         fs::write(&init_script, INIT_SCRIPT_CONTENT)
-            .map_err(|e| ActionError::Failed(e.to_string()))?;
+            .map_err(|e| ActionError::Failed(utils::py_os_error(e, &init_script).to_string()))?;
         if !self.scratch_dir.exists() {
             fs::create_dir_all(&self.scratch_dir)?;
         }

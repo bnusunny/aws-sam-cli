@@ -57,7 +57,12 @@ impl SubprocessBundler {
         let out = Command::new(self.exe())
             .args(args)
             .current_dir(cwd)
-            .output()?;
+            .output()
+            .map_err(|e| {
+                ActionError::Unknown(
+                    crate::utils::py_spawn_error(e, &self.exe(), Some(cwd)).to_string(),
+                )
+            })?;
         let code = out.status.code().unwrap_or(-1);
         if code != 0 {
             if code == GEMFILE_NOT_FOUND {

@@ -107,7 +107,11 @@ impl SubProcessMake {
             let _ = e.flush();
         })
         // An OSError from Popen (no such cwd, no make) is not a MakeExecutionError upstream.
-        .map_err(|e| ActionError::Unknown(e.to_string()))?;
+        .map_err(|e| {
+            ActionError::Unknown(
+                crate::utils::py_spawn_error(e, Path::new(&self.make_exe), Some(cwd)).to_string(),
+            )
+        })?;
         if !status.success() {
             return Err(ActionError::Failed(format!(
                 "Make Failed: {}",

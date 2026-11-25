@@ -155,7 +155,11 @@ impl GoModulesBuildAction {
             .env("GOOS", "linux")
             .env("GOARCH", self.goarch)
             .output()
-            .map_err(|e| ActionError::Unknown(e.to_string()))
+            .map_err(|e| {
+                ActionError::Unknown(
+                    crate::utils::py_spawn_error(e, go, Some(&self.source_dir)).to_string(),
+                )
+            })
     }
 }
 

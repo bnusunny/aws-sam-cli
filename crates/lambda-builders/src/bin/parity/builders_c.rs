@@ -182,5 +182,12 @@ pub fn cases() -> Vec<Case> {
         )
         .src("makefile-root", "makefile-root/NoSuchMakefile"),
         make("makefile-root+python3.12-runtime", "makefile-root", fid).runtime("python3.12"),
+        // review r4 F7: Popen's OSError names the missing cwd
+        make(
+            "makefile-root+missing-working-directory",
+            "makefile-root",
+            json!({"build_logical_id": "HelloWorldFunction",
+                   "working_directory": "/nonexist-wd-review-r4"}),
+        ),
     ]
 }

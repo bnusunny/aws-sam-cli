@@ -12,7 +12,7 @@ use tracing::{debug, info, warn};
 use crate::actions::{Action, Purpose};
 use crate::error::{ActionError, LambdaBuilderError};
 use crate::runtimes::Architecture;
-use crate::utils::{copy2, listdir, realpath, which};
+use crate::utils::{copy2, listdir, py_os_error, realpath, which};
 use crate::workflow::{
     build_mode, BinaryChecker, BuildDirectory, BuildInSourceSupport, BuildParams, PathResolver,
     RuntimeValidator, Workflow, WorkflowInfo,
@@ -128,7 +128,11 @@ impl SubprocessCargoLambda {
         let (status, stdout, stderr) = run_streaming(&mut cmd, |line| {
             info!("{}", String::from_utf8_lossy(line).trim());
         })
-        .map_err(|e| ActionError::Unknown(e.to_string()))?;
+        .map_err(|e| {
+            ActionError::Unknown(
+                crate::utils::py_spawn_error(e, Path::new(&command[0]), Some(cwd)).to_string(),
+            )
+        })?;
         if !status.success() {
             return Err(ActionError::Failed(cargo_lambda_failed(
                 String::from_utf8_lossy(&stderr).trim(),
@@ -319,7 +323,8 @@ impl RustCopyAndRenameAction {
             debug!("copying function binary from {}", p.display());
             return Ok(p);
         }
-        let output = listdir(&base).map_err(|e| ActionError::Unknown(py_os_error(&e, &base)))?;
+        let output =
+            listdir(&base).map_err(|e| ActionError::Unknown(py_os_error(e, &base).to_string()))?;
         if output.len() == 1 {
             let p = base.join(&output[0]).join("bootstrap");
             debug!("copying function binary from {}", p.display());
@@ -333,21 +338,6 @@ impl RustCopyAndRenameAction {
             "unable to find function binary, use the option `artifact_executable_name` to specify the name",
         )))
     }
-}
-
-/// `str(OSError)` for the common errnos: `[Errno 2] No such file or directory: '<path>'`.
-fn py_os_error(e: &std::io::Error, path: &Path) -> String {
-    let Some(code) = e.raw_os_error() else {
-        return e.to_string();
-    };
-    let text = e.to_string();
-    let msg = text
-        .strip_suffix(&format!(" (os error {code})"))
-        .unwrap_or(&text);
-    format!(
-        "[Errno {code}] {msg}: {}",
-        crate::utils::py_str_repr(&path.display().to_string())
-    )
 }
 
 impl Action for RustCopyAndRenameAction {
@@ -371,7 +361,7 @@ impl Action for RustCopyAndRenameAction {
             from.display(),
             to.display()
         );
-        copy2(&from, &to).map_err(|e| ActionError::Unknown(py_os_error(&e, &from)))
+        copy2(&from, &to).map_err(|e| ActionError::Unknown(e.to_string()))
     }
     fn describe(&self) -> String {
         format!(
