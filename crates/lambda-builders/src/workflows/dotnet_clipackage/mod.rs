@@ -289,16 +289,12 @@ pub fn unzip(zip_path: &Path, output_dir: &Path) -> io::Result<()> {
     let bytes = fs::read(zip_path)?;
     let entries = zipinfo::central_directory(&bytes)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "File is not a zip file"))?;
-    let mut archive = zip::ZipArchive::new(io::Cursor::new(&bytes))
-        .map_err(|e| io::Error::other(e.to_string()))?;
-    for (i, e) in entries.iter().enumerate() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|err| io::Error::other(err.to_string()))?;
-        let name = file.name().to_string();
+    // Each central-directory record is read at its own local header, so duplicate names are
+    // extracted in order (the last one wins) as `infolist()` does.
+    for e in &entries {
+        let name = e.name();
+        let data = zipinfo::read_entry(&bytes, e)?;
         let extracted = if e.external_attr >> 28 == 0xA {
-            let mut target = Vec::new();
-            io::copy(&mut file, &mut target)?;
             let link_name = utils::normpath(&output_dir.join(&name));
             if let Some(parent) = link_name.parent() {
                 if !parent.exists() {
@@ -308,7 +304,7 @@ pub fn unzip(zip_path: &Path, output_dir: &Path) -> io::Result<()> {
             if fs::symlink_metadata(&link_name).is_ok() {
                 fs::remove_file(&link_name)?;
             }
-            utils::symlink(Path::new(&decode(&target)), &link_name)?;
+            utils::symlink(Path::new(&decode(&data)), &link_name)?;
             link_name
         } else {
             let target = member_target(output_dir, &name);
@@ -322,7 +318,7 @@ pub fn unzip(zip_path: &Path, output_dir: &Path) -> io::Result<()> {
                     fs::create_dir(&target)?;
                 }
             } else {
-                io::copy(&mut file, &mut fs::File::create(&target)?)?;
+                fs::write(&target, &data)?;
             }
             target
         };
@@ -485,6 +481,86 @@ mod tests {
         assert_eq!(
             fs::read_link(out.join("d/link")).unwrap(),
             Path::new("bootstrap")
+        );
+    }
+
+    /// A stored (uncompressed) zip with the entries in order; duplicate names allowed, which
+    /// `zip::ZipWriter` refuses but Python's `zipfile` writes (with a warning) and reads.
+    fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let (mut out, mut cd) = (Vec::new(), Vec::new());
+        for (name, data) in entries {
+            let mut crc = flate2::Crc::new();
+            crc.update(data);
+            let local = out.len() as u32;
+            let common = |v: &mut Vec<u8>| {
+                v.extend([20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]); // version, flags, stored, time, date
+                v.extend(crc.sum().to_le_bytes());
+                v.extend((data.len() as u32).to_le_bytes());
+                v.extend((data.len() as u32).to_le_bytes());
+                v.extend((name.len() as u16).to_le_bytes());
+                v.extend([0, 0]); // extra length
+            };
+            out.extend(b"PK\x03\x04");
+            common(&mut out);
+            out.extend(name.as_bytes());
+            out.extend(*data);
+            cd.extend(b"PK\x01\x02");
+            cd.extend([0x14, 3]); // made by: unix
+            common(&mut cd);
+            cd.extend([0, 0, 0, 0, 0, 0]); // comment length, disk, internal attr
+            cd.extend((0o100644u32 << 16).to_le_bytes());
+            cd.extend(local.to_le_bytes());
+            cd.extend(name.as_bytes());
+        }
+        let cd_off = out.len() as u32;
+        out.extend(&cd);
+        out.extend(b"PK\x05\x06\0\0\0\0");
+        out.extend((entries.len() as u16).to_le_bytes());
+        out.extend((entries.len() as u16).to_le_bytes());
+        out.extend((cd.len() as u32).to_le_bytes());
+        out.extend(cd_off.to_le_bytes());
+        out.extend([0, 0]);
+        out
+    }
+
+    /// F4 (review r4): upstream iterates `infolist()`, so both `a.txt` entries are extracted in
+    /// order and the second one wins; the zip is then deleted.
+    #[test]
+    fn unzip_extracts_duplicate_names_in_order() {
+        let t = tempfile::tempdir().unwrap();
+        let z = t.path().join("p.zip");
+        fs::write(
+            &z,
+            stored_zip(&[("a.txt", b"1"), ("a.txt", b"2"), ("b.txt", b"b")]),
+        )
+        .unwrap();
+        let out = t.path().join("out");
+        fs::create_dir(&out).unwrap();
+        unzip(&z, &out).unwrap();
+        assert_eq!(fs::read(out.join("a.txt")).unwrap(), b"2");
+        assert_eq!(fs::read(out.join("b.txt")).unwrap(), b"b");
+        assert!(!z.exists());
+    }
+
+    /// F6 (review r4): bytes before the archive (`#!/bin/sh\n` + zip) are skipped through
+    /// CPython's `concat` correction, deflated entries included.
+    #[test]
+    fn unzip_reads_a_zip_with_a_prefix() {
+        let t = tempfile::tempdir().unwrap();
+        let mut w = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default().unix_permissions(0o644);
+        w.start_file("d/x.txt", o).unwrap();
+        w.write_all(&b"deflate me ".repeat(50)).unwrap();
+        let mut bytes = b"#!/bin/sh\n".to_vec();
+        bytes.extend(w.finish().unwrap().into_inner());
+        let z = t.path().join("p.zip");
+        fs::write(&z, &bytes).unwrap();
+        let out = t.path().join("out");
+        fs::create_dir(&out).unwrap();
+        unzip(&z, &out).unwrap();
+        assert_eq!(
+            fs::read(out.join("d/x.txt")).unwrap(),
+            b"deflate me ".repeat(50)
         );
     }
 }
