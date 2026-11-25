@@ -1,0 +1,524 @@
+//! File-system and process helpers. Upstream: `aws_lambda_builders/utils.py`.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
+use tracing::{debug, warn};
+
+/// Python `fnmatch.fnmatchcase` (POSIX: no case folding). Supports `*`, `?`, `[seq]`, `[!seq]`.
+pub fn fnmatch(name: &str, pattern: &str) -> bool {
+    fn rec(n: &[char], p: &[char]) -> bool {
+        match p.first() {
+            None => n.is_empty(),
+            Some('*') => (0..=n.len()).any(|i| rec(&n[i..], &p[1..])),
+            Some('?') => !n.is_empty() && rec(&n[1..], &p[1..]),
+            Some('[') => {
+                // Find the closing bracket; an unterminated `[` is a literal, as in Python.
+                let mut j = 1;
+                if j < p.len() && p[j] == '!' {
+                    j += 1;
+                }
+                if j < p.len() && p[j] == ']' {
+                    j += 1;
+                }
+                while j < p.len() && p[j] != ']' {
+                    j += 1;
+                }
+                if j >= p.len() {
+                    return !n.is_empty() && n[0] == '[' && rec(&n[1..], &p[1..]);
+                }
+                let Some(&c) = n.first() else { return false };
+                let (negate, set) = if p[1] == '!' {
+                    (true, &p[2..j])
+                } else {
+                    (false, &p[1..j])
+                };
+                let mut hit = false;
+                let mut k = 0;
+                while k < set.len() {
+                    if k + 2 < set.len() && set[k + 1] == '-' {
+                        if set[k] <= c && c <= set[k + 2] {
+                            hit = true;
+                        }
+                        k += 3;
+                    } else {
+                        if set[k] == c {
+                            hit = true;
+                        }
+                        k += 1;
+                    }
+                }
+                hit != negate && rec(&n[1..], &p[j + 1..])
+            }
+            Some(&lit) => n.first() == Some(&lit) && rec(&n[1..], &p[1..]),
+        }
+    }
+    let n: Vec<char> = name.chars().collect();
+    let p: Vec<char> = pattern.chars().collect();
+    rec(&n, &p)
+}
+
+/// `shutil.ignore_patterns(*patterns)` applied to one directory listing.
+pub fn ignored_names(names: &[String], patterns: &[String]) -> HashSet<String> {
+    names
+        .iter()
+        .filter(|n| patterns.iter().any(|p| fnmatch(n, p)))
+        .cloned()
+        .collect()
+}
+
+/// `os.listdir` as UTF-8-lossy names, in directory order.
+pub fn listdir(path: &Path) -> io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for e in fs::read_dir(path)? {
+        out.push(e?.file_name().to_string_lossy().into_owned());
+    }
+    Ok(out)
+}
+
+pub fn is_symlink(p: &Path) -> bool {
+    fs::symlink_metadata(p)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
+/// `shutil.copy2`: copy content + permissions, then access/modification times.
+pub fn copy2(src: &Path, dst: &Path) -> io::Result<()> {
+    let dst = if dst.is_dir() {
+        dst.join(src.file_name().unwrap_or_default())
+    } else {
+        dst.to_path_buf()
+    };
+    fs::copy(src, &dst)?;
+    copystat(src, &dst);
+    Ok(())
+}
+
+/// `shutil.copystat`, best effort (upstream swallows the error for directories).
+pub fn copystat(src: &Path, dst: &Path) {
+    if let Ok(meta) = fs::metadata(src) {
+        let atime = filetime::FileTime::from_last_access_time(&meta);
+        let mtime = filetime::FileTime::from_last_modification_time(&meta);
+        let _ = filetime::set_file_times(dst, atime, mtime);
+        let _ = fs::set_permissions(dst, meta.permissions());
+    }
+}
+
+/// `shutil.rmtree` that also accepts a symlink to a directory by unlinking it.
+pub fn remove_path(p: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(p)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(p)
+    } else {
+        fs::remove_file(p)
+    }
+}
+
+fn materialize_symlinked_destination(destination: &Path) -> io::Result<()> {
+    if !is_symlink(destination) {
+        return Ok(());
+    }
+    debug!(
+        "Replacing symlinked destination {} with a real copy before copying into it",
+        destination.display()
+    );
+    let target = fs::canonicalize(destination);
+    fs::remove_file(destination)?;
+    if let Ok(target) = target {
+        if target.is_dir() {
+            copytree(&target, destination, &[], false)?;
+        } else if target.is_file() {
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            copy2(&target, destination)?;
+        }
+    }
+    Ok(())
+}
+
+/// `utils.copytree(source, destination, ignore=shutil.ignore_patterns(*excludes), maintain_symlinks)`.
+///
+/// Unlike `shutil.copytree` the destination may exist. Ignore patterns are matched against the
+/// basename at every depth. A destination that is itself a symlink is replaced by a real copy first.
+pub fn copytree(
+    source: &Path,
+    destination: &Path,
+    excludes: &[String],
+    maintain_symlinks: bool,
+) -> io::Result<()> {
+    if !source.exists() {
+        warn!(
+            "Skipping copy operation since source {} does not exist",
+            source.display()
+        );
+        return Ok(());
+    }
+    materialize_symlinked_destination(destination)?;
+    if !destination.exists() {
+        debug!("Creating target folders at {}", destination.display());
+        fs::create_dir_all(destination)?;
+        copystat(source, destination);
+    }
+    let names = listdir(source)?;
+    let ignored = ignored_names(&names, excludes);
+    for name in &names {
+        if ignored.contains(name) {
+            debug!("File ({name}) is in ignored set, skipping it");
+            continue;
+        }
+        let new_source = source.join(name);
+        let new_destination = destination.join(name);
+        if is_symlink(&new_source) && maintain_symlinks {
+            let linkto = fs::read_link(&new_source)?;
+            create_symlink_or_copy(&linkto, &new_destination)?;
+        } else if new_source.is_dir() {
+            copytree(&new_source, &new_destination, excludes, maintain_symlinks)?;
+        } else {
+            if is_symlink(&new_destination) {
+                fs::remove_file(&new_destination)?;
+            }
+            debug!(
+                "Copying source file ({}) to destination ({})",
+                new_source.display(),
+                new_destination.display()
+            );
+            copy2(&new_source, &new_destination)?;
+        }
+    }
+    Ok(())
+}
+
+/// `os.path.abspath`: absolute and lexically normalised, without resolving symlinks.
+pub fn abspath(p: &Path) -> PathBuf {
+    let joined = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
+    normpath(&joined)
+}
+
+/// `os.path.normpath` (POSIX).
+pub fn normpath(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        out
+    }
+}
+
+/// `os.path.realpath`: resolve symlinks as far as the path exists, keep the rest lexically.
+pub fn realpath(p: &Path) -> PathBuf {
+    let abs = abspath(p);
+    if let Ok(c) = fs::canonicalize(&abs) {
+        return c;
+    }
+    let mut existing = abs.clone();
+    let mut tail = Vec::new();
+    while !existing.exists() {
+        match (existing.file_name(), existing.parent()) {
+            (Some(name), Some(parent)) => {
+                tail.push(name.to_os_string());
+                existing = parent.to_path_buf();
+            }
+            _ => return abs,
+        }
+    }
+    let mut out = fs::canonicalize(&existing).unwrap_or(existing);
+    for t in tail.into_iter().rev() {
+        out.push(t);
+    }
+    out
+}
+
+/// `utils.create_symlink_or_copy`: symlink `destination -> abspath(source)`, falling back to copying
+/// when symlinks are not permitted. An existing symlink at `destination` is left alone.
+pub fn create_symlink_or_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    debug!(
+        "Creating symlink; source: {}, destination: {}",
+        source.display(),
+        destination.display()
+    );
+    if destination.exists() && is_symlink(destination) {
+        debug!(
+            "Symlink between {} and {} already exists, skipping",
+            source.display(),
+            destination.display()
+        );
+        return Ok(());
+    }
+    match symlink(&abspath(source), &abspath(destination)) {
+        Ok(()) => Ok(()),
+        Err(ex) => {
+            warn!(
+                "Symbolic link creation failed, falling back to copying files instead. To optimize speed, \
+                 consider enabling the necessary settings or privileges on your system to support symbolic links. ({ex})"
+            );
+            if is_symlink(destination) {
+                fs::remove_file(destination)?;
+            }
+            if source.is_dir() {
+                copytree(source, destination, &[], false)
+            } else if source.is_file() {
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                copy2(source, destination)
+            } else {
+                warn!(
+                    "Skipping copy operation since source {} does not exist",
+                    source.display()
+                );
+                Ok(())
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(src, dst)
+}
+
+#[cfg(windows)]
+fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
+    if src.is_dir() {
+        std::os::windows::fs::symlink_dir(src, dst)
+    } else {
+        std::os::windows::fs::symlink_file(src, dst)
+    }
+}
+
+/// `utils.which`: every match for `cmd` on `executable_search_paths` + `PATH`, in order.
+pub fn which(cmd: &str, executable_search_paths: &[PathBuf]) -> Vec<PathBuf> {
+    fn access_check(p: &Path) -> bool {
+        let Ok(meta) = fs::metadata(p) else {
+            return false;
+        };
+        if meta.is_dir() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            meta.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    }
+    let cmd_path = Path::new(cmd);
+    if cmd_path.parent().is_some_and(|p| !p.as_os_str().is_empty()) {
+        return if access_check(cmd_path) {
+            vec![cmd_path.to_path_buf()]
+        } else {
+            vec![]
+        };
+    }
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = executable_search_paths.to_vec();
+    dirs.extend(std::env::split_paths(&path_var));
+    let files: Vec<String> = if cfg!(windows) {
+        let pathext = std::env::var("PATHEXT").unwrap_or_default();
+        let exts: Vec<&str> = pathext.split(';').collect();
+        if exts
+            .iter()
+            .any(|e| !e.is_empty() && cmd.to_lowercase().ends_with(&e.to_lowercase()))
+        {
+            vec![cmd.to_string()]
+        } else {
+            exts.iter().map(|e| format!("{cmd}{e}")).collect()
+        }
+    } else {
+        vec![cmd.to_string()]
+    };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for dir in dirs {
+        if seen.insert(dir.clone()) {
+            for f in &files {
+                let candidate = dir.join(f);
+                if access_check(&candidate) {
+                    out.push(candidate);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `os.path.commonpath([a, b]) == a` on absolute, normalised paths.
+pub fn is_within_directory(directory: &Path, target: &Path) -> bool {
+    abspath(target).starts_with(abspath(directory))
+}
+
+/// `utils.extract_tarfile`: extract a (gzip/bzip2/plain) tarball, refusing path traversal.
+pub fn extract_tarfile(tarfile_path: &Path, unpack_dir: &Path) -> io::Result<()> {
+    let open = || -> io::Result<tar::Archive<Box<dyn io::Read>>> {
+        let f = fs::File::open(tarfile_path)?;
+        let name = tarfile_path.to_string_lossy();
+        let reader: Box<dyn io::Read> = if name.ends_with(".bz2") {
+            Box::new(bzip2::read::BzDecoder::new(f))
+        } else if name.ends_with(".tar") {
+            Box::new(f)
+        } else {
+            Box::new(flate2::read::GzDecoder::new(f))
+        };
+        Ok(tar::Archive::new(reader))
+    };
+    // First pass: the traversal check over every member, as upstream does before extracting.
+    for entry in open()?.entries()? {
+        let entry = entry?;
+        let member = entry.path()?.into_owned();
+        if !is_within_directory(unpack_dir, &unpack_dir.join(&member)) {
+            return Err(io::Error::other("Attempted Path Traversal in Tar File"));
+        }
+    }
+    fs::create_dir_all(unpack_dir)?;
+    let mut archive = open()?;
+    archive.set_preserve_mtime(true);
+    // `unpack_in` also refuses entries escaping `unpack_dir` (the "data" filter's job upstream).
+    for entry in archive.entries()? {
+        entry?.unpack_in(unpack_dir)?;
+    }
+    Ok(())
+}
+
+/// Python `repr()` of a list of strings, e.g. `['/usr/bin/python3', '/bin/python3']`.
+pub fn py_list_repr<S: AsRef<str>>(items: &[S]) -> String {
+    let inner: Vec<String> = items.iter().map(|s| py_str_repr(s.as_ref())).collect();
+    format!("[{}]", inner.join(", "))
+}
+
+/// Python `repr()` of a str (single quotes unless the string contains one and no double quote).
+pub fn py_str_repr(s: &str) -> String {
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push(quote);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fnmatch_matches_python_semantics() {
+        assert!(fnmatch("a.pyc", "*.pyc"));
+        assert!(!fnmatch("a.pyc.txt", "*.pyc"));
+        assert!(fnmatch("__pycache__", "__pycache__"));
+        assert!(fnmatch("x.egg-info", "*.egg-info"));
+        assert!(fnmatch("a", "?"));
+        assert!(fnmatch("b", "[abc]"));
+        assert!(!fnmatch("d", "[abc]"));
+        assert!(fnmatch("d", "[!abc]"));
+        assert!(fnmatch("5", "[0-9]"));
+        assert!(fnmatch("[", "["));
+        assert!(!fnmatch("ENV", "env"));
+    }
+
+    #[test]
+    fn copytree_ignores_patterns_at_every_depth_and_merges() {
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("src");
+        fs::create_dir_all(src.join("pkg/__pycache__")).unwrap();
+        fs::write(src.join("pkg/a.py"), "a").unwrap();
+        fs::write(src.join("pkg/a.pyc"), "c").unwrap();
+        fs::write(src.join("pkg/__pycache__/x"), "x").unwrap();
+        let dst = t.path().join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(dst.join("keep"), "k").unwrap();
+        copytree(&src, &dst, &["*.pyc".into(), "__pycache__".into()], false).unwrap();
+        assert!(dst.join("pkg/a.py").is_file());
+        assert!(!dst.join("pkg/a.pyc").exists());
+        assert!(!dst.join("pkg/__pycache__").exists());
+        assert!(dst.join("keep").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copytree_maintains_symlinks_and_materialises_linked_destination() {
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("f"), "f").unwrap();
+        std::os::unix::fs::symlink("f", src.join("l")).unwrap();
+        let shared = t.path().join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(shared.join("s"), "s").unwrap();
+        let dst = t.path().join("dst");
+        std::os::unix::fs::symlink(&shared, &dst).unwrap();
+        copytree(&src, &dst, &[], true).unwrap();
+        assert!(!is_symlink(&dst), "destination link replaced by a real dir");
+        assert!(dst.join("s").is_file());
+        assert!(is_symlink(&dst.join("l")));
+        assert!(
+            !shared.join("f").exists(),
+            "nothing written through the link"
+        );
+    }
+
+    #[test]
+    fn py_reprs() {
+        assert_eq!(py_list_repr(&["/a", "b'c"]), "['/a', \"b'c\"]");
+        assert_eq!(py_list_repr::<&str>(&[]), "[]");
+    }
+
+    #[test]
+    fn tar_traversal_is_refused() {
+        let t = tempfile::tempdir().unwrap();
+        let tgz = t.path().join("evil.tgz");
+        {
+            let f = fs::File::create(&tgz).unwrap();
+            let enc = flate2::write::GzEncoder::new(f, flate2::Compression::default());
+            let mut b = tar::Builder::new(enc);
+            let mut h = tar::Header::new_gnu();
+            let data = b"x";
+            h.set_size(1);
+            h.set_mode(0o644);
+            // Bypass the builder's own path validation to forge a `../` member.
+            h.as_gnu_mut().unwrap().name[..7].copy_from_slice(b"../evil");
+            h.set_cksum();
+            b.append(&h, &data[..]).unwrap();
+            b.into_inner().unwrap().finish().unwrap();
+        }
+        let out = t.path().join("out");
+        let err = extract_tarfile(&tgz, &out).unwrap_err();
+        assert!(err.to_string().contains("Path Traversal"));
+        assert!(!t.path().join("evil").exists());
+    }
+}
