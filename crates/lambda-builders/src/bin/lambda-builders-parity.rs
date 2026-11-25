@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! cargo run -p lambda-builders --bin lambda-builders-parity -- \
-//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep]
+//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep] [--py-vs-py]
+//!     (env `PARITY_UNMASK=<name>,..|all` turns normalisations off; see `mask`)
 //! ```
 //!
 //! For every case both sides get a fresh copy of the workflow's `testdata` directory and their own
@@ -1149,25 +1150,68 @@ const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[
 const GEM_BUILD_TMP: &str =
     r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
 
+/// Whether the normalisation `name` is on. `PARITY_UNMASK=<name>[,<name>...]` (or `all`) turns
+/// normalisations off, so a Python-vs-Python run (`--py-vs-py`) shows each one is needed.
+fn mask(name: &str) -> bool {
+    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let off = OFF.get_or_init(|| {
+        std::env::var("PARITY_UNMASK")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect()
+    });
+    !off.iter().any(|o| o == name || o == "all")
+}
+
+/// `--py-vs-py`: run the Python reference on both sides (evidence for the normalisations).
+static PY_VS_PY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The only volatile parts tolerated in error messages: npm's timestamped debug-log path, pip
 /// temp-dir names, uv's build temp dirs and uv's elapsed-time figures.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
-    let m = re.replace_all(m, "_logs/<TS>-debug.log");
+    let m = if mask("log-ts") {
+        re.replace_all(m, "_logs/<TS>-debug.log")
+    } else {
+        m.into()
+    };
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    let m = pip.replace_all(&m, "<PIP-TMP>");
+    let m = if mask("pip-tmp") {
+        pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    } else {
+        m.into_owned()
+    };
     // uv's per-build temp dirs (Rust `tempfile` names) under its cache, quoted in build failures.
     let uv = regex::Regex::new(r"builds-v0/\.tmp[A-Za-z0-9]{6}").expect("regex");
-    let m = uv.replace_all(&m, "builds-v0/<UV-TMP>");
+    let m = if mask("uv-tmp") {
+        uv.replace_all(&m, "builds-v0/<UV-TMP>").into_owned()
+    } else {
+        m
+    };
     // uv's progress lines carry elapsed times ("Resolved 1 package in 62ms").
     let uv_time = regex::Regex::new(
         r"((?:Resolved|Prepared|Installed|Uninstalled|Audited|Built|Downloaded) [0-9]+ packages? in )[0-9.]+(?:µs|ms|s)",
     )
     .expect("regex");
-    let m = uv_time.replace_all(&m, "${1}<T>");
+    let m = if mask("uv-time") {
+        uv_time.replace_all(&m, "${1}<T>").into_owned()
+    } else {
+        m
+    };
     let took = regex::Regex::new(r"BUILD (FAILED|SUCCESSFUL) in (?:\d+h )?(?:\d+m )?\d+m?s")
         .expect("regex");
-    sort_cargo_progress(&took.replace_all(&m, "BUILD $1 in <T>"))
+    let m = if mask("gradle-time") {
+        took.replace_all(&m, "BUILD $1 in <T>").into_owned()
+    } else {
+        m
+    };
+    if mask("cargo-order") {
+        sort_cargo_progress(&m)
+    } else {
+        m
+    }
 }
 
 /// uv's `uv_cache.json` in a local package's dist-info is its cache-freshness record: wall-clock
@@ -1235,15 +1279,20 @@ fn has_pip_tmp(bytes: &[u8]) -> bool {
 /// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
 /// Go executables: see [`normalise_go_elf`].
 fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
-    if let Some(b) = normalise_go_elf(bytes, root) {
-        return b;
+    if mask("go-elf") {
+        if let Some(b) = normalise_go_elf(bytes, root) {
+            return b;
+        }
     }
     if !has_pip_tmp(bytes) {
         // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
         // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
         let mut b = bytes.to_vec();
-        if contains(&b, root) {
+        if contains(&b, root) && mask("elf-build-id") {
             mask_elf_sections(&mut b, false);
+        }
+        if !mask("gem-tmp") {
+            return replace_bytes(&b, root, b"<ROOT>");
         }
         let b = replace_bytes(&b, root, b"<ROOT>");
         return regex::bytes::Regex::new(GEM_BUILD_TMP)
@@ -1606,19 +1655,24 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
             // A timestamp-based `.pyc` (PEP 552 flags 0) stores its source's mtime in bytes
             // 8..12: the time pip unpacked the `.py`, so two runs of the same Python build differ
             // there (and only there, r4-builders-c.md). The source size in 12..16 is kept.
-            if name.ends_with(".pyc") && bytes.len() >= 16 && bytes[4..8] == [0; 4] {
+            if mask("pyc-mtime")
+                && name.ends_with(".pyc")
+                && bytes.len() >= 16
+                && bytes[4..8] == [0; 4]
+            {
                 bytes[8..12].fill(0);
             }
             // cargo writes this cache from a HashMap: the same entries in a varying order.
-            if name == ".rustc_info.json" {
+            if name == ".rustc_info.json" && mask("rustc-info") {
                 if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
                     bytes = sort_json_keys(v).to_string().into_bytes();
                 }
             }
-            if name == "query-cache.bin" && prefix.contains("/incremental/") {
+            if name == "query-cache.bin" && prefix.contains("/incremental/") && mask("query-cache")
+            {
                 bytes.clear();
             }
-            if is_uv_cache_info(&name) {
+            if is_uv_cache_info(&name) && mask("uv-cache") {
                 bytes = mask_uv_cache_info(&bytes);
             }
             let hash = |b: &[u8]| {
@@ -1627,7 +1681,8 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
                 h.finish()
             };
             let mut masked = bytes.clone();
-            let is_archive = [".jar", ".zip", ".nupkg"].iter().any(|e| name.ends_with(e))
+            let is_archive = mask("archive-ts")
+                && [".jar", ".zip", ".nupkg"].iter().any(|e| name.ends_with(e))
                 && lambda_builders::zipinfo::mask_timestamps(&mut masked);
             out.insert(
                 rel,
@@ -1712,7 +1767,13 @@ fn run_case(
     py: &Path,
 ) -> (Outcome, Outcome, Snapshot, Snapshot) {
     let python = |r: &str| run_python(py, r, &case.env);
-    let rust = |r: &str| run_rust(r, &case.env);
+    let rust = |r: &str| {
+        if PY_VS_PY.load(std::sync::atomic::Ordering::Relaxed) {
+            run_python(py, r, &case.env)
+        } else {
+            run_rust(r, &case.env)
+        }
+    };
     if !case.same_root {
         let (pys, rss) = (
             Side {
@@ -1777,6 +1838,62 @@ fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
     venv.join("bin/lambda-builders")
 }
 
+/// Cases whose expected outcome is an error, with the JSON-RPC code: upstream's tests assert the
+/// failure (`assertRaises`), or the case is an option/validation error by design. Any other case
+/// whose Python reference returns an error is not a match even when Rust fails the same way: a
+/// rate limit (`429`), a DNS failure or a missing tool fails both sides alike, and must not count.
+const EXPECTED_ERRORS: &[(&str, &str, i64)] = &[
+    (
+        "CustomMakeBuilder",
+        "makefile-in-different-working-directory",
+        0,
+    ),
+    ("CustomMakeBuilder", "makefile-root+missing-makefile", 0),
+    ("CustomMakeBuilder", "makefile-root+no-logical-id", 0),
+    ("CustomMakeBuilder", "makefile-root+unknown-target", 0),
+    ("GoModulesBuilder", "broken-deps", 0),
+    ("GoModulesBuilder", "no-deps+no-handler", 0),
+    ("JavaGradleWorkflow", "gradle-java11-with-deps-broken", 0),
+    ("JavaGradleWorkflow", "gradle-java17-with-deps-broken", 0),
+    ("JavaGradleWorkflow", "gradle-java21-with-deps-broken", 0),
+    ("JavaGradleWorkflow", "gradle-java8-with-deps-broken", 0),
+    ("JavaMavenWorkflow", "maven-java11-with-deps-broken", 0),
+    ("JavaMavenWorkflow", "maven-java17-with-deps-broken", 0),
+    ("JavaMavenWorkflow", "maven-java21-with-deps-broken", 0),
+    ("JavaMavenWorkflow", "maven-java8-with-deps-broken", 0),
+    ("NodejsNpmBuilder", "broken-deps", 2),
+    ("NodejsNpmBuilder", "npm-deps+nodejs12.x", 0),
+    ("NodejsNpmBuilder", "npm-workspaces", 2),
+    ("NodejsNpmBuilder", "npm-workspaces+monorepo-flag", 2),
+    ("NodejsNpmEsbuildBuilder", "with-deps-esbuild+bad-option", 0),
+    ("NodejsNpmEsbuildBuilder", "with-deps-esbuild+no-options", 0),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-no-node_modules+no-download",
+        0,
+    ),
+    ("PythonPipBuilder", "invalid-requirement", 0),
+    ("PythonPipBuilder", "numpy+python3.99", 0),
+    ("PythonPipBuilder", "numpy+sparc", 0),
+    ("PythonPipBuilder", "py-unknown-package", 0),
+    ("PythonUvBuilder", "inflate", 0),
+    ("PythonUvBuilder", "invalid+python3.13", 0),
+    ("PythonUvBuilder", "opts+bad-option", 0),
+    ("PythonUvBuilder", "prune+not-locked", 0),
+    ("PythonUvBuilder", "prune+on-requirements", 0),
+    ("PythonUvBuilder", "prune+project-itself", 0),
+    (
+        "PythonUvBuilder",
+        "requirements-simple+no-download+deps-dir",
+        0,
+    ),
+    ("PythonUvBuilder", "uv.lock-as-manifest", 0),
+    ("PythonUvBuilder", "wrapt+python3.13", 1),
+    ("RubyBundlerBuilder", "broken-deps", 4),
+    ("RustCargoLambdaBuilder", "fail", 0),
+    ("RustCargoLambdaBuilder", "multi-binary+no-handler", 0),
+];
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut upstream = None;
@@ -1789,6 +1906,7 @@ fn main() {
             "--python-builder" => python = args.next().map(PathBuf::from),
             "--only" => only = args.next(),
             "--keep" => keep = true,
+            "--py-vs-py" => PY_VS_PY.store(true, std::sync::atomic::Ordering::Relaxed),
             other => panic!("unknown argument {other}"),
         }
     }
@@ -1833,6 +1951,25 @@ fn main() {
         if po != ro {
             problems.push(format!("outcome: python={po:?} rust={ro:?}"));
         }
+        let expected = EXPECTED_ERRORS
+            .iter()
+            .find(|(w, n, _)| *w == case.workflow && *n == case.name)
+            .map(|e| e.2);
+        let mut env_fail = false;
+        match expected {
+            None if po.1 != 0 => {
+                env_fail = po == ro;
+                let msg: String = po.2.chars().take(300).collect();
+                problems.push(format!(
+                    "unexpected error {} from the Python reference (not counted as a match): {msg}",
+                    po.1
+                ));
+            }
+            Some(code) if po.1 != code => {
+                problems.push(format!("expected error {code}, python gave {}", po.1));
+            }
+            _ => {}
+        }
         let keys: BTreeSet<&String> = ps.keys().chain(rs.keys()).collect();
         let mut masked_only = 0;
         for k in keys {
@@ -1846,7 +1983,13 @@ fn main() {
             }
         }
         let ok = problems.is_empty();
-        let status = if ok { "MATCH" } else { "DIFF " };
+        let status = if ok {
+            "MATCH"
+        } else if env_fail {
+            "BOTH-FAIL"
+        } else {
+            "DIFF "
+        };
         let files = ps.keys().filter(|k| k.starts_with("artifacts/")).count();
         let mut result = if po.1 == 0 {
             "built".to_string()
