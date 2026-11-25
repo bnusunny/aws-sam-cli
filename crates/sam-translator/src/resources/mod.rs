@@ -22,6 +22,7 @@
 //! like upstream's `InvalidResourceException`s, `Error::Document` aborts the transform.
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
+pub mod application;
 pub mod common;
 pub mod function;
 pub mod layer_version;
@@ -72,7 +73,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::HttpApi"),
     pending!("AWS::Serverless::WebSocketApi"),
     &simple_table::KIND,
-    pending!("AWS::Serverless::Application"),
+    &application::KIND,
     &layer_version::KIND,
     pending!("AWS::Serverless::StateMachine"),
     pending!("AWS::Serverless::Connector"),
@@ -151,6 +152,8 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
         Some(Value::Object(p)) => p.clone(),
         _ => Map::new(),
     };
+    ctx.serverless_app
+        .before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     crate::plugins::before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     if dict.contains_key("Properties") {
         ctx.sam_resources_mut()[logical_id]["Properties"] = Value::Object(props.clone());

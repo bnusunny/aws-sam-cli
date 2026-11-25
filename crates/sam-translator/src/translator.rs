@@ -31,6 +31,7 @@ pub struct Ctx<'a> {
     pub intrinsics: IntrinsicsResolver,
     pub mappings: IntrinsicsResolver,
     pub deployment_preferences: DeploymentPreferenceCollection,
+    pub serverless_app: resources::application::ServerlessAppPlugin,
     managed_policies: Option<BTreeMap<String, String>>,
 }
 
@@ -254,6 +255,12 @@ pub fn translate(
 
     // Parser.parse: validation, then the before-transform-template plugins.
     validate_datatypes(&sam_template)?;
+    let serverless_app = resources::application::ServerlessAppPlugin::before_transform_template(
+        &mut sam_template,
+        &params,
+        &region,
+        tctx.sar,
+    )?;
     plugins::before_transform_template(&mut sam_template, &params)?;
     // shortcut: embedded `Connectors:` attributes expand into AWS::Serverless::Connector
     // resources; ported with the Connector item.
@@ -287,6 +294,7 @@ pub fn translate(
         intrinsics: IntrinsicsResolver::new(params),
         mappings: IntrinsicsResolver::mappings(mappings),
         deployment_preferences: DeploymentPreferenceCollection::default(),
+        serverless_app,
         managed_policies: None,
     };
 
@@ -394,6 +402,10 @@ pub fn translate(
     }
 
     plugins::after_transform_template(&mut ctx.template)?;
+    match ctx.serverless_app.after_transform_template(tctx.sar) {
+        Err(Error::Cause(c)) => errors.push(c),
+        r => r?,
+    }
 
     if !errors.is_empty() {
         return Err(Error::Document(InvalidDocument::new(errors)));

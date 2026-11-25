@@ -3,6 +3,8 @@
 //! Upstream order: ServerlessAppPlugin, DefaultDefinitionBodyPlugin,
 //! ImplicitRestApiPlugin, ImplicitHttpApiPlugin, GlobalsPlugin,
 //! PolicyTemplatesForResourcePlugin. Each hook runs the plugins in that order.
+//! ServerlessAppPlugin keeps state across its hooks, so the translate loop calls it
+//! directly (`resources::application::ServerlessAppPlugin`).
 
 pub mod globals;
 pub mod policy_templates;
@@ -16,7 +18,6 @@ pub fn before_transform_template(
     template: &mut Value,
     _parameters: &Map<String, Value>,
 ) -> TResult<()> {
-    serverless_app_before_template(template)?;
     // DefaultDefinitionBodyPlugin only edits AWS::Serverless::Api / HttpApi, which are
     // not ported yet (they fail in the resource registry).
     implicit_api_before_template(template)?;
@@ -34,15 +35,8 @@ pub fn before_transform_resource(
 }
 
 /// `on_after_transform_template` of every plugin, in order (only ServerlessAppPlugin
-/// has one; it acts on AWS::Serverless::Application, not ported yet).
+/// has one; the translate loop calls it on `Ctx::serverless_app`).
 pub fn after_transform_template(_template: &mut Value) -> TResult<()> {
-    Ok(())
-}
-
-/// ServerlessAppPlugin: SAR lookups for AWS::Serverless::Application.
-// shortcut: not ported; the Application resource itself fails as NotImplemented in the
-// registry. Port with the Application item.
-fn serverless_app_before_template(_template: &mut Value) -> TResult<()> {
     Ok(())
 }
 
