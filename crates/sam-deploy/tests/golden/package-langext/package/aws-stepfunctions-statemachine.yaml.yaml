@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple AWS Step Functions State Machine
+Resources:
+  MyStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      DefinitionS3Location:
+        Bucket: sam-rs-bucket
+        Key: prefix/f1cfa6bb555efef43854d599ca40b9f3
+      RoleArn: arn:aws:iam::012345678901:role/statemachine_basic_execution
+    Metadata:
+      SamResourceId: MyStateMachine

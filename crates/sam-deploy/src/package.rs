@@ -56,6 +56,12 @@ pub struct PackageOptions {
     pub on_deploy: bool,
     /// Process working directory (default: the current one).
     pub cwd: Option<String>,
+    /// `--language-extensions`, already combined with `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`
+    /// (`cfn_language_extensions::resolve_language_extensions_enabled`).
+    pub language_extensions: bool,
+    /// `--parameter-overrides`: only read when `language_extensions` is on (expansion
+    /// input, as upstream).
+    pub parameter_overrides: serde_json::Map<String, Value>,
 }
 
 /// The clients `package` uses. Only S3 is required; ECR/Docker are needed for image
@@ -172,6 +178,7 @@ pub async fn export(
         },
         cwd: cwd.clone(),
         console: console.clone(),
+        language_extensions: opts.language_extensions,
     };
     let path = paths::abspath(&cwd, &opts.template_file);
     let text = std::fs::read_to_string(&path).map_err(|e| DeployError::PackageFailed {
@@ -180,8 +187,30 @@ pub async fn export(
     })?;
     let value = sam_template::yaml::load_template(&text, sam_template::LoadMode::Cli)
         .map_err(|e| DeployError::Template(e.to_string()))?;
-    let template = TemplateExport::from_value(&ctx, &opts.template_file, &cwd, value)?;
-    let exported = Value::Object(template.export().await?);
+    // Structural fork on the opt-in flag, as upstream: with it off no language-extension
+    // code runs at all.
+    let exported = if opts.language_extensions {
+        let Value::Object(original) = value else {
+            return Err(DeployError::Template("template is not a mapping".into()));
+        };
+        let pv = crate::lang_ext::package_parameter_values(
+            &opts.parameter_overrides,
+            opts.region.as_deref(),
+        );
+        Value::Object(
+            crate::lang_ext::export_with_language_extensions(
+                &ctx,
+                &opts.template_file,
+                &path,
+                original,
+                pv,
+            )
+            .await?,
+        )
+    } else {
+        let template = TemplateExport::from_value(&ctx, &opts.template_file, &cwd, value)?;
+        Value::Object(template.export().await?)
+    };
     let template_text = if opts.use_json {
         pyjson::dumps(
             &exported,

@@ -99,6 +99,8 @@ struct Corpus<'a> {
     force_upload: bool,
     /// The data dir is a temporary copy: goldens spell it `<DATA>`.
     placeholder: bool,
+    /// `--language-extensions`.
+    language_extensions: bool,
 }
 
 #[derive(Default)]
@@ -146,8 +148,10 @@ async fn check(c: &Corpus<'_>, names: &[String]) -> Outcome {
             cloudformation: None,
             signer: None,
         };
+        // A `/` in a template path is spelled `__` in its golden file name.
         let opts = PackageOptions {
-            template_file: name.clone(),
+            template_file: name.replace("__", "/"),
+            language_extensions: c.language_extensions,
             s3_bucket: Some(BUCKET.into()),
             s3_prefix: c.prefix.map(str::to_string),
             image_repository: Some(IMAGE_REPO.into()),
@@ -254,6 +258,7 @@ async fn package_matches_upstream_on_its_test_templates() {
         use_json: false,
         force_upload: false,
         placeholder: false,
+        language_extensions: false,
     };
     let o = check(&corpus, &golden_names(&golden)).await;
     println!(
@@ -261,6 +266,38 @@ async fn package_matches_upstream_on_its_test_templates() {
         o.pass, o.total, o.zip_md5_diff
     );
     assert!(o.failures.is_empty(), "{}", o.failures.join("\n\n"));
+}
+
+/// `package_oracle.py --language-extensions`: `sam package --language-extensions` over
+/// every package test template (top level and `<dir>/template.yaml`) and upstream's
+/// buildcmd Language Extensions projects.
+#[tokio::test(flavor = "multi_thread")]
+async fn package_with_language_extensions_matches_upstream() {
+    let Some(package) = data_dir() else {
+        skip("upstream aws-sam-cli not found (set SAM_UPSTREAM_DIR)");
+        return;
+    };
+    let buildcmd = package.parent().unwrap().join("buildcmd");
+    let (mut pass, mut total) = (0, 0);
+    let mut failures = Vec::new();
+    for (data, sub) in [(package.clone(), "package"), (buildcmd, "buildcmd")] {
+        let golden = crate_dir().join("tests/golden/package-langext").join(sub);
+        let corpus = Corpus {
+            data: &data,
+            golden: &golden,
+            prefix: Some(PREFIX),
+            use_json: false,
+            force_upload: false,
+            placeholder: false,
+            language_extensions: true,
+        };
+        let o = check(&corpus, &golden_names(&golden)).await;
+        pass += o.pass;
+        total += o.total;
+        failures.extend(o.failures);
+    }
+    println!("package --language-extensions parity: PASS {pass} / {total}");
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 /// `package_oracle.py::VARIANTS`: (variant, s3 prefix, use_json, force_upload).
@@ -345,6 +382,7 @@ async fn package_matches_upstream_on_adversarial_corpus() {
             use_json,
             force_upload,
             placeholder: true,
+            language_extensions: false,
         };
         let o = check(&corpus, &names).await;
         println!(
@@ -376,6 +414,7 @@ async fn adversarial_f7_known_failures() {
         use_json: false,
         force_upload: false,
         placeholder: true,
+        language_extensions: false,
     };
     for name in ["known-f7-nonfinite.yaml", "known-f7-keys.yaml"] {
         let o = check(&corpus, &[name.to_string()]).await;

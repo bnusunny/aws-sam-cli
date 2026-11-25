@@ -61,6 +61,9 @@ pub struct DeployOptions {
     /// `SAM_CLI_POLL_DELAY`; `None` reads the environment (default 5 s).
     pub poll_delay: Option<f64>,
     pub cwd: Option<String>,
+    /// `--language-extensions`, already combined with `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`;
+    /// passed to the package step.
+    pub language_extensions: bool,
 }
 
 impl Default for DeployOptions {
@@ -76,6 +79,7 @@ impl Default for DeployOptions {
             s3_prefix: None,
             kms_key_id: None,
             parameter_overrides: IndexMap::new(),
+            language_extensions: false,
             capabilities: None,
             no_execute_changeset: false,
             role_arn: None,
@@ -415,6 +419,12 @@ pub async fn deploy(
         region: opts.region.clone(),
         on_deploy: true,
         cwd: opts.cwd.clone(),
+        language_extensions: opts.language_extensions,
+        parameter_overrides: opts
+            .parameter_overrides
+            .iter()
+            .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+            .collect(),
     };
     package::package(&popts, &clients.package, console).await?;
 

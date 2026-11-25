@@ -2769,6 +2769,7 @@ dependencies = [
  "aws-sdk-ecr",
  "aws-sdk-s3",
  "aws-smithy-mocks",
+ "cfn-language-extensions",
  "crc32fast",
  "flate2",
  "indexmap 2.14.2",
