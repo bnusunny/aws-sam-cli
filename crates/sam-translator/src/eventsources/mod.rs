@@ -11,6 +11,7 @@
 //! resources) and the translator [`Ctx`].
 
 pub mod cloudwatchlogs;
+pub mod eventbridge;
 pub mod pull;
 pub mod push;
 pub mod scheduler;
