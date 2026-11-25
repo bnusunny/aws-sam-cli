@@ -283,7 +283,8 @@ fn params() -> Map<String, Value> {
 fn run_case(dir: &Path, case: &Case) -> Result<(), String> {
     let text = std::fs::read_to_string(dir.join("input").join(format!("{}.yaml", case.name)))
         .map_err(|e| format!("read input: {e}"))?;
-    let input = yaml::load(&text, LoadMode::Translator).map_err(|e| format!("load input: {e}"))?;
+    let (input, non_string_keys) =
+        yaml::load_keyed(&text, LoadMode::Translator).map_err(|e| format!("load input: {e}"))?;
     let (partition, region) = match case.kind {
         Kind::Success { partition, region } => (partition, region),
         Kind::Error => ("aws", "ap-southeast-1"),
@@ -313,6 +314,7 @@ fn run_case(dir: &Path, case: &Case) -> Result<(), String> {
         sar: &sar,
         feature_toggle: &AllFeaturesOff,
         passthrough_metadata: false,
+        non_string_keys: Some(&non_string_keys),
     };
     let result = transform(input, &params(), &ctx);
     match (&case.kind, result) {
@@ -545,7 +547,7 @@ fn dump_case() {
         .copied()
         .unwrap();
     let text = std::fs::read_to_string(dir.join("input").join(format!("{name}.yaml"))).unwrap();
-    let input = yaml::load(&text, LoadMode::Translator).unwrap();
+    let (input, non_string_keys) = yaml::load_keyed(&text, LoadMode::Translator).unwrap();
     let aws = StaticAwsContext::new(region);
     let policies = FixtureManagedPolicies::for_partition(partition);
     let sar = FixtureServerlessRepo::new();
@@ -555,6 +557,7 @@ fn dump_case() {
         sar: &sar,
         feature_toggle: &AllFeaturesOff,
         passthrough_metadata: false,
+        non_string_keys: Some(&non_string_keys),
     };
     let out = match transform(input, &params(), &ctx) {
         Ok(v) => deep_sort_lists(&v),

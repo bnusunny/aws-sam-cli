@@ -13,11 +13,15 @@
 //!   `!Name` -> `{"Fn::Name": ...}` (`!Condition` keeps no prefix); a tagged scalar is
 //!   always a string, as PyYAML's `construct_scalar`;
 //! * mapping keys become JSON object keys the way `json.dumps` writes them
-//!   (`1` -> `"1"`, `true` -> `"true"`, `null` -> `"null"`, floats by `repr`).
+//!   (`1` -> `"1"`, `true` -> `"true"`, `null` -> `"null"`, floats by `repr`);
+//!   [`load_keyed`] also reports which keys were not strings ([`NonStringKeys`]), so a
+//!   caller can tell the int key `0` from the string `"0"` as upstream does.
 //!
 //! The result is an order-preserving [`serde_json::Value`]. Values JSON cannot hold
 //! (`.inf`, `.nan`, integers outside i64/u64, `!!binary`, `!!set`) are load errors.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -508,6 +512,31 @@ fn construct_bool(text: &str, span: Span) -> Result<Value, YamlError> {
 
 struct Constructor {
     mode: LoadMode,
+    /// Object keys / array indices from the root to the value being constructed.
+    path: RefCell<Vec<String>>,
+    non_string: RefCell<BTreeSet<Vec<String>>>,
+}
+
+/// Paths (object keys and array indices from the root, the last element being the key
+/// itself) of mapping keys that PyYAML constructs as something other than `str`: ints,
+/// floats, bools, null. In the [`Value`] they are strings written like `json.dumps`.
+///
+/// shortcut: a non-string key and a string key that render alike (`0` and `"0"`) are one
+/// key here, the later one wins; upstream keeps both. No fixture has that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NonStringKeys(BTreeSet<Vec<String>>);
+
+impl NonStringKeys {
+    /// Whether the key at `path` (e.g. `["Resources", "0"]`) was not a string.
+    pub fn contains(&self, path: &[&str]) -> bool {
+        self.0
+            .iter()
+            .any(|p| p.iter().map(String::as_str).eq(path.iter().copied()))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 impl Constructor {
@@ -527,6 +556,14 @@ impl Constructor {
                 format!("could not determine a constructor for the tag '{CORE}{other}'"),
             )),
         }
+    }
+
+    /// Construct `node` as the child `segment` of the value being built.
+    fn construct_at(&self, segment: String, node: &Node) -> Result<Value, YamlError> {
+        self.path.borrow_mut().push(segment);
+        let out = self.construct(node);
+        self.path.borrow_mut().pop();
+        out
     }
 
     fn construct(&self, node: &Node) -> Result<Value, YamlError> {
@@ -569,7 +606,8 @@ impl Constructor {
                 None | Some("seq") => Ok(Value::Array(
                     items
                         .iter()
-                        .map(|n| self.construct(n))
+                        .enumerate()
+                        .map(|(i, n)| self.construct_at(i.to_string(), n))
                         .collect::<Result<_, _>>()?,
                 )),
                 Some("omap") | Some("pairs") => {
@@ -616,13 +654,22 @@ impl Constructor {
                     .collect(),
             ),
             Node::Scalar { value, .. } => Value::String(value.clone()),
-            Node::Seq { items, .. } => Value::Array(
-                items
+            Node::Seq { items, .. } => {
+                self.path.borrow_mut().push(key.clone());
+                let items = items
                     .iter()
-                    .map(|n| self.construct(n))
-                    .collect::<Result<_, _>>()?,
-            ),
-            Node::Map { .. } => self.mapping(node)?,
+                    .enumerate()
+                    .map(|(i, n)| self.construct_at(i.to_string(), n))
+                    .collect::<Result<_, _>>();
+                self.path.borrow_mut().pop();
+                Value::Array(items?)
+            }
+            Node::Map { .. } => {
+                self.path.borrow_mut().push(key.clone());
+                let m = self.mapping(node);
+                self.path.borrow_mut().pop();
+                m?
+            }
         };
         let mut m = Map::new();
         m.insert(key, value);
@@ -711,12 +758,22 @@ impl Constructor {
         self.flatten(node, &mut pairs)?;
         let mut m = Map::new();
         for (k, v) in pairs {
-            let key = if Self::is_value_key(k) {
-                "=".to_owned()
+            let (key, is_str) = if Self::is_value_key(k) {
+                ("=".to_owned(), true)
             } else {
-                key_string(self.construct(k)?, k.span())?
+                let k_value = self.construct(k)?;
+                let is_str = k_value.is_string();
+                (key_string(k_value, k.span())?, is_str)
             };
-            let value = self.construct(v)?;
+            let value = self.construct_at(key.clone(), v)?;
+            let mut key_path = self.path.borrow().clone();
+            key_path.push(key.clone());
+            let mut non_string = self.non_string.borrow_mut();
+            if is_str {
+                non_string.remove(&key_path);
+            } else {
+                non_string.insert(key_path);
+            }
             m.insert(key, value);
         }
         Ok(Value::Object(m))
@@ -740,15 +797,26 @@ fn key_string(key: Value, span: Span) -> Result<String, YamlError> {
 /// Parse YAML text with PyYAML `SafeLoader` + CloudFormation tag semantics.
 /// An empty stream yields `Value::Null` (PyYAML returns `None`).
 pub fn load(text: &str, mode: LoadMode) -> Result<Value, YamlError> {
+    load_keyed(text, mode).map(|(v, _)| v)
+}
+
+/// [`load`], also returning which mapping keys were not strings in the YAML.
+pub fn load_keyed(text: &str, mode: LoadMode) -> Result<(Value, NonStringKeys), YamlError> {
     let mut composer = Composer {
         parser: Parser::new_from_str(text),
         anchors: Default::default(),
         depth: 0,
     };
-    match composer.document()? {
-        None => Ok(Value::Null),
-        Some(root) => Constructor { mode }.construct(&root),
-    }
+    let Some(root) = composer.document()? else {
+        return Ok((Value::Null, NonStringKeys::default()));
+    };
+    let c = Constructor {
+        mode,
+        path: Default::default(),
+        non_string: Default::default(),
+    };
+    let v = c.construct(&root)?;
+    Ok((v, NonStringKeys(c.non_string.into_inner())))
 }
 
 /// Parse a template the way the named upstream loader does. In [`LoadMode::Cli`] the text
@@ -925,6 +993,26 @@ mod tests {
 
     fn t(s: &str) -> Value {
         load(s, LoadMode::Translator).unwrap()
+    }
+
+    #[test]
+    fn non_string_keys_are_reported_by_path() {
+        let (v, keys) = load_keyed(
+            "Resources:\n  0:\n    Type: X\n  '1': {}\n  A: {}\nL:\n- true: !Sub\n    x: 1\n    2.5: y\n",
+            LoadMode::Translator,
+        )
+        .unwrap();
+        assert_eq!(v["Resources"]["0"]["Type"], json!("X"));
+        assert!(keys.contains(&["Resources", "0"]));
+        assert!(!keys.contains(&["Resources", "1"]));
+        assert!(!keys.contains(&["Resources", "A"]));
+        assert!(!keys.contains(&["Resources"]));
+        assert!(keys.contains(&["L", "0", "true"]));
+        assert!(keys.contains(&["L", "0", "true", "Fn::Sub", "2.5"]));
+        assert!(!keys.contains(&["L", "0", "true", "Fn::Sub", "x"]));
+        // A later string key replaces an earlier non-string one that renders alike.
+        let (_, keys) = load_keyed("0: a\n'0': b\n", LoadMode::Translator).unwrap();
+        assert!(keys.is_empty());
     }
 
     #[test]

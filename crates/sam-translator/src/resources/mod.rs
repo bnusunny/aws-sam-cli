@@ -137,6 +137,16 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
             kind.resource_type
         )));
     }
+    if ctx
+        .tctx
+        .non_string_keys
+        .is_some_and(|k| k.contains(&["Resources", logical_id]))
+    {
+        // `_validate_logical_id` fails `isinstance(logical_id, str)` for an int/bool/null key.
+        return Err(
+            Cause::invalid_resource(logical_id, "Logical ids must be alphanumeric.").into(),
+        );
+    }
     model::validate_logical_id(logical_id)?;
     let dict = ctx.sam_resources()[logical_id]
         .as_object()

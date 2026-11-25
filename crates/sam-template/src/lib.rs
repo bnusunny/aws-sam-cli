@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 
 pub use intrinsics::Intrinsic;
 pub use logical_id::LogicalIdGenerator;
-pub use yaml::LoadMode;
+pub use yaml::{LoadMode, NonStringKeys};
 
 #[derive(Debug, thiserror::Error)]
 pub enum TemplateError {

@@ -60,6 +60,10 @@ pub struct TransformContext<'a> {
     pub feature_toggle: &'a dyn FeatureToggle,
     /// Upstream `passthrough_metadata`.
     pub passthrough_metadata: bool,
+    /// Mapping keys of `input` that were not strings in the source YAML
+    /// ([`sam_template::yaml::load_keyed`]); `None` when every key was a string (JSON).
+    /// Upstream sees the int `0` as a resource id and rejects it as not alphanumeric.
+    pub non_string_keys: Option<&'a sam_template::NonStringKeys>,
 }
 
 /// Why [`transform`] produced no template.
