@@ -83,6 +83,7 @@ pub static REGISTRY: &[&EventKind] = &[
     &pull::DOCUMENTDB,
     &cloudwatchlogs::KIND,
     &scheduler::KIND,
+    &crate::resources::http_api_event::KIND,
 ];
 
 /// `event_resolver.resolve_resource_type(event_dict).from_dict(function_id + event_id,
