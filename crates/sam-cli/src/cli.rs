@@ -320,6 +320,115 @@ pub fn normalize_argv(args: Vec<OsString>) -> Vec<OsString> {
     out
 }
 
+/// The command the words of `argv` select (the deepest group or leaf named), for error
+/// rendering when clap rejects the line.
+pub fn command_path(argv: &[OsString]) -> &'static CommandSpec {
+    let mut current = spec::find(&[]).expect("root");
+    for arg in argv.iter().skip(1) {
+        let Some(s) = arg.to_str() else { continue };
+        if s == "--" {
+            break;
+        }
+        if let Some(sub) = current.subcommands.iter().find(|n| **n == s) {
+            let mut path = current.path.to_vec();
+            path.push(sub);
+            current = spec::find(&path).expect("subcommand in table");
+        }
+    }
+    current
+}
+
+/// click's `Usage:` line for `c` (`sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]`).
+pub fn click_usage(c: &CommandSpec) -> String {
+    let mut usage = format!(
+        "Usage: {} [OPTIONS]",
+        std::iter::once("sam")
+            .chain(c.path.iter().copied())
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    if c.group {
+        usage += " COMMAND [ARGS]...";
+    }
+    for a in c.arguments {
+        let name = a.name.to_uppercase();
+        usage += &match (a.required, a.many) {
+            (true, false) => format!(" {name}"),
+            (true, true) => format!(" {name}..."),
+            (false, false) => format!(" [{name}]"),
+            (false, true) => format!(" [{name}]..."),
+        };
+    }
+    usage
+}
+
+/// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
+/// starts it with a blank line).
+pub fn click_usage_error(c: &CommandSpec, message: &str) -> String {
+    let cmd = std::iter::once("sam")
+        .chain(c.path.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "\n{}\nTry '{cmd} -h' for help.\n\nError: {message}\n",
+        click_usage(c)
+    )
+}
+
+/// click's wording for a clap parse error, as `UsageError.show` prints it; `None` for
+/// errors that are not usage errors (help, version) or have no click counterpart.
+pub fn click_parse_error(c: &'static CommandSpec, e: &clap::Error) -> Option<String> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let ctx = |k| match e.get(k) {
+        Some(ContextValue::String(s)) => Some(s.as_str()),
+        _ => None,
+    };
+    let opt_of = |arg: &str| {
+        let name = arg.split(' ').next().unwrap_or(arg);
+        c.options
+            .iter()
+            .find(|o| o.long.contains(&name) || o.short.contains(&name))
+    };
+    let message = match e.kind() {
+        ErrorKind::UnknownArgument => {
+            let arg = ctx(ContextKind::InvalidArg)?;
+            if arg.starts_with('-') {
+                format!("No such option: {}", arg.split('=').next().unwrap_or(arg))
+            } else {
+                format!("Got unexpected extra argument ({arg})")
+            }
+        }
+        ErrorKind::InvalidSubcommand => {
+            format!(
+                "No such command '{}'.",
+                ctx(ContextKind::InvalidSubcommand)?
+            )
+        }
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
+            let o = opt_of(ctx(ContextKind::InvalidArg)?)?;
+            let value = ctx(ContextKind::InvalidValue).unwrap_or("");
+            if value.is_empty() && e.kind() == ErrorKind::InvalidValue {
+                // BadOptionUsage: samcli shows it without the usage block.
+                return Some(format!(
+                    "Error: Option '{}' requires an argument.\n",
+                    o.display()
+                ));
+            }
+            let why = match o.ty {
+                ValueType::Integer => format!("'{value}' is not a valid integer."),
+                ValueType::Choice { choices, .. } => {
+                    let list: Vec<String> = choices.iter().map(|c| format!("'{c}'")).collect();
+                    format!("'{value}' is not one of {}.", list.join(", "))
+                }
+                _ => return None,
+            };
+            format!("Invalid value for {}: {why}", o.error_hint())
+        }
+        _ => return None,
+    };
+    Some(click_usage_error(c, &message))
+}
+
 /// Multi-character shorts accepted for `path`, with the option name each maps to.
 pub fn multi_char_short_aliases(path: &[&str]) -> Vec<(&'static str, &'static str)> {
     spec::find(path)

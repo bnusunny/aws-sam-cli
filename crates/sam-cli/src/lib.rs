@@ -74,16 +74,27 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
 
 /// Runs the CLI and returns the process exit code.
 pub async fn run(argv: Vec<OsString>) -> i32 {
+    let selected = cli::command_path(&argv);
     let (parsed, root_matches) = match parse(argv) {
         Ok(p) => p,
         Err(e) => {
-            let _ = e.print();
+            match cli::click_parse_error(selected, &e) {
+                Some(text) => eprint!("{text}"),
+                None => {
+                    let _ = e.print();
+                }
+            }
             return e.exit_code();
         }
     };
     let (spec, command, matches) = match parsed {
         Parsed::Version => {
-            println!("SAM CLI, version {}", env!("CARGO_PKG_VERSION"));
+            // The port's own version; the upstream release whose surface it matches follows.
+            println!(
+                "SAM CLI, version {} (sam-rs; upstream parity {})",
+                env!("CARGO_PKG_VERSION"),
+                spec::UPSTREAM_VERSION
+            );
             return 0;
         }
         Parsed::Info => {
@@ -105,7 +116,9 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
     let inv = match params::resolve(&command, spec, &matches, &opts) {
         Ok(inv) => inv,
         Err(ParamsError::Usage(e)) => {
-            let _ = e.print();
+            let text = e.to_string();
+            let msg = text.trim_end().trim_start_matches("error: ");
+            eprint!("{}", cli::click_usage_error(spec, msg));
             return e.exit_code();
         }
         Err(ParamsError::Config(e)) => {

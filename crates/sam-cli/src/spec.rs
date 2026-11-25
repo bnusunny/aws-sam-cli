@@ -152,6 +152,16 @@ impl OptSpec {
             .unwrap_or(self.name)
     }
 
+    /// click `Option.get_error_hint`: every spelling quoted, `'--port' / '-p'`.
+    pub fn error_hint(&self) -> String {
+        self.long
+            .iter()
+            .chain(self.short)
+            .map(|n| format!("'{n}'"))
+            .collect::<Vec<_>>()
+            .join(" / ")
+    }
+
     /// The clap id of the `--no-x` half of a boolean pair.
     pub fn secondary_id(&self) -> String {
         format!("{}/no", self.name)

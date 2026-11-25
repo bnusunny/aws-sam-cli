@@ -23,7 +23,10 @@ fn version_and_info() {
     assert!(out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        format!("SAM CLI, version {}\n", env!("CARGO_PKG_VERSION"))
+        format!(
+            "SAM CLI, version {} (sam-rs; upstream parity 1.174.1)\n",
+            env!("CARGO_PKG_VERSION")
+        )
     );
     let out = sam(&["--info"], d.path());
     assert!(out.status.success());
@@ -121,4 +124,65 @@ fn save_params_writes_before_the_command_runs() {
         text.contains("[default.global.parameters]\nregion = \"eu-central-1\""),
         "{text}"
     );
+}
+
+/// stderr of Python sam 1.166.2 for the same argv (click 8.1.8), byte for byte. click's
+/// "Did you mean ...?" suggestions for unknown options are not reproduced, so the cases
+/// avoid names with close matches.
+#[test]
+fn usage_errors_are_worded_and_framed_like_click() {
+    let d = tempfile::tempdir().unwrap();
+    let frame = |cmd: &str, usage: &str, msg: &str| {
+        format!("\nUsage: {cmd} {usage}\nTry '{cmd} -h' for help.\n\nError: {msg}\n")
+    };
+    for (args, want) in [
+        (
+            &["local", "start-api", "--port", "x"][..],
+            frame(
+                "sam local start-api",
+                "[OPTIONS]",
+                "Invalid value for '--port' / '-p': 'x' is not a valid integer.",
+            ),
+        ),
+        (
+            &["local", "invoke", "a", "b"],
+            frame(
+                "sam local invoke",
+                "[OPTIONS] [FUNCTION_LOGICAL_ID]",
+                "Got unexpected extra argument (b)",
+            ),
+        ),
+        (
+            &["build", "--mount-with", "nope", "-u"],
+            frame(
+                "sam build",
+                "[OPTIONS] [RESOURCE_LOGICAL_ID]",
+                "Invalid value for '--mount-with' / '-mw': 'nope' is not one of 'READ', 'WRITE'.",
+            ),
+        ),
+        (
+            &["deploy", "--nope"],
+            frame("sam deploy", "[OPTIONS]", "No such option: --nope"),
+        ),
+        (
+            &["sync"],
+            frame("sam sync", "[OPTIONS]", "Missing option '--stack-name'."),
+        ),
+        (
+            &["local", "nope"],
+            frame(
+                "sam local",
+                "[OPTIONS] COMMAND [ARGS]...",
+                "No such command 'nope'.",
+            ),
+        ),
+        (
+            &["local", "start-api", "--port"],
+            "Error: Option '--port' requires an argument.\n".to_owned(),
+        ),
+    ] {
+        let out = sam(args, d.path());
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_eq!(stderr(&out), want, "{args:?}");
+    }
 }

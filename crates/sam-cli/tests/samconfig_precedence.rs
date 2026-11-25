@@ -223,7 +223,7 @@ fn invalid_samconfig_values_are_usage_errors() {
     write_config(d.path(), &["local", "start-api"], json!({"port": "abc"}));
     let e = usage_error(d.path(), &["local", "start-api"]);
     assert!(
-        e.contains("Invalid value for '--port': 'abc' is not a valid integer."),
+        e.contains("Invalid value for '--port' / '-p': 'abc' is not a valid integer."),
         "{e}"
     );
     write_config(d.path(), &["build"], json!({"mount_with": "SOMETIMES"}));

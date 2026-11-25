@@ -338,9 +338,9 @@ fn is_unset(v: &Value) -> bool {
     }
 }
 
-fn usage(cmd: &clap::Command, kind: ErrorKind, msg: String) -> ParamsError {
-    let mut cmd = cmd.clone();
-    ParamsError::Usage(cmd.error(kind, msg))
+/// A click-worded usage error; `lib.rs` prints it inside click's usage frame.
+fn usage(_cmd: &clap::Command, kind: ErrorKind, msg: String) -> ParamsError {
+    ParamsError::Usage(clap::Error::raw(kind, msg))
 }
 
 fn explicit(src: Option<ValueSource>) -> bool {
@@ -503,7 +503,7 @@ fn coerce(o: &OptSpec, v: &Value) -> Result<Value, String> {
 }
 
 fn coerce_one(o: &OptSpec, v: &Value) -> Result<Value, String> {
-    let invalid = |what: String| format!("Invalid value for '{}': {what}", o.display());
+    let invalid = |what: String| format!("Invalid value for {}: {what}", o.error_hint());
     let text = |v: &Value| match v {
         Value::String(s) => s.clone(),
         other => other.to_string(),
