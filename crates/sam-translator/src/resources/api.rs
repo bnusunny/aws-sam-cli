@@ -1070,9 +1070,6 @@ impl Gen {
             input = vec![now.to_string()];
         }
         let data = input.join("||");
-        if std::env::var_os("SAM_RS_DEBUG_HASH").is_some() {
-            eprintln!("HASHIN {} {data}", deployment.logical_id);
-        }
         let generator = LogicalIdGenerator::new(
             deployment.logical_id.clone(),
             Some(&Value::from(data)),
