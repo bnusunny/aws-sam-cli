@@ -1,0 +1,9 @@
+{
+  "args": [
+    "build",
+    "--cached"
+  ],
+  "requires": [
+    "python3.12"
+  ]
+}

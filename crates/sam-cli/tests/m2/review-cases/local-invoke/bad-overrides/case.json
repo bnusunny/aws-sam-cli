@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "--parameter-overrides",
+    "="
+  ]
+}

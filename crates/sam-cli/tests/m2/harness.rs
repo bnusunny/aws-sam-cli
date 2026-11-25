@@ -13,6 +13,7 @@
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
 //! - `stdin`: text fed to stdin (default: none, closed).
+//! - `env`: extra environment variables for both sides (`AWS_*` refused).
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
 //! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
@@ -29,8 +30,12 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
 
+/// `tests/m2/cases`, or `M2_CASES_DIR` (the reviewer's probe set in `tests/m2/review-cases`,
+/// which is not part of the `cargo test` gate).
 pub fn cases_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/cases")
+    std::env::var_os("M2_CASES_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/cases"))
 }
 
 #[derive(Debug, Clone)]
@@ -176,6 +181,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     cmd.env("LANG", "C.UTF-8");
     cmd.env("SAM_CLI_TELEMETRY", "0");
     cmd.env("SAM_CLI_POLL_DELAY", "0.1");
+    // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
+    // set only by the harness and sam_oracle.py.
+    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
+        if k.starts_with("AWS_") {
+            return Err(format!("case env may not set {k}"));
+        }
+        cmd.env(k, v.as_str().unwrap_or(""));
+    }
     for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
         if let Ok(v) = std::env::var(k) {
             cmd.env(k, v);

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n"
+}

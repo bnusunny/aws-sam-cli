@@ -1,0 +1,3 @@
+version = 0.1
+[x.delete.parameters]
+stack_name = "m2-x"

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+  "stderr": "Error: [DuplicateLogicalIdException('HelloFunction', 'HelloFunctionRole', 'AWS::IAM::Role')] ('HelloFunction', 'HelloFunctionRole', 'AWS::IAM::Role')\n"
+}

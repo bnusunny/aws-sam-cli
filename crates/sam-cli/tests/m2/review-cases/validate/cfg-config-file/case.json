@@ -1,0 +1,7 @@
+{
+  "args": [
+    "validate",
+    "--config-file",
+    "conf/custom.toml"
+  ]
+}
