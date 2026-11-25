@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Config file nope.toml does not exist or could not be read!\n"
+}

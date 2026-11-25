@@ -1,0 +1,7 @@
+version = 0.1
+[default.global.parameters]
+region = "us-west-2"
+[default.validate.parameters]
+template_file = "other.yaml"
+[staging.validate.parameters]
+template_file = "staging.yaml"

@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:sts-account"
+  ]
+}

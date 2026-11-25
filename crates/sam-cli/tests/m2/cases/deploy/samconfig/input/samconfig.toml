@@ -1,0 +1,6 @@
+version = 0.1
+[default.deploy.parameters]
+stack_name = "m2-cfg"
+s3_bucket = "m2-bucket"
+capabilities = "CAPABILITY_IAM"
+no_progressbar = true

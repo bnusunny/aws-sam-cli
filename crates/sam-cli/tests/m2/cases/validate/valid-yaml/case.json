@@ -1,0 +1,8 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "mode:yaml"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBuild Failed\n",
+  "stderr": "Nope not found. Possible options in your template: ['HelloFunction']\nError: Unable to find a function, layer, or MicroVM image with name 'Nope'\n"
+}

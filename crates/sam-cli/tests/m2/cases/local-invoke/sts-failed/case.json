@@ -1,0 +1,13 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image"
+  ],
+  "aws": true,
+  "sts_fails": true,
+  "covers": [
+    "mode:sts-failed"
+  ]
+}

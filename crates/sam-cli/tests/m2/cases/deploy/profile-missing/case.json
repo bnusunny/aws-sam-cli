@@ -1,0 +1,18 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--profile",
+    "nope"
+  ],
+  "aws": true,
+  "covers": [
+    "error:profile-missing"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "build"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:python"
+  ]
+}

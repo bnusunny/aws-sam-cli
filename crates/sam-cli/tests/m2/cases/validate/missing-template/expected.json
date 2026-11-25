@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "SAM Template Not Found\n",
+  "stderr": "Error: Template at <CASE>/nope.yaml is not found\n"
+}

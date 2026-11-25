@@ -1,0 +1,13 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "s",
+    "-t",
+    "nope.yaml"
+  ],
+  "aws": true,
+  "covers": [
+    "error:missing-template"
+  ]
+}

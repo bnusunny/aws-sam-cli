@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+  "stderr": "Error: [InvalidTemplateException(\"All 'Resources' must be Objects. If you're using YAML, this may be an indentation issue.\")] All 'Resources' must be Objects. If you're using YAML, this may be an indentation issue.\n"
+}

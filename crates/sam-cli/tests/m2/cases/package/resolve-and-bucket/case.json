@@ -1,0 +1,12 @@
+{
+  "args": [
+    "package",
+    "--resolve-s3",
+    "--s3-bucket",
+    "b"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:resolve-s3"
+  ]
+}

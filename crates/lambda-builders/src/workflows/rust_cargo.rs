@@ -397,6 +397,9 @@ fn cargo_binary(params: &BuildParams) -> BinaryChecker {
 
 impl RustCargoLambdaWorkflow {
     pub fn new(params: BuildParams) -> Result<Self, LambdaBuilderError> {
+        // `BaseWorkflow.__init__` resolves the build dir for every workflow, warning when
+        // the requested build-in-source value is unsupported (go, dotnet, rust: "False").
+        INFO.select_build_dir(&params, params.build_in_source);
         let handler = params
             .option("artifact_executable_name")
             .and_then(Value::as_str)

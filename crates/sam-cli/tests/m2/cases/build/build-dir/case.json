@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "-b",
+    "out",
+    "--parameter-overrides",
+    "Suffix=x"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    "out/template.yaml"
+  ],
+  "covers": [
+    "mode:build-dir"
+  ]
+}

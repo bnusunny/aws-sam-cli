@@ -1,0 +1,13 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--s3-prefix",
+    "pre"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:to-stdout"
+  ]
+}

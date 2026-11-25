@@ -40,6 +40,9 @@ pub enum DeployError {
     EcrAuthorization(String),
     #[error("{0}")]
     DockerPushFailed(String),
+    /// `TemplateNotFoundException` (`get_template_data`).
+    #[error("Template file not found at {0}")]
+    TemplateNotFound(String),
     #[error("Failed to package template: {template_file}. \n {ex}")]
     PackageFailed { template_file: String, ex: String },
     #[error("\nS3 Bucket does not exist.")]

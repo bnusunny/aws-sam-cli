@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image"
+  ],
+  "docker": false,
+  "covers": [
+    "error:function-not-found"
+  ]
+}

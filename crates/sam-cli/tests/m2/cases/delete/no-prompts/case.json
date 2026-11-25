@@ -1,0 +1,15 @@
+{
+  "args": [
+    "delete",
+    "--stack-name",
+    "m2-stack",
+    "--no-prompts"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "covers": [
+    "mode:no-prompts"
+  ]
+}

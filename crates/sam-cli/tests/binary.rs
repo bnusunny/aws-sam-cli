@@ -23,10 +23,7 @@ fn version_and_info() {
     assert!(out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        format!(
-            "SAM CLI, version {} (sam-rs; upstream parity 1.174.1)\n",
-            env!("CARGO_PKG_VERSION")
-        )
+        "SAM CLI, version 1.174.1\n"
     );
     let out = sam(&["--info"], d.path());
     assert!(out.status.success());
@@ -58,8 +55,8 @@ fn groups_without_subcommand_print_help_and_exit_0() {
 fn unported_commands_exit_2_with_not_implemented() {
     let d = tempfile::tempdir().unwrap();
     for args in [
-        &["build"][..],
-        &["local", "invoke", "Fn"],
+        &["traces"][..],
+        &["list", "resources"],
         &["local", "generate-event", "s3", "put"],
         &["docs"],
     ] {
