@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Run `sam build` for one project with sam-rs and Python sam 1.174.1 on fresh copies.
-# No AWS_* variables are set here; HOME is a fresh temp dir on both sides.
+# Each binary runs with a cleared environment, static dummy AWS credentials and config set
+# in this script for the child only (see `isolate` below), and a fresh HOME.
+# Dependency downloads (npm, PyPI, Maven, NuGet, Go) need the network, so this runs outside
+# the netns; `sam build` itself makes no AWS call, and any stray one goes to 127.0.0.1:9.
 # Reviewer tool (review r6/cli-wave1): projects live in tests/m2/review-projects; results go
 # to /tmp/rcli1-run/<name>/{py,rs}.{rc,out,err,files}. Host paths below are this dev box's
 # (see analysis/fix-r4-builders.md); RS_BIN defaults to the trial-merge worktree's binary.
@@ -27,10 +30,18 @@ for side in rs py; do
     DOTNET_ROOT="$DOTNET_MULTI" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
     NUGET_PACKAGES="$RH/.nuget/packages" GOPATH="$RH/go" GOCACHE="$RH/.cache/go-build"
     GOPROXY=direct GOSUMDB=off TMPDIR=/tmp RUSTUP_HOME="$RH/.rustup" CARGO_HOME="$RH/.cargo")
+  # AWS isolation, both binaries: `env -i` drops the caller's environment; static dummy
+  # credentials, /dev/null config and credentials files, IMDS off and a closed loopback
+  # endpoint are set here for the child only, so neither side can pick up this host's
+  # credentials (default chain, ~/.aws, instance metadata) or reach AWS. sam_oracle.py sets
+  # the same dummies inside Python before botocore loads (it drops every inherited AWS_*).
+  isolate=(AWS_ACCESS_KEY_ID=testing AWS_SECRET_ACCESS_KEY=testing AWS_DEFAULT_REGION=us-east-1
+    AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
+    AWS_EC2_METADATA_DISABLED=true AWS_ENDPOINT_URL=http://127.0.0.1:9)
   if [ $side = rs ]; then
-    (cd "$W" && env -i "${common[@]}" "$RS_BIN" build "$@" >"$OUT/$side.out" 2>"$OUT/$side.err"; echo $? >"$OUT/$side.rc")
+    (cd "$W" && env -i "${common[@]}" "${isolate[@]}" "$RS_BIN" build "$@" >"$OUT/$side.out" 2>"$OUT/$side.err"; echo $? >"$OUT/$side.rc")
   else
-    (cd "$W" && env -i "${common[@]}" PYTHONPATH="$WS/upstream/aws-sam-cli" python3 "$ORACLE" -- build "$@" >"$OUT/$side.out" 2>"$OUT/$side.err"; echo $? >"$OUT/$side.rc")
+    (cd "$W" && env -i "${common[@]}" PYTHONPATH="$WS/upstream/aws-sam-cli" python3 "$ORACLE" --endpoint http://127.0.0.1:9 -- build "$@" >"$OUT/$side.out" 2>"$OUT/$side.err"; echo $? >"$OUT/$side.rc")
   fi
   # Normalized on both sides: the case and home dirs, mkdtemp scratch names, and dotnet's
   # restore timing. dotnet-lambda's chmod / zip lines follow the publish dir's enumeration
