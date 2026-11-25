@@ -8,5 +8,8 @@
   "stacks": {
     "m2-stack": "deployed.yaml"
   },
-  "stdin": "n\n"
+  "stdin": "n\n",
+  "covers": [
+    "mode:prompt"
+  ]
 }

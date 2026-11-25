@@ -19,6 +19,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 const ACCOUNT: &str = "123456789012";
+/// The account STS `GetCallerIdentity` reports: not the default `AWS::AccountId`, so a case
+/// shows whether the CLI resolved it.
+pub const STS_ACCOUNT: &str = "111122223333";
 const NS: &str = "http://cloudformation.amazonaws.com/doc/2010-05-15/";
 
 #[derive(Default)]
@@ -57,6 +60,10 @@ struct State {
     change_sets: Vec<ChangeSet>,
     objects: BTreeMap<(String, String), Vec<u8>>,
     log: Vec<String>,
+    /// Access key ids seen in SigV4 `Authorization` headers (which credentials signed).
+    access_keys: std::collections::BTreeSet<String>,
+    /// `GetCallerIdentity` fails (`InvalidClientTokenId`) instead of answering.
+    sts_fails: bool,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -148,6 +155,22 @@ impl FakeAws {
             .iter()
             .map(|(n, s)| format!("{n} {}", s.status))
             .collect()
+    }
+
+    /// Access key ids that signed requests, sorted.
+    pub fn access_keys(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .access_keys
+            .iter()
+            .cloned()
+            .collect()
+    }
+
+    /// Makes STS `GetCallerIdentity` fail, as it does with no or bad credentials.
+    pub fn fail_sts(&self) {
+        self.state.lock().unwrap().sts_fails = true;
     }
 
     /// One line per request served (`CFN <Action>` / `S3 <METHOD> <path>`).
@@ -320,8 +343,29 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
     } else {
         Vec::new()
     };
+    if let Some(cred) = req
+        .header("authorization")
+        .and_then(|a| a.split("Credential=").nth(1))
+        .and_then(|c| c.split('/').next())
+    {
+        state.lock().unwrap().access_keys.insert(cred.to_owned());
+    }
     if let Some(action) = get(&form, "Action") {
         let action = action.to_owned();
+        if action == "GetCallerIdentity" {
+            let mut st = state.lock().unwrap();
+            st.log.push("STS GetCallerIdentity".into());
+            if st.sts_fails {
+                return cfn_err(
+                    "InvalidClientTokenId",
+                    "The security token included in the request is invalid.",
+                );
+            }
+            return cfn_ok(
+                &action,
+                &format!("<Arn>arn:aws:iam::{STS_ACCOUNT}:user/m2</Arn><UserId>AIDAM2FAKE</UserId><Account>{STS_ACCOUNT}</Account>"),
+            );
+        }
         state.lock().unwrap().log.push(format!("CFN {action}"));
         return cloudformation(&action, &form, state);
     }

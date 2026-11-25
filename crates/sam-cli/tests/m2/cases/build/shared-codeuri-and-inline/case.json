@@ -8,5 +8,8 @@
   "files": [
     ".aws-sam/build/template.yaml",
     ".aws-sam/build/SecondFunction/app.py"
+  ],
+  "covers": [
+    "mode:shared-codeuri"
   ]
 }

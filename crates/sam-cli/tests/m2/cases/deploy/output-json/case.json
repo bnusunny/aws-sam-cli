@@ -11,5 +11,8 @@
     "--output",
     "json"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:output-json"
+  ]
 }

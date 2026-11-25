@@ -6,5 +6,8 @@
     "--profile",
     "nope"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:profile-missing"
+  ]
 }

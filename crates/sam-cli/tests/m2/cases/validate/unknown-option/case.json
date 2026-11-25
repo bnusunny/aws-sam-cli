@@ -2,5 +2,8 @@
   "args": [
     "validate",
     "--bogus"
+  ],
+  "covers": [
+    "error:unknown-option"
   ]
 }

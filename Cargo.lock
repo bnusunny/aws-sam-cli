@@ -2722,6 +2722,7 @@ name = "sam-cli"
 version = "0.1.0"
 dependencies = [
  "aws-credential-types",
+ "aws-sdk-sts",
  "clap",
  "hex",
  "indexmap 2.14.2",

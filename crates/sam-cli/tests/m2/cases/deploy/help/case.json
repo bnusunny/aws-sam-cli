@@ -2,5 +2,6 @@
   "args": [
     "deploy",
     "--help"
-  ]
+  ],
+  "help": true
 }

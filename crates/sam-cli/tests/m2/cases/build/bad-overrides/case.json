@@ -3,5 +3,8 @@
     "build",
     "--parameter-overrides",
     "="
+  ],
+  "covers": [
+    "error:bad-overrides"
   ]
 }

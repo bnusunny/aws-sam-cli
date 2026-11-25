@@ -4,5 +4,9 @@
     "--guided"
   ],
   "aws": true,
-  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n"
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "covers": [
+    "mode:guided"
+  ],
+  "gap": "--guided"
 }

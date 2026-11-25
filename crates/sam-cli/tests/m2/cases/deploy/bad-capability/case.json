@@ -9,5 +9,8 @@
     "NOPE",
     "--no-progressbar"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:bad-capability"
+  ]
 }

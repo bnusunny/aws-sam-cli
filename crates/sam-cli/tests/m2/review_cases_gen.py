@@ -1,11 +1,11 @@
-"""Writes the reviewer's M2 probe cases (review r6/cli-wave1) into tests/m2/review-cases.
+"""Writes the reviewer's M2 probe cases (review r6/cli-wave1) into tests/m2/cases.
 
     python3 crates/sam-cli/tests/m2/review_cases_gen.py
-    M2_CASES_DIR=$PWD/crates/sam-cli/tests/m2/review-cases SAM_UPSTREAM_DIR=... \
-        crates/sam-cli/tests/m2/oracle.sh          # record from Python sam 1.174.1
-    M2_CASES_DIR=... target/debug/examples/m2 check # compare sam-rs
+    SAM_UPSTREAM_DIR=... crates/sam-cli/tests/m2/oracle.sh   # record from Python sam 1.174.1
+    make m2                                                 # compare sam-rs
 
-These are probes, not a gate: several are expected to differ (documented gaps).
+They are part of the M2 case set. The M2 markers in an existing case.json (`gap`, `help`,
+`divergence`, `covers`, `hand_recorded`) are kept when a case is regenerated.
 """
 
 import json
@@ -13,7 +13,8 @@ import os
 import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "review-cases")
+OUT = os.path.join(HERE, "cases")
+MARKERS = ("gap", "help", "divergence", "covers", "hand_recorded")
 BASE = os.path.join(HERE, "cases", "build", "python-hello", "input")
 
 HELLO_TEMPLATE = open(os.path.join(BASE, "template.yaml")).read()
@@ -37,7 +38,12 @@ def case(cmd, name, spec, files=None, hello=True):
             continue
         with open(p, "w") as f:
             f.write(text)
-    with open(os.path.join(d, "case.json"), "w") as f:
+    spec_path = os.path.join(d, "case.json")
+    if os.path.exists(spec_path):
+        with open(spec_path) as f:
+            old = json.load(f)
+        spec.update({k: old[k] for k in MARKERS if k in old})
+    with open(spec_path, "w") as f:
         json.dump(spec, f, indent=2)
         f.write("\n")
 
@@ -139,10 +145,10 @@ def main():
         case(cmd, "help", {"args": [cmd, "--help"]}, hello=False)
     case("local-invoke", "help", {"args": ["local", "invoke", "--help"]}, hello=False)
     case("validate", "short-help", {"args": ["validate", "-h"]}, hello=False)
-    case("rv-root", "version", {"args": ["--version"]}, hello=False)
-    case("rv-root", "help", {"args": ["--help"]}, hello=False)
-    case("rv-root", "unknown-command", {"args": ["frobnicate"]}, hello=False)
-    case("rv-root", "no-args", {"args": []}, hello=False)
+    case("root", "version", {"args": ["--version"]}, hello=False)
+    case("root", "help", {"args": ["--help"]}, hello=False)
+    case("root", "unknown-command", {"args": ["frobnicate"]}, hello=False)
+    case("root", "no-args", {"args": []}, hello=False)
     # --- error paths: template -----------------------------------------------------------
     case("validate", "no-template-default", {"args": ["validate"]}, hello=False)
     case("validate", "yaml-syntax", {"args": ["validate"]}, {"template.yaml": "Resources: [\n"}, hello=False)

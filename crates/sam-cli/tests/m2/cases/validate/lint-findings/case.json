@@ -5,5 +5,8 @@
   ],
   "requires": [
     "cfn-lint"
+  ],
+  "covers": [
+    "mode:lint-findings"
   ]
 }

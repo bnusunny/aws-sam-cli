@@ -2,5 +2,6 @@
   "args": [
     "build",
     "--help"
-  ]
+  ],
+  "help": true
 }

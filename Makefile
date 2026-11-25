@@ -27,9 +27,11 @@ test:
 run-help:
 	cargo run -q -p sam-cli -- --help
 
-# M2: run every per-command case (crates/sam-cli/tests/m2/cases) against the sam-rs binary
-# and print COMMANDS WORKING n / 37. Docker cases need Docker and SAM_RS_RIE_DIR; without
-# them they are skipped and their commands are not counted.
+# M2: run every per-command case (crates/sam-cli/tests/m2/cases: the author's, the
+# reviewer's probes and the fix cases) against the sam-rs binary and print both readings,
+# COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
+# harness::report). Docker cases need Docker and SAM_RS_RIE_DIR; without them they are
+# skipped and their commands are not counted.
 m2:
 	cargo build -q --locked -p sam-cli --bins --examples
 	@if [ -n "$$SAM_RS_RIE_DIR" ] && docker info >/dev/null 2>&1; then \

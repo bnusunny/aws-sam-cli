@@ -4,5 +4,8 @@
     "invoke",
     "-e",
     "ev.json"
+  ],
+  "covers": [
+    "error:missing-template"
   ]
 }

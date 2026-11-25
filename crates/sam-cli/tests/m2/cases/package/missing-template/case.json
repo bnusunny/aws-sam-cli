@@ -6,5 +6,8 @@
     "-t",
     "nope.yaml"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:missing-template"
+  ]
 }

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image",
+    "--profile",
+    "m2"
+  ],
+  "aws": true,
+  "aws_config": "aws-config",
+  "aws_access_keys": true,
+  "covers": [
+    "mode:profile-credentials"
+  ]
+}

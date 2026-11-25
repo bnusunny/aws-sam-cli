@@ -5,5 +5,9 @@
   ],
   "requires": [
     "python3.12"
-  ]
+  ],
+  "covers": [
+    "mode:cached"
+  ],
+  "gap": "--cached"
 }

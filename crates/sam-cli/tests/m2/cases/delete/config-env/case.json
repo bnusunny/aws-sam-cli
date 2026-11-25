@@ -8,5 +8,8 @@
   "aws": true,
   "stacks": {
     "m2-x": "deployed.yaml"
-  }
+  },
+  "covers": [
+    "mode:deploy-section"
+  ]
 }

@@ -8,5 +8,9 @@
   ],
   "files": [
     ".aws-sam/build/template.yaml"
-  ]
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "gap": "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS"
 }

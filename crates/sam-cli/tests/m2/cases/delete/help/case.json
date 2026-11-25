@@ -2,5 +2,6 @@
   "args": [
     "delete",
     "--help"
-  ]
+  ],
+  "help": true
 }
