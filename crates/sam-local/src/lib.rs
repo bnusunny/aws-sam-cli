@@ -1,14 +1,37 @@
-//! Local emulation: `sam local invoke | start-api | start-lambda | generate-event`.
+//! Local emulation for sam-rs. Ported: `sam local invoke` ([`local_invoke`]).
+//! Later: `start-api`, `start-lambda`, `generate-event`.
 //!
-//! Planned modules (upstream in parentheses):
-//! - `docker`: container lifecycle via `bollard` (`samcli/local/docker`).
-//! - `lambdafn` / `runtime`: function config, env vars, RIE (`samcli/local/lambdafn`, `samcli/local/rapid`).
-//! - `layers`: layer download/cache (`samcli/local/layers`).
-//! - `apigw`: local API Gateway on `axum` (`samcli/local/apigw`).
-//! - `lambda_service`: local Lambda Invoke endpoint on `axum` (`samcli/local/lambda_service`).
-//! - `events`: `generate-event` templates (`samcli/lib/generated_sample_events`).
+//! Modules (upstream in parentheses):
+//! - [`intrinsics`]: CLI-side intrinsic resolver (`samcli/lib/intrinsic_resolver`).
+//! - [`providers`], [`globals`]: stacks, functions, layers from raw templates
+//!   (`samcli/lib/providers`).
+//! - [`env_vars`]: container environment (`samcli/local/lambdafn/env_vars.py`).
+//! - [`runtime`]: runtimes, base images, debug entrypoints (`samcli/local/docker/lambda_image.py`,
+//!   `lambda_debug_settings.py`).
+//! - [`docker`]: rapid overlay image with upstream's prebuilt RIE, containers, RIE HTTP invoke
+//!   (`samcli/local/docker`).
+//! - [`invoke`]: the invoke flow, cold and warm (`samcli/commands/local/lib/local_lambda.py`,
+//!   `samcli/local/lambdafn/runtime.py`).
+//!
+//! Safety: container ports are published on loopback only; the library never reads AWS
+//! credentials or calls AWS (containers get dummy credentials unless the caller passes some).
 
-use sam_common::{Error, Result};
+pub mod docker;
+pub mod env_vars;
+pub mod globals;
+pub mod intrinsics;
+pub mod invoke;
+pub mod providers;
+mod pyjson_redump;
+pub mod runtime;
+
+pub use env_vars::AwsCreds;
+pub use invoke::{
+    local_invoke, InvokeOutput, LocalInvokeOptions, LocalLambdaRunner, WarmContainers,
+};
+pub use runtime::DebugOptions;
+
+use serde_json::Value;
 
 /// Default local API port, as upstream `sam local start-api`.
 pub const DEFAULT_API_PORT: u16 = 3000;
@@ -17,7 +40,62 @@ pub const DEFAULT_LAMBDA_PORT: u16 = 3001;
 /// Default bind host. Local emulators bind loopback only.
 pub const DEFAULT_HOST: &str = "127.0.0.1";
 
-/// Invoke one function once. Not ported yet.
-pub fn invoke(_function_id: Option<&str>) -> Result<()> {
-    Err(Error::NotImplemented("local invoke".into()))
+/// Errors from local emulation.
+#[derive(Debug, thiserror::Error)]
+pub enum LocalError {
+    /// Bad input or template (upstream `UserException`, exit 1).
+    #[error("{0}")]
+    User(String),
+    #[error("{0}")]
+    FunctionNotFound(String),
+    /// Docker unreachable or a Docker API call failed.
+    #[error("{0}")]
+    Docker(String),
+    /// RIE never answered (upstream `ContainerResponseException`).
+    #[error("No response from invoke container")]
+    NoResponse,
+    /// RIE's port never opened (upstream `ContainerConnectionTimeoutException`).
+    #[error("{0}")]
+    ConnectionTimeout(String),
+    /// The container was OOM-killed (upstream `ContainerFailureError`, exit 1). Upstream has
+    /// already written RIE's body (`Runtime.ExitError`) to stdout when it raises, so callers
+    /// print `stdout` before the error.
+    #[error("Container invocation failed due to maximum memory usage")]
+    OutOfMemory { stdout: Vec<u8> },
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl From<LocalError> for sam_common::Error {
+    fn from(e: LocalError) -> Self {
+        match e {
+            LocalError::Io(io) => sam_common::Error::Io(io),
+            other => sam_common::Error::User(other.to_string()),
+        }
+    }
+}
+
+/// Python `repr()` of a JSON value, for messages upstream builds with `str(obj)`.
+pub(crate) fn py_repr(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::Number(n) => sam_template::pyjson::number_repr(n),
+        Value::String(s) => {
+            if s.contains('\'') && !s.contains('"') {
+                format!("\"{s}\"")
+            } else {
+                format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+            }
+        }
+        Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Object(m) => format!(
+            "{{{}}}",
+            m.iter()
+                .map(|(k, v)| format!("{}: {}", py_repr(&Value::String(k.clone())), py_repr(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
 }

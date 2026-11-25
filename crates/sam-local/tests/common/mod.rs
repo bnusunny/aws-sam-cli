@@ -1,0 +1,115 @@
+//! Shared setup for the tests that need a real Docker daemon.
+//!
+//! Dev mode: when Docker, the python3.13 base image or upstream's RIE binary is missing, the
+//! test prints `SKIP: ...` (straight to stderr, so it shows without `--nocapture`) and passes.
+//! CI mode (`CI` set to anything but `""`/`0`/`false`, `SAM_RS_STRICT=1` as `make
+//! check-strict` sets, or `SAM_RS_REQUIRE_DOCKER=1`): the same conditions FAIL the test, and
+//! `SAM_RS_RIE_DIR` must be set explicitly (no layout guessing).
+
+#![allow(dead_code)] // each test binary uses a different subset
+
+use std::collections::HashMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use bollard::query_parameters::ListContainersOptions;
+
+pub const BASE_IMAGE: &str = "public.ecr.aws/lambda/python:3.13-x86_64";
+
+pub fn ci_mode() -> bool {
+    let set = |k: &str| {
+        std::env::var(k)
+            .is_ok_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "false"))
+    };
+    set("CI") || set("SAM_RS_STRICT") || set("SAM_RS_REQUIRE_DOCKER")
+}
+
+fn rie_dir(ci: bool) -> Result<PathBuf, String> {
+    let ok = |d: &Path| d.join("aws-lambda-rie-x86_64").is_file();
+    if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR").map(PathBuf::from) {
+        return if ok(&d) {
+            Ok(d)
+        } else {
+            Err(format!(
+                "SAM_RS_RIE_DIR={} has no aws-lambda-rie-x86_64",
+                d.display()
+            ))
+        };
+    }
+    if ci {
+        return Err("SAM_RS_RIE_DIR is not set (required in CI mode)".into());
+    }
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    ["../../../upstream", "../../../../upstream"]
+        .iter()
+        .map(|u| here.join(u).join("aws-sam-cli/samcli/local/rapid"))
+        .find(|d| ok(d))
+        .ok_or_else(|| "upstream RIE binaries not found (set SAM_RS_RIE_DIR)".into())
+}
+
+async fn check() -> Result<PathBuf, String> {
+    let rie = rie_dir(ci_mode())?;
+    let d =
+        bollard::Docker::connect_with_local_defaults().map_err(|e| format!("no Docker: {e}"))?;
+    d.ping()
+        .await
+        .map_err(|e| format!("Docker unreachable: {e}"))?;
+    d.inspect_image(BASE_IMAGE)
+        .await
+        .map_err(|_| format!("{BASE_IMAGE} not pulled"))?;
+    Ok(rie)
+}
+
+/// The RIE directory when the Docker tests can run; `None` = skip (dev mode only).
+pub async fn ready() -> Option<PathBuf> {
+    match check().await {
+        Ok(rie) => Some(rie),
+        Err(why) if ci_mode() => panic!("Docker test cannot run in CI mode: {why}"),
+        Err(why) => {
+            let _ = writeln!(std::io::stderr(), "SKIP (dev mode): {why}");
+            None
+        }
+    }
+}
+
+pub fn app(dir: &Path, name: &str, handler_src: &str, timeout: u32) -> PathBuf {
+    app_with(
+        dir,
+        name,
+        handler_src,
+        &format!("      Timeout: {timeout}\n"),
+    )
+}
+
+/// A one-function python3.13 app; `extra` is appended to the function's Properties.
+pub fn app_with(dir: &Path, name: &str, handler_src: &str, extra: &str) -> PathBuf {
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/app.py"), handler_src).unwrap();
+    let t = dir.join("template.yaml");
+    std::fs::write(
+        &t,
+        format!(
+            "Transform: AWS::Serverless-2016-10-31\nResources:\n  {name}:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: src\n      Handler: app.handler\n      Runtime: python3.13\n{extra}"
+        ),
+    )
+    .unwrap();
+    t
+}
+
+/// Ids of the containers (running or not) labelled with this function name.
+pub async fn lambda_containers(d: &bollard::Docker, fn_name: &str) -> Vec<String> {
+    let filters = HashMap::from([(
+        "label".to_string(),
+        vec![format!("sam.cli.function.name={fn_name}")],
+    )]);
+    d.list_containers(Some(ListContainersOptions {
+        all: true,
+        filters: Some(filters),
+        ..Default::default()
+    }))
+    .await
+    .unwrap()
+    .into_iter()
+    .filter_map(|c| c.id)
+    .collect()
+}
