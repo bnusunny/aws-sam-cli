@@ -63,6 +63,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "--ssl-cert-file / --ssl-key-file (HTTPS) are not implemented in sam-rs yet",
         ));
     }
+    if inv.str("docker_network") == Some("host") {
+        // sam-rs deviation (safety), refused up front rather than on every request.
+        return Err(user(
+            "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface",
+        ));
+    }
     let warm = match inv.str("warm_containers") {
         Some("EAGER") => Some(WarmContainers::Eager),
         Some("LAZY") => Some(WarmContainers::Lazy),
@@ -164,11 +170,13 @@ async fn serve(
         Err(e) => return Err(local_error(e)),
     };
     let bound = listener.local_addr()?.port();
-    tracing::info!(
+    // werkzeug's banner through samcli's timestamped handler, written directly (the tracing
+    // formatter escapes ANSI codes).
+    eprintln!(
         "{} \u{1b}[31m\u{1b}[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u{1b}[0m\n * Running on http://{host}:{bound}",
         log_time()
     );
-    tracing::info!("{} \u{1b}[33mPress CTRL+C to quit\u{1b}[0m", log_time());
+    eprintln!("{} \u{1b}[33mPress CTRL+C to quit\u{1b}[0m", log_time());
     let service = Arc::new(ApiService::new(api, runner, static_dir, bound));
     let (tx, rx) = tokio::sync::oneshot::channel::<Stop>();
     let stop_signal = wait_for_stop();

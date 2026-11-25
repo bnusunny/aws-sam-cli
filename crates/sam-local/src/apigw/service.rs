@@ -119,11 +119,28 @@ impl ApiService {
             .unwrap_or_default()
             .as_secs();
         let (y, mo, d, h, mi, s) = event::civil(now);
-        tracing::info!(
-            "{} - - [{d:02}/{}/{y} {h:02}:{mi:02}:{s:02}] \"{line}\" {} -",
+        // werkzeug's `log_request` (styled by status), through samcli's timestamped
+        // handler. Written directly: the tracing formatter would escape the ANSI codes.
+        let code = resp.status.to_string();
+        let styles: &[&str] = match code.as_str() {
+            c if c.starts_with('1') => &["1"],
+            "200" => &[],
+            "304" => &["36"],
+            c if c.starts_with('3') => &["32"],
+            "404" => &["33"],
+            c if c.starts_with('4') => &["31", "1"],
+            _ => &["35", "1"],
+        };
+        let styled = if styles.is_empty() {
+            line
+        } else {
+            let pre: String = styles.iter().map(|c| format!("\u{1b}[{c}m")).collect();
+            format!("{pre}{line}\u{1b}[0m")
+        };
+        eprintln!(
+            "{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02} {} - - [{d:02}/{}/{y} {h:02}:{mi:02}:{s:02}] \"{styled}\" {code} -",
             req.remote_addr,
             event::MONTHS[(mo - 1) as usize],
-            resp.status
         );
         resp
     }
@@ -585,6 +602,78 @@ mod tests {
                 .unwrap();
             assert!(safe_join(&pubdir, "link.txt").is_none());
         }
+    }
+
+    /// Dispatch without Docker: routes that never reach a function.
+    #[tokio::test]
+    async fn dispatch_without_invoking() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(
+            d.path().join("template.yaml"),
+            "Transform: AWS::Serverless-2016-10-31\nGlobals:\n  Api:\n    Cors: \"'*'\"\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: app/\n      Handler: app.h\n      Runtime: python3.13\n      Events:\n        A:\n          Type: Api\n          Properties:\n            Path: /hello\n            Method: get\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(d.path().join("public")).unwrap();
+        std::fs::write(d.path().join("public/index.html"), "hi").unwrap();
+        let opts = crate::LocalInvokeOptions {
+            template_file: d.path().join("template.yaml"),
+            ..Default::default()
+        };
+        let (stacks, _) = crate::providers::get_stacks(
+            &opts.template_file,
+            &crate::providers::StackOptions {
+                parameter_overrides: Default::default(),
+                global_parameter_overrides: Default::default(),
+            },
+        )
+        .unwrap();
+        let api = super::super::collect_api(&stacks, d.path(), false).unwrap();
+        let Ok(runner) = LocalLambdaRunner::new(opts).await else {
+            return; // no Docker client configuration on this host
+        };
+        let svc = ApiService::new(
+            api,
+            Arc::new(Mutex::new(runner)),
+            Some(d.path().join("public")),
+            3000,
+        );
+        let req = |method: &str, path: &str, headers: &[(&str, &str)]| Request {
+            method: method.into(),
+            path: path.into(),
+            headers: headers
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            host: "127.0.0.1:3000".into(),
+            remote_addr: "127.0.0.1".into(),
+            version: "HTTP/1.1".into(),
+            ..Default::default()
+        };
+        let r = svc.handle(req("GET", "/missing/x", &[])).await;
+        assert_eq!(
+            (r.status, r.body.as_slice()),
+            (
+                403,
+                &b"{\"message\":\"Missing Authentication Token\"}\n"[..]
+            )
+        );
+        assert_eq!(svc.handle(req("POST", "/hello", &[])).await.status, 403);
+        let r = svc.handle(req("GET", "/index.html", &[])).await;
+        assert_eq!((r.status, r.body.as_slice()), (200, &b"hi"[..]));
+        for bad in [
+            "/../template.yaml",
+            "/%2e%2e/template.yaml",
+            "/..%2ftemplate.yaml",
+        ] {
+            assert_eq!(svc.handle(req("GET", bad, &[])).await.status, 403, "{bad}");
+        }
+        let r = svc
+            .handle(req("OPTIONS", "/hello", &[("Origin", "https://x")]))
+            .await;
+        assert_eq!(r.status, 200);
+        assert!(r
+            .headers
+            .contains(&("Access-Control-Allow-Origin".to_string(), "*".to_string())));
     }
 
     #[test]
