@@ -2783,6 +2783,7 @@ dependencies = [
  "base64 0.22.1",
  "bollard",
  "futures-util",
+ "md-5 0.10.6",
  "regex",
  "reqwest",
  "sam-common",

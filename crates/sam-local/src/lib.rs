@@ -1,5 +1,5 @@
 //! Local emulation for sam-rs. Ported: `sam local invoke` ([`local_invoke`]).
-//! Later: `start-api`, `start-lambda`, `generate-event`.
+//! `sam local generate-event`'s sample events ([`events`]). Later: `start-api`, `start-lambda`.
 //!
 //! Modules (upstream in parentheses):
 //! - [`intrinsics`]: CLI-side intrinsic resolver (`samcli/lib/intrinsic_resolver`).
@@ -10,6 +10,7 @@
 //!   `lambda_debug_settings.py`).
 //! - [`docker`]: rapid overlay image with upstream's prebuilt RIE, containers, RIE HTTP invoke
 //!   (`samcli/local/docker`).
+//! - [`events`]: sample event payloads (`samcli/lib/generated_sample_events`).
 //! - [`invoke`]: the invoke flow, cold and warm (`samcli/commands/local/lib/local_lambda.py`,
 //!   `samcli/local/lambdafn/runtime.py`).
 //!
@@ -18,6 +19,7 @@
 
 pub mod docker;
 pub mod env_vars;
+pub mod events;
 pub mod globals;
 pub mod intrinsics;
 pub mod invoke;
