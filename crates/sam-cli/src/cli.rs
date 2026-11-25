@@ -289,8 +289,12 @@ pub fn normalize_argv(args: Vec<OsString>) -> Vec<OsString> {
                 {
                     out.push(format!("{}={v}", renamed(spelled)).into());
                 }
-                // `-tvalue` stays as clap parses it.
-                Some(_) => out.push(arg),
+                // `-tvalue` / `-t=value`: click's value is everything after `-t` (`=value`
+                // included), where clap would drop the `=`.
+                Some(v) => match long {
+                    Some(l) => out.push(format!("{l}={v}").into()),
+                    None => out.push(arg),
+                },
                 None => {
                     out.push(renamed(spelled).into());
                     out.extend(iter.next()); // the value, whatever it looks like
