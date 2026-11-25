@@ -1,6 +1,10 @@
 //! `sam traces` and `sam logs --include-traces`: `XRayTracePuller`,
 //! `XRayServiceGraphPuller`, the `xray_events` models and `xray_event_mappers`.
 
+use std::sync::{Arc, Mutex};
+
+use aws_sdk_xray::config::interceptors::AfterDeserializationInterceptorContextRef;
+use aws_sdk_xray::config::{ConfigBag, Intercept, RuntimeComponents};
 use aws_smithy_types::DateTime;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -280,8 +284,6 @@ fn format_service(s: &aws_sdk_xray::types::Service) -> String {
 }
 
 /// `XRayServiceGraphPuller.load_time_period`.
-// shortcut: JSON output of a service graph is upstream's whole botocore page, including
-// `ResponseMetadata` (raw response headers); here only the modelled members are printed.
 pub async fn load_service_graph(
     c: &Clients,
     start_ms: Option<i64>,
@@ -291,6 +293,7 @@ pub async fn load_service_graph(
 ) -> Result<(), ObsError> {
     let mut seen: Vec<String> = Vec::new();
     let mut token: Option<String> = None;
+    let raw = RawResponse::default();
     loop {
         let out = c
             .xray
@@ -298,6 +301,8 @@ pub async fn load_service_graph(
             .set_start_time(start_ms.map(dt))
             .end_time(dt(end_ms))
             .set_next_token(token.clone())
+            .customize()
+            .interceptor(raw.clone())
             .send()
             .await
             .map_err(sdk_err("GetServiceGraph"))?;
@@ -317,43 +322,7 @@ pub async fn load_service_graph(
                         }
                         m
                     }
-                    Output::Json => {
-                        let iso = |d: Option<&DateTime>| match d {
-                            Some(d) => Value::String(format!(
-                                "{}+00:00",
-                                iso_micros(
-                                    d.secs() * 1_000_000 + (d.subsec_nanos() / 1000) as i64,
-                                    'T'
-                                )
-                            )),
-                            None => Value::Null,
-                        };
-                        let services: Vec<Value> = out
-                            .services()
-                            .iter()
-                            .map(|s| {
-                                let mut m = Map::new();
-                                if let Some(v) = s.reference_id() {
-                                    m.insert("ReferenceId".into(), v.into());
-                                }
-                                if let Some(v) = s.name() {
-                                    m.insert("Name".into(), v.into());
-                                }
-                                if let Some(v) = s.root() {
-                                    m.insert("Root".into(), v.into());
-                                }
-                                if let Some(v) = s.r#type() {
-                                    m.insert("Type".into(), v.into());
-                                }
-                                Value::Object(m)
-                            })
-                            .collect();
-                        let mut m = Map::new();
-                        m.insert("StartTime".into(), iso(out.start_time()));
-                        m.insert("EndTime".into(), iso(out.end_time()));
-                        m.insert("Services".into(), Value::Array(services));
-                        py_json(&Value::Object(m))
-                    }
+                    Output::Json => graph_json(&raw.take()),
                 };
                 sink.echo(&format!("{msg}\n"));
             }
@@ -365,6 +334,152 @@ pub async fn load_service_graph(
         }
     }
     Ok(())
+}
+
+/// The raw HTTP response of the last call (status, headers, body): upstream's JSON
+/// service graph is the whole botocore page, `ResponseMetadata` included.
+#[derive(Debug, Default, Clone)]
+struct RawResponse(Arc<Mutex<Option<RawParts>>>);
+
+type RawParts = (u16, Vec<(String, String)>, Vec<u8>);
+
+impl RawResponse {
+    fn take(&self) -> Option<RawParts> {
+        self.0.lock().ok().and_then(|mut g| g.take())
+    }
+}
+
+impl Intercept for RawResponse {
+    fn name(&self) -> &'static str {
+        "SamRawResponse"
+    }
+
+    fn read_after_deserialization(
+        &self,
+        ctx: &AfterDeserializationInterceptorContextRef<'_>,
+        _rc: &RuntimeComponents,
+        _cfg: &mut ConfigBag,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let r = ctx.response();
+        let headers = r
+            .headers()
+            .iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v.to_owned()))
+            .collect();
+        let body = r.body().bytes().unwrap_or_default().to_vec();
+        if let Ok(mut g) = self.0.lock() {
+            *g = Some((r.status().as_u16(), headers, body));
+        }
+        Ok(())
+    }
+}
+
+/// Members of the shapes under `GetServiceGraphResult`, in model order (botocore builds
+/// its dicts in this order and drops unmodelled keys). A `Some(shape)` member is a
+/// structure, or a list of them.
+fn members(shape: &str) -> &'static [(&'static str, Option<&'static str>)] {
+    match shape {
+        "GetServiceGraphResult" => &[
+            ("StartTime", None),
+            ("EndTime", None),
+            ("Services", Some("Service")),
+            ("ContainsOldGroupVersions", None),
+            ("NextToken", None),
+        ],
+        "Service" => &[
+            ("ReferenceId", None),
+            ("Name", None),
+            ("Names", None),
+            ("Root", None),
+            ("AccountId", None),
+            ("Type", None),
+            ("State", None),
+            ("StartTime", None),
+            ("EndTime", None),
+            ("Edges", Some("Edge")),
+            ("SummaryStatistics", Some("Statistics")),
+            ("DurationHistogram", Some("HistogramEntry")),
+            ("ResponseTimeHistogram", Some("HistogramEntry")),
+        ],
+        "Edge" => &[
+            ("ReferenceId", None),
+            ("StartTime", None),
+            ("EndTime", None),
+            ("SummaryStatistics", Some("Statistics")),
+            ("ResponseTimeHistogram", Some("HistogramEntry")),
+            ("Aliases", Some("Alias")),
+            ("EdgeType", None),
+            ("ReceivedEventAgeHistogram", Some("HistogramEntry")),
+        ],
+        "Statistics" => &[
+            ("OkCount", None),
+            ("ErrorStatistics", Some("ErrorStatistics")),
+            ("FaultStatistics", Some("FaultStatistics")),
+            ("TotalCount", None),
+            ("TotalResponseTime", None),
+        ],
+        "ErrorStatistics" => &[
+            ("ThrottleCount", None),
+            ("OtherCount", None),
+            ("TotalCount", None),
+        ],
+        "FaultStatistics" => &[("OtherCount", None), ("TotalCount", None)],
+        "HistogramEntry" => &[("Value", None), ("Count", None)],
+        "Alias" => &[("Name", None), ("Names", None), ("Type", None)],
+        _ => &[],
+    }
+}
+
+/// `XRayServiceGraphJSONMapper` on the botocore view of `v`: model order, and the
+/// `StartTime` / `EndTime` of the page, its services and their edges as ISO strings.
+fn botocore_view(v: &Value, shape: &str) -> Value {
+    let Some(obj) = v.as_object() else {
+        return v.clone();
+    };
+    let timestamps = matches!(shape, "GetServiceGraphResult" | "Service" | "Edge");
+    let mut out = Map::new();
+    for (name, sub) in members(shape) {
+        let Some(x) = obj.get(*name) else { continue };
+        let x = match (sub, x) {
+            (_, Value::Null) => continue,
+            (Some(s), Value::Array(a)) => {
+                Value::Array(a.iter().map(|e| botocore_view(e, s)).collect())
+            }
+            (Some(s), x) => botocore_view(x, s),
+            (None, x) if timestamps && (*name == "StartTime" || *name == "EndTime") => {
+                // to_utc -> utc_to_timestamp (whole milliseconds) -> timestamp_to_iso.
+                let ms = (x.as_f64().unwrap_or(0.0) * 1000.0) as i64;
+                Value::String(super::pyfmt::timestamp_to_iso(ms))
+            }
+            (None, x) => x.clone(),
+        };
+        out.insert((*name).to_owned(), x);
+    }
+    Value::Object(out)
+}
+
+/// `json.dumps` of the mapped botocore page.
+fn graph_json(raw: &Option<RawParts>) -> String {
+    let (status, headers, body) = raw.clone().unwrap_or_default();
+    let mut meta = Map::new();
+    let header = |n: &str| headers.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
+    if let Some(id) = header("x-amzn-requestid").or_else(|| header("x-amz-request-id")) {
+        meta.insert("RequestId".into(), id.into());
+    }
+    meta.insert("HTTPStatusCode".into(), status.into());
+    let mut h = Map::new();
+    for (k, v) in &headers {
+        h.insert(k.clone(), v.clone().into());
+    }
+    meta.insert("HTTPHeaders".into(), Value::Object(h));
+    meta.insert("RetryAttempts".into(), 0.into());
+    let parsed: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let mut page = Map::new();
+    page.insert("ResponseMetadata".into(), Value::Object(meta));
+    if let Value::Object(m) = botocore_view(&parsed, "GetServiceGraphResult") {
+        page.extend(m);
+    }
+    py_json(&Value::Object(page))
 }
 
 /// `sam traces` `do_cli`: given trace ids, or the time window (traces, then the service
