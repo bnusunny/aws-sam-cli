@@ -20,6 +20,7 @@ const STR_OR_DICT: V = V::OneOf(&[V::Str, V::Dict]);
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: "AWS::Serverless::Api",
+    validate_setattr: true,
     properties: &[
         prop("__MANAGE_SWAGGER", false, V::Bool),
         prop("Name", false, STR_OR_DICT),

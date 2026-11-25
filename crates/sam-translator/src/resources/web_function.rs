@@ -48,6 +48,7 @@ const PROPS: &[PropSpec] = &[
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: "AWS::Serverless::WebFunction",
+    validate_setattr: true,
     properties: PROPS,
     translate,
     referable: &[],

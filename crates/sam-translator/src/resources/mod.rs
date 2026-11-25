@@ -60,6 +60,9 @@ use crate::translator::Ctx;
 /// One SAM resource type.
 pub struct ResourceKind {
     pub resource_type: &'static str,
+    /// Upstream `Resource.validate_setattr`: `False` (GraphQLApi) lets `from_dict` set any
+    /// property name, so an unknown property is not an error.
+    pub validate_setattr: bool,
     pub properties: &'static [PropSpec],
     /// Port of `to_cloudformation`.
     pub translate: fn(&mut Parsed, &mut Ctx<'_>) -> TResult<Vec<CfnResource>>,
@@ -176,10 +179,13 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
                 )
                 .into());
             }
-            if !kind.properties.iter().any(|s| s.name == name) {
+            if kind.validate_setattr && !kind.properties.iter().any(|s| s.name == name) {
                 break;
             }
         }
+    }
+    if !kind.validate_setattr {
+        props.retain(|name, _| kind.properties.iter().any(|s| s.name == name));
     }
     model::assign_and_validate(
         logical_id,

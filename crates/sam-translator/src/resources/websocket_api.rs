@@ -38,6 +38,7 @@ const PROPS: &[PropSpec] = &[
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: "AWS::Serverless::WebSocketApi",
+    validate_setattr: true,
     properties: PROPS,
     translate,
     referable: &[

@@ -93,6 +93,7 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: "AWS::Serverless::HttpApi",
+    validate_setattr: true,
     properties: PROPERTIES,
     translate,
     referable: &[

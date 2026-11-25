@@ -279,4 +279,23 @@ mod tests {
                     "StringNotEquals": {"aws:SourceVpce": {"Ref": "P"}}}}]}}}}}})));
         assert!(msg.contains("nested too deeply"), "{msg}");
     }
+
+    /// Review r5 finding 6: GraphQLApi has `validate_setattr = False` upstream, so an
+    /// unknown property is ignored and `Properties: {Fn::If: ...}` reports the missing
+    /// required property instead.
+    #[test]
+    fn graphql_api_ignores_unknown_properties_like_upstream() {
+        let out = run(
+            json!({"Resources": {"G": {"Type": "AWS::Serverless::GraphQLApi",
+            "Properties": {"SchemaInline": "type Query { a: String }",
+                "Auth": {"Type": "API_KEY"}, "SchemaInline2": "x"}}}}),
+        )
+        .unwrap();
+        assert_eq!(out["Resources"]["G"]["Type"], "AWS::AppSync::GraphQLApi");
+        let msg = invalid_document(run(json!({
+            "Conditions": {"C": {"Fn::Equals": ["a", "a"]}},
+            "Resources": {"G": {"Type": "AWS::Serverless::GraphQLApi", "Properties": {
+                "Fn::If": ["C", {"SchemaInline": "x"}, {"Ref": "AWS::NoValue"}]}}}})));
+        assert_eq!(msg, "Invalid Serverless Application Specification document. Number of errors found: 1. Resource with id [G] is invalid. Missing required property 'Auth'.");
+    }
 }

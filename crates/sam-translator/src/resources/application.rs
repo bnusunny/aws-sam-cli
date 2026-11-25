@@ -37,6 +37,7 @@ const PROPS: &[PropSpec] = &[
 
 pub static KIND: ResourceKind = ResourceKind {
     resource_type: RESOURCE_TYPE,
+    validate_setattr: true,
     properties: PROPS,
     translate,
     referable: &[],
