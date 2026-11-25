@@ -9,6 +9,9 @@
 //!     (env `PARITY_UNMASK=<name>,..|all` turns normalisations off; see `mask`)
 //! ```
 //!
+//! `make parity-builders` runs it with the pinned toolchains on `PATH` and `DOTNET_ROOT`
+//! (the dotnet 8 + 10 root defaults to `~/.local/opt/dotnet-multi`; see the Makefile).
+//!
 //! For every case both sides get a fresh copy of the workflow's `testdata` directory and their own
 //! artifacts/scratch/dependencies dirs. Compared: success vs error code (and the error message with
 //! the side's root replaced by `<ROOT>`), and the artifacts dir, dependencies dir and the testdata
