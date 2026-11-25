@@ -340,26 +340,90 @@ pub fn command_path(argv: &[OsString]) -> &'static CommandSpec {
 
 /// click's `Usage:` line for `c` (`sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]`).
 pub fn click_usage(c: &CommandSpec) -> String {
-    let mut usage = format!(
-        "Usage: {} [OPTIONS]",
-        std::iter::once("sam")
-            .chain(c.path.iter().copied())
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    let prog = std::iter::once("sam")
+        .chain(c.path.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut args = String::from("[OPTIONS]");
     if c.group {
-        usage += " COMMAND [ARGS]...";
+        args += " COMMAND [ARGS]...";
     }
     for a in c.arguments {
         let name = a.name.to_uppercase();
-        usage += &match (a.required, a.many) {
+        args += &match (a.required, a.many) {
             (true, false) => format!(" {name}"),
             (true, true) => format!(" {name}..."),
             (false, false) => format!(" [{name}]"),
             (false, true) => format!(" [{name}]..."),
         };
     }
-    usage
+    wrap_usage(&format!("Usage: {prog} "), &args)
+}
+
+/// click `HelpFormatter.write_usage` as samcli's formatter calls it: `textwrap` over the
+/// arguments at width `max(COLUMNS - 5, 60)` (80 columns without a terminal), where the
+/// first line's indent is the styled `Usage: <prog> ` prefix, whose 20 ANSI bytes count
+/// towards the width (they are stripped on output).
+fn wrap_usage(prefix: &str, args: &str) -> String {
+    const ANSI: usize = 20;
+    let cols = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|c| c.parse::<usize>().ok())
+        .unwrap_or(80);
+    let width = cols.saturating_sub(5).clamp(60, 140);
+    let indent_len = prefix.chars().count();
+    let mut chunks: Vec<String> = Vec::new();
+    for (i, w) in args.split(' ').enumerate() {
+        if i > 0 {
+            chunks.push(" ".into());
+        }
+        chunks.push(w.to_owned());
+    }
+    chunks.reverse();
+    let mut lines: Vec<String> = Vec::new();
+    while !chunks.is_empty() {
+        let (indent, indent_w) = if lines.is_empty() {
+            (prefix.to_owned(), indent_len + ANSI)
+        } else {
+            (" ".repeat(indent_len), indent_len)
+        };
+        let avail = width.saturating_sub(indent_w);
+        if !lines.is_empty() && chunks.last().is_some_and(|c| c.trim().is_empty()) {
+            chunks.pop();
+        }
+        let mut cur: Vec<String> = Vec::new();
+        let mut cur_len = 0;
+        while let Some(c) = chunks.last() {
+            let l = c.chars().count();
+            if cur_len + l > avail {
+                break;
+            }
+            cur_len += l;
+            cur.push(chunks.pop().expect("non-empty"));
+        }
+        if let Some(c) = chunks.last_mut() {
+            if c.chars().count() > avail {
+                // `_handle_long_word` (break_long_words=True).
+                let take = if avail < 1 {
+                    1
+                } else {
+                    avail.saturating_sub(cur_len)
+                };
+                let head: String = c.chars().take(take).collect();
+                *c = c.chars().skip(take).collect();
+                if !head.is_empty() {
+                    cur.push(head);
+                }
+            }
+        }
+        if cur.last().is_some_and(|c| c.trim().is_empty()) {
+            cur.pop();
+        }
+        if !cur.is_empty() {
+            lines.push(format!("{indent}{}", cur.concat()));
+        }
+    }
+    lines.join("\n")
 }
 
 /// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
