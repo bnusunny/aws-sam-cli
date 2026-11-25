@@ -6,7 +6,17 @@
 //!
 //! Upstream: `samtranslator/{translator,parser,model,plugins,intrinsics,policy_template_processor,swagger,open_api}`.
 
+pub mod deployment_preference;
 pub mod error;
+pub mod eventsources;
+pub mod intrinsics;
+pub mod model;
+pub mod plugins;
+pub mod policies;
+pub mod pyrepr;
+pub mod resources;
+pub mod translator;
+pub mod util;
 
 use sam_common::aws::{AwsContext, ManagedPolicyLoader, ServerlessRepo};
 use sam_template::Template;
@@ -66,15 +76,22 @@ pub enum TransformError {
 /// Upstream `samtranslator.translator.transform.transform(input_fragment,
 /// parameter_values, managed_policy_loader, feature_toggle, passthrough_metadata)`.
 ///
-/// This is the contract the conformance runner and `sam validate`/`build` call; the
-/// pipeline behind it is ported in phase 2.
+/// This is the contract the conformance runner and `sam validate`/`build` call.
 pub fn transform(
     input: Value,
     parameter_values: &Map<String, Value>,
     ctx: &TransformContext<'_>,
 ) -> Result<Value, TransformError> {
-    let _ = (input, parameter_values, ctx);
-    Err(TransformError::NotImplemented("SAM transform".into()))
+    match translator::translate(input, parameter_values, ctx) {
+        Ok(v) => Ok(v),
+        Err(error::Error::Document(d)) => Err(TransformError::InvalidDocument(d)),
+        Err(error::Error::Cause(c)) => {
+            Err(TransformError::InvalidDocument(InvalidDocument::new(vec![
+                c,
+            ])))
+        }
+        Err(error::Error::NotImplemented(m)) => Err(TransformError::NotImplemented(m)),
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

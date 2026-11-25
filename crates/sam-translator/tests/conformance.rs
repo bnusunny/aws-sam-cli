@@ -529,3 +529,59 @@ fn dump_deep_sort() {
         );
     }
 }
+
+/// Prints our output and the expected output for one case, both deep-sorted, for
+/// debugging (`CONFORMANCE_DUMP=<fixture>[:<partition>] cargo test -p sam-translator
+/// --test conformance dump_case -- --nocapture`).
+#[test]
+fn dump_case() {
+    let (Some(dir), Ok(spec)) = (upstream_dir(), std::env::var("CONFORMANCE_DUMP")) else {
+        return;
+    };
+    let (name, partition) = spec.split_once(':').unwrap_or((&spec, "aws"));
+    let (_, region) = TEST_PARTITIONS
+        .iter()
+        .find(|(p, _)| *p == partition)
+        .copied()
+        .unwrap();
+    let text = std::fs::read_to_string(dir.join("input").join(format!("{name}.yaml"))).unwrap();
+    let input = yaml::load(&text, LoadMode::Translator).unwrap();
+    let aws = StaticAwsContext::new(region);
+    let policies = FixtureManagedPolicies::for_partition(partition);
+    let sar = FixtureServerlessRepo::new();
+    let ctx = TransformContext {
+        aws: &aws,
+        managed_policies: &policies,
+        sar: &sar,
+        feature_toggle: &AllFeaturesOff,
+        passthrough_metadata: false,
+    };
+    let out = match transform(input, &params(), &ctx) {
+        Ok(v) => deep_sort_lists(&v),
+        Err(e) => Value::String(e.to_string()),
+    };
+    let sub = if partition == "aws" {
+        String::new()
+    } else {
+        format!("{partition}/")
+    };
+    let exp: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("output").join(format!("{sub}{name}.json"))).unwrap(),
+    )
+    .unwrap();
+    let opts = DumpOptions::indented(2);
+    let opts = DumpOptions {
+        sort_keys: true,
+        ..opts
+    };
+    std::fs::write(
+        std::env::var("DUMP_GOT").unwrap_or("got.json".into()),
+        pyjson::dumps(&out, &opts),
+    )
+    .unwrap();
+    std::fs::write(
+        std::env::var("DUMP_WANT").unwrap_or("want.json".into()),
+        pyjson::dumps(&deep_sort_lists(&exp), &opts),
+    )
+    .unwrap();
+}
