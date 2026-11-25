@@ -97,8 +97,29 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ));
     }
 
+    // SyncContext.__enter__: the previous `.aws-sam/sync.toml`; a changed dependency-layer
+    // setting cleans the build, cache and dependencies folders.
+    let state_path = Path::new(".aws-sam/sync.toml");
+    let mut state = match dsync::SyncState::read(state_path) {
+        Some(prev) => {
+            if prev.dependency_layer != dependency_layer {
+                for d in [BUILD_DIR, ".aws-sam/cache", ".aws-sam/deps"] {
+                    let _ = std::fs::remove_dir_all(d);
+                }
+            }
+            let mut st = prev;
+            st.dependency_layer = dependency_layer;
+            st
+        }
+        None => dsync::SyncState::new(dependency_layer),
+    };
+
     // InfraSyncExecutor.execute_infra_sync: build, package, (auto-skip), deploy.
-    build(inv, &template)?;
+    let built = build(inv, &template);
+    if built.is_err() {
+        let _ = state.write(state_path);
+    }
+    built?;
     console.echo("\nBuild Succeeded");
 
     let tmp = tempfile::Builder::new()
@@ -115,10 +136,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         region,
         &aws,
         cfn,
+        &mut state,
         &console,
     )
     .await;
     let _ = std::fs::remove_file(&tmp_path);
+    // SyncContext.__exit__.
+    let _ = state.write(state_path);
     result
 }
 
@@ -131,6 +155,7 @@ async fn infra_sync(
     region: Option<String>,
     aws: &common::Aws,
     cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
+    state: &mut dsync::SyncState,
     console: &sam_deploy::Console,
 ) -> CmdResult {
     let image_repositories = types::image_repositories(inv.get("image_repositories"))
@@ -192,9 +217,8 @@ async fn infra_sync(
         )
         .await,
     };
-    // shortcut: no `.aws-sam/sync.toml` state, so "days since the last infra sync" is
-    // always 0 (upstream's first run).
-    if inv.flag("skip_deploy_sync") {
+    let days = state.days_since_last_infra_sync();
+    if inv.flag("skip_deploy_sync") && days <= dsync::AUTO_INFRA_SYNC_DAYS {
         let built = Path::new(BUILD_DIR).join("template.yaml");
         match dsync::auto_skip_infra_sync(
             &clients,
@@ -223,9 +247,16 @@ async fn infra_sync(
             dsync::AutoSkip::InfraSync => {}
         }
     }
+    if days > dsync::AUTO_INFRA_SYNC_DAYS {
+        eprintln!(
+            "Infrastructure Sync hasn't been run in the last {} days, sam sync will be queuing up the stack deployment to minimize the drift in CloudFormation.",
+            dsync::AUTO_INFRA_SYNC_DAYS
+        );
+    }
     dsync::deploy_infra(&opts, &clients, console)
         .await
         .map_err(common::deploy_error)?;
+    state.update_infra_sync_time();
     Ok(())
 }
 
