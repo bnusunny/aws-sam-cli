@@ -61,8 +61,8 @@ fn build_command(c: &'static CommandSpec, name: &'static str) -> Command {
         });
     }
     if c.path.last() == Some(&"generate-event") {
-        // shortcut: the ~90 `<service> <event>` subcommands are data-driven (event-mapping.json)
-        // and land with the generate-event port; until then accept and pass them through.
+        // The `<service> <event>` subcommands are data-driven (event-mapping.json): clap
+        // passes the words through and `commands::local_generate_event` parses them as click.
         cmd = cmd.allow_external_subcommands(true);
     }
     for sub in c.subcommands {
@@ -340,6 +340,12 @@ pub fn command_path(argv: &[OsString]) -> &'static CommandSpec {
 
 /// click's `Usage:` line for `c` (`sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]`).
 pub fn click_usage(c: &CommandSpec) -> String {
+    if c.path == ["local", "generate-event"] {
+        // A dynamic click group under samcli's root formatter: the bold `Usage:` / program
+        // escapes count toward the wrap width, so click breaks the line early.
+        return "Usage: sam local generate-event [OPTIONS] COMMAND\n                                [ARGS]..."
+            .into();
+    }
     let mut usage = format!(
         "Usage: {} [OPTIONS]",
         std::iter::once("sam")

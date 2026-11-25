@@ -1,0 +1,22 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "aws-proxy",
+    "--body",
+    "hé<&>\"",
+    "--querystringparameters",
+    "{\"a\": 1.50, \"b\": \"é\", \"n\": [1, 2.0, null, true, 1e20]}",
+    "--stage",
+    "x&y",
+    "--method",
+    "POST",
+    "--path",
+    "/p",
+    "--account-id",
+    "999",
+    "--dns-suffix",
+    "example.com"
+  ]
+}

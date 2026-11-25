@@ -19,6 +19,7 @@ bollard.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
+md-5.workspace = true
 tar.workspace = true
 tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync", "net"] }
 # HTTP listener for start-api / start-lambda. Crate-local until the integrator hoists them

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "put",
+    "extra",
+    "a"
+  ]
+}

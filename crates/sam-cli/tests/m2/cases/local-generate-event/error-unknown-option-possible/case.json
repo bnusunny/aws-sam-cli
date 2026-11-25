@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "get-records",
+    "--partitio",
+    "x"
+  ]
+}

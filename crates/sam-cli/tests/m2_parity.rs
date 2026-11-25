@@ -25,7 +25,7 @@ fn flag_parity_with_upstream_1_174_1() {
         (report.longs_total, report.longs_present, report.longs_exact),
         (518, 518, 518)
     );
-    // Implemented commands with every flag (`commands::IMPLEMENTED`; r6 wave 1 ports six).
+    // Implemented commands with every flag (`commands::IMPLEMENTED`; r6 wave 1 ports six, r7 adds local generate-event).
     assert_eq!(report.commands_done, sam_cli::commands::IMPLEMENTED.len());
 }
 

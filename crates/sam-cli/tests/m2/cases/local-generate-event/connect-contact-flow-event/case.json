@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "connect",
+    "contact-flow-event"
+  ]
+}

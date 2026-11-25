@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam local generate-event apigateway authorizer [OPTIONS]\nTry 'sam local generate-event apigateway authorizer -h' for help.\n\nError: No such option: --restapiid Did you mean --restApiId?\n"
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudfront",
+    "access-request-in-response"
+  ]
+}

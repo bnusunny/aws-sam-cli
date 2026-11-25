@@ -84,7 +84,8 @@ impl Case {
 }
 
 /// Every case, sorted by id. The command is the case's parent directory name with `-` as
-/// the separator (`local-invoke` -> `local invoke`).
+/// the separator (`local-invoke` -> `local invoke`, `local-generate-event` ->
+/// `local generate-event`).
 pub fn cases() -> Vec<Case> {
     let mut out = Vec::new();
     let Ok(groups) = std::fs::read_dir(cases_dir()) else {
@@ -104,7 +105,7 @@ pub fn cases() -> Vec<Case> {
                 .unwrap_or_else(|e| panic!("{}: {e}", spec_path.display()));
             out.push(Case {
                 id: format!("{gname}/{}", c.file_name().to_string_lossy()),
-                command: gname.replace('-', " "),
+                command: command_of(&gname),
                 dir: c.path(),
                 spec,
             });
@@ -112,6 +113,15 @@ pub fn cases() -> Vec<Case> {
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
+}
+
+/// The command a case directory names: the leaf whose path joined by `-` is `dir`
+/// (`local-generate-event` -> `local generate-event`).
+fn command_of(dir: &str) -> String {
+    sam_cli::spec::leaves()
+        .find(|l| l.path.join("-") == dir)
+        .map(|l| l.path.join(" "))
+        .unwrap_or_else(|| dir.replace('-', " "))
 }
 
 /// Which `sam` runs.

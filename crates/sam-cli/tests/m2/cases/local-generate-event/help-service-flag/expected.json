@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "Usage: sam local generate-event alexa-skills-kit [OPTIONS] COMMAND\n                                                 [ARGS]...\n\nOptions:\n  -h, --help  Show this message and exit.\n\nCommands:\n  end-session        Generates an Amazon Alexa End Session Event\n  intent-answer      Generates an Amazon Alexa Intent Answer Event\n  intent-getnewfact  Generates an Amazon Alexa Intent GetNewFact Event\n  intent-mycoloris   Generates an Amazon Alexa Intent MyColorIs Event\n  intent-recipe      Generates an Amazon Alexa Intent Recipe Event\n  start-session      Generates an Amazon Alexa Start Session Event\n",
+  "stderr": ""
+}

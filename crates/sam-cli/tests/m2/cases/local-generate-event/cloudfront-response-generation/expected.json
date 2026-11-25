@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"cf\": {\n        \"config\": {\n          \"distributionId\": \"EXAMPLE\"\n        },\n        \"request\": {\n          \"uri\": \"/test\",\n          \"method\": \"GET\",\n          \"clientIp\": \"2001:cdba::3257:9652\",\n          \"headers\": {\n            \"host\": [\n              {\n                \"key\": \"Host\",\n                \"value\": \"d123.cf.net\"\n              }\n            ]\n          }\n        }\n      }\n    }\n  ]\n}\n",
+  "stderr": ""
+}

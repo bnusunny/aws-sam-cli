@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "lex-v2",
+    "banking-bot"
+  ]
+}

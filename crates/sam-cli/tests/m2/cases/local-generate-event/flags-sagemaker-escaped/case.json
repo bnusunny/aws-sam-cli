@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sagemaker",
+    "ground-truth-annotation-consolidation",
+    "--account-id",
+    "a&b<c>",
+    "--labeling-job-name",
+    "job"
+  ]
+}

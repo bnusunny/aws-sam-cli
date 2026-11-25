@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"version\": \"2018-10-16\",\n  \"labelingJobArn\": \"arn:aws:sagemaker:us-east-1:123456789012:labeling-job/example-job\",\n  \"dataObject\": {\n    \"source-ref\": \"s3://sagemakerexample/object_to_annotate.jpg\"\n  }\n}\n",
+  "stderr": ""
+}

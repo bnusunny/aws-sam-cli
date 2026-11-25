@@ -1,0 +1,14 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sqs",
+    "receive-message",
+    "--body",
+    "Héllo 😀",
+    "--region",
+    "eu-west-1",
+    "--queue-name",
+    "Q"
+  ]
+}

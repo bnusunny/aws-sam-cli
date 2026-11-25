@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "config",
+    "oversized-item-change-notification"
+  ]
+}

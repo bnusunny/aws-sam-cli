@@ -5,6 +5,7 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
+mod local_generate_event;
 mod local_invoke;
 mod package;
 mod validate;
@@ -23,6 +24,7 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["package"],
     &["deploy"],
     &["delete"],
+    &["local", "generate-event"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -69,6 +71,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
+        ["local", "generate-event"] => local_generate_event::run(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")

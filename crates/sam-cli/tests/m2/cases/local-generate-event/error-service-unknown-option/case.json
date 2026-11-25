@@ -1,0 +1,9 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "--bogus",
+    "put"
+  ]
+}
