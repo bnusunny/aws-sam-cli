@@ -24,6 +24,8 @@ tempfile.workspace = true
 # SDK-backed implementations of the sam-common traits (sam_deploy::sdk); tests never
 # build a real client.
 aws-config.workspace = true
+# CredentialsError, to word "no credentials" as botocore does (already in the SDK's tree).
+aws-credential-types.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-ecr.workspace = true

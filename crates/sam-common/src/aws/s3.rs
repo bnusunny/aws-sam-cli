@@ -48,7 +48,7 @@ pub struct PutObjectOutput {
 
 /// The S3 operations upstream calls.
 pub trait S3Api: Send + Sync {
-    /// `HeadObject`; any error means "not there" to the uploader.
+    /// `HeadObject`; a service error means "not there" to the uploader.
     fn head_object<'a>(
         &'a self,
         bucket: &'a str,

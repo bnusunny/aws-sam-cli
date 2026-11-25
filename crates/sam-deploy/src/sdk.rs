@@ -20,22 +20,96 @@ use sam_common::aws::ecr::{AuthorizationData, EcrApi, ImageFailure};
 use sam_common::aws::s3::{s3_endpoint_url, BoxFuture, PutObjectOutput, PutObjectRequest, S3Api};
 use sam_common::aws::AwsError;
 
-/// SDK error -> `AwsError::Service { code, message }` (code `Unknown` when the service
-/// sent none). Every SDK crate re-exports the same `SdkError`.
-fn service_error<E, R>(e: SdkError<E, R>) -> AwsError
+use aws_credential_types::provider::error::CredentialsError;
+
+/// `.map_err(sdk_error(url))`: see [`map_sdk_error`].
+fn sdk_error<E, R>(url: &str) -> impl FnOnce(SdkError<E, R>) -> AwsError + '_
 where
     E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
     R: std::fmt::Debug + Send + Sync + 'static,
 {
-    let code = e
-        .code()
-        .map(str::to_string)
-        .unwrap_or_else(|| "Unknown".into());
-    let message = e
-        .message()
-        .map(str::to_string)
-        .unwrap_or_else(|| aws_sdk_s3::error::DisplayErrorContext(&e).to_string());
-    AwsError::Service { code, message }
+    move |e| map_sdk_error(e, url)
+}
+
+/// SDK error -> `AwsError`, worded as botocore words the same failure. A service
+/// response is `Service { code, message }` (botocore `ClientError`; code `Unknown` when
+/// the service sent none). Anything else is `Client(<botocore message>)`:
+/// no credentials -> `NoCredentialsError`, a refused/unreachable connection ->
+/// `EndpointConnectionError`, timeouts -> `ConnectTimeoutError` / `ReadTimeoutError`,
+/// with `url` as the request URL botocore would print. Every SDK crate re-exports the
+/// same `SdkError`.
+fn map_sdk_error<E, R>(e: SdkError<E, R>, url: &str) -> AwsError
+where
+    E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
+    R: std::fmt::Debug + Send + Sync + 'static,
+{
+    let context = || aws_sdk_s3::error::DisplayErrorContext(&e).to_string();
+    match &e {
+        SdkError::ServiceError(_) => AwsError::Service {
+            code: e.code().unwrap_or("Unknown").to_string(),
+            message: e.message().map(str::to_string).unwrap_or_else(context),
+        },
+        SdkError::DispatchFailure(d) => {
+            if let Some(c) = d.as_connector_error() {
+                if credentials_not_loaded(c) {
+                    return AwsError::Client("Unable to locate credentials".into());
+                }
+                if c.is_timeout() {
+                    return AwsError::Client(format!("Connect timeout on endpoint URL: \"{url}\""));
+                }
+                if c.is_io() {
+                    return AwsError::Client(format!(
+                        "Could not connect to the endpoint URL: \"{url}\""
+                    ));
+                }
+            }
+            AwsError::Client(context())
+        }
+        SdkError::TimeoutError(_) => {
+            AwsError::Client(format!("Read timeout on endpoint URL: \"{url}\""))
+        }
+        _ => AwsError::Client(context()),
+    }
+}
+
+/// The default chain found no credentials (botocore: `Unable to locate credentials`).
+fn credentials_not_loaded(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(err) = cur {
+        if matches!(
+            err.downcast_ref::<CredentialsError>(),
+            Some(CredentialsError::CredentialsNotLoaded(_))
+        ) {
+            return true;
+        }
+        cur = err.source();
+    }
+    false
+}
+
+/// `botocore.utils.percent_encode(s, safe="/~")`: RFC 3986 unreserved bytes and `/`
+/// stay, every other UTF-8 byte becomes `%XX`.
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// `<scheme>://<host>/` of a regional service endpoint, as botocore builds request URLs
+/// for query/JSON protocols (`POST /`).
+fn service_url(prefix: &str, region: Option<&str>) -> String {
+    let region = region.unwrap_or("us-east-1");
+    let suffix = if region.starts_with("cn-") {
+        "amazonaws.com.cn"
+    } else {
+        "amazonaws.com"
+    };
+    format!("https://{prefix}.{region}.{suffix}/")
 }
 
 /// Load the shared SDK config the way the CLI resolves `--region` / `--profile`
@@ -57,6 +131,7 @@ pub async fn load_config(region: Option<String>, profile: Option<String>) -> aws
 pub struct SdkS3 {
     client: s3::Client,
     endpoint: String,
+    region: String,
 }
 
 impl SdkS3 {
@@ -64,6 +139,24 @@ impl SdkS3 {
         SdkS3 {
             client,
             endpoint: s3_endpoint_url(region),
+            region: region.to_string(),
+        }
+    }
+
+    /// The virtual-hosted object URL botocore requests (and prints in
+    /// `EndpointConnectionError`); us-east-1 uses the legacy global host, the key is
+    /// percent-encoded with `/` and `~` kept (checked against botocore, offline).
+    // shortcut: botocore switches to path style for bucket names that are not valid DNS
+    // labels; only error text uses this URL.
+    fn object_url(&self, bucket: &str, key: &str) -> String {
+        let key = percent_encode(key);
+        match self.region.as_str() {
+            "us-east-1" => format!("https://{bucket}.s3.amazonaws.com/{key}"),
+            r => {
+                let host = s3_endpoint_url(r);
+                let host = host.trim_start_matches("https://");
+                format!("https://{bucket}.{host}/{key}")
+            }
         }
     }
 
@@ -90,7 +183,7 @@ impl S3Api for SdkS3 {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.object_url(bucket, key)))
         })
     }
 
@@ -102,6 +195,7 @@ impl S3Api for SdkS3 {
             let metadata = request
                 .metadata
                 .map(|m| m.into_iter().collect::<HashMap<String, String>>());
+            let url = self.object_url(&request.bucket, &request.key);
             let out = self
                 .client
                 .put_object()
@@ -115,7 +209,7 @@ impl S3Api for SdkS3 {
                 .set_metadata(metadata)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&url))?;
             Ok(PutObjectOutput {
                 version_id: out.version_id,
             })
@@ -135,7 +229,7 @@ impl S3Api for SdkS3 {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.object_url(bucket, key)))
         })
     }
 
@@ -152,7 +246,11 @@ impl S3Api for SdkS3 {
                 .prefix(prefix)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&format!(
+                    "{}?list-type=2&prefix={}&encoding-type=url",
+                    self.object_url(bucket, ""),
+                    percent_encode(prefix).replace('/', "%2F")
+                )))?;
             Ok(out
                 .contents
                 .unwrap_or_default()
@@ -175,7 +273,10 @@ impl S3Api for SdkS3 {
                 .key(key)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&format!(
+                    "{}?tagging",
+                    self.object_url(bucket, key)
+                )))?;
             Ok(out.version_id)
         })
     }
@@ -190,11 +291,16 @@ impl S3Api for SdkS3 {
 
 pub struct SdkCloudFormation {
     client: cfn::Client,
+    endpoint: String,
 }
 
 impl SdkCloudFormation {
     pub fn new(client: cfn::Client) -> Self {
-        SdkCloudFormation { client }
+        let endpoint = service_url(
+            "cloudformation",
+            client.config().region().map(|r| r.as_ref()),
+        );
+        SdkCloudFormation { client, endpoint }
     }
 
     pub fn from_config(config: &aws_config::SdkConfig) -> Self {
@@ -257,7 +363,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .stack_name(stack_name)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(out
                 .stacks
                 .unwrap_or_default()
@@ -278,7 +384,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .stack_name(stack_name)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(out
                 .parameters
                 .unwrap_or_default()
@@ -332,7 +438,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .set_deployment_config(deployment_config(input.deployment_config))
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(CreateChangeSetOutput {
                 id: out.id.unwrap_or_default(),
                 stack_id: out.stack_id.unwrap_or_default(),
@@ -355,7 +461,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .set_next_token(next_token.map(str::to_string))
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(ChangeSetDescription {
                 status: out
                     .status
@@ -393,7 +499,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.endpoint))
         })
     }
 
@@ -410,7 +516,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .set_next_token(next_token.map(str::to_string))
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(StackEventsPage {
                 stack_events: out
                     .stack_events
@@ -447,7 +553,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.endpoint))
         })
     }
 
@@ -459,7 +565,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.endpoint))
         })
     }
 
@@ -478,7 +584,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .set_change_set_name(change_set_name.map(str::to_string))
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(out.template_body.unwrap_or_default())
         })
     }
@@ -494,7 +600,7 @@ impl CloudFormationApi for SdkCloudFormation {
                 .stack_name(stack_name)
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(out
                 .summaries
                 .unwrap_or_default()
@@ -512,11 +618,13 @@ impl CloudFormationApi for SdkCloudFormation {
 
 pub struct SdkEcr {
     client: ecr::Client,
+    endpoint: String,
 }
 
 impl SdkEcr {
     pub fn new(client: ecr::Client) -> Self {
-        SdkEcr { client }
+        let endpoint = service_url("api.ecr", client.config().region().map(|r| r.as_ref()));
+        SdkEcr { client, endpoint }
     }
 
     pub fn from_config(config: &aws_config::SdkConfig) -> Self {
@@ -532,7 +640,7 @@ impl EcrApi for SdkEcr {
                 .get_authorization_token()
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             let d = out
                 .authorization_data
                 .unwrap_or_default()
@@ -566,7 +674,7 @@ impl EcrApi for SdkEcr {
                 )
                 .send()
                 .await
-                .map_err(service_error)?;
+                .map_err(sdk_error(&self.endpoint))?;
             Ok(out
                 .failures
                 .unwrap_or_default()
@@ -591,7 +699,7 @@ impl EcrApi for SdkEcr {
                 .send()
                 .await
                 .map(|_| ())
-                .map_err(service_error)
+                .map_err(sdk_error(&self.endpoint))
         })
     }
 }
@@ -718,6 +826,107 @@ mod tests {
         let e = &page.stack_events[0];
         assert_eq!(e.timestamp_micros, 1_700_000_000_123_456);
         assert_eq!(e.resource_status, "CREATE_COMPLETE");
+    }
+
+    /// A credentials chain that found nothing, like the default chain on a machine
+    /// without credentials.
+    #[derive(Debug)]
+    struct NoCredentials;
+
+    impl s3::config::ProvideCredentials for NoCredentials {
+        fn provide_credentials<'a>(
+            &'a self,
+        ) -> aws_credential_types::provider::future::ProvideCredentials<'a>
+        where
+            Self: 'a,
+        {
+            aws_credential_types::provider::future::ProvideCredentials::ready(Err(
+                CredentialsError::not_loaded("no provider found credentials"),
+            ))
+        }
+    }
+
+    /// A real SDK client whose endpoint is a closed local port (never AWS): requests
+    /// fail in dispatch, before or at the connection.
+    fn offline_s3(credentials: Option<s3::config::Credentials>) -> SdkS3 {
+        let mut b = s3::Config::builder()
+            .behavior_version(aws_config::BehaviorVersion::latest())
+            .region(s3::config::Region::new("eu-west-1"))
+            .endpoint_url("http://127.0.0.1:9");
+        b = match credentials {
+            Some(c) => b.credentials_provider(c),
+            None => b.credentials_provider(NoCredentials),
+        };
+        SdkS3::new(s3::Client::from_conf(b.build()), "eu-west-1")
+    }
+
+    // F9: botocore's NoCredentialsError / EndpointConnectionError text, not
+    // `An error occurred (Unknown) ...`.
+    #[tokio::test]
+    async fn non_service_errors_use_botocore_messages() {
+        let e = offline_s3(None).head_object("b", "k").await.unwrap_err();
+        assert_eq!(e, AwsError::Client("Unable to locate credentials".into()));
+        // Expected text: botocore 1.x under `unshare -rn` (analysis/fix-r3-deploy.md).
+        let creds = s3::config::Credentials::new("testing", "testing", None, None, "test");
+        let api = offline_s3(Some(creds));
+        let e = api
+            .head_object("sam-rs-bucket", "k/x y+é.zip")
+            .await
+            .unwrap_err();
+        let want = "Could not connect to the endpoint URL: \"https://sam-rs-bucket.s3.eu-west-1.amazonaws.com/k/x%20y%2B%C3%A9.zip\"";
+        assert_eq!(e, AwsError::Client(want.into()));
+        assert_eq!(crate::error::client_error("HeadObject", &e), want);
+        let e = api
+            .list_objects_v2("sam-rs-bucket", "p/")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "Could not connect to the endpoint URL: \"https://sam-rs-bucket.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=p%2F&encoding-type=url\""
+        );
+        let us = SdkS3::new(api.client.clone(), "us-east-1");
+        assert_eq!(
+            us.object_url("sam-rs-bucket", "k/x y+é.zip"),
+            "https://sam-rs-bucket.s3.amazonaws.com/k/x%20y%2B%C3%A9.zip"
+        );
+        assert_eq!(
+            service_url("cloudformation", Some("eu-west-1")),
+            "https://cloudformation.eu-west-1.amazonaws.com/"
+        );
+        assert_eq!(
+            service_url("api.ecr", None),
+            "https://api.ecr.us-east-1.amazonaws.com/"
+        );
+    }
+
+    // F9: only a service error (ClientError) means "absent"; a credentials failure
+    // surfaces at HeadObject instead of being retried as a PutObject.
+    #[tokio::test]
+    async fn file_exists_propagates_non_service_errors() {
+        let up = crate::uploaders::S3Uploader::new(
+            std::sync::Arc::new(offline_s3(None)),
+            Some("b".into()),
+            None,
+            crate::Console::capture([]),
+        );
+        let e = up.file_exists("k").await.unwrap_err();
+        assert_eq!(e.to_string(), "Unable to locate credentials");
+
+        let missing = mock!(s3::Client::head_object).then_error(|| {
+            s3::operation::head_object::HeadObjectError::NotFound(
+                s3::types::error::NotFound::builder().build(),
+            )
+        });
+        let up = crate::uploaders::S3Uploader::new(
+            std::sync::Arc::new(SdkS3::new(
+                mock_client!(aws_sdk_s3, [&missing]),
+                "us-east-1",
+            )),
+            Some("b".into()),
+            None,
+            crate::Console::capture([]),
+        );
+        assert!(!up.file_exists("k").await.unwrap());
     }
 
     #[tokio::test]

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use sam_common::aws::ecr::EcrApi;
 use sam_common::aws::s3::{BoxFuture, PutObjectRequest, S3Api};
+use sam_common::aws::AwsError;
 
 use crate::archive;
 use crate::console::Console;
@@ -162,10 +163,16 @@ impl S3Uploader {
         Ok(())
     }
 
-    /// `file_exists`: `HeadObject` succeeded. Any client error is "no".
+    /// `file_exists`: `HeadObject` succeeded. A service error (botocore `ClientError`:
+    /// 404, 403, ...) is "no"; anything else (no credentials, no connection) propagates
+    /// from here, as upstream's does.
     pub async fn file_exists(&self, remote_path: &str) -> Result<bool> {
         let bucket = self.bucket()?.to_string();
-        Ok(self.s3.head_object(&bucket, remote_path).await.is_ok())
+        match self.s3.head_object(&bucket, remote_path).await {
+            Ok(()) => Ok(true),
+            Err(AwsError::Service { .. }) => Ok(false),
+            Err(e) => Err(DeployError::Aws(client_error("HeadObject", &e))),
+        }
     }
 
     pub fn make_url(&self, obj_path: &str) -> Result<String> {

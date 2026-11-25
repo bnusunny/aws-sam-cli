@@ -35,6 +35,10 @@ pub enum AwsError {
     /// A service returned an error (botocore `ClientError`).
     #[error("{code}: {message}")]
     Service { code: String, message: String },
+    /// The call failed without a service response (botocore's non-`ClientError`
+    /// exceptions: no credentials, connection, timeout), with botocore's message.
+    #[error("{0}")]
+    Client(String),
 }
 
 /// Where the code "runs": the region (and so partition) and the account.
