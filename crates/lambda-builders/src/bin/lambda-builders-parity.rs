@@ -5,8 +5,12 @@
 //!
 //! ```text
 //! cargo run -p lambda-builders --bin lambda-builders-parity -- \
-//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep]
+//!     --upstream <aws-lambda-builders checkout> [--python-builder <path>] [--only <case-substring>] [--keep] [--py-vs-py] [--exact (--only is a comma list of case names)]
+//!     (env `PARITY_UNMASK=<name>,..|all` turns normalisations off; see `mask`)
 //! ```
+//!
+//! `make parity-builders` runs it with the pinned toolchains on `PATH` and `DOTNET_ROOT`
+//! (the dotnet 8 + 10 root defaults to `~/.local/opt/dotnet-multi`; see the Makefile).
 //!
 //! For every case both sides get a fresh copy of the workflow's `testdata` directory and their own
 //! artifacts/scratch/dependencies dirs. Compared: success vs error code (and the error message with
@@ -18,6 +22,10 @@
 //! names (plus, in an ELF file that embeds one, its build-id, and its hash in a wheel `RECORD`). The Python process's exit code is compared
 //! with the one the Rust binary would exit with. Scratch is not compared (downloads, tarballs).
 //! The dependencies dir is not pre-created.
+//! Also normalised: Gradle's "BUILD FAILED in <time>". Zip/jar files are compared with their
+//! timestamps zeroed (DOS times, timestamp extra fields), all other bytes as is; a case line says
+//! when an archive was equal only that way. Java and .NET cases build both sides at the same path,
+//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised.
 //! A workflow MATCHES when all of its cases match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +38,9 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Value};
 
 use lambda_builders::utils::{copytree, listdir_os, which};
+
+#[path = "parity/builders_c.rs"]
+mod builders_c;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Deps {
@@ -66,6 +77,14 @@ struct Case {
     env: Vec<(&'static str, &'static str)>,
     /// prepare the testdata copy before building
     setup: Option<fn(&Path)>,
+    /// `executable_search_paths`, relative to the testdata copy
+    search_paths: Vec<String>,
+    /// `mode` (`debug` / `release`)
+    mode: Option<&'static str>,
+    /// build both sides at the same path, one after the other (see [`run_case`])
+    same_root: bool,
+    /// the upstream testdata project this case counts towards (default: derived from the manifest)
+    project: Option<String>,
 }
 
 impl Case {
@@ -96,6 +115,10 @@ impl Case {
             options: None,
             env: vec![],
             setup: None,
+            search_paths: vec![],
+            mode: None,
+            same_root: false,
+            project: None,
         }
     }
     fn src(mut self, source: &str, manifest: &str) -> Self {
@@ -133,6 +156,10 @@ impl Case {
     }
     fn options(mut self, o: Value) -> Self {
         self.options = Some(o);
+        self
+    }
+    fn mode(mut self, m: &'static str) -> Self {
+        self.mode = Some(m);
         self
     }
 }
@@ -323,6 +350,305 @@ fn cases() -> Vec<Case> {
         },
     ]);
     v.extend(extra_cases());
+    v.extend(builders_a_cases());
+    v.extend(java_dotnet_cases());
+    v.extend(builders_c::cases());
+    v.extend(missing_tool_cases());
+    v
+}
+
+/// Review r4: each r4 workflow with its tool missing (`PATH` holds no tools; the Python reference
+/// is started by absolute path, its interpreter by its absolute shebang). Both sides must fail
+/// with the same error code and text; these are expected errors.
+fn missing_tool_cases() -> Vec<Case> {
+    const NO_TOOLS: (&str, &str) = ("PATH", "/nonexistent-review-r4-bin");
+    let c = |wf, name: &str, td, lang, dm, rt, src: &str, manifest: &str| {
+        let mut c = Case::new(wf, name, td, lang, dm, rt).src(src, manifest);
+        c.env = vec![NO_TOOLS];
+        c
+    };
+    let gradle = "single-build/java21/with-deps";
+    let maven = "single-build/java21/no-deps";
+    vec![
+        c(
+            "RubyBundlerBuilder",
+            "missing-tool",
+            "ruby_bundler/testdata",
+            "ruby",
+            "bundler",
+            RUBY_RT,
+            "no-deps",
+            "no-deps/Gemfile",
+        ),
+        c(
+            "NodejsNpmEsbuildBuilder",
+            "missing-tool",
+            "nodejs_npm_esbuild/testdata",
+            "nodejs",
+            "npm-esbuild",
+            NODE_RT,
+            "no-deps-esbuild",
+            "no-deps-esbuild/package.json",
+        )
+        .options(json!({"entry_points": ["included.js"]})),
+        c(
+            "PythonUvBuilder",
+            "missing-tool",
+            "python_uv/testdata",
+            "python",
+            "uv",
+            PIP_RT,
+            "",
+            "requirements-simple.txt",
+        ),
+        c(
+            "JavaGradleWorkflow",
+            "missing-tool",
+            "java_gradle/testdata",
+            "java",
+            "gradle",
+            "java21",
+            gradle,
+            &format!("{gradle}/build.gradle"),
+        ),
+        c(
+            "JavaMavenWorkflow",
+            "missing-tool",
+            "java_maven/testdata",
+            "java",
+            "maven",
+            "java21",
+            maven,
+            &format!("{maven}/pom.xml"),
+        ),
+        c(
+            "DotnetCliPackageBuilder",
+            "missing-tool",
+            "dotnet_clipackage/testdata",
+            "dotnet",
+            "cli-package",
+            "dotnet8",
+            "WithDefaultsFile8",
+            "WithDefaultsFile8/aws-lambda-tools-defaults.json",
+        ),
+        c(
+            "GoModulesBuilder",
+            "missing-tool",
+            "go_modules/testdata",
+            "go",
+            "modules",
+            "go1.x",
+            "no-deps",
+            "no-deps/go.mod",
+        )
+        .options(json!({"artifact_executable_name": "no-deps-main"})),
+        c(
+            "RustCargoLambdaBuilder",
+            "missing-tool",
+            "rust_cargo/testdata",
+            "rust",
+            "cargo",
+            "provided",
+            "hello",
+            "hello/Cargo.toml",
+        ),
+        c(
+            "CustomMakeBuilder",
+            "missing-tool",
+            "custom_make/testdata",
+            "provided",
+            "",
+            "provided",
+            "makefile-root",
+            "makefile-root/Makefile",
+        )
+        .options(json!({"build_logical_id": "HelloWorldFunction"})),
+    ]
+}
+
+const JAVA_RUNTIMES: &[&str] = &["java8", "java11", "java17", "java21"];
+
+/// `java_gradle`, `java_maven` and `dotnet_clipackage`: every upstream testdata project, with the
+/// parameters upstream's integration tests build them with (`test_java_gradle.py`,
+/// `test_java_maven.py`, `test_dotnet.py`). These run both sides at the same path, one after the
+/// other: Gradle keys its build dir on the project's absolute path, and .NET embeds the source path
+/// in the PE/PDB ids it derives (deterministic builds), so two different roots could never produce
+/// equal bytes even when both tools behave identically.
+fn java_dotnet_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let case = |wf: &'static str,
+                td: &'static str,
+                lang,
+                dm,
+                rt,
+                name: String,
+                project: String,
+                source: String,
+                manifest: &str| {
+        let mut c =
+            Case::new(wf, &name, td, lang, dm, rt).src(&source, &format!("{source}/{manifest}"));
+        c.same_root = true;
+        c.project = Some(format!("{td}/{project}"));
+        c
+    };
+    for &rt in JAVA_RUNTIMES {
+        let gradle = |name: &str, kind: &str, project: &str, sub: &str| {
+            let project = format!("{kind}/{rt}/{project}");
+            let source = if sub.is_empty() {
+                project.clone()
+            } else {
+                format!("{project}/{sub}")
+            };
+            case(
+                "JavaGradleWorkflow",
+                "java_gradle/testdata",
+                "java",
+                "gradle",
+                rt,
+                format!("gradle-{rt}-{name}"),
+                project,
+                source,
+                "build.gradle",
+            )
+        };
+        // the layer is published to mavenLocal and consumed (compileOnly) by with-layer-deps
+        let mut layer = gradle("layer+layer", "single-build", "layer", "");
+        layer.layer = true;
+        let mut gradlew = gradle(
+            "with-deps-gradlew+search-path",
+            "single-build",
+            "with-deps-gradlew",
+            "",
+        );
+        gradlew.search_paths = vec![gradlew.source.clone()];
+        // The wrappers pin Gradle 5.1.1 (java8) and 7.4 (java11/17), which cannot run on a newer
+        // JDK than 11 / 17; give both tools the JDK the pinned Gradle supports.
+        if let Some(home) = match rt {
+            "java8" => Some("/usr/lib/jvm/java-11"),
+            "java11" | "java17" => Some("/usr/lib/jvm/java-17"),
+            _ => None,
+        } {
+            gradlew.env = vec![("JAVA_HOME", home)];
+        }
+        v.extend([
+            gradle("with-deps", "single-build", "with-deps", ""),
+            gradle("with-resources", "single-build", "with-resources", ""),
+            gradle("with-test-deps", "single-build", "with-test-deps", ""),
+            gradle("with-deps-broken", "single-build", "with-deps-broken", ""),
+            gradle("with-deps+deps-dir", "single-build", "with-deps", "").deps(Deps::Download),
+            gradle(
+                "with-deps+deps-dir-no-combine",
+                "single-build",
+                "with-deps",
+                "",
+            )
+            .deps(Deps::Download)
+            .no_combine(),
+            gradlew,
+            layer,
+            gradle("with-layer-deps", "single-build", "with-layer-deps", ""),
+            gradle(
+                "multi-with-deps-lambda1",
+                "multi-build",
+                "with-deps",
+                "lambda1",
+            ),
+            gradle(
+                "multi-with-deps-lambda2",
+                "multi-build",
+                "with-deps",
+                "lambda2",
+            ),
+            gradle(
+                "multi-inter-module-lambda1",
+                "multi-build",
+                "with-deps-inter-module",
+                "lambda1",
+            ),
+            gradle(
+                "multi-inter-module-lambda1+deps-dir",
+                "multi-build",
+                "with-deps-inter-module",
+                "lambda1",
+            )
+            .deps(Deps::Download),
+        ]);
+        let maven = |name: &str, project: &str| {
+            let project = format!("single-build/{rt}/{project}");
+            case(
+                "JavaMavenWorkflow",
+                "java_maven/testdata",
+                "java",
+                "maven",
+                rt,
+                format!("maven-{rt}-{name}"),
+                project.clone(),
+                project,
+                "pom.xml",
+            )
+        };
+        let mut mlayer = maven("layer+layer", "layer");
+        mlayer.layer = true;
+        v.extend([
+            maven("no-deps", "no-deps"),
+            maven("with-deps", "with-deps"),
+            maven("with-deps-broken", "with-deps-broken"),
+            maven("with-deps+deps-dir", "with-deps").deps(Deps::Download),
+            maven("with-deps+deps-dir-no-combine", "with-deps")
+                .deps(Deps::Download)
+                .no_combine(),
+            mlayer,
+            maven("with-layer-deps", "with-layer-deps"),
+        ]);
+    }
+    let dotnet = |name: String, project: String, rt: &'static str| {
+        case(
+            "DotnetCliPackageBuilder",
+            "dotnet_clipackage/testdata",
+            "dotnet",
+            "cli-package",
+            rt,
+            name,
+            project.clone(),
+            project,
+            "aws-lambda-tools-defaults.json",
+        )
+    };
+    for (n, rt) in [("6", "dotnet6"), ("8", "dotnet8"), ("10", "dotnet10")] {
+        v.push(dotnet(
+            format!("dotnet-WithDefaultsFile{n}"),
+            format!("WithDefaultsFile{n}"),
+            rt,
+        ));
+        v.push(
+            dotnet(
+                format!("dotnet-WithDefaultsFile{n}+arm64"),
+                format!("WithDefaultsFile{n}"),
+                rt,
+            )
+            .arch("arm64"),
+        );
+        v.push(dotnet(
+            format!("dotnet-CustomRuntime{n}"),
+            format!("CustomRuntime{n}"),
+            rt,
+        ));
+    }
+    let mut debug = dotnet(
+        "dotnet-WithDefaultsFile8+mode-debug".into(),
+        "WithDefaultsFile8".into(),
+        "dotnet8",
+    );
+    debug.mode = Some("debug");
+    v.push(debug);
+    v.push(
+        dotnet(
+            "dotnet-WithDefaultsFile8+options".into(),
+            "WithDefaultsFile8".into(),
+            "dotnet8",
+        )
+        .options(json!({"--framework": "net8.0", "ignored-option": "x"})),
+    );
     v
 }
 
@@ -386,6 +712,472 @@ fn extra_cases() -> Vec<Case> {
     ]
 }
 
+const RUBY_RT: &str = "ruby3.2";
+
+fn npm_install(dir: &Path, args: &[&str]) {
+    let st = Command::new("npm")
+        .args(["install", "--silent", "--no-audit", "--no-fund"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("npm install");
+    assert!(st.success(), "npm install in {} failed", dir.display());
+}
+
+/// `NodejsNpmWorkflow.prepare_shared_project` at the monorepo root: `npm install --install-links`.
+fn esbuild_shared_install(root: &Path) {
+    npm_install(&root.join("workspaces-monorepo"), &["--install-links"]);
+}
+
+/// A source dir holding `pyproject-numpy.toml` as its `pyproject.toml`.
+fn uv_numpy_project(root: &Path) {
+    let d = root.join("numpy-project");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["main.py", "__init__.py"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    fs::copy(root.join("pyproject-numpy.toml"), d.join("pyproject.toml")).expect("copy");
+}
+
+fn uv_drop_workspace_lock(root: &Path) {
+    fs::remove_file(root.join("workspace/uv.lock")).expect("rm uv.lock");
+}
+
+/// A locked uv project beside requirements files that would fail the build if chosen.
+fn uv_detect_project(root: &Path) {
+    let d = root.join("detect");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["pyproject.toml", "uv.lock"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    for f in ["requirements.txt", "requirements-dev.txt"] {
+        fs::write(
+            d.join(f),
+            "this-package-does-not-exist-lambda-builders==1.0\n",
+        )
+        .expect("write");
+    }
+}
+
+fn uv_require_hashes_project(root: &Path) {
+    let d = root.join("hashes");
+    fs::create_dir_all(&d).expect("mkdir");
+    fs::copy(root.join("uv.lock"), d.join("uv.lock")).expect("copy");
+    let text = fs::read_to_string(root.join("pyproject.toml")).expect("read");
+    fs::write(
+        d.join("pyproject.toml"),
+        text + "\n[tool.uv.pip]\nrequire-hashes = true\n",
+    )
+    .expect("write");
+}
+
+fn esbuild_binary_install(root: &Path) {
+    npm_install(&root.join("esbuild-binary"), &[]);
+}
+
+/// python_uv, nodejs_npm_esbuild and ruby_bundler: upstream's integration testdata projects,
+/// with the variants of their integration tests.
+fn builders_a_cases() -> Vec<Case> {
+    let ruby = |name: &str, project: &str| {
+        Case::new(
+            "RubyBundlerBuilder",
+            name,
+            "ruby_bundler/testdata",
+            "ruby",
+            "bundler",
+            RUBY_RT,
+        )
+        .src(project, &format!("{project}/Gemfile"))
+    };
+    let mut v = vec![];
+    for p in ["no-deps", "with-deps", "excluded-files", "broken-deps"] {
+        v.push(ruby(p, p));
+    }
+    let esb = |name: &str, project: &str, entry_points: &[&str]| {
+        Case::new(
+            "NodejsNpmEsbuildBuilder",
+            name,
+            "nodejs_npm_esbuild/testdata",
+            "nodejs",
+            "npm-esbuild",
+            NODE_RT,
+        )
+        .src(project, &format!("{project}/package.json"))
+        .options(json!({ "entry_points": entry_points }))
+    };
+    let opts = |c: Case, extra: Value| {
+        let mut o = c.options.clone().unwrap_or(json!({}));
+        for (k, val) in extra.as_object().expect("object") {
+            o[k] = val.clone();
+        }
+        c.options(o)
+    };
+    let outside = |name: &str| {
+        esb(name, "x", &["included.ts"]).src(
+            "esbuild-manifest-outside-root/src",
+            "esbuild-manifest-outside-root/manifest/package.json",
+        )
+    };
+    let uv = |name: &str, manifest: &str, runtime: &'static str| {
+        Case::new(
+            "PythonUvBuilder",
+            name,
+            "python_uv/testdata",
+            "python",
+            "uv",
+            runtime,
+        )
+        .src("", manifest)
+    };
+    let uv_local = |name: &str, dir: &'static str, manifest: &str| {
+        Case::new("PythonUvBuilder", name, dir, "python", "uv", PIP_RT).src("", manifest)
+    };
+    let with_setup = |mut c: Case, f: fn(&Path)| {
+        c.setup = Some(f);
+        c
+    };
+    v.extend([
+        // test_workflow_uses_requirements_txt_file / _with_dependencies_dir
+        uv(
+            "requirements-simple",
+            "requirements-simple.txt",
+            "python3.9",
+        ),
+        uv(
+            "requirements-simple+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download),
+        uv(
+            "requirements-simple+deps-dir-reuse",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Reuse),
+        uv(
+            "requirements-simple+deps-dir-no-combine",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        uv(
+            "requirements-simple+no-download+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .no_download()
+        .deps(Deps::Download),
+        // test_workflow_uses_pyproject_toml_file / _with_lock_file: testdata's own uv.lock
+        uv("pyproject+uv.lock", "pyproject.toml", "python3.9"),
+        uv("pyproject+uv.lock+deps-dir", "pyproject.toml", "python3.12").deps(Deps::Download),
+        uv("numpy+python3.13", "requirements-numpy.txt", "python3.13"),
+        uv(
+            "numpy+python3.12+arm64",
+            "requirements-numpy.txt",
+            "python3.12",
+        )
+        .arch("arm64"),
+        uv("numpy+python3.12", "requirements-numpy.txt", "python3.12"),
+        uv("wrapt+python3.13", "requirements-wrapt.txt", "python3.13"),
+        uv(
+            "invalid+python3.13",
+            "requirements-invalid.txt",
+            "python3.13",
+        ),
+        uv("inflate", "requirements-inflate.txt", "python3.12"),
+        uv("simple+python3.99", "requirements-simple.txt", "python3.99"),
+        // uv.lock is not a manifest
+        uv("uv.lock-as-manifest", "uv.lock", "python3.12"),
+        // test_workflow_builds_numpy_with_pyproject: no lock, so `uv lock` writes one in source
+        with_setup(
+            uv(
+                "pyproject-numpy+python3.13",
+                "numpy-project/pyproject.toml",
+                "python3.13",
+            ),
+            uv_numpy_project,
+        )
+        .src("numpy-project", "numpy-project/pyproject.toml"),
+        // test_workflow_reuses_existing_workspace_lock / _builds_with_dependencies_within_workspace
+        uv("workspace", "workspace/app/pyproject.toml", "python3.12")
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+        with_setup(
+            uv(
+                "workspace+no-lock",
+                "workspace/app/pyproject.toml",
+                "python3.12",
+            )
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+            uv_drop_workspace_lock,
+        ),
+        // test_workflow_detects_uv_project_over_requirements_files
+        with_setup(
+            uv(
+                "detect-uv-project",
+                "detect/no-manifest-given",
+                "python3.12",
+            )
+            .src("detect", "detect/no-manifest-given"),
+            uv_detect_project,
+        ),
+        // test_workflow_uses_lock_file_with_require_hashes
+        with_setup(
+            uv("require-hashes", "hashes/pyproject.toml", "python3.12")
+                .src("hashes", "hashes/pyproject.toml"),
+            uv_require_hashes_project,
+        ),
+        uv_local("opts+groups+extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": ["lambda"], "uv_extras": ["dns"]})),
+        uv_local("opts+all-extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_all_extras": true})),
+        uv_local("opts+bad-option", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": "lambda"})),
+        uv_local("prune+boto3", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["boto3"]})),
+        uv_local("prune+not-locked", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["not-a-locked-package"]})),
+        uv_local("prune+project-itself", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["PruneApp"]})),
+        uv_local("prune+on-requirements", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_prune": ["six"]})),
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE",
+                "local:uv-six",
+                "requirements.txt",
+            );
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE+option-false",
+                "local:uv-six",
+                "requirements.txt",
+            )
+            .options(json!({"uv_compile_bytecode": false}));
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        uv_local("six+compile-bytecode", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_compile_bytecode": true})),
+        uv_local("warnings", "local:uv-warn", "pyproject.toml"),
+        uv_local("no-manifest", "local:uv-none", "requirements.txt"),
+    ]);
+    v.extend([
+        esb("with-deps-esbuild", "with-deps-esbuild", &["included.js"]),
+        esb(
+            "with-deps-esbuild-multiple-entrypoints",
+            "with-deps-esbuild-multiple-entrypoints",
+            &["included.js", "included2.js"],
+        ),
+        esb(
+            "with-deps-esbuild-typescript",
+            "with-deps-esbuild-typescript",
+            &["included.ts"],
+        ),
+        esb("no-deps-esbuild", "no-deps-esbuild", &["included.js"]),
+        // test_no_options_passed_to_esbuild
+        {
+            let mut c = esb("with-deps-esbuild+no-options", "with-deps-esbuild", &[]);
+            c.options = None;
+            c
+        },
+        esb(
+            "implicit-file-types",
+            "implicit-file-types",
+            &["included", "implicit"],
+        ),
+        esb("no-package-esbuild", "no-package-esbuild", &["included"]),
+        esb(
+            "with-deps-no-node_modules+no-download+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download()
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir-reuse",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Reuse),
+        esb(
+            "with-deps-no-node_modules+no-download",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download(),
+        esb(
+            "with-deps-no-node_modules+deps-dir-no-combine",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        opts(
+            esb(
+                "with-deps-esbuild-externals",
+                "with-deps-esbuild-externals",
+                &["included.js"],
+            ),
+            json!({"external": ["minimal-request-promise"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+external-node_modules",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"external": ["./node_modules/*"]}),
+        ),
+        opts(
+            esb(
+                "no-deps-esbuild-loader",
+                "no-deps-esbuild-loader",
+                &["included.js"],
+            ),
+            json!({"loader": [".reference=json"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+sourcemap",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+mjs",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "out_extension": [".js=.mjs"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+no-sources-content",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "sources_content": "false"}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+use_npm_ci",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"use_npm_ci": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+bad-option",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"minify": 1}),
+        ),
+        esb(
+            "with-deps-esbuild+in-source",
+            "with-deps-esbuild",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "with-local-dependency+in-source",
+            "with-local-dependency",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "workspaces-monorepo+in-source+monorepo-flag",
+            "x",
+            &["included.js"],
+        )
+        .src(
+            "workspaces-monorepo/packages/fn",
+            "workspaces-monorepo/packages/fn/package.json",
+        )
+        .in_source()
+        .flags(&["experimentalNodejsMonorepo"]),
+        // test_shared_install_then_bundles_a_workspace_member_without_downloading
+        {
+            let mut c = esb(
+                "workspaces-monorepo+shared-install+in-source+no-download",
+                "x",
+                &["included.js"],
+            )
+            .src(
+                "workspaces-monorepo/packages/fn",
+                "workspaces-monorepo/packages/fn/package.json",
+            )
+            .in_source()
+            .no_download()
+            .flags(&["experimentalNodejsMonorepo"]);
+            c.setup = Some(esbuild_shared_install);
+            c
+        },
+        outside("esbuild-manifest-outside-root"),
+        outside("esbuild-manifest-outside-root+deps-dir-no-combine")
+            .deps(Deps::Download)
+            .no_combine(),
+        outside("esbuild-manifest-outside-root+deps-dir").deps(Deps::Download),
+        esb(
+            "esbuild-manifest-outside-root-with-local-depends+in-source",
+            "x",
+            &["included.ts"],
+        )
+        .src(
+            "esbuild-manifest-outside-root-with-local-depends/src",
+            "esbuild-manifest-outside-root-with-local-depends/manifest/package.json",
+        )
+        .in_source(),
+        // test_builds_with_external_esbuild: esbuild 0.14 from the esbuild-binary project
+        {
+            let mut c = esb(
+                "no-deps-esbuild+esbuild-binary",
+                "no-deps-esbuild",
+                &["included.js"],
+            );
+            c.search_paths = vec!["esbuild-binary/node_modules/.bin".into()];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
+        {
+            let mut c = esb(
+                "with-deps-no-node_modules+esbuild-binary+deps-dir-no-combine",
+                "with-deps-no-node_modules",
+                &["included.js"],
+            )
+            .deps(Deps::Download)
+            .no_combine();
+            c.search_paths = vec!["esbuild-binary/node_modules/.bin".into()];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
+        // test_must_log_warning_if_gemfile_not_found: a manifest path that does not exist
+        ruby("excludes-gemfile", "excludes-gemfile")
+            .src("excludes-gemfile", "excludes-gemfile/non/existent/manifest"),
+        ruby("with-deps+no-download+deps-dir", "with-deps")
+            .no_download()
+            .deps(Deps::Download),
+        ruby("with-deps+deps-dir", "with-deps").deps(Deps::Download),
+        ruby("with-deps+no-download", "with-deps").no_download(),
+        ruby("with-deps+deps-dir-reuse", "with-deps").deps(Deps::Reuse),
+    ]);
+    v
+}
+
 struct Side {
     root: PathBuf,
 }
@@ -408,16 +1200,27 @@ impl Side {
 fn request(case: &Case, side: &Side, download: bool) -> String {
     let td = side.testdata();
     let s = |p: PathBuf| p.display().to_string();
+    // `<TESTDATA>` in an option string is this side's testdata copy.
+    let mut options = case.options.clone().unwrap_or(json!({}));
+    if let Some(o) = options.as_object_mut() {
+        for v in o.values_mut() {
+            if let Some(t) = v.as_str().filter(|t| t.contains("<TESTDATA>")) {
+                *v = json!(t.replace("<TESTDATA>", &s(td.clone())));
+            }
+        }
+    }
+    // "" is no dependency manager (`provided`), sent as null like SAM CLI does.
+    let dm = Some(case.dependency_manager).filter(|d| !d.is_empty());
     let mut params = json!({
         "__protocol_version": "0.3",
-        "capability": {"language": case.language, "dependency_manager": case.dependency_manager, "application_framework": null},
+        "capability": {"language": case.language, "dependency_manager": dm, "application_framework": null},
         "source_dir": s(if case.source.is_empty() { td.clone() } else { td.join(&case.source) }),
         "artifacts_dir": s(side.artifacts()),
         "scratch_dir": s(side.scratch()),
         "manifest_path": s(td.join(&case.manifest)),
         "runtime": case.runtime,
         "optimizations": {},
-        "options": case.options.clone().unwrap_or(json!({})),
+        "options": options,
         "architecture": case.architecture,
         "is_building_layer": case.layer,
         "experimental_flags": case.flags,
@@ -427,8 +1230,21 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
     if let Some(b) = case.build_in_source {
         params["build_in_source"] = json!(b);
     }
+    if let Some(m) = case.mode {
+        params["mode"] = json!(m);
+    }
     if case.deps != Deps::None {
         params["dependencies_dir"] = json!(s(side.deps()));
+    }
+    if !case.search_paths.is_empty() {
+        params["executable_search_paths"] = json!(case
+            .search_paths
+            .iter()
+            .map(|p| s(td.join(p)))
+            .collect::<Vec<_>>());
+    }
+    if let Some(m) = case.mode {
+        params["mode"] = json!(m);
     }
     json!({"jsonschema": "2.0", "id": 1, "method": "LambdaBuilder.build", "params": params})
         .to_string()
@@ -441,12 +1257,127 @@ type Outcome = (i32, i64, String);
 /// the `<name>_<uuid4 hex>` checkout dirs pip makes inside them.
 const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[0-9a-f]{32})?";
 
-/// The only volatile parts tolerated: npm's timestamped debug-log path and pip temp-dir names.
+/// A native gem's build logs (`gem_make.out`, `mkmf.log`, installed under `vendor/bundle`) name
+/// rubygems' `Dir.mktmpdir(".gem.")` install dir (`.gem.<date>-<pid>-<random>`) and gcc's random
+/// temp objects (`cc<6 random>.o`, `.ltrans<n>.ltrans.o` under LTO). Both are random per run, Python vs Python.
+const GEM_BUILD_TMP: &str =
+    r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
+
+/// Whether the normalisation `name` is on. `PARITY_UNMASK=<name>[,<name>...]` (or `all`) turns
+/// normalisations off, so a Python-vs-Python run (`--py-vs-py`) shows each one is needed.
+fn mask(name: &str) -> bool {
+    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let off = OFF.get_or_init(|| {
+        std::env::var("PARITY_UNMASK")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect()
+    });
+    !off.iter().any(|o| o == name || o == "all")
+}
+
+/// `--py-vs-py`: run the Python reference on both sides (evidence for the normalisations).
+static PY_VS_PY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The only volatile parts tolerated in error messages: npm's timestamped debug-log path, pip
+/// temp-dir names, uv's build temp dirs and uv's elapsed-time figures.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
-    let m = re.replace_all(m, "_logs/<TS>-debug.log");
+    let m = if mask("log-ts") {
+        re.replace_all(m, "_logs/<TS>-debug.log")
+    } else {
+        m.into()
+    };
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    let m = if mask("pip-tmp") {
+        pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    } else {
+        m.into_owned()
+    };
+    // uv's per-build temp dirs (Rust `tempfile` names) under its cache, quoted in build failures.
+    let uv = regex::Regex::new(r"builds-v0/\.tmp[A-Za-z0-9]{6}").expect("regex");
+    let m = if mask("uv-tmp") {
+        uv.replace_all(&m, "builds-v0/<UV-TMP>").into_owned()
+    } else {
+        m
+    };
+    // uv's progress lines carry elapsed times ("Resolved 1 package in 62ms").
+    let uv_time = regex::Regex::new(
+        r"((?:Resolved|Prepared|Installed|Uninstalled|Audited|Built|Downloaded) [0-9]+ packages? in )[0-9.]+(?:µs|ms|s)",
+    )
+    .expect("regex");
+    let m = if mask("uv-time") {
+        uv_time.replace_all(&m, "${1}<T>").into_owned()
+    } else {
+        m
+    };
+    let took = regex::Regex::new(r"BUILD (FAILED|SUCCESSFUL) in (?:\d+h )?(?:\d+m )?\d+m?s")
+        .expect("regex");
+    let m = if mask("gradle-time") {
+        took.replace_all(&m, "BUILD $1 in <T>").into_owned()
+    } else {
+        m
+    };
+    if mask("cargo-order") {
+        sort_cargo_progress(&m)
+    } else {
+        m
+    }
+}
+
+/// uv's `uv_cache.json` in a local package's dist-info is its cache-freshness record: wall-clock
+/// timestamps of when uv saw the source tree, different Python vs Python. Its timestamps (and so
+/// its RECORD hash) are volatile; the rest of the file is compared.
+fn is_uv_cache_info(name: &str) -> bool {
+    name == "uv_cache.json"
+}
+
+fn mask_uv_cache_info(bytes: &[u8]) -> Vec<u8> {
+    regex::bytes::Regex::new(r#"_since_epoch":[0-9]+"#)
+        .expect("regex")
+        .replace_all(bytes, &b"_since_epoch\":<T>"[..])
+        .into_owned()
+}
+
+fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && bytes.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Object keys sorted at every level (serde_json keeps insertion order in this workspace).
+fn sort_json_keys(v: Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let mut entries: Vec<(String, Value)> = m.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k, sort_json_keys(v)))
+                    .collect(),
+            )
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(sort_json_keys).collect()),
+        other => other,
+    }
+}
+
+/// cargo prints `   Compiling <crate>` (and similar) as its parallel jobs start, in an order that
+/// differs between two runs of the same build; those lines are compared as a sorted block in
+/// front of the rest, which keeps its order.
+fn sort_cargo_progress(m: &str) -> String {
+    let re = regex::Regex::new(
+        r"^\s*(Compiling|Checking|Downloaded|Downloading|Updating|Locking|Adding|Blocking|Building) ",
+    )
+    .expect("regex");
+    let (mut progress, rest): (Vec<&str>, Vec<&str>) = m.split('\n').partition(|l| re.is_match(l));
+    if progress.is_empty() {
+        return m.to_string();
+    }
+    progress.sort_unstable();
+    progress.extend(rest);
+    progress.join("\n")
 }
 
 fn has_pip_tmp(bytes: &[u8]) -> bool {
@@ -459,13 +1390,35 @@ fn has_pip_tmp(bytes: &[u8]) -> bool {
 /// embeds pip's random build dir in its DWARF, whose string order, offsets and build-id hash all
 /// follow from that name: for an ELF file that contains one, the `.debug*` sections and the
 /// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
+/// Go executables: see [`normalise_go_elf`].
 fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
+    if mask("go-elf") {
+        if let Some(b) = normalise_go_elf(bytes, root) {
+            return b;
+        }
+    }
     if !has_pip_tmp(bytes) {
-        return replace_bytes(bytes, root, b"<ROOT>");
+        // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
+        // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
+        // With DWARF, the build dirs' text is in it too: see [`normalise_native_elf`].
+        let mut b = bytes.to_vec();
+        if let Some(n) = normalise_native_elf(bytes, root).filter(|_| mask("native-elf")) {
+            b = n;
+        } else if contains(&b, root) && mask("elf-build-id") {
+            mask_elf_sections(&mut b, false);
+        }
+        if !mask("gem-tmp") {
+            return replace_bytes(&b, root, b"<ROOT>");
+        }
+        let b = replace_bytes(&b, root, b"<ROOT>");
+        return regex::bytes::Regex::new(GEM_BUILD_TMP)
+            .expect("regex")
+            .replace_all(&b, &b"<BUILD-TMP>"[..])
+            .into_owned();
     }
     // Mask first: the section table's offsets hold only before any replacement changes lengths.
     let mut b = bytes.to_vec();
-    mask_elf_build_dir_sections(&mut b);
+    mask_elf_sections(&mut b, true);
     let b = replace_bytes(&b, root, b"<ROOT>");
     regex::bytes::Regex::new(PIP_TMP)
         .expect("regex")
@@ -473,8 +1426,177 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
         .into_owned()
 }
 
-/// Zero `.debug*` and `.note.gnu.build-id` in a 64-bit little-endian ELF (Linux x86_64/arm64).
-fn mask_elf_build_dir_sections(b: &mut [u8]) {
+/// A Go ELF executable (it has a `.note.go.buildid`), compared as: the raw bytes up to its first
+/// `.debug*` section, then every section from there on by name and content, the `.debug*` ones
+/// decompressed (`SHF_COMPRESSED`, zlib); the root is replaced throughout. Without `-trimpath` Go
+/// embeds the source root, so the zlib output and sizes, and the offsets of the sections laid out
+/// after it (`.symtab`, `.strtab`, ...), follow from the root's text; the compressed bytes and
+/// those `sh_offset`/`sh_size` header fields are what is left out. When the root occurs anywhere
+/// (raw or decompressed), both build IDs (`.note.go.buildid` and the `.note.gnu.build-id` derived
+/// from it) are zeroed too: they hash the build's inputs, paths included. Evidence
+/// (r4-builders-c.md): two Python builds of one project at two roots differ only there and their
+/// decompressed DWARF is equal after replacing the root; at the same root, or with `-trimpath` at
+/// two roots, the files are byte-identical.
+fn normalise_go_elf(bytes: &[u8], root: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !bytes.starts_with(b"\x7fELF") || bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
+        return None;
+    }
+    let at = |o: usize, n: usize| -> Option<usize> {
+        let s = bytes.get(o..o + n)?;
+        Some(
+            s.iter()
+                .rev()
+                .fold(0usize, |acc, b| (acc << 8) | *b as usize),
+        )
+    };
+    let (shoff, shentsize, shnum, shstrndx) =
+        (at(0x28, 8)?, at(0x3A, 2)?, at(0x3C, 2)?, at(0x3E, 2)?);
+    let header = |i: usize| shoff + i * shentsize;
+    let strtab = at(header(shstrndx) + 0x18, 8)?;
+    // (header offset, name, type, flags, offset, size)
+    let mut sections = Vec::new();
+    for i in 0..shnum {
+        let h = header(i);
+        let tail = bytes.get(strtab + at(h, 4)?..)?;
+        let name = tail[..tail.iter().position(|c| *c == 0)?].to_vec();
+        sections.push((
+            h,
+            name,
+            at(h + 4, 4)?,
+            at(h + 8, 8)?,
+            at(h + 0x18, 8)?,
+            at(h + 0x20, 8)?,
+        ));
+    }
+    if !sections.iter().any(|s| s.1 == b".note.go.buildid") {
+        return None;
+    }
+    const SHT_NOBITS: usize = 8;
+    const SHF_COMPRESSED: usize = 0x800;
+    let is_debug = |name: &[u8]| name.starts_with(b".debug");
+    // Everything from the first compressed section on can shift with its size.
+    let shifting_from = sections
+        .iter()
+        .filter(|s| is_debug(&s.1) && s.2 != SHT_NOBITS)
+        .map(|s| s.4)
+        .min()
+        .unwrap_or(bytes.len())
+        .min(bytes.len());
+    let mut head = bytes[..shifting_from].to_vec();
+    let mut tail = Vec::new();
+    let mut ids = Vec::new();
+    for (h, name, kind, flags, off, size) in &sections {
+        let range = *off..(off + size).min(bytes.len());
+        if *kind != SHT_NOBITS && *off >= shifting_from {
+            // Compared by name and content, not by position.
+            let raw = bytes.get(range.clone())?;
+            let mut data = raw.to_vec();
+            if is_debug(name) && flags & SHF_COMPRESSED != 0 {
+                // Elf64_Chdr is 24 bytes; the zlib stream follows.
+                data.clear();
+                flate2::read::ZlibDecoder::new(raw.get(24..)?)
+                    .read_to_end(&mut data)
+                    .ok()?;
+            }
+            tail.extend_from_slice(name);
+            tail.push(0);
+            tail.extend(replace_bytes(&data, root, b"<ROOT>"));
+            // sh_offset, and sh_size for the compressed ones, in the header table.
+            if let Some(f) = head.get_mut(h + 0x18..h + 0x20) {
+                f.fill(0);
+            }
+            if is_debug(name) {
+                if let Some(f) = head.get_mut(h + 0x20..h + 0x28) {
+                    f.fill(0);
+                }
+            }
+        } else if name == b".note.go.buildid" || name == b".note.gnu.build-id" {
+            ids.push(range);
+        }
+    }
+    if contains(bytes, root) || contains(&tail, b"<ROOT>") {
+        for r in ids {
+            if let Some(f) = head.get_mut(r) {
+                f.fill(0);
+            }
+        }
+    }
+    let mut out = replace_bytes(&head, root, b"<ROOT>");
+    out.extend(tail);
+    Some(out)
+}
+
+/// A native (non-Go) 64-bit little-endian ELF with DWARF, compared section by section: the ELF
+/// header (minus `e_shoff`) and program headers as they are (the load layout), then each
+/// section's name, type, flags and address, and for the non-debug ones its size and content with
+/// the root replaced, in table order. Left out: the size and content of `.debug*` sections
+/// (compressed DWARF, whose bytes follow from the build dirs' text), the `.note.gnu.build-id`
+/// content (a hash over all of it), and the file offsets (they shift with the DWARF sizes).
+/// Evidence (fix-r4-builders.md): two builds of `bigdecimal-4.1.3` by one ruby differ only in
+/// `.note.gnu.build-id` and `.debug_line_str`; code, data, symbols and relocations are equal.
+/// `None` for anything else (no `.debug*` section, not ELF64 LE, a Go binary).
+fn normalise_native_elf(bytes: &[u8], root: &[u8]) -> Option<Vec<u8>> {
+    if !bytes.starts_with(b"\x7fELF") || bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
+        return None;
+    }
+    let at = |o: usize, n: usize| -> Option<usize> {
+        let s = bytes.get(o..o + n)?;
+        Some(
+            s.iter()
+                .rev()
+                .fold(0usize, |acc, b| (acc << 8) | *b as usize),
+        )
+    };
+    let (phoff, phentsize, phnum) = (at(0x20, 8)?, at(0x36, 2)?, at(0x38, 2)?);
+    let (shoff, shentsize, shnum, shstrndx) =
+        (at(0x28, 8)?, at(0x3A, 2)?, at(0x3C, 2)?, at(0x3E, 2)?);
+    let strtab = at(shoff + shstrndx * shentsize + 0x18, 8)?;
+    let mut out = bytes.get(..0x40)?.to_vec();
+    out[0x28..0x30].fill(0); // e_shoff
+    out.extend_from_slice(bytes.get(phoff..phoff + phnum * phentsize)?);
+    let mut has_debug = false;
+    const SHT_NOBITS: usize = 8;
+    for i in 0..shnum {
+        let h = shoff + i * shentsize;
+        let tail = bytes.get(strtab + at(h, 4)?..)?;
+        let name = &tail[..tail.iter().position(|c| *c == 0)?];
+        if name == b".note.go.buildid" {
+            return None;
+        }
+        let (kind, flags, addr, off, size) = (
+            at(h + 4, 4)?,
+            at(h + 8, 8)?,
+            at(h + 0x10, 8)?,
+            at(h + 0x18, 8)?,
+            at(h + 0x20, 8)?,
+        );
+        out.extend_from_slice(name);
+        out.push(0);
+        for v in [kind, flags, addr] {
+            out.extend(v.to_le_bytes());
+        }
+        if name.starts_with(b".debug") {
+            has_debug = true;
+            continue;
+        }
+        out.extend(size.to_le_bytes());
+        if kind == SHT_NOBITS {
+            continue;
+        }
+        let data = bytes.get(off..off + size)?;
+        if name == b".note.gnu.build-id" {
+            out.extend(std::iter::repeat_n(0u8, data.len()));
+        } else {
+            out.extend(replace_bytes(data, root, b"<ROOT>"));
+        }
+    }
+    has_debug.then_some(out)
+}
+
+/// Zero `.note.gnu.build-id`, and `.debug*` too when `debug`, in a 64-bit little-endian ELF
+/// (Linux x86_64/arm64).
+fn mask_elf_sections(b: &mut [u8], debug: bool) {
     if !b.starts_with(b"\x7fELF") || b.get(4) != Some(&2) || b.get(5) != Some(&1) {
         return;
     }
@@ -517,7 +1639,9 @@ fn mask_elf_build_dir_sections(b: &mut [u8]) {
         let name_end = name_bytes.iter().position(|c| *c == 0).unwrap_or(0);
         let name = &name_bytes[..name_end];
         const SHT_NOBITS: usize = 8;
-        if kind != SHT_NOBITS && (name.starts_with(b".debug") || name == b".note.gnu.build-id") {
+        if kind != SHT_NOBITS
+            && ((debug && name.starts_with(b".debug")) || name == b".note.gnu.build-id")
+        {
             ranges.push(off..(off + size).min(b.len()));
         }
     }
@@ -529,8 +1653,10 @@ fn mask_elf_build_dir_sections(b: &mut [u8]) {
 }
 
 /// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
-/// name (see [`normalise_content`]) that hash is masked, as it only reflects the dir name.
-fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
+/// name (see [`normalise_content`]) or the side's root (a local package's `direct_url.json`),
+/// that hash is masked: the file itself is compared after normalisation, and its hash only
+/// reflects the dir name.
+fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(record) else {
         return record.to_vec();
     };
@@ -539,8 +1665,9 @@ fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
             let mut f: Vec<&str> = line.splitn(3, ',').collect();
             if f.len() == 3
                 && fs::read(site.join(f[0]))
-                    .map(|b| has_pip_tmp(&b))
+                    .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
+                || is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""))
             {
                 f[1] = "<pip-tmp-hash>";
             }
@@ -568,6 +1695,23 @@ fn outcome((resp, exit): (String, i32), root: &Path) -> Outcome {
     }
 }
 
+/// The `ruby` on PATH has its C headers (`RbConfig::CONFIG["rubyhdrdir"]/ruby.h`), so mkmf can
+/// build a native gem as upstream's tests do. No RUBYOPT patch: a Ruby installed with headers.
+fn ruby_has_headers() -> bool {
+    static HAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HAS.get_or_init(|| {
+        Command::new("ruby")
+            .args([
+                "-rrbconfig",
+                "-e",
+                "exit File.exist?(File.join(RbConfig::CONFIG['rubyhdrdir'], 'ruby.h'))",
+            ])
+            .env_remove("RUBYOPT")
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
 fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
     let mut child = Command::new(py)
         .envs(env.iter().copied())
@@ -592,12 +1736,18 @@ fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
 
 /// In process; the exit code is the one `bin/lambda-builders` exits with.
 fn run_rust(req: &str, env: &[(&str, &str)]) -> (String, i32) {
+    // Restore what was there before: removing a pre-existing variable (`PATH`, `JAVA_HOME`)
+    // would change every later case on both sides.
+    let saved: Vec<_> = env.iter().map(|(k, _)| (*k, std::env::var_os(k))).collect();
     for (k, v) in env {
         std::env::set_var(k, v);
     }
     let resp = lambda_builders::rpc::handle_request(req);
-    for (k, _) in env {
-        std::env::remove_var(k);
+    for (k, old) in saved {
+        match old {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
     }
     resp
 }
@@ -610,6 +1760,16 @@ enum Entry {
     File(u64, u32),
     /// raw link text, root replaced
     Link(String),
+    /// a zip/jar: hash with every zip timestamp zeroed, permission bits, raw-bytes hash
+    Archive(u64, u32, u64),
+}
+
+/// Equal entries; archives compare with their timestamps masked.
+fn same(a: &Entry, b: &Entry) -> bool {
+    match (a, b) {
+        (Entry::Archive(m1, p1, _), Entry::Archive(m2, p2, _)) => m1 == m2 && p1 == p2,
+        _ => a == b,
+    }
 }
 
 /// Replace every occurrence of `from` in raw bytes.
@@ -667,9 +1827,19 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
     };
     names.sort();
     let root_b = os_bytes(root.as_os_str());
+    // rustc's incremental session dirs (debug builds) are named `s-<time>-<random>` per
+    // compilation, and the `query-cache.bin` in them differs between two runs of the same build.
+    let in_incremental = prefix.contains("/incremental/") && !prefix.ends_with("/incremental/");
+    let session =
+        regex::Regex::new(r"^s-[0-9a-z]+-[0-9a-z]+(-[0-9a-z]+)?(\.lock)?$").expect("regex");
     for n in names {
         let p = dir.join(&n);
         let name = key_name(&n);
+        let name = if in_incremental {
+            session.replace(&name, "s-<SESSION>$2").into_owned()
+        } else {
+            name
+        };
         let rel = format!("{prefix}{name}");
         let Ok(meta) = fs::symlink_metadata(&p) else {
             continue;
@@ -686,11 +1856,48 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
         } else {
             let mut bytes = fs::read(&p).unwrap_or_default();
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
-                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
+                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir), &root_b);
             }
-            let mut h = DefaultHasher::new();
-            h.write(&normalise_content(&bytes, &root_b));
-            out.insert(rel, Entry::File(h.finish(), mode(&meta)));
+            // A timestamp-based `.pyc` (PEP 552 flags 0) stores its source's mtime in bytes
+            // 8..12: the time pip unpacked the `.py`, so two runs of the same Python build differ
+            // there (and only there, r4-builders-c.md). The source size in 12..16 is kept.
+            if mask("pyc-mtime")
+                && name.ends_with(".pyc")
+                && bytes.len() >= 16
+                && bytes[4..8] == [0; 4]
+            {
+                bytes[8..12].fill(0);
+            }
+            // cargo writes this cache from a HashMap: the same entries in a varying order.
+            if name == ".rustc_info.json" && mask("rustc-info") {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+                    bytes = sort_json_keys(v).to_string().into_bytes();
+                }
+            }
+            if name == "query-cache.bin" && prefix.contains("/incremental/") && mask("query-cache")
+            {
+                bytes.clear();
+            }
+            if is_uv_cache_info(&name) && mask("uv-cache") {
+                bytes = mask_uv_cache_info(&bytes);
+            }
+            let hash = |b: &[u8]| {
+                let mut h = DefaultHasher::new();
+                h.write(&normalise_content(b, &root_b));
+                h.finish()
+            };
+            let mut masked = bytes.clone();
+            let is_archive = mask("archive-ts")
+                && [".jar", ".zip", ".nupkg"].iter().any(|e| name.ends_with(e))
+                && lambda_builders::zipinfo::mask_timestamps(&mut masked);
+            out.insert(
+                rel,
+                if is_archive {
+                    Entry::Archive(hash(&masked), mode(&meta), hash(&bytes))
+                } else {
+                    Entry::File(hash(&bytes), mode(&meta))
+                },
+            );
         }
     }
 }
@@ -726,6 +1933,22 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
     if let Some(f) = case.setup {
         f(&side.testdata());
     }
+    // After the setup too: removing or adding a file stamps its directory with the current time.
+    sync_dir_mtimes(&src, &side.testdata());
+}
+
+/// Give every copied directory its source's mtime, so both sides start from identical inputs:
+/// uv records a local package's source-dir mtime in the installed `uv_cache.json`.
+fn sync_dir_mtimes(src: &Path, dst: &Path) {
+    for name in listdir_os(src).unwrap_or_default() {
+        let (s, d) = (src.join(&name), dst.join(&name));
+        if fs::symlink_metadata(&s).is_ok_and(|m| m.is_dir()) {
+            sync_dir_mtimes(&s, &d);
+        }
+    }
+    if let Ok(m) = fs::metadata(src) {
+        let _ = filetime::set_file_mtime(dst, filetime::FileTime::from_last_modification_time(&m));
+    }
 }
 
 fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> (String, i32)) -> Outcome {
@@ -736,6 +1959,56 @@ fn build(side: &Side, case: &Case, run: &dyn Fn(&str) -> (String, i32)) -> Outco
     let _ = fs::remove_dir_all(side.artifacts());
     fs::create_dir_all(side.artifacts()).expect("mkdir");
     outcome(run(&request(case, side, false)), &side.root)
+}
+
+type Snapshot = BTreeMap<String, Entry>;
+
+/// Build one case with both tools. Normally each side has its own root (`py/`, `rs/`). With
+/// `same_root` both build at `side/`, Python first; each tree is snapshotted right after its build
+/// and then moved to `py/` or `rs/` for inspection.
+fn run_case(
+    case: &Case,
+    dir: &Path,
+    upstream: &Path,
+    py: &Path,
+) -> (Outcome, Outcome, Snapshot, Snapshot) {
+    let python = |r: &str| run_python(py, r, &case.env);
+    let rust = |r: &str| {
+        if PY_VS_PY.load(std::sync::atomic::Ordering::Relaxed) {
+            run_python(py, r, &case.env)
+        } else {
+            run_rust(r, &case.env)
+        }
+    };
+    if !case.same_root {
+        let (pys, rss) = (
+            Side {
+                root: dir.join("py"),
+            },
+            Side {
+                root: dir.join("rs"),
+            },
+        );
+        prepare(&pys, case, upstream);
+        prepare(&rss, case, upstream);
+        let po = build(&pys, case, &python);
+        let ro = build(&rss, case, &rust);
+        return (po, ro, snapshots(&pys), snapshots(&rss));
+    }
+    let _ = fs::remove_dir_all(dir);
+    let side = Side {
+        root: dir.join("side"),
+    };
+    let one = |label: &str, run: &dyn Fn(&str) -> (String, i32)| {
+        prepare(&side, case, upstream);
+        let o = build(&side, case, run);
+        let snap = snapshots(&side);
+        fs::rename(&side.root, dir.join(label)).expect("move side");
+        (o, snap)
+    };
+    let (po, ps) = one("py", &python);
+    let (ro, rs) = one("rs", &rust);
+    (po, ro, ps, rs)
 }
 
 fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
@@ -771,18 +2044,100 @@ fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
     venv.join("bin/lambda-builders")
 }
 
+/// Cases whose expected outcome is an error, with the JSON-RPC code: upstream's tests assert the
+/// failure (`assertRaises`), or the case is an option/validation error by design. Any other case
+/// whose Python reference returns an error is not a match even when Rust fails the same way: a
+/// rate limit (`429`), a DNS failure or a missing tool fails both sides alike, and must not count.
+const EXPECTED_ERRORS: &[(&str, &str, i64)] = &[
+    (
+        "CustomMakeBuilder",
+        "makefile-in-different-working-directory",
+        400,
+    ),
+    ("CustomMakeBuilder", "makefile-root+missing-makefile", 400),
+    (
+        "CustomMakeBuilder",
+        "makefile-root+missing-working-directory",
+        400,
+    ),
+    ("CustomMakeBuilder", "makefile-root+no-logical-id", 400),
+    ("CustomMakeBuilder", "makefile-root+unknown-target", 400),
+    ("GoModulesBuilder", "broken-deps", 400),
+    ("GoModulesBuilder", "no-deps+no-handler", 500),
+    ("JavaGradleWorkflow", "gradle-java11-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java17-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java21-with-deps-broken", 400),
+    ("JavaGradleWorkflow", "gradle-java8-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java11-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java17-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java21-with-deps-broken", 400),
+    ("JavaMavenWorkflow", "maven-java8-with-deps-broken", 400),
+    ("NodejsNpmBuilder", "broken-deps", 400),
+    ("NodejsNpmBuilder", "npm-deps+nodejs12.x", 400),
+    ("NodejsNpmBuilder", "npm-workspaces", 400),
+    ("NodejsNpmBuilder", "npm-workspaces+monorepo-flag", 400),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-esbuild+bad-option",
+        400,
+    ),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-esbuild+no-options",
+        400,
+    ),
+    (
+        "NodejsNpmEsbuildBuilder",
+        "with-deps-no-node_modules+no-download",
+        500,
+    ),
+    ("PythonPipBuilder", "invalid-requirement", 400),
+    ("PythonPipBuilder", "numpy+python3.99", 400),
+    ("PythonPipBuilder", "numpy+sparc", 400),
+    ("PythonPipBuilder", "py-unknown-package", 400),
+    ("PythonUvBuilder", "inflate", 400),
+    ("PythonUvBuilder", "invalid+python3.13", 400),
+    ("PythonUvBuilder", "opts+bad-option", 400),
+    ("PythonUvBuilder", "prune+not-locked", 400),
+    ("PythonUvBuilder", "prune+on-requirements", 400),
+    ("PythonUvBuilder", "prune+project-itself", 400),
+    (
+        "PythonUvBuilder",
+        "requirements-simple+no-download+deps-dir",
+        400,
+    ),
+    ("PythonUvBuilder", "uv.lock-as-manifest", 400),
+    ("PythonUvBuilder", "wrapt+python3.13", 400),
+    ("RubyBundlerBuilder", "broken-deps", 400),
+    ("RustCargoLambdaBuilder", "fail", 400),
+    ("RustCargoLambdaBuilder", "multi-binary+no-handler", 400),
+    // review r4: every r4 workflow with no tools on PATH (`missing_tool_cases`)
+    ("RubyBundlerBuilder", "missing-tool", 400),
+    ("NodejsNpmEsbuildBuilder", "missing-tool", 500),
+    ("PythonUvBuilder", "missing-tool", 400),
+    ("JavaGradleWorkflow", "missing-tool", 400),
+    ("JavaMavenWorkflow", "missing-tool", 400),
+    ("DotnetCliPackageBuilder", "missing-tool", 400),
+    ("GoModulesBuilder", "missing-tool", 400),
+    ("RustCargoLambdaBuilder", "missing-tool", 400),
+    ("CustomMakeBuilder", "missing-tool", 400),
+];
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut upstream = None;
     let mut python = None;
     let mut only: Option<String> = None;
     let mut keep = false;
+    let mut exact = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--upstream" => upstream = args.next().map(PathBuf::from),
             "--python-builder" => python = args.next().map(PathBuf::from),
             "--only" => only = args.next(),
             "--keep" => keep = true,
+            "--exact" => exact = true,
+            "--py-vs-py" => PY_VS_PY.store(true, std::sync::atomic::Ordering::Relaxed),
             other => panic!("unknown argument {other}"),
         }
     }
@@ -792,52 +2147,109 @@ fn main() {
         .unwrap_or_else(std::env::temp_dir)
         .join("lb-parity");
     fs::create_dir_all(&work).expect("work dir");
+    // Canonical, so tools that embed or compare the real path see the root as the harness spells
+    // it: a C compiler's DWARF (ruby gems), upstream gradle's build-dir lookup (`/home` ->
+    // `/local/home` would leave both sides with empty artifacts), and `go`'s module root check.
+    let work = fs::canonicalize(&work).expect("canonical work dir");
     let py = find_python_builder(python, &work);
     println!("reference: {}", py.display());
+    // Bundler, for both sides alike: `bundle install` (before `deployment true`) installs into
+    // GEM_HOME, root-owned for a system Ruby; and with no Gemfile, `bundle config set --local`
+    // falls back to the nearest ancestor `.bundle` dir (`~/.bundle` once bundler made its cache
+    // there) and writes `deployment true` into the user-global config. Keep both in the work dir.
+    for (var, dir) in [
+        ("GEM_HOME", "gem-home"),
+        ("BUNDLE_USER_HOME", "bundle-home"),
+    ] {
+        if std::env::var_os(var).is_none() {
+            std::env::set_var(var, work.join(dir));
+        }
+    }
 
     let mut per_workflow: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
     let mut diffs: Vec<String> = Vec::new();
     for case in cases() {
-        if only
-            .as_ref()
-            .is_some_and(|o| !case.name.contains(o.as_str()) && !case.workflow.contains(o.as_str()))
-        {
+        if only.as_ref().is_some_and(|o| {
+            if exact {
+                !o.split(',').any(|n| n == case.name)
+            } else {
+                !case.name.contains(o.as_str()) && !case.workflow.contains(o.as_str())
+            }
+        }) {
             continue;
         }
+        // review r4 F5: without ruby.h, bigdecimal's native build cannot run as upstream ships
+        // it; such a run is the host, never a match. Install a Ruby with headers (mise).
+        let refused = case.workflow == "RubyBundlerBuilder"
+            && case.source == "with-deps"
+            && case.download
+            && !ruby_has_headers();
         let dir = work.join(case.name.replace(['+', '/'], "_"));
-        let (pys, rss) = (
-            Side {
-                root: dir.join("py"),
-            },
-            Side {
-                root: dir.join("rs"),
-            },
-        );
-        prepare(&pys, &case, &upstream);
-        prepare(&rss, &case, &upstream);
-        let po = build(&pys, &case, &|r| run_python(&py, r, &case.env));
-        let ro = build(&rss, &case, &|r| run_rust(r, &case.env));
-        let (ps, rs) = (snapshots(&pys), snapshots(&rss));
+        let (po, ro, ps, rs) = if refused {
+            let o: Outcome = (0, 0, String::new());
+            (o.clone(), o, Snapshot::new(), Snapshot::new())
+        } else {
+            run_case(&case, &dir, &upstream, &py)
+        };
         let mut problems = Vec::new();
+        if refused {
+            problems.push(
+                "not run: the ruby on PATH has no ruby.h (rubyhdrdir), so native gems cannot build"
+                    .to_string(),
+            );
+        }
         if po != ro {
             problems.push(format!("outcome: python={po:?} rust={ro:?}"));
         }
+        let expected = EXPECTED_ERRORS
+            .iter()
+            .find(|(w, n, _)| *w == case.workflow && *n == case.name)
+            .map(|e| e.2);
+        let mut env_fail = refused;
+        match expected {
+            None if po.1 != 0 => {
+                env_fail = po == ro;
+                let msg: String = po.2.chars().take(300).collect();
+                problems.push(format!(
+                    "unexpected error {} from the Python reference (not counted as a match): {msg}",
+                    po.1
+                ));
+            }
+            Some(code) if po.1 != code => {
+                problems.push(format!("expected error {code}, python gave {}", po.1));
+            }
+            _ => {}
+        }
         let keys: BTreeSet<&String> = ps.keys().chain(rs.keys()).collect();
+        let mut masked_only = 0;
         for k in keys {
             match (ps.get(k), rs.get(k)) {
-                (Some(a), Some(b)) if a == b => {}
+                (Some(a), Some(b)) if same(a, b) => {
+                    if a != b {
+                        masked_only += 1;
+                    }
+                }
                 (a, b) => problems.push(format!("{k}: python={a:?} rust={b:?}")),
             }
         }
         let ok = problems.is_empty();
-        let status = if ok { "MATCH" } else { "DIFF " };
+        let status = if ok {
+            "MATCH"
+        } else if env_fail {
+            "BOTH-FAIL"
+        } else {
+            "DIFF "
+        };
         let files = ps.keys().filter(|k| k.starts_with("artifacts/")).count();
-        let result = if po.1 == 0 {
+        let mut result = if po.1 == 0 {
             "built".to_string()
         } else {
             format!("error {}", po.1)
         };
+        if masked_only > 0 {
+            result += &format!(", {masked_only} archives equal only with timestamps masked");
+        }
         println!(
             "{status} {:<18} {:<60} ({result}, {files} artifact entries)",
             case.workflow, case.name
@@ -855,7 +2267,9 @@ fn main() {
         let project = case.manifest.split('/').next().unwrap_or("");
         let pk = (
             case.workflow,
-            if case.workflow == "PythonPipBuilder" {
+            if let Some(p) = &case.project {
+                p.clone()
+            } else if case.workflow == "PythonPipBuilder" || case.workflow == "PythonUvBuilder" {
                 format!("{}/{}", case.testdata, case.manifest)
             } else {
                 format!("{}/{project}", case.testdata)
@@ -882,5 +2296,63 @@ fn main() {
     println!("WORKFLOWS MATCHED {matched} / 11");
     if !diffs.is_empty() {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `cc -g -shared` of one C file under `<dir>/src`, DWARF compressed as mkmf's gem builds are.
+    fn build_so(dir: &Path, body: &str) -> Option<Vec<u8>> {
+        let src = dir.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("ext.c"), body).unwrap();
+        let ok = Command::new("cc")
+            .args([
+                "-g",
+                "-O2",
+                "-fPIC",
+                "-shared",
+                "-Wl,--compress-debug-sections=zlib",
+            ])
+            .args(["-o", "ext.so", "ext.c"])
+            .current_dir(&src)
+            .status()
+            .is_ok_and(|s| s.success());
+        ok.then(|| fs::read(src.join("ext.so")).unwrap())
+    }
+
+    /// F5a (review r4): two builds of one extension at two roots differ in their DWARF and
+    /// build-id only; the section-wise comparison sees them equal, and still sees a changed byte
+    /// in `.text`, `.rodata` or the symbol table.
+    #[test]
+    fn native_elf_masks_dwarf_and_build_id_only() {
+        let t = tempfile::tempdir().unwrap();
+        let (ra, rb) = (t.path().join("rootA"), t.path().join("rootB-longer"));
+        let c = "const char *msg(void) { return \"hello\"; }\nint add(int a, int b) { return a + b; }\n";
+        let (Some(a), Some(b)) = (build_so(&ra, c), build_so(&rb, c)) else {
+            assert!(
+                std::env::var_os("SAM_RS_STRICT").is_none_or(|v| v != "1"),
+                "SAM_RS_STRICT=1 and cc cannot build a shared object"
+            );
+            eprintln!("SKIP: cc cannot build a shared object");
+            return;
+        };
+        assert_ne!(
+            a, b,
+            "the raw builds must differ for this test to mean anything"
+        );
+        let root = |r: &Path| r.display().to_string().into_bytes();
+        let na = normalise_native_elf(&a, &root(&ra)).expect("an ELF with DWARF");
+        let nb = normalise_native_elf(&b, &root(&rb)).expect("an ELF with DWARF");
+        assert_eq!(na, nb);
+        // Inject a real difference: "hello" -> "jello" in .rodata.
+        let i = b.windows(5).position(|w| w == b"hello").unwrap();
+        let mut b2 = b.clone();
+        b2[i] = b'j';
+        assert_ne!(na, normalise_native_elf(&b2, &root(&rb)).unwrap());
+        // Not an ELF, or a stripped one: left to the other rules.
+        assert!(normalise_native_elf(b"not an elf", b"/x").is_none());
     }
 }
