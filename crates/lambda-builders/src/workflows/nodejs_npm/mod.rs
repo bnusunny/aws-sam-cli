@@ -507,7 +507,7 @@ pub fn get_install_action(
     }
 }
 
-const UNSUPPORTED_NPM_VERSION_MESSAGE: &str = "Building in source was enabled, however the currently installed npm version does not support \
+pub const UNSUPPORTED_NPM_VERSION_MESSAGE: &str = "Building in source was enabled, however the currently installed npm version does not support \
      --install-links. Please ensure that the npm version is at least 8.8.0. Switching to build in outside of the source directory.\n\
      https://docs.npmjs.com/cli/v8/using-npm/changelog#v880-2022-04-27";
 

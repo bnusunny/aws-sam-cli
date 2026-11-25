@@ -66,6 +66,8 @@ struct Case {
     env: Vec<(&'static str, &'static str)>,
     /// prepare the testdata copy before building
     setup: Option<fn(&Path)>,
+    /// `executable_search_paths`, relative to the testdata copy
+    exec_paths: Vec<&'static str>,
 }
 
 impl Case {
@@ -96,6 +98,7 @@ impl Case {
             options: None,
             env: vec![],
             setup: None,
+            exec_paths: vec![],
         }
     }
     fn src(mut self, source: &str, manifest: &str) -> Self {
@@ -389,6 +392,25 @@ fn extra_cases() -> Vec<Case> {
 
 const RUBY_RT: &str = "ruby3.2";
 
+fn npm_install(dir: &Path, args: &[&str]) {
+    let st = Command::new("npm")
+        .args(["install", "--silent", "--no-audit", "--no-fund"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("npm install");
+    assert!(st.success(), "npm install in {} failed", dir.display());
+}
+
+/// `NodejsNpmWorkflow.prepare_shared_project` at the monorepo root: `npm install --install-links`.
+fn esbuild_shared_install(root: &Path) {
+    npm_install(&root.join("workspaces-monorepo"), &["--install-links"]);
+}
+
+fn esbuild_binary_install(root: &Path) {
+    npm_install(&root.join("esbuild-binary"), &[]);
+}
+
 /// python_uv, nodejs_npm_esbuild and ruby_bundler: upstream's integration testdata projects,
 /// with the variants of their integration tests.
 fn builders_a_cases() -> Vec<Case> {
@@ -407,7 +429,230 @@ fn builders_a_cases() -> Vec<Case> {
     for p in ["no-deps", "with-deps", "excluded-files", "broken-deps"] {
         v.push(ruby(p, p));
     }
+    let esb = |name: &str, project: &str, entry_points: &[&str]| {
+        Case::new(
+            "NodejsNpmEsbuildBuilder",
+            name,
+            "nodejs_npm_esbuild/testdata",
+            "nodejs",
+            "npm-esbuild",
+            NODE_RT,
+        )
+        .src(project, &format!("{project}/package.json"))
+        .options(json!({ "entry_points": entry_points }))
+    };
+    let opts = |c: Case, extra: Value| {
+        let mut o = c.options.clone().unwrap_or(json!({}));
+        for (k, val) in extra.as_object().expect("object") {
+            o[k] = val.clone();
+        }
+        c.options(o)
+    };
+    let outside = |name: &str| {
+        esb(name, "x", &["included.ts"]).src(
+            "esbuild-manifest-outside-root/src",
+            "esbuild-manifest-outside-root/manifest/package.json",
+        )
+    };
     v.extend([
+        esb("with-deps-esbuild", "with-deps-esbuild", &["included.js"]),
+        esb(
+            "with-deps-esbuild-multiple-entrypoints",
+            "with-deps-esbuild-multiple-entrypoints",
+            &["included.js", "included2.js"],
+        ),
+        esb(
+            "with-deps-esbuild-typescript",
+            "with-deps-esbuild-typescript",
+            &["included.ts"],
+        ),
+        esb("no-deps-esbuild", "no-deps-esbuild", &["included.js"]),
+        // test_no_options_passed_to_esbuild
+        {
+            let mut c = esb("with-deps-esbuild+no-options", "with-deps-esbuild", &[]);
+            c.options = None;
+            c
+        },
+        esb(
+            "implicit-file-types",
+            "implicit-file-types",
+            &["included", "implicit"],
+        ),
+        esb("no-package-esbuild", "no-package-esbuild", &["included"]),
+        esb(
+            "with-deps-no-node_modules+no-download+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download()
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download),
+        esb(
+            "with-deps-no-node_modules+deps-dir-reuse",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Reuse),
+        esb(
+            "with-deps-no-node_modules+no-download",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .no_download(),
+        esb(
+            "with-deps-no-node_modules+deps-dir-no-combine",
+            "with-deps-no-node_modules",
+            &["included.js"],
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        opts(
+            esb(
+                "with-deps-esbuild-externals",
+                "with-deps-esbuild-externals",
+                &["included.js"],
+            ),
+            json!({"external": ["minimal-request-promise"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+external-node_modules",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"external": ["./node_modules/*"]}),
+        ),
+        opts(
+            esb(
+                "no-deps-esbuild-loader",
+                "no-deps-esbuild-loader",
+                &["included.js"],
+            ),
+            json!({"loader": [".reference=json"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+sourcemap",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+mjs",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "out_extension": [".js=.mjs"]}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+no-sources-content",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"sourcemap": true, "sources_content": "false"}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+use_npm_ci",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"use_npm_ci": true}),
+        ),
+        opts(
+            esb(
+                "with-deps-esbuild+bad-option",
+                "with-deps-esbuild",
+                &["included.js"],
+            ),
+            json!({"minify": 1}),
+        ),
+        esb(
+            "with-deps-esbuild+in-source",
+            "with-deps-esbuild",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "with-local-dependency+in-source",
+            "with-local-dependency",
+            &["included.js"],
+        )
+        .in_source(),
+        esb(
+            "workspaces-monorepo+in-source+monorepo-flag",
+            "x",
+            &["included.js"],
+        )
+        .src(
+            "workspaces-monorepo/packages/fn",
+            "workspaces-monorepo/packages/fn/package.json",
+        )
+        .in_source()
+        .flags(&["experimentalNodejsMonorepo"]),
+        // test_shared_install_then_bundles_a_workspace_member_without_downloading
+        {
+            let mut c = esb(
+                "workspaces-monorepo+shared-install+in-source+no-download",
+                "x",
+                &["included.js"],
+            )
+            .src(
+                "workspaces-monorepo/packages/fn",
+                "workspaces-monorepo/packages/fn/package.json",
+            )
+            .in_source()
+            .no_download()
+            .flags(&["experimentalNodejsMonorepo"]);
+            c.setup = Some(esbuild_shared_install);
+            c
+        },
+        outside("esbuild-manifest-outside-root"),
+        outside("esbuild-manifest-outside-root+deps-dir-no-combine")
+            .deps(Deps::Download)
+            .no_combine(),
+        outside("esbuild-manifest-outside-root+deps-dir").deps(Deps::Download),
+        esb(
+            "esbuild-manifest-outside-root-with-local-depends+in-source",
+            "x",
+            &["included.ts"],
+        )
+        .src(
+            "esbuild-manifest-outside-root-with-local-depends/src",
+            "esbuild-manifest-outside-root-with-local-depends/manifest/package.json",
+        )
+        .in_source(),
+        // test_builds_with_external_esbuild: esbuild 0.14 from the esbuild-binary project
+        {
+            let mut c = esb(
+                "no-deps-esbuild+esbuild-binary",
+                "no-deps-esbuild",
+                &["included.js"],
+            );
+            c.exec_paths = vec!["esbuild-binary/node_modules/.bin"];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
+        {
+            let mut c = esb(
+                "with-deps-no-node_modules+esbuild-binary+deps-dir-no-combine",
+                "with-deps-no-node_modules",
+                &["included.js"],
+            )
+            .deps(Deps::Download)
+            .no_combine();
+            c.exec_paths = vec!["esbuild-binary/node_modules/.bin"];
+            c.setup = Some(esbuild_binary_install);
+            c
+        },
         // test_must_log_warning_if_gemfile_not_found: a manifest path that does not exist
         ruby("excludes-gemfile", "excludes-gemfile")
             .src("excludes-gemfile", "excludes-gemfile/non/existent/manifest"),
@@ -464,6 +709,10 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
     }
     if case.deps != Deps::None {
         params["dependencies_dir"] = json!(s(side.deps()));
+    }
+    if !case.exec_paths.is_empty() {
+        let paths: Vec<String> = case.exec_paths.iter().map(|p| s(td.join(p))).collect();
+        params["executable_search_paths"] = json!(paths);
     }
     json!({"jsonschema": "2.0", "id": 1, "method": "LambdaBuilder.build", "params": params})
         .to_string()
