@@ -8,6 +8,7 @@ members = [
     "crates/lambda-builders",
     "crates/sam-local",
     "crates/sam-deploy",
+    "crates/cfn-language-extensions",
 ]
 
 [workspace.package]
@@ -24,6 +25,7 @@ sam-translator = { path = "crates/sam-translator" }
 lambda-builders = { path = "crates/lambda-builders" }
 sam-local = { path = "crates/sam-local" }
 sam-deploy = { path = "crates/sam-deploy" }
+cfn-language-extensions = { path = "crates/cfn-language-extensions" }
 
 # external (add a crate here first, then reference it with `{ workspace = true }`)
 anyhow = "1"

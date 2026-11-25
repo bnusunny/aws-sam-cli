@@ -920,6 +920,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "cfn-language-extensions"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "indexmap 2.14.2",
+ "proptest",
+ "regex",
+ "sam-template",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "chacha20"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
