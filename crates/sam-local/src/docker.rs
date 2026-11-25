@@ -1,0 +1,619 @@
+//! Docker side of `sam local`: the RIE overlay ("rapid") image, Lambda containers and the RIE
+//! invoke call, over `bollard`.
+//!
+//! Ports `samcli/local/docker/{lambda_image.py, container.py, lambda_container.py}`.
+//! Ports are always published on a loopback interface (see [`check_loopback`]).
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Write as _;
+use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use bollard::models::{ContainerCreateBody, HostConfig, PortBinding};
+use bollard::query_parameters::{
+    AttachContainerOptions, BuildImageOptions, CreateContainerOptions, RemoveContainerOptions,
+    StopContainerOptions,
+};
+use bollard::Docker;
+use futures_util::StreamExt;
+use sha2::{Digest, Sha256};
+
+use crate::providers::LayerVersion;
+use crate::runtime;
+use crate::LocalError;
+
+/// Container port RIE listens on.
+pub const RAPID_PORT_CONTAINER: u16 = 8080;
+const LAMBDA_WORKING_DIR: &str = "/var/task";
+
+/// SHA-256 of upstream's prebuilt RIE binaries (`samcli/local/rapid/`, aws-sam-cli 1.174.1,
+/// `third_party/UPSTREAM.lock`). The binaries are used unchanged (ARCHITECTURE.md §8 #8).
+pub const RIE_SHA256: &[(&str, &str)] = &[
+    (
+        "x86_64",
+        "5ccd1df155e92aa3eb055e60fba492afdebf424626a7983b13a39aa5c2b71616",
+    ),
+    (
+        "arm64",
+        "65ade4687c22c308ff7acac6974d088d8aafaadea59e61985a083bad86f921d2",
+    ),
+];
+
+/// `get_rapid_name`.
+pub fn rapid_name(architecture: &str) -> String {
+    format!("aws-lambda-rie-{architecture}")
+}
+
+/// Find and verify the RIE binary for `architecture`.
+///
+/// Lookup: `dir` (the caller's option), then `$SAM_RS_RIE_DIR`; the file must match the pinned
+/// SHA-256. shortcut: sam-rs does not ship the binaries yet; packaging must place (or embed)
+/// them before release.
+pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, LocalError> {
+    let name = rapid_name(architecture);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(d) = dir {
+        candidates.push(d.join(&name));
+    }
+    if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR") {
+        candidates.push(PathBuf::from(d).join(&name));
+    }
+    let expected = RIE_SHA256
+        .iter()
+        .find(|(a, _)| *a == architecture)
+        .map(|(_, h)| *h)
+        .ok_or_else(|| LocalError::User(format!("Unsupported architecture {architecture}")))?;
+    for c in &candidates {
+        if c.is_file() {
+            let bytes = std::fs::read(c)?;
+            let got = hex_sha256(&bytes);
+            if got != expected {
+                return Err(LocalError::User(format!(
+                    "RIE binary {} has sha256 {got}, expected {expected} (upstream aws-sam-cli 1.174.1)",
+                    c.display()
+                )));
+            }
+            return Ok(c.clone());
+        }
+    }
+    Err(LocalError::User(format!(
+        "Lambda RIE binary {name} not found. Set SAM_RS_RIE_DIR to a directory holding upstream's samcli/local/rapid binaries. Looked in: {:?}",
+        candidates
+    )))
+}
+
+fn hex_sha256(b: &[u8]) -> String {
+    let d = Sha256::digest(b);
+    d.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Upstream `--container-host-interface` accepts any address; sam-rs only publishes on
+/// loopback so an emulated function is never reachable from the network.
+pub fn check_loopback(interface: &str) -> Result<(), LocalError> {
+    match interface.parse::<IpAddr>() {
+        Ok(ip) if ip.is_loopback() => Ok(()),
+        _ => Err(LocalError::User(format!(
+            "--container-host-interface {interface} is not a loopback address; sam-rs only publishes container ports on loopback (e.g. 127.0.0.1)"
+        ))),
+    }
+}
+
+pub fn connect() -> Result<Docker, LocalError> {
+    Docker::connect_with_local_defaults().map_err(|e| {
+        LocalError::Docker(format!(
+            "Running AWS SAM projects locally requires a container runtime. Do you have Docker installed and running? ({e})"
+        ))
+    })
+}
+
+/// `LambdaImage._generate_dockerfile`.
+pub fn generate_dockerfile(
+    base_image: &str,
+    layers: &[LayerVersion],
+    architecture: &str,
+) -> String {
+    let rie = rapid_name(architecture);
+    let rie_path = "/var/rapid/";
+    let mut s = format!(
+        "FROM {base_image}\nADD {rie} {rie_path}\nRUN mv {rie_path}{rie} {rie_path}aws-lambda-rie && chmod +x {rie_path}aws-lambda-rie\n"
+    );
+    for (idx, layer) in layers.iter().enumerate() {
+        if idx == 0 {
+            s += &format!("ADD {} /opt\n", layer.arn);
+        } else {
+            let stage = format!("/tmp/layer{idx}");
+            s += &format!("ADD {} {stage}\n", layer.arn);
+            s += &format!("RUN cp -rf {stage}/. /opt/ && rm -rf {stage}\n");
+        }
+    }
+    s
+}
+
+/// `LambdaImage._generate_image_version`: tag for an overlay that bakes in layers.
+pub fn layered_image_tag(layers: &[LayerVersion], runtime_image_tag: &str) -> String {
+    let names: Vec<&str> = layers.iter().map(|l| l.arn.as_str()).collect();
+    let h = hex_sha256(names.join("-").as_bytes());
+    format!("samcli/lambda-{runtime_image_tag}-{}", &h[..25])
+}
+
+/// `get_docker_platform`.
+pub fn docker_platform(architecture: &str) -> &'static str {
+    if architecture == runtime::ARM64 {
+        "linux/arm64"
+    } else {
+        "linux/amd64"
+    }
+}
+
+/// What image to run for one function (`LambdaImage.build` inputs).
+#[derive(Debug, Clone)]
+pub struct ImageRequest<'a> {
+    pub runtime: Option<&'a str>,
+    pub packagetype: &'a str,
+    pub imageuri: Option<&'a str>,
+    pub layers: &'a [LayerVersion],
+    pub architecture: &'a str,
+    /// `--invoke-image` for this function (already resolved per function).
+    pub invoke_image: Option<&'a str>,
+    pub skip_pull_image: bool,
+    pub force_image_build: bool,
+    pub rie_dir: Option<&'a Path>,
+}
+
+/// `LambdaImage.build`: make sure the rapid overlay exists and return its tag.
+///
+/// shortcut: no remote-digest staleness check (`_check_base_image_is_current`) and no pruning
+/// of old rapid images; an existing overlay is reused until `force_image_build`. Layers given by
+/// ARN need a download from AWS and are refused (out of scope: no real AWS calls).
+pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<String, LocalError> {
+    let arch = req.architecture;
+    let (base, mut rapid, runtime_tag) = if req.packagetype == crate::providers::IMAGE {
+        let base = req
+            .invoke_image
+            .or(req.imageuri)
+            .ok_or_else(|| LocalError::User("ImageUri not provided".into()))?
+            .to_string();
+        let rapid = runtime::image_function_rapid(&base, arch);
+        (base, rapid, String::new())
+    } else {
+        let rt = req
+            .runtime
+            .ok_or_else(|| LocalError::User("Runtime not provided for a Zip function".into()))?;
+        let tag = runtime::image_name_tag(rt, arch);
+        let (default_base, rapid) = runtime::zip_images(rt, arch);
+        let base = req.invoke_image.map(str::to_string).unwrap_or(default_base);
+        let rapid = if req.invoke_image.is_some() {
+            let repo = base.split(':').next().unwrap_or(&base).replace('@', "");
+            format!("{repo}:{}-{arch}", runtime::RAPID_IMAGE_TAG_PREFIX)
+        } else {
+            rapid
+        };
+        (base, rapid, tag)
+    };
+    let mut layers: Vec<LayerVersion> = Vec::new();
+    if !req.layers.is_empty() && req.packagetype == crate::providers::ZIP {
+        for l in req.layers {
+            if l.codeuri.is_none() {
+                return Err(LocalError::User(format!(
+                    "Layer {} is referenced by ARN; downloading layers from AWS is not supported by sam-rs local invoke yet. Define the layer in the template (AWS::Serverless::LayerVersion with a local ContentUri) instead.",
+                    l.arn
+                )));
+            }
+            layers.push(l.clone());
+        }
+        rapid = layered_image_tag(&layers, &runtime_tag);
+    }
+    // An explicit image URI is never pulled (upstream sets skip_pull_image when `image`).
+    let skip_pull = req.skip_pull_image || req.imageuri.is_some();
+    let exists = docker.inspect_image(&rapid).await.is_ok();
+    if exists && !req.force_image_build && layers.is_empty() {
+        return Ok(rapid);
+    }
+    let rie = find_rie(req.rie_dir, arch)?;
+    let dockerfile = generate_dockerfile(&base, &layers, arch);
+    let tar = build_context(&dockerfile, &rie, &rapid_name(arch), &layers)?;
+    eprint!("Building image...");
+    let opts = BuildImageOptions {
+        dockerfile: "Dockerfile".into(),
+        t: Some(rapid.clone()),
+        rm: true,
+        pull: if skip_pull { None } else { Some("true".into()) },
+        platform: docker_platform(arch).into(),
+        ..Default::default()
+    };
+    let mut stream = docker.build_image(opts, None, Some(bollard::body_full(tar.into())));
+    let mut errors = Vec::new();
+    while let Some(item) = stream.next().await {
+        eprint!(".");
+        match item {
+            Ok(info) => {
+                if let Some(e) = info.error {
+                    errors.push(e);
+                }
+            }
+            Err(e) => errors.push(e.to_string()),
+        }
+    }
+    eprintln!();
+    if !errors.is_empty() {
+        return Err(LocalError::Docker(format!(
+            "Error building container image: {}",
+            errors.join("; ")
+        )));
+    }
+    Ok(rapid)
+}
+
+fn build_context(
+    dockerfile: &str,
+    rie: &Path,
+    rie_name: &str,
+    layers: &[LayerVersion],
+) -> Result<Vec<u8>, LocalError> {
+    let mut b = tar::Builder::new(Vec::new());
+    b.follow_symlinks(true);
+    let mut h = tar::Header::new_gnu();
+    h.set_size(dockerfile.len() as u64);
+    h.set_mode(0o644);
+    h.set_cksum();
+    b.append_data(&mut h, "Dockerfile", dockerfile.as_bytes())?;
+    b.append_path_with_name(rie, rie_name)?;
+    for l in layers {
+        let dir = l.codeuri.as_deref().unwrap_or_default();
+        let p = Path::new(dir);
+        if p.is_dir() {
+            b.append_dir_all(&l.arn, p)?;
+        } else if p.is_file() {
+            return Err(LocalError::User(format!(
+                "Layer {} content {dir} is an archive; unpack it or point ContentUri at a directory (archives are not supported yet)",
+                l.arn
+            )));
+        } else {
+            b.append_dir(&l.arn, std::env::temp_dir())?;
+        }
+    }
+    Ok(b.into_inner()?)
+}
+
+/// Everything needed to create one Lambda container (`LambdaContainer.__init__` result).
+#[derive(Debug, Clone, Default)]
+pub struct ContainerSpec {
+    pub image: String,
+    pub entrypoint: Vec<String>,
+    pub cmd: Vec<String>,
+    pub working_dir: String,
+    /// Host directory mounted read-only at `/var/task` (ZIP functions).
+    pub code_dir: Option<PathBuf>,
+    pub env: BTreeMap<String, String>,
+    pub memory_mb: Option<i64>,
+    /// Container port -> host port, besides RIE's 8080 (debug ports).
+    pub exposed_ports: BTreeMap<u16, u16>,
+    pub extra_volumes: Vec<String>,
+    pub security_opt: Vec<String>,
+    pub cap_add: Vec<String>,
+    pub extra_hosts: Vec<String>,
+    pub dns: Vec<String>,
+    pub labels: HashMap<String, String>,
+    pub network: Option<String>,
+    pub container_host: String,
+    pub container_host_interface: String,
+}
+
+/// A created (and maybe running) Lambda container.
+#[derive(Debug)]
+pub struct LambdaContainer {
+    pub id: String,
+    pub host_port: u16,
+    pub container_host: String,
+    logs: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// A free TCP port on the loopback interface.
+pub fn free_port(interface: &str) -> Result<u16, LocalError> {
+    let l = TcpListener::bind((interface, 0))?;
+    Ok(l.local_addr()?.port())
+}
+
+/// Where container output goes (`--log-file` or the terminal's stderr).
+pub type LogSink = Arc<Mutex<Box<dyn std::io::Write + Send>>>;
+
+impl LambdaContainer {
+    /// `Container.create` (+ network connect).
+    pub async fn create(docker: &Docker, spec: &ContainerSpec) -> Result<Self, LocalError> {
+        check_loopback(&spec.container_host_interface)?;
+        if spec.network.as_deref() == Some("host") {
+            return Err(LocalError::User(
+                "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface".into(),
+            ));
+        }
+        let host_port = free_port(&spec.container_host_interface)?;
+        let mut port_bindings: HashMap<String, Option<Vec<PortBinding>>> = HashMap::new();
+        let mut exposed: HashMap<String, HashMap<(), ()>> = HashMap::new();
+        let mut bind = |cport: u16, hport: u16| {
+            let key = format!("{cport}/tcp");
+            exposed.insert(key.clone(), HashMap::new());
+            port_bindings.insert(
+                key,
+                Some(vec![PortBinding {
+                    host_ip: Some(spec.container_host_interface.clone()),
+                    host_port: Some(hport.to_string()),
+                }]),
+            );
+        };
+        bind(RAPID_PORT_CONTAINER, host_port);
+        for (c, h) in &spec.exposed_ports {
+            bind(*c, *h);
+        }
+        let mut binds = Vec::new();
+        if let Some(code) = &spec.code_dir {
+            binds.push(format!(
+                "{}:{LAMBDA_WORKING_DIR}:ro,delegated",
+                code.to_string_lossy()
+            ));
+        }
+        binds.extend(spec.extra_volumes.iter().cloned());
+        let host_config = HostConfig {
+            binds: Some(binds),
+            port_bindings: Some(port_bindings),
+            memory: spec.memory_mb.map(|m| m * 1024 * 1024),
+            extra_hosts: (!spec.extra_hosts.is_empty()).then(|| spec.extra_hosts.clone()),
+            dns: (!spec.dns.is_empty()).then(|| spec.dns.clone()),
+            security_opt: (!spec.security_opt.is_empty()).then(|| spec.security_opt.clone()),
+            cap_add: (!spec.cap_add.is_empty()).then(|| spec.cap_add.clone()),
+            ..Default::default()
+        };
+        let body = ContainerCreateBody {
+            image: Some(spec.image.clone()),
+            cmd: Some(spec.cmd.clone()),
+            entrypoint: (!spec.entrypoint.is_empty()).then(|| spec.entrypoint.clone()),
+            working_dir: Some(spec.working_dir.clone()),
+            env: Some(spec.env.iter().map(|(k, v)| format!("{k}={v}")).collect()),
+            labels: Some(spec.labels.clone()),
+            exposed_ports: Some(exposed),
+            tty: Some(false),
+            host_config: Some(host_config),
+            ..Default::default()
+        };
+        let created = docker
+            .create_container(None::<CreateContainerOptions>, body)
+            .await
+            .map_err(|e| {
+                LocalError::Docker(format!(
+                    "Container creation failed: {e}, check template for potential issue"
+                ))
+            })?;
+        let id = created.id;
+        tracing::info!("SAM_CONTAINER_ID: {id}");
+        if let Some(net) = &spec.network {
+            let req = bollard::models::NetworkConnectRequest {
+                container: Some(id.clone()),
+                ..Default::default()
+            };
+            if let Err(e) = docker.connect_network(net, req).await {
+                let _ = remove(docker, &id).await;
+                return Err(LocalError::User(format!(
+                    "Specified docker network {net} could not be used: {e}"
+                )));
+            }
+        }
+        Ok(LambdaContainer {
+            id,
+            host_port,
+            container_host: spec.container_host.clone(),
+            logs: None,
+        })
+    }
+
+    /// Start the container and stream its stdout+stderr into `sink` (upstream writes both
+    /// to the stderr stream).
+    pub async fn start(&mut self, docker: &Docker, sink: LogSink) -> Result<(), LocalError> {
+        let attach = docker
+            .attach_container(
+                &self.id,
+                Some(AttachContainerOptions {
+                    stream: true,
+                    logs: true,
+                    stdout: true,
+                    stderr: true,
+                    ..Default::default()
+                }),
+            )
+            .await
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
+        docker
+            .start_container(
+                &self.id,
+                None::<bollard::query_parameters::StartContainerOptions>,
+            )
+            .await
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
+        let mut out = attach.output;
+        self.logs = Some(tokio::spawn(async move {
+            while let Some(Ok(chunk)) = out.next().await {
+                let bytes = chunk.into_bytes();
+                if let Ok(mut w) = sink.lock() {
+                    let _ = w.write_all(&bytes);
+                    let _ = w.flush();
+                }
+            }
+        }));
+        Ok(())
+    }
+
+    /// `_wait_for_socket_connection`: poll until RIE's port accepts connections.
+    pub async fn wait_for_socket(&self) -> Result<(), LocalError> {
+        let limit: f64 = std::env::var("SAM_CLI_CONTAINER_CONNECTION_TIMEOUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(20.0);
+        let start = Instant::now();
+        let addr = (self.container_host.as_str(), self.host_port)
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| LocalError::User(format!("cannot resolve {}", self.container_host)))?;
+        loop {
+            if TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok() {
+                return Ok(());
+            }
+            if start.elapsed().as_secs_f64() > limit {
+                return Err(LocalError::ConnectionTimeout(format!(
+                    "Timed out while attempting to establish a connection to the container. You can increase this timeout by setting the SAM_CLI_CONTAINER_CONNECTION_TIMEOUT environment variable. The current timeout is {limit} (seconds)."
+                )));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// POST the event to RIE (`_make_http_request`, retried 3x as upstream's `@retry`).
+    /// Returns the raw body and whether it is an image.
+    pub async fn invoke_http(
+        &self,
+        event: &str,
+        tenant_id: Option<&str>,
+    ) -> Result<(Vec<u8>, bool), LocalError> {
+        let url = format!(
+            "http://{}:{}/2015-03-31/functions/function/invocations",
+            self.container_host, self.host_port
+        );
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(1))
+            .no_proxy()
+            .build()
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
+        let mut delay = 0.05f64;
+        for _ in 0..3 {
+            let mut rq = client
+                .post(&url)
+                .header("Content-Type", "application/json")
+                .body(event.as_bytes().to_vec());
+            if let Some(t) = tenant_id {
+                rq = rq.header("X-Amz-Tenant-Id", t);
+            }
+            match rq.send().await {
+                Ok(resp) => {
+                    let is_image = resp
+                        .headers()
+                        .get("Content-Type")
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|c| c.contains("image"));
+                    match resp.bytes().await {
+                        Ok(b) => return Ok((b.to_vec(), is_image)),
+                        Err(e) => tracing::debug!("RIE read failed: {e}"),
+                    }
+                }
+                Err(e) => tracing::debug!("RIE request failed: {e}"),
+            }
+            delay *= 2.0;
+            tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+        }
+        Err(LocalError::NoResponse)
+    }
+
+    /// Stop + remove (cold container cleanup), then let the log stream drain.
+    pub async fn stop_and_remove(&mut self, docker: &Docker) -> Result<(), LocalError> {
+        let _ = docker
+            .stop_container(
+                &self.id,
+                Some(StopContainerOptions {
+                    t: Some(3),
+                    ..Default::default()
+                }),
+            )
+            .await;
+        if let Some(h) = self.logs.take() {
+            let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
+        }
+        remove(docker, &self.id).await
+    }
+
+    /// `ContainerAnalyzer.inspect().out_of_memory`.
+    pub async fn oom_killed(&self, docker: &Docker) -> bool {
+        docker
+            .inspect_container(
+                &self.id,
+                None::<bollard::query_parameters::InspectContainerOptions>,
+            )
+            .await
+            .ok()
+            .and_then(|i| i.state)
+            .and_then(|s| s.oom_killed)
+            .unwrap_or(false)
+    }
+}
+
+async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
+    match docker
+        .remove_container(
+            id,
+            Some(RemoveContainerOptions {
+                force: true,
+                ..Default::default()
+            }),
+        )
+        .await
+    {
+        Ok(()) => Ok(()),
+        Err(bollard::errors::Error::DockerResponseServerError {
+            status_code: 404, ..
+        }) => Ok(()),
+        Err(e) if e.to_string().contains("is already in progress") => Ok(()),
+        Err(e) => Err(LocalError::Docker(e.to_string())),
+    }
+}
+
+/// Image config (`Entrypoint`, `Cmd`, `WorkingDir`) for IMAGE functions (`get_config`).
+pub async fn image_config(docker: &Docker, image: &str) -> Option<bollard::models::ImageConfig> {
+    docker
+        .inspect_image(image)
+        .await
+        .ok()
+        .and_then(|i| i.config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dockerfile_matches_upstream() {
+        let l = |n: &str| LayerVersion {
+            arn: n.into(),
+            codeuri: Some("x".into()),
+            compatible_runtimes: None,
+            metadata: None,
+            stack_path: String::new(),
+        };
+        assert_eq!(
+            generate_dockerfile("public.ecr.aws/lambda/python:3.9-x86_64", &[l("layer1"), l("layer2")], "x86_64"),
+            "FROM public.ecr.aws/lambda/python:3.9-x86_64\n\
+             ADD aws-lambda-rie-x86_64 /var/rapid/\n\
+             RUN mv /var/rapid/aws-lambda-rie-x86_64 /var/rapid/aws-lambda-rie && chmod +x /var/rapid/aws-lambda-rie\n\
+             ADD layer1 /opt\n\
+             ADD layer2 /tmp/layer1\n\
+             RUN cp -rf /tmp/layer1/. /opt/ && rm -rf /tmp/layer1\n"
+        );
+        let t = layered_image_tag(&[l("a"), l("b")], "python:3.13-x86_64");
+        assert!(t.starts_with("samcli/lambda-python:3.13-x86_64-"));
+        assert_eq!(t.len(), "samcli/lambda-python:3.13-x86_64-".len() + 25);
+    }
+
+    #[test]
+    fn only_loopback_interfaces() {
+        assert!(check_loopback("127.0.0.1").is_ok());
+        assert!(check_loopback("::1").is_ok());
+        assert!(check_loopback("0.0.0.0").is_err());
+        assert!(check_loopback("::").is_err());
+        assert!(check_loopback("192.168.1.5").is_err());
+        assert!(check_loopback("localhost").is_err());
+    }
+
+    #[test]
+    fn rie_hash_is_checked() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("aws-lambda-rie-x86_64"), b"not rie").unwrap();
+        let e = find_rie(Some(d.path()), "x86_64").unwrap_err();
+        assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
+    }
+}

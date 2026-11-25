@@ -1,0 +1,689 @@
+//! `sam local invoke` as a library call: [`local_invoke`], plus [`LocalLambdaRunner`] for
+//! callers that invoke repeatedly (warm containers).
+//!
+//! Ports `samcli/commands/local/lib/local_lambda.py`, `samcli/local/lambdafn/runtime.py` and
+//! the invoke parts of `samcli/commands/local/cli_common/invoke_context.py`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bollard::Docker;
+use serde_json::{Map, Value};
+
+use crate::docker::{self, ContainerSpec, ImageRequest, LambdaContainer, LogSink};
+use crate::env_vars::{self, AwsCreds};
+use crate::providers::{self, Function, FunctionProvider, StackOptions, IMAGE, ZIP};
+use crate::runtime::{self, DebugOptions};
+use crate::LocalError;
+
+/// Upstream `MAX_DEBUG_TIMEOUT` (36000 s) replaces the function timeout while debugging.
+pub const MAX_DEBUG_TIMEOUT: i64 = 36000;
+const DEFAULT_TIMEOUT_SECONDS: i64 = 3;
+const DEFAULT_MEMORY_MB: i64 = 128;
+
+/// Warm container modes (`--warm-containers`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarmContainers {
+    /// Create every function's container up front.
+    Eager,
+    /// Create a function's container on its first invoke, then keep it.
+    Lazy,
+}
+
+/// Options of `sam local invoke` (one field per upstream flag that reaches the runtime).
+/// `Default` gives upstream's defaults; `template_file` must be set.
+#[derive(Debug, Clone)]
+pub struct LocalInvokeOptions {
+    /// `--template-file`.
+    pub template_file: PathBuf,
+    /// `FUNCTION_LOGICAL_ID`: logical id, function name or full path (`Stack/Fn`). `None`
+    /// picks the only function in the template.
+    pub function_identifier: Option<String>,
+    /// Event JSON text (`--event`, already read; `-` handling is the caller's). `None` sends
+    /// `{}` as upstream's `--no-event`.
+    pub event: Option<String>,
+    /// `--parameter-overrides`.
+    pub parameter_overrides: Map<String, Value>,
+    /// `--region`: becomes the `AWS::Region` global override, as upstream.
+    pub region: Option<String>,
+    /// `--env-vars` (JSON or .env).
+    pub env_vars_file: Option<PathBuf>,
+    /// `--debug-port`, `--debug-args`, `--debugger-path`, `--container-env-vars` (the file is
+    /// read by [`read_container_env_vars`]).
+    pub debug: DebugOptions,
+    /// `--docker-volume-basedir`.
+    pub docker_volume_basedir: Option<PathBuf>,
+    /// `--log-file`: container output goes here instead of stderr.
+    pub log_file: Option<PathBuf>,
+    /// `--skip-pull-image`.
+    pub skip_pull_image: bool,
+    /// `--force-image-build`.
+    pub force_image_build: bool,
+    /// `--docker-network` (`host` is refused: it would bypass loopback-only publishing).
+    pub docker_network: Option<String>,
+    /// `--container-host` (default `localhost`).
+    pub container_host: String,
+    /// `--container-host-interface` (default `127.0.0.1`; must be loopback).
+    pub container_host_interface: String,
+    /// `--add-host host:ip` pairs.
+    pub add_host: Vec<(String, String)>,
+    /// `--container-dns`.
+    pub container_dns: Vec<String>,
+    /// `--invoke-image`: `image` (all functions) or `FunctionId=image`.
+    pub invoke_images: Vec<String>,
+    /// `--no-memory-limit`.
+    pub no_memory_limit: bool,
+    /// `--runtime`.
+    pub runtime: Option<String>,
+    /// `--tenant-id`.
+    pub tenant_id: Option<String>,
+    /// Credentials resolved by the caller from `--profile`; `None` -> upstream's dummy
+    /// `defaultkey`/`defaultsecret`/`us-east-1`. sam-local never reads credentials itself.
+    pub aws_creds: Option<AwsCreds>,
+    /// Shell environment used for template variable overrides; `None` -> this process's env.
+    pub shell_env: Option<BTreeMap<String, String>>,
+    /// Directory with upstream's `aws-lambda-rie-<arch>`; else `$SAM_RS_RIE_DIR`.
+    pub rie_dir: Option<PathBuf>,
+    /// Warm containers for [`LocalLambdaRunner`] (`local_invoke` always runs cold).
+    pub warm_containers: Option<WarmContainers>,
+}
+
+impl Default for LocalInvokeOptions {
+    fn default() -> Self {
+        LocalInvokeOptions {
+            template_file: PathBuf::from("template.yaml"),
+            function_identifier: None,
+            event: None,
+            parameter_overrides: Map::new(),
+            region: None,
+            env_vars_file: None,
+            debug: DebugOptions::default(),
+            docker_volume_basedir: None,
+            log_file: None,
+            skip_pull_image: false,
+            force_image_build: false,
+            docker_network: None,
+            container_host: "localhost".into(),
+            container_host_interface: crate::DEFAULT_HOST.into(),
+            add_host: Vec::new(),
+            container_dns: Vec::new(),
+            invoke_images: Vec::new(),
+            no_memory_limit: false,
+            runtime: None,
+            tenant_id: None,
+            aws_creds: None,
+            shell_env: None,
+            rie_dir: None,
+            warm_containers: None,
+        }
+    }
+}
+
+/// What one invoke produced.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InvokeOutput {
+    /// Exactly what upstream writes to stdout: the RIE body re-serialized with Python's
+    /// `json.dumps(json.loads(body), ensure_ascii=False)` when it is JSON, else raw bytes.
+    pub stdout: Vec<u8>,
+    /// The function hit its timeout and was stopped (stdout is then empty).
+    pub timed_out: bool,
+    /// Full path of the invoked function.
+    pub function: String,
+}
+
+/// Read a `--container-env-vars` JSON file into a flat string map.
+pub fn read_container_env_vars(path: &Path) -> Result<BTreeMap<String, String>, LocalError> {
+    let m = env_vars::read_env_vars_file(path)?;
+    let mut out = BTreeMap::new();
+    for (k, v) in m {
+        match v {
+            Value::Object(inner) => {
+                out.extend(inner.into_iter().map(|(k, v)| (k, env_vars::stringify(&v))))
+            }
+            other => {
+                out.insert(k, env_vars::stringify(&other));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `sam local invoke`: build the overlay image, run the function once in a fresh container,
+/// return its response, remove the container.
+///
+/// ```no_run
+/// # async fn f() -> Result<(), sam_local::LocalError> {
+/// let out = sam_local::local_invoke(sam_local::LocalInvokeOptions {
+///     template_file: ".aws-sam/build/template.yaml".into(),
+///     function_identifier: Some("HelloWorldFunction".into()),
+///     event: Some(r#"{"key":"value"}"#.into()),
+///     ..Default::default()
+/// })
+/// .await?;
+/// std::io::Write::write_all(&mut std::io::stdout(), &out.stdout).unwrap();
+/// # Ok(()) }
+/// ```
+pub async fn local_invoke(opts: LocalInvokeOptions) -> Result<InvokeOutput, LocalError> {
+    let mut opts = opts;
+    opts.warm_containers = None;
+    let id = opts.function_identifier.clone();
+    let event = opts.event.clone().unwrap_or_else(|| "{}".into());
+    let mut runner = LocalLambdaRunner::new(opts).await?;
+    let id = match id {
+        Some(i) => i,
+        None => runner.default_function()?,
+    };
+    let r = runner.invoke(&id, &event).await;
+    runner.shutdown().await;
+    r
+}
+
+/// A loaded template plus a Docker connection; invokes functions cold or warm.
+pub struct LocalLambdaRunner {
+    opts: LocalInvokeOptions,
+    provider: FunctionProvider,
+    docker: Docker,
+    env_vars_file: Option<Map<String, Value>>,
+    cwd: PathBuf,
+    sink: LogSink,
+    warm: HashMap<String, LambdaContainer>,
+}
+
+impl LocalLambdaRunner {
+    /// Parse the template (and nested stacks), connect to Docker, and with
+    /// `WarmContainers::Eager` start every function's container.
+    pub async fn new(mut opts: LocalInvokeOptions) -> Result<Self, LocalError> {
+        if opts.template_file.is_relative() {
+            opts.template_file = std::env::current_dir()?.join(&opts.template_file);
+        }
+        let mut global = Map::new();
+        if let Some(r) = &opts.region {
+            global.insert("AWS::Region".into(), Value::String(r.clone()));
+        }
+        let (stacks, _remote) = providers::get_stacks(
+            &opts.template_file,
+            &StackOptions {
+                parameter_overrides: opts.parameter_overrides.clone(),
+                global_parameter_overrides: global,
+            },
+        )?;
+        let provider = FunctionProvider::new(stacks)?;
+        let env_vars_file = match &opts.env_vars_file {
+            Some(p) => Some(env_vars::read_env_vars_file(p)?),
+            None => None,
+        };
+        let cwd = match &opts.docker_volume_basedir {
+            Some(b) => b.clone(),
+            None => opts
+                .template_file
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+        };
+        let sink: LogSink = match &opts.log_file {
+            Some(p) => Arc::new(Mutex::new(Box::new(std::fs::File::create(p)?))),
+            None => Arc::new(Mutex::new(Box::new(std::io::stderr()))),
+        };
+        docker::check_loopback(&opts.container_host_interface)?;
+        let docker = docker::connect()?;
+        let mut me = LocalLambdaRunner {
+            opts,
+            provider,
+            docker,
+            env_vars_file,
+            cwd,
+            sink,
+            warm: HashMap::new(),
+        };
+        if me.opts.warm_containers == Some(WarmContainers::Eager) {
+            let ids: Vec<String> = me
+                .provider
+                .get_all()
+                .iter()
+                .map(Function::full_path)
+                .collect();
+            for id in ids {
+                me.warm_container(&id).await?;
+            }
+        }
+        Ok(me)
+    }
+
+    pub fn provider(&self) -> &FunctionProvider {
+        &self.provider
+    }
+
+    /// `InvokeContext.function_identifier` when none was given.
+    pub fn default_function(&self) -> Result<String, LocalError> {
+        let all = self.provider.get_all();
+        if all.len() == 1 {
+            return Ok(all[0].name.clone());
+        }
+        let paths: Vec<String> = all.iter().map(Function::full_path).collect();
+        Err(LocalError::User(format!(
+            "You must provide a function logical ID when there are more than one functions in your template. Possible options in your template: {}",
+            crate::py_repr(&Value::from(paths))
+        )))
+    }
+
+    /// `LocalLambdaRunner.get_function`.
+    pub fn get_function(&self, identifier: &str) -> Result<Function, LocalError> {
+        let f = self.provider.get(identifier).cloned().ok_or_else(|| {
+            let paths: Vec<String> = self
+                .provider
+                .get_all()
+                .iter()
+                .map(Function::full_path)
+                .collect();
+            let options = crate::py_repr(&Value::from(paths));
+            tracing::info!("{identifier} not found. Possible options in your template: {options}");
+            LocalError::FunctionNotFound(format!(
+                "Unable to find a Function with name '{identifier}'"
+            ))
+        })?;
+        if f.packagetype == ZIP {
+            if f.inlinecode.is_some() {
+                return Err(LocalError::User(format!(
+                    "Inline code is not supported for sam local commands. Please write your code in a separate file for the function {}.",
+                    f.function_id
+                )));
+            }
+        } else if f.packagetype == IMAGE && f.imageuri.is_none() {
+            return Err(LocalError::User(format!(
+                "ImageUri not provided for Function: {identifier} of PackageType: {}",
+                f.packagetype
+            )));
+        }
+        if let Some(rt) = self.opts.runtime.as_deref().or(f.runtime.as_deref()) {
+            runtime::validate_architecture(rt, &f.architecture()?)?;
+        }
+        let multi_tenant = matches!(f.tenancy_config, Some(Value::Object(_)));
+        match (multi_tenant, self.opts.tenant_id.is_some()) {
+            (true, false) => return Err(LocalError::User("The invoked function is enabled with tenancy configuration. Add a valid tenant ID in your request and try again.".into())),
+            (false, true) => return Err(LocalError::User("The invoked function is not enabled with tenancy configuration. Remove the tenant ID from your request and try again.".into())),
+            _ => {}
+        }
+        Ok(f)
+    }
+
+    fn is_debugging(&self) -> bool {
+        self.opts.debug.is_active()
+    }
+
+    fn invoke_image_for(&self, f: &Function) -> Option<String> {
+        let mut default = None;
+        for spec in &self.opts.invoke_images {
+            match spec.split_once('=') {
+                Some((k, v)) if k == f.function_id || k == f.name || k == f.full_path() => {
+                    return Some(v.to_string())
+                }
+                Some(_) => {}
+                None => default = Some(spec.clone()),
+            }
+        }
+        default
+    }
+
+    /// `resolve_code_path(cwd, codeuri)`.
+    fn code_path(&self, codeuri: &str) -> PathBuf {
+        let p = Path::new(codeuri);
+        if p.is_absolute() {
+            return p.to_path_buf();
+        }
+        let cwd = if self.cwd.as_os_str().is_empty() || self.cwd == Path::new(".") {
+            std::env::current_dir().unwrap_or_default()
+        } else if self.cwd.is_relative() {
+            std::env::current_dir().unwrap_or_default().join(&self.cwd)
+        } else {
+            self.cwd.clone()
+        };
+        providers::normpath(&cwd.join(p))
+    }
+
+    async fn container_spec(&self, f: &Function) -> Result<(ContainerSpec, i64), LocalError> {
+        let runtime_name = self.opts.runtime.clone().or_else(|| f.runtime.clone());
+        let arch = f.architecture()?;
+        if f.packagetype == ZIP {
+            match runtime_name.as_deref() {
+                Some(rt) if runtime::is_supported(rt) => {}
+                other => {
+                    return Err(LocalError::User(format!(
+                        "Unsupported Lambda runtime: {}. For a list of supported runtimes, please visit https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html",
+                        other.unwrap_or("None")
+                    )))
+                }
+            }
+        }
+        let shell_env = self
+            .opts
+            .shell_env
+            .clone()
+            .unwrap_or_else(|| std::env::vars().collect());
+        let mut envs = env_vars::make_env_vars(
+            f,
+            self.env_vars_file.as_ref(),
+            shell_env,
+            self.opts.aws_creds.clone().unwrap_or_default(),
+            self.is_debugging(),
+        )?;
+        let timeout = self.timeout_for(f);
+        let memory = f.memory.filter(|m| *m != 0).unwrap_or(DEFAULT_MEMORY_MB);
+        envs.timeout = Some(timeout);
+        envs.memory = Some(memory);
+        let mut env = envs.resolve();
+
+        let invoke_image = self.invoke_image_for(f);
+        let image = docker::ensure_image(
+            &self.docker,
+            &ImageRequest {
+                runtime: runtime_name.as_deref(),
+                packagetype: &f.packagetype,
+                imageuri: f.imageuri.as_deref(),
+                layers: &f.layers,
+                architecture: &arch,
+                invoke_image: invoke_image.as_deref(),
+                skip_pull_image: self.opts.skip_pull_image,
+                force_image_build: self.opts.force_image_build,
+                rie_dir: self.opts.rie_dir.as_deref(),
+            },
+        )
+        .await?;
+
+        let debug = self.is_debugging().then_some(&self.opts.debug);
+        let (entry, debug_env) = runtime::debug_settings(runtime_name.as_deref(), debug)?;
+        let mut entrypoint = entry.clone();
+        let mut cmd: Vec<String> = Vec::new();
+        let mut working_dir = "/var/task".to_string();
+        let mut code_dir = None;
+        if f.packagetype == IMAGE {
+            let cfg = docker::image_config(&self.docker, &image).await;
+            let ic = f.imageconfig.as_ref();
+            let list = |v: Option<&Value>| -> Option<Vec<String>> {
+                v.and_then(Value::as_array).map(|a| {
+                    a.iter()
+                        .map(|x| x.as_str().unwrap_or_default().to_string())
+                        .collect()
+                })
+            };
+            cmd = list(ic.and_then(|c| c.get("Command")))
+                .or_else(|| cfg.as_ref().and_then(|c| c.cmd.clone()))
+                .unwrap_or_default();
+            if env
+                .get("AWS_LAMBDA_FUNCTION_HANDLER")
+                .is_none_or(|h| h.is_empty())
+            {
+                if let Some(first) = cmd.first() {
+                    env.insert("AWS_LAMBDA_FUNCTION_HANDLER".into(), first.clone());
+                }
+            }
+            let extra = list(ic.and_then(|c| c.get("EntryPoint")))
+                .or_else(|| cfg.as_ref().and_then(|c| c.entrypoint.clone()));
+            if let Some(extra) = extra {
+                if entry == runtime::default_entrypoint() {
+                    entrypoint.extend(extra);
+                }
+            }
+            working_dir = ic
+                .and_then(|c| c.get("WorkingDirectory"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| cfg.as_ref().and_then(|c| c.working_dir.clone()))
+                .unwrap_or_default();
+        } else if let Some(c) = &f.codeuri {
+            let p = self.code_path(c);
+            if !p.exists() {
+                tracing::warn!(
+                    "Local code path '{}' does not exist. It will be mounted as an empty directory in the container, which will likely cause the invocation to fail. Verify the CodeUri/ContentUri of your function or layer, or run 'sam build' if the path is a build artifact.",
+                    p.display()
+                );
+            } else if p.is_file() {
+                // shortcut: zip/jar CodeUri needs unzip into a temp dir; not ported yet.
+                return Err(LocalError::User(format!(
+                    "CodeUri {} is an archive; sam-rs local invoke supports directories only for now (run `sam build`)",
+                    p.display()
+                )));
+            }
+            code_dir = Some(p);
+        }
+        env.extend(debug_env);
+
+        let mut exposed = BTreeMap::new();
+        let mut extra_volumes = Vec::new();
+        let (mut security_opt, mut cap_add) = (Vec::new(), Vec::new());
+        if let Some(d) = debug {
+            for p in &d.debug_ports {
+                exposed.insert(*p, *p);
+            }
+            if let Some(path) = &d.debugger_path {
+                extra_volumes.push(format!("{path}:{}:ro", runtime::DEBUGGER_MOUNT_PATH));
+            }
+            if runtime_name.as_deref() == Some("go1.x") {
+                security_opt.push("seccomp:unconfined".into());
+                cap_add.push("SYS_PTRACE".into());
+            }
+        }
+        let labels = HashMap::from([
+            ("sam.cli.container.type".to_string(), "lambda".to_string()),
+            ("sam.cli.function.name".to_string(), f.full_path()),
+            (
+                "sam.cli.runtime".to_string(),
+                runtime_name.clone().unwrap_or_else(|| "unknown".into()),
+            ),
+        ]);
+        Ok((
+            ContainerSpec {
+                image,
+                entrypoint,
+                cmd,
+                working_dir,
+                code_dir,
+                env,
+                memory_mb: (!self.opts.no_memory_limit).then_some(memory),
+                exposed_ports: exposed,
+                extra_volumes,
+                security_opt,
+                cap_add,
+                extra_hosts: self
+                    .opts
+                    .add_host
+                    .iter()
+                    .map(|(h, ip)| format!("{h}:{ip}"))
+                    .collect(),
+                dns: self.opts.container_dns.clone(),
+                labels,
+                network: self.opts.docker_network.clone(),
+                container_host: self.opts.container_host.clone(),
+                container_host_interface: self.opts.container_host_interface.clone(),
+            },
+            timeout,
+        ))
+    }
+
+    async fn start_container(&self, f: &Function) -> Result<(LambdaContainer, i64), LocalError> {
+        let (spec, timeout) = self.container_spec(f).await?;
+        let mut c = LambdaContainer::create(&self.docker, &spec).await?;
+        if let Err(e) = c.start(&self.docker, self.sink.clone()).await {
+            let _ = c.stop_and_remove(&self.docker).await;
+            return Err(e);
+        }
+        Ok((c, timeout))
+    }
+
+    async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
+        let f = self.get_function(full_path)?;
+        let timeout = if self.warm.contains_key(&f.full_path()) {
+            self.timeout_for(&f)
+        } else {
+            let (c, t) = self.start_container(&f).await?;
+            self.warm.insert(f.full_path(), c);
+            t
+        };
+        Ok(timeout)
+    }
+
+    /// Function timeout (default 3 s), or `MAX_DEBUG_TIMEOUT` while debugging.
+    fn timeout_for(&self, f: &Function) -> i64 {
+        if self.is_debugging() {
+            MAX_DEBUG_TIMEOUT
+        } else {
+            f.timeout
+                .filter(|t| *t != 0)
+                .unwrap_or(DEFAULT_TIMEOUT_SECONDS)
+        }
+    }
+
+    /// Invoke one function with `event`. Cold mode creates and removes a container per call;
+    /// warm mode keeps one container per function until [`Self::shutdown`].
+    pub async fn invoke(
+        &mut self,
+        identifier: &str,
+        event: &str,
+    ) -> Result<InvokeOutput, LocalError> {
+        let f = self.get_function(identifier)?;
+        let path = f.full_path();
+        tracing::info!(
+            "Invoking {} ({})",
+            f.handler.clone().unwrap_or_default(),
+            self.opts
+                .runtime
+                .clone()
+                .or(f.runtime.clone())
+                .unwrap_or_default()
+        );
+        let warm = self.opts.warm_containers.is_some();
+        let (mut cold, timeout) = if warm {
+            let t = self.warm_container(&path).await?;
+            (None, t)
+        } else {
+            let (c, t) = self.start_container(&f).await?;
+            (Some(c), t)
+        };
+        let result = {
+            let c = match cold.as_ref() {
+                Some(c) => c,
+                None => &self.warm[&path],
+            };
+            self.wait_for_result(c, &path, event, timeout).await
+        };
+        let mut timed_out = false;
+        let out = match result {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                timed_out = true;
+                if warm {
+                    // Upstream's warm timer stops the container; drop it so the next invoke
+                    // recreates it.
+                    if let Some(mut c) = self.warm.remove(&path) {
+                        let _ = c.stop_and_remove(&self.docker).await;
+                    }
+                }
+                Vec::new()
+            }
+            Err(LocalError::NoResponse) => {
+                tracing::info!("No response from invoke container for {}", f.name);
+                Vec::new()
+            }
+            Err(LocalError::ConnectionTimeout(m)) => {
+                tracing::info!("{m}");
+                Vec::new()
+            }
+            Err(e) => {
+                if let Some(mut c) = cold.take() {
+                    let _ = c.stop_and_remove(&self.docker).await;
+                }
+                return Err(e);
+            }
+        };
+        if let Some(mut c) = cold.take() {
+            let oom = c.oom_killed(&self.docker).await;
+            c.stop_and_remove(&self.docker).await?;
+            if oom {
+                return Err(LocalError::User(
+                    "Container invocation failed due to maximum memory usage".into(),
+                ));
+            }
+        }
+        if let Ok(mut w) = self.sink.lock() {
+            let _ = w.write_all(b"\n");
+            let _ = w.flush();
+        }
+        Ok(InvokeOutput {
+            stdout: out,
+            timed_out,
+            function: path,
+        })
+    }
+
+    /// `Container.wait_for_result` with the timeout timer of `_configure_interrupt`.
+    /// `Ok(None)` means the function timed out.
+    async fn wait_for_result(
+        &self,
+        c: &LambdaContainer,
+        full_path: &str,
+        event: &str,
+        timeout: i64,
+    ) -> Result<Option<Vec<u8>>, LocalError> {
+        c.wait_for_socket().await?;
+        let call = c.invoke_http(event, self.opts.tenant_id.as_deref());
+        let (body, is_image) = if self.is_debugging() {
+            call.await?
+        } else {
+            match tokio::time::timeout(Duration::from_secs(timeout.max(0) as u64), call).await {
+                Ok(r) => r?,
+                Err(_) => {
+                    tracing::info!("Function '{full_path}' timed out after {timeout} seconds");
+                    eprintln!("Function '{full_path}' timed out after {timeout} seconds");
+                    return Ok(None);
+                }
+            }
+        };
+        if is_image {
+            return Ok(Some(body));
+        }
+        Ok(Some(python_json_roundtrip(&body)))
+    }
+
+    /// Stop and remove every warm container.
+    pub async fn shutdown(&mut self) {
+        for (_, mut c) in self.warm.drain() {
+            let _ = c.stop_and_remove(&self.docker).await;
+        }
+    }
+}
+
+/// `json.dumps(json.loads(body), ensure_ascii=False)`, or the body unchanged when it is not
+/// JSON.
+pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(v) => {
+            let opts = sam_template::pyjson::DumpOptions {
+                ensure_ascii: false,
+                ..Default::default()
+            };
+            sam_template::pyjson::dumps(&v, &opts).into_bytes()
+        }
+        Err(_) => body.to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_is_reserialized_like_python() {
+        let got = python_json_roundtrip(
+            r#"{"statusCode":200,"body":"{\"message\": \"hello world\"}","x":[1,2.50,"é"]}"#
+                .as_bytes(),
+        );
+        assert_eq!(
+            String::from_utf8(got).unwrap(),
+            r#"{"statusCode": 200, "body": "{\"message\": \"hello world\"}", "x": [1, 2.5, "é"]}"#
+        );
+        assert_eq!(python_json_roundtrip(b"not json"), b"not json");
+        assert_eq!(python_json_roundtrip(b"null"), b"null");
+    }
+}
