@@ -41,6 +41,12 @@ pub trait ServerlessRepo: Send + Sync {
     fn poll_budget(&self) -> PollBudget {
         PollBudget::default()
     }
+
+    /// Upstream's `wait_for_template_active_status` plugin flag: whether the plugin polls
+    /// PREPARING templates until ACTIVE after the transform. Off in upstream's translator.
+    fn wait_for_template_active_status(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +87,8 @@ struct FixtureState {
     // Upstream mutates the plugin's `_wait_for_template_active_status` (starts `True` = 1).
     preparing_calls: u32,
     budget: PollBudget,
+    // The mock also turns the plugin's wait flag on for the two PREPARING ids.
+    wait: bool,
 }
 
 impl Default for FixtureServerlessRepo {
@@ -89,6 +97,7 @@ impl Default for FixtureServerlessRepo {
             state: Mutex::new(FixtureState {
                 preparing_calls: 1,
                 budget: PollBudget::default(),
+                wait: false,
             }),
         }
     }
@@ -118,6 +127,7 @@ impl FixtureServerlessRepo {
             }
             Some("preparing") if state.preparing_calls < 2 => {
                 state.preparing_calls += 1;
+                state.wait = true;
                 state.budget = PollBudget {
                     sleep_seconds: 0,
                     timeout_seconds: 2,
@@ -125,6 +135,7 @@ impl FixtureServerlessRepo {
                 status = "PREPARING";
             }
             Some("preparing-never-ready") => {
+                state.wait = true;
                 state.budget = PollBudget {
                     sleep_seconds: 0,
                     timeout_seconds: 0,
@@ -169,6 +180,9 @@ impl ServerlessRepo for FixtureServerlessRepo {
     }
     fn poll_budget(&self) -> PollBudget {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).budget
+    }
+    fn wait_for_template_active_status(&self) -> bool {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).wait
     }
 }
 

@@ -31,6 +31,7 @@ pub struct Ctx<'a> {
     pub intrinsics: IntrinsicsResolver,
     pub mappings: IntrinsicsResolver,
     pub deployment_preferences: DeploymentPreferenceCollection,
+    pub serverless_app: resources::application::ServerlessAppPlugin,
     managed_policies: Option<BTreeMap<String, String>>,
 }
 
@@ -254,15 +255,15 @@ pub fn translate(
 
     // Parser.parse: validation, then the before-transform-template plugins.
     validate_datatypes(&sam_template)?;
+    let serverless_app = resources::application::ServerlessAppPlugin::before_transform_template(
+        &mut sam_template,
+        &params,
+        &region,
+        tctx.sar,
+    )?;
     plugins::before_transform_template(&mut sam_template, &params)?;
-    // shortcut: embedded `Connectors:` attributes expand into AWS::Serverless::Connector
-    // resources; ported with the Connector item.
-    if sam_template["Resources"]
-        .as_object()
-        .is_some_and(|r| r.values().any(|v| v.get("Connectors").is_some()))
-    {
-        return Err(Error::NotImplemented("embedded Connectors".into()));
-    }
+    let embedded_connector_errors =
+        resources::connector::expand_embedded_connectors(&mut sam_template)?;
 
     let mut template = sam_template.clone();
     let mappings = template
@@ -287,10 +288,11 @@ pub fn translate(
         intrinsics: IntrinsicsResolver::new(params),
         mappings: IntrinsicsResolver::mappings(mappings),
         deployment_preferences: DeploymentPreferenceCollection::default(),
+        serverless_app,
         managed_policies: None,
     };
 
-    let mut errors: Vec<Cause> = Vec::new();
+    let mut errors: Vec<Cause> = embedded_connector_errors;
     let mut refs = SupportedResourceReferences::default();
     let mut changed_ids: IndexMap<String, String> = IndexMap::new();
     let mut generated = GeneratedIds::default();
@@ -394,6 +396,10 @@ pub fn translate(
     }
 
     plugins::after_transform_template(&mut ctx.template)?;
+    match ctx.serverless_app.after_transform_template(tctx.sar) {
+        Err(Error::Cause(c)) => errors.push(c),
+        r => r?,
+    }
 
     if !errors.is_empty() {
         return Err(Error::Document(InvalidDocument::new(errors)));
