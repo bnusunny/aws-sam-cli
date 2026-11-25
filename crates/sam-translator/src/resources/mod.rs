@@ -28,6 +28,7 @@ pub mod gen_common;
 pub mod microvm_image;
 pub mod network_connector;
 pub mod schema;
+pub mod web_function;
 
 use serde_json::{Map, Value};
 
@@ -69,7 +70,7 @@ macro_rules! pending {
 /// Every SAM resource type, in no particular order (dispatch is by type name).
 pub static REGISTRY: &[&ResourceKind] = &[
     &function::KIND,
-    pending!("AWS::Serverless::WebFunction"),
+    &web_function::KIND,
     pending!("AWS::Serverless::Api"),
     pending!("AWS::Serverless::HttpApi"),
     pending!("AWS::Serverless::WebSocketApi"),

@@ -109,7 +109,7 @@ fn get(f: &Parsed, name: &str) -> Option<Value> {
 }
 
 /// `SamResourceMacro._construct_tag_list(tags)`.
-fn construct_tag_list(id: &str, tags: Option<&Value>) -> TResult<Value> {
+pub fn construct_tag_list(id: &str, tags: Option<&Value>) -> TResult<Value> {
     let empty = Map::new();
     let t = tags.and_then(Value::as_object).unwrap_or(&empty);
     for reserved in [
