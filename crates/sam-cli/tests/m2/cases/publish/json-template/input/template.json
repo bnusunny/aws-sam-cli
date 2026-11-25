@@ -1,0 +1,32 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Metadata": {
+    "AWS::ServerlessRepo::Application": {
+      "Name": "m2-json",
+      "Description": "JSON app",
+      "Author": "m2",
+      "ReadmeBody": "# Hi\n\nA readme with \u00fcn\u00efcode",
+      "SemanticVersion": "1.0.0"
+    },
+    "Other": {
+      "Keep": true
+    }
+  },
+  "Resources": {
+    "Fn": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "s3://b/k",
+        "Handler": "index.h",
+        "Runtime": "nodejs20.x",
+        "Timeout": 0,
+        "Environment": {
+          "Variables": {
+            "A": "0123"
+          }
+        }
+      }
+    }
+  }
+}

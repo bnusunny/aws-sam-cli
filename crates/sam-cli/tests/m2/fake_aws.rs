@@ -24,6 +24,8 @@ use serde_json::{json, Value};
 mod apigateway;
 #[path = "fake/cfn_extra.rs"]
 mod cfn_extra;
+#[path = "fake/cfn_sync.rs"]
+mod cfn_sync;
 #[path = "fake/cloudcontrol.rs"]
 mod cloudcontrol;
 #[path = "fake/kinesis.rs"]
@@ -911,6 +913,7 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
         other if cfn_extra::handles(other) => cfn_extra::handle(other, form, &name, &mut st),
+        other if cfn_sync::handles(other) => cfn_sync::handle(other, form, &name, &mut st),
         other => cfn_err("InvalidAction", &format!("m2 fake: unsupported CloudFormation action {other}")),
     }
 }
