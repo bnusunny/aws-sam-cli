@@ -1,0 +1,622 @@
+{
+ "results": {
+  "attached-short-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "template_file": [
+     "t.yaml",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "bad-int": {
+   "error": "Invalid value for '--port' / '-p': 'x' is not a valid integer.",
+   "exit": 2
+  },
+  "choice-case-insensitive": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "mount_with": [
+     "WRITE",
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "choice-invalid": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --mount-with flag.",
+   "exit": 2
+  },
+  "container-option-env-does-not-count": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var flag.",
+   "exit": 2
+  },
+  "container-option-multichar-short": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --container-env-var-file flag.",
+   "exit": 2
+  },
+  "container-option-needs-use-container": {
+   "error": "Missing required parameter, need the --use-container flag in order to use --mount-with flag.",
+   "exit": 2
+  },
+  "container-option-with-negative-flag": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "container_env_var_file": [
+     "f.json",
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     false,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "dash-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "event": [
+     "-",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "double-dash-positional": {
+   "args": {
+    "function_logical_id": "--event"
+   },
+   "exit": 0,
+   "params": {}
+  },
+  "env-flag-cli-negative-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "skip_pull_image": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "env-flag-false": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "skip_pull_image": [
+     false,
+     "ENVIRONMENT"
+    ]
+   }
+  },
+  "env-flag-true": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "skip_pull_image": [
+     true,
+     "ENVIRONMENT"
+    ]
+   }
+  },
+  "env-single-not-split": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "docker_network": [
+     "n1 n2",
+     "ENVIRONMENT"
+    ],
+    "template_file": [
+     "a b.yaml",
+     "ENVIRONMENT"
+    ]
+   }
+  },
+  "env-split-bad-int": {
+   "error": "Invalid value for '--debug-port' / '-d': 'x' is not a valid integer.",
+   "exit": 2
+  },
+  "env-split-cli-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "debug_port": [
+     [
+      1
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "env-split-empty": {
+   "args": {},
+   "exit": 0,
+   "params": {}
+  },
+  "env-split-start-api": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "debug_port": [
+     [
+      5858,
+      5859
+     ],
+     "ENVIRONMENT"
+    ]
+   }
+  },
+  "env-split-whitespace": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "debug_port": [
+     [
+      5858,
+      5859
+     ],
+     "ENVIRONMENT"
+    ]
+   }
+  },
+  "equals-in-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "docker_network": [
+     "a=b",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "extra-positional": {
+   "error": "Got unexpected extra argument(s) ['Fn2']",
+   "exit": 2
+  },
+  "flag-pair-last-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "flag-pair-negative-last": {
+   "args": {
+    "resource_logical_id": "Fn"
+   },
+   "exit": 0,
+   "params": {
+    "cached": [
+     false,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-attached-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "A=1",
+      "B=2"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-capabilities-then-short": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "capabilities": [
+     [
+      "X"
+     ],
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-first-value-hyphen": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "-x",
+      "B=2"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-missing-value": {
+   "error": "Option '--parameter-overrides' requires an argument.",
+   "exit": 2
+  },
+  "greedy-package-signing": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "s3_bucket": [
+     "bkt",
+     "COMMANDLINE"
+    ],
+    "signing_profiles": [
+     [
+      "a=b",
+      "c=d"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-positional-first": {
+   "args": {
+    "resource_logical_id": "Fn"
+   },
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "A=1"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-quoted-and-cfn-style": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "A=1 B=2",
+      "ParameterKey=C,ParameterValue=3"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-repeated-last-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "C=3"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-stops-at-double-dash": {
+   "args": {
+    "resource_logical_id": "Fn"
+   },
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "A=1"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-stops-at-option": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "cached": [
+     true,
+     "COMMANDLINE"
+    ],
+    "parameter_overrides": [
+     [
+      "A=1",
+      "B=2"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-stops-at-single-dash": {
+   "error": "Got unexpected extra argument(s) ['Fn']",
+   "exit": 2
+  },
+  "greedy-swallows-positional": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "parameter_overrides": [
+     [
+      "A=1",
+      "Fn"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-sync-capabilities": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "capabilities": [
+     [
+      "X",
+      "Y"
+     ],
+     "COMMANDLINE"
+    ],
+    "watch": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-tags-arns-signing": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "notification_arns": [
+     [
+      "arn1",
+      "arn2"
+     ],
+     "COMMANDLINE"
+    ],
+    "signing_profiles": [
+     [
+      "f=p",
+      "g=q:o"
+     ],
+     "COMMANDLINE"
+    ],
+    "tags": [
+     [
+      "a=1",
+      "b=2"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "greedy-two-options": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "capabilities": [
+     [
+      "CAPABILITY_IAM",
+      "CAPABILITY_NAMED_IAM"
+     ],
+     "COMMANDLINE"
+    ],
+    "parameter_overrides": [
+     [
+      "A=1",
+      "B=2"
+     ],
+     "COMMANDLINE"
+    ],
+    "stack_name": [
+     "s",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "hyphen-value-is-not-rewritten": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "docker_network": [
+     "-ef",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "missing-value": {
+   "error": "Option '--port' requires an argument.",
+   "exit": 2
+  },
+  "multi-char-short-multiple": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "build_image": [
+     [
+      "a=1",
+      "b=2"
+     ],
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "multi-char-short-option": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "container_env_var_file": [
+     "f.json",
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "multiple-int-repeated": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "debug_port": [
+     [
+      1,
+      2,
+      3
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "multiple-names": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "name": [
+     [
+      "a",
+      "b",
+      "c"
+     ],
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "multiple-repeated": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "container_env_var": [
+     [
+      "A=1",
+      "B=2",
+      "C=3"
+     ],
+     "COMMANDLINE"
+    ],
+    "use_container": [
+     true,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "mutex-incompatible": {
+   "error": "You must not provide both the --disable-rollback and --on-failure parameters.\n",
+   "exit": 2
+  },
+  "mutex-incompatible-negative": {
+   "error": "You must not provide both the --on-failure and --disable-rollback parameters.\n",
+   "exit": 2
+  },
+  "mutex-init-location-runtime": {
+   "error": "You must not provide both the --location and --runtime parameters.\nYou can run 'sam init' without any options for an interactive initialization flow, or you can provide one of the following required parameter combinations:\n\t--name, --location, or\n\t--name, --package-type, --base-image, or\n\t--name, --runtime, --dependency-manager, --app-template\n",
+   "exit": 2
+  },
+  "mutex-init-no-interactive": {
+   "error": "Missing required parameters, with --no-interactive set.\nMust provide one of the following required parameter combinations:\n\t--name, --location\n\t--name, --package-type, --base-image\n\t--name, --runtime, --dependency-manager, --app-template\nYou can also re-run without the --no-interactive flag to be prompted for required values.",
+   "exit": 2
+  },
+  "mutex-pipeline-bootstrap": {
+   "error": "You must not provide both the --github-org and --gitlab-group parameters.\n",
+   "exit": 2
+  },
+  "mutex-required-missing": {
+   "error": "Missing required parameters, with --ssl-cert-file set.\nMust provide one of the following required parameter combinations:\n\t--ssl-key-file\n",
+   "exit": 2
+  },
+  "mutex-required-present": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "ssl_cert_file": [
+     "a",
+     "COMMANDLINE"
+    ],
+    "ssl_key_file": [
+     "b",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "negative-int-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "port": [
+     -5,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "option-then-positional": {
+   "args": {
+    "function_logical_id": "Fn1"
+   },
+   "exit": 0,
+   "params": {
+    "event": [
+     "e.json",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "positional-then-option": {
+   "args": {
+    "function_logical_id": "Fn1"
+   },
+   "exit": 0,
+   "params": {
+    "event": [
+     "e.json",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "repeated-int-last-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "port": [
+     3002,
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "repeated-single-last-wins": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "template_file": [
+     "t3.yaml",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "short-equals-value": {
+   "args": {},
+   "exit": 0,
+   "params": {
+    "template_file": [
+     "=t.yaml",
+     "COMMANDLINE"
+    ]
+   }
+  },
+  "unknown-option": {
+   "error": "No such option: --nope Did you mean --no-event?",
+   "exit": 2
+  }
+ },
+ "version": "1.174.1"
+}
