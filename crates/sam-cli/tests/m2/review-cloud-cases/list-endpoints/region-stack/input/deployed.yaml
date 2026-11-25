@@ -1,0 +1,18 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  HelloFunctionRole:
+    Type: AWS::IAM::Role
+  HelloFunction:
+    Type: AWS::Lambda::Function
+  HelloFunctionUrl:
+    Type: AWS::Lambda::Url
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+  ServerlessHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+  Domain:
+    Type: AWS::ApiGateway::DomainName
+  Mapping:
+    Type: AWS::ApiGateway::BasePathMapping
+  Bucket:
+    Type: AWS::S3::Bucket

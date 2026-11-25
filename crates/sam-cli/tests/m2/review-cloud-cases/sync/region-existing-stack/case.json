@@ -1,0 +1,24 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer",
+    "--region",
+    "eu-west-2"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "ignore_stderr": true,
+  "note": "review probe from cases/sync/existing-stack",
+  "request_headers": true
+}

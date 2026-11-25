@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:HelloFn\nFunctionName is defined using the value provided for resource_id argument.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url",
+    "lambda POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/invocations?Qualifier=$LATEST"
+  ],
+  "request_headers": [
+    "lambda us-east-1 GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration | ",
+    "lambda us-east-1 GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url | ",
+    "lambda us-east-1 POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/invocations | x-amz-invocation-type: Event ; x-amz-log-type: Tail"
+  ]
+}

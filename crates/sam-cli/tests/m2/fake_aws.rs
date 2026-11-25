@@ -94,6 +94,9 @@ struct State {
     access_keys: std::collections::BTreeSet<String>,
     /// `GetCallerIdentity` fails (`InvalidClientTokenId`) instead of answering.
     sts_fails: bool,
+    /// The JSON services' requests with their operation-bearing headers and signing region
+    /// (`<svc> <region> <METHOD> <path> | x-amz-...: v`), for case.json `request_headers`.
+    header_log: Vec<String>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -230,6 +233,11 @@ impl FakeAws {
             .get(service)
             .cloned()
             .unwrap_or(Value::Null)
+    }
+
+    /// The JSON services' header lines (see `State::header_log`).
+    pub fn request_headers(&self) -> Vec<String> {
+        self.state.lock().unwrap().header_log.clone()
     }
 
     /// Makes STS `GetCallerIdentity` fail, as it does with no or bad credentials.
@@ -503,6 +511,48 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
         )
     }) {
         let mut st = state.lock().unwrap();
+        // Review: which credentials signed applies to the JSON services too.
+        if let Some(key) = req
+            .header("authorization")
+            .and_then(|a| a.split("Credential=").nth(1))
+            .and_then(|c| c.split('/').next())
+        {
+            st.access_keys.insert(key.to_owned());
+        }
+        // Review: headers that carry request parameters (restJson Lambda puts
+        // InvocationType, LogType, ClientContext, TenantId there) and the signing region.
+        let region = req
+            .header("authorization")
+            .and_then(|a| a.split("Credential=").nth(1))
+            .and_then(|c| c.split([',', ' ']).next())
+            .and_then(|c| c.split('/').nth(2))
+            .unwrap_or("")
+            .to_owned();
+        let mut hs: Vec<String> = req
+            .headers
+            .iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v))
+            .filter(|(k, _)| {
+                k.starts_with("x-amz-")
+                    && !matches!(
+                        k.as_str(),
+                        "x-amz-date"
+                            | "x-amz-security-token"
+                            | "x-amz-content-sha256"
+                            | "x-amz-user-agent"
+                            | "x-amz-target"
+                    )
+            })
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect();
+        hs.sort();
+        let hline = format!(
+            "{svc} {region} {} {} | {}",
+            req.method,
+            url_decode(&req.path),
+            hs.join(" ; ")
+        );
+        st.header_log.push(hline);
         let line = format!(
             "{svc} {} {}{}{} {}",
             req.method,

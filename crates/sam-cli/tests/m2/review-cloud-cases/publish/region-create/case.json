@@ -1,0 +1,14 @@
+{
+  "args": [
+    "publish",
+    "--region",
+    "eu-west-2"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "request_headers": true,
+  "note": "review probe from cases/publish/create"
+}

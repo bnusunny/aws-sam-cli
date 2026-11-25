@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "[\n  {\n    \"OutputKey\": \"BucketName\",\n    \"OutputValue\": \"bucket-m2\",\n    \"Description\": \"BucketName\"\n  },\n  {\n    \"OutputKey\": \"ApiUrl\",\n    \"OutputValue\": \"https://abc123rest.execute-api.us-east-1.amazonaws.com/Prod/hello/with/a/rather/long/path/that/wraps\",\n    \"Description\": \"ApiUrl\"\n  },\n  {\n    \"OutputKey\": \"Plain\",\n    \"OutputValue\": \"just a value with spaces that is long enough to need wrapping in the middle column\",\n    \"Description\": \"Plain\"\n  }\n]\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

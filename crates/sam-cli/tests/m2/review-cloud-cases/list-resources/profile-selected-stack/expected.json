@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "Resources\n-------------------------------------------------------------------------------------------------\nLogical ID                                       Physical ID                                    \n-------------------------------------------------------------------------------------------------\nHelloFunctionRole                                HelloFunctionRole-physical                     \nHelloFunction                                    m2-hello-fn                                    \nHelloFunctionUrl                                 HelloFunctionUrl-physical                      \nRestApi                                          abc123rest                                     \nServerlessHttpApi                                xyz789http                                     \nDomain                                           api.m2.example.com                             \nMapping                                          Mapping-physical                               \nBucket                                           Bucket-physical                                \nEmptyApi                                         -                                              \nHttpFunction                                     -                                              \nHttpFunctionRole                                 -                                              \nHttpFunctionListPermission                       -                                              \nHttpFunctionCreatePermission                     -                                              \nHelloFunctionUrlPublicPermissions                -                                              \nHelloFunctionURLInvokeAllowPublicAccess          -                                              \nServerlessHttpApiApiGatewayDefaultStage          -                                              \n-------------------------------------------------------------------------------------------------\n\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  },
+  "requests": [],
+  "request_headers": []
+}

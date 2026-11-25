@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"statusCode\":200,\"body\":\"hello\"}",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:HelloFn\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url",
+    "lambda POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/invocations {\"name\":\"m2\"}"
+  ],
+  "request_headers": [
+    "lambda us-east-1 GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration | ",
+    "lambda us-east-1 GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url | ",
+    "lambda us-east-1 POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/invocations | x-amz-client-context: eyJjdXN0b20iOiB7ImEiOiAxfX0= ; x-amz-invocation-type: RequestResponse ; x-amz-log-type: None"
+  ]
+}

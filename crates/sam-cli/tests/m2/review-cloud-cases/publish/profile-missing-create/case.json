@@ -1,0 +1,14 @@
+{
+  "args": [
+    "publish",
+    "--profile",
+    "nope"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "aws_config": "aws-config",
+  "note": "review probe from cases/publish/create"
+}

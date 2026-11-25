@@ -1,0 +1,18 @@
+{
+  "args": [
+    "list",
+    "stack-outputs",
+    "--stack-name",
+    "m2-stack",
+    "--profile",
+    "m2"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "aws_config": "aws-config",
+  "aws_access_keys": true,
+  "request_headers": true,
+  "note": "review probe from cases/list-stack-outputs/outputs"
+}
