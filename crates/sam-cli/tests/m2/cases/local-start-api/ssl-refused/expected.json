@@ -1,0 +1,6 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: --ssl-cert-file / --ssl-key-file (HTTPS) are not implemented in sam-rs yet\n",
+  "responses": []
+}
