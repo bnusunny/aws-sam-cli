@@ -286,7 +286,7 @@ fn workflow(f: impl FnOnce(&mut BuildParams)) -> Result<Vec<&'static str>, Lambd
 #[test]
 fn action_lists_match_upstream() {
     if which("npm", &[]).is_empty() {
-        eprintln!("npm not on PATH; skipping");
+        crate::skip("npm not on PATH");
         return;
     }
     assert_eq!(

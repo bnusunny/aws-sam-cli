@@ -330,6 +330,7 @@ mod tests {
     #[test]
     fn runs_make_with_artifacts_dir() {
         if crate::utils::which("make", &[]).is_empty() {
+            crate::skip("make not on PATH");
             return;
         }
         let d = tempfile::tempdir().unwrap();
