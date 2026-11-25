@@ -1,21 +1,77 @@
-//! Command dispatch. Every leaf is still a stub; each moves to its own module as it is
-//! ported and is then listed in [`IMPLEMENTED`] (which the M2 harness reads).
+//! Command dispatch. Each ported leaf has its own module and is listed in [`IMPLEMENTED`]
+//! (which the M2 harness reads); the rest exit 2 "not implemented".
 
-use sam_common::{Error, Result};
+mod build;
+mod common;
+mod delete;
+mod deploy;
+mod local_invoke;
+mod package;
+mod validate;
+
+pub mod types;
+
+use sam_common::Error;
 
 use crate::params::Invocation;
 
 /// Leaf commands with a real implementation (M2 counts a command only once it is here).
-pub const IMPLEMENTED: &[&[&str]] = &[];
+pub const IMPLEMENTED: &[&[&str]] = &[
+    &["validate"],
+    &["build"],
+    &["local", "invoke"],
+    &["package"],
+    &["deploy"],
+    &["delete"],
+];
 
 pub fn is_implemented(path: &[&str]) -> bool {
     IMPLEMENTED.contains(&path)
 }
 
-pub async fn run(inv: &Invocation) -> Result<()> {
+/// How a command failed, for the exit code and the error print.
+#[derive(Debug)]
+pub enum CmdError {
+    /// Upstream `UserException` and friends: `Error: <msg>`, exit 1 (or the error's code).
+    Sam(Error),
+    /// click `UsageError` / `BadParameter` raised inside the command: printed with the
+    /// command's usage frame, exit 2.
+    Usage(String),
+    /// The command already printed what upstream prints; exit with this code.
+    Exit(i32),
+}
+
+impl From<Error> for CmdError {
+    fn from(e: Error) -> Self {
+        CmdError::Sam(e)
+    }
+}
+
+impl From<std::io::Error> for CmdError {
+    fn from(e: std::io::Error) -> Self {
+        CmdError::Sam(Error::Io(e))
+    }
+}
+
+pub type CmdResult<T = ()> = Result<T, CmdError>;
+
+/// `UserException(msg)`.
+pub(crate) fn user(msg: impl Into<String>) -> CmdError {
+    CmdError::Sam(Error::User(msg.into()))
+}
+
+pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!(path = ?inv.spec.path, "dispatching");
-    Err(Error::NotImplemented(format!(
-        "sam {}",
-        inv.spec.path.join(" ")
-    )))
+    match inv.spec.path {
+        ["validate"] => validate::run(inv).await,
+        ["build"] => build::run(inv).await,
+        ["local", "invoke"] => local_invoke::run(inv).await,
+        ["package"] => package::run(inv).await,
+        ["deploy"] => deploy::run(inv).await,
+        ["delete"] => delete::run(inv).await,
+        path => Err(CmdError::Sam(Error::NotImplemented(format!(
+            "sam {}",
+            path.join(" ")
+        )))),
+    }
 }

@@ -2718,14 +2718,19 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 name = "sam-cli"
 version = "0.1.0"
 dependencies = [
+ "aws-credential-types",
  "clap",
+ "hex",
+ "indexmap 2.14.2",
  "lambda-builders",
+ "regex",
  "sam-common",
  "sam-deploy",
  "sam-local",
  "sam-template",
  "sam-translator",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tracing",

@@ -134,14 +134,19 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
 
     let result = match params::save_params(&inv, &opts.config_dir) {
         Ok(()) => commands::run(&inv).await,
-        Err(e) => Err(e),
+        Err(e) => Err(e.into()),
     };
     let code = match result {
         Ok(()) => 0,
-        Err(e) => {
+        Err(commands::CmdError::Sam(e)) => {
             eprintln!("Error: {e}");
             e.exit_code()
         }
+        Err(commands::CmdError::Usage(msg)) => {
+            eprint!("{}", cli::click_usage_error(spec, &msg));
+            2
+        }
+        Err(commands::CmdError::Exit(code)) => code,
     };
     telemetry::emit(&telemetry::CommandRun {
         command: spec.path.join(" "),
@@ -151,13 +156,27 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
 }
 
 fn init_logging(debug: bool) {
-    let level = if debug { "debug" } else { "warn" };
+    // Upstream logs samcli and aws_lambda_builders at INFO as bare messages on stderr
+    // (`Building codeuri: ...`, ` Running PythonPipBuilder:CopySource`); `--debug` adds
+    // DEBUG with a timestamp.
+    let level = if debug {
+        "debug"
+    } else {
+        "warn,sam_cli=info,lambda_builders=info"
+    };
     let filter = tracing_subscriber::EnvFilter::try_from_env("SAM_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(level));
-    let _ = tracing_subscriber::fmt()
+    let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
-        .try_init();
+        .with_target(false)
+        .with_level(false)
+        .with_ansi(false);
+    let _ = if debug {
+        builder.try_init()
+    } else {
+        builder.without_time().try_init()
+    };
 }
 
 /// `sam --info`: same keys as upstream (`version`, `system`, `additional_dependencies`,
