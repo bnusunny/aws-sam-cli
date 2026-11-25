@@ -22,6 +22,7 @@
 //! like upstream's `InvalidResourceException`s, `Error::Document` aborts the transform.
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 
+pub mod capacity_provider;
 pub mod function;
 pub mod gen_common;
 pub mod microvm_image;
@@ -77,7 +78,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::StateMachine"),
     pending!("AWS::Serverless::Connector"),
     pending!("AWS::Serverless::GraphQLApi"),
-    pending!("AWS::Serverless::CapacityProvider"),
+    &capacity_provider::KIND,
     pending!("AWS::Serverless::NetworkConnector"),
     &microvm_image::KIND,
 ];
