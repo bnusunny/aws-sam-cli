@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote test-event delete [OPTIONS]\n                                    [RESOURCE_ID]\nTry 'sam remote test-event delete -h' for help.\n\nError: Missing option '--name'.\n"
+}

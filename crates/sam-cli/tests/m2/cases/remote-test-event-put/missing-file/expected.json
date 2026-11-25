@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote test-event put [OPTIONS]\n                                 [RESOURCE_ID]\nTry 'sam remote test-event put -h' for help.\n\nError: Invalid value for '--file': 'nope.json': No such file or directory\n"
+}
