@@ -38,8 +38,8 @@ pub fn copytree_include(
         );
         return Ok(());
     }
-    // shortcut: upstream first replaces a symlinked destination by a real copy; the destination
-    // here is always `<artifacts>/lib`, which the workflow creates. Port it if that changes.
+    // A reused artifacts dir may hold `lib -> <shared>`: copy into a real dir, never through it.
+    utils::materialize_symlinked_destination(destination)?;
     if !destination.exists() {
         fs::create_dir_all(destination)?;
         copystat(source, destination);
@@ -251,6 +251,30 @@ mod tests {
         let dst2 = t.path().join("d2");
         copytree_include(&src, &dst2, &["classes".into()], Some(jar_file_filter)).unwrap();
         assert!(!dst2.join("classes").exists());
+    }
+
+    /// F3 (review r4): upstream `utils.copytree` replaces a symlinked destination by a real copy
+    /// of its target, so the layer copy never writes into the shared dir the link points at.
+    #[cfg(unix)]
+    #[test]
+    fn copytree_include_materialises_symlinked_destination() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, art, shared) = (
+            t.path().join("s"),
+            t.path().join("art"),
+            t.path().join("shared"),
+        );
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&art).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(src.join("a.jar"), "a").unwrap();
+        fs::write(shared.join("old.jar"), "o").unwrap();
+        std::os::unix::fs::symlink(&shared, art.join("lib")).unwrap();
+        copytree_include(&src, &art.join("lib"), &[], Some(jar_file_filter)).unwrap();
+        assert!(!is_symlink(&art.join("lib")));
+        assert!(art.join("lib/a.jar").is_file());
+        assert!(art.join("lib/old.jar").is_file());
+        assert!(!shared.join("a.jar").exists());
     }
 
     #[test]

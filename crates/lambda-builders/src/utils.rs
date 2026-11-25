@@ -138,7 +138,7 @@ pub fn remove_path(p: &Path) -> io::Result<()> {
     }
 }
 
-fn materialize_symlinked_destination(destination: &Path) -> io::Result<()> {
+pub(crate) fn materialize_symlinked_destination(destination: &Path) -> io::Result<()> {
     if !is_symlink(destination) {
         return Ok(());
     }
