@@ -1,0 +1,12 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "stdin": "y\n"
+}

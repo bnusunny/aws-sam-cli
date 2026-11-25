@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: \nBuild Succeeded\n\nSuccessfully packaged artifacts and wrote output template to file <TMPDIR>/tmp<RAND>.\nExecute the following command to deploy the packaged template\nsam deploy --template-file <TMPDIR>/tmp<RAND> --stack-name <YOUR STACK NAME>\n\n",
+  "aws_state": {
+    "objects": [
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  }
+}
