@@ -255,6 +255,14 @@ pub fn translate(
     // Parser.parse: validation, then the before-transform-template plugins.
     validate_datatypes(&sam_template)?;
     plugins::before_transform_template(&mut sam_template, &params)?;
+    // shortcut: embedded `Connectors:` attributes expand into AWS::Serverless::Connector
+    // resources; ported with the Connector item.
+    if sam_template["Resources"]
+        .as_object()
+        .is_some_and(|r| r.values().any(|v| v.get("Connectors").is_some()))
+    {
+        return Err(Error::NotImplemented("embedded Connectors".into()));
+    }
 
     let mut template = sam_template.clone();
     let mappings = template

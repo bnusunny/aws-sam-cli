@@ -92,6 +92,17 @@ pub fn from_dict(
     event_id: &str,
     event: &Value,
 ) -> TResult<(&'static EventKind, Parsed)> {
+    if !event.is_object() {
+        // `resource_dict.get("Type")` on a non-dict raises AttributeError upstream.
+        return Err(Cause::invalid_event(
+            Some(event_id),
+            &format!(
+                "'{}' object has no attribute 'get'",
+                crate::pyrepr::type_name(event)
+            ),
+        )
+        .into());
+    }
     let ty = event.get("Type");
     let kind = ty
         .and_then(Value::as_str)

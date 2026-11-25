@@ -318,6 +318,14 @@ fn parse_s3_uri(uri: &str) -> Option<(String, String, Option<String>)> {
         Some(i) => (&before_q[..i], &before_q[i..]),
         None => (before_q, ""),
     };
+    // urlparse raises ValueError for a bracketed host that is not an IPv6 address.
+    if netloc.contains('[') || netloc.contains(']') {
+        let host = netloc.rsplit('@').next().unwrap_or(netloc);
+        let inner = host.strip_prefix('[').and_then(|h| h.split(']').next());
+        if !inner.is_some_and(|h| h.parse::<std::net::Ipv6Addr>().is_ok() || h.starts_with('v')) {
+            return None;
+        }
+    }
     if netloc.is_empty() || path.is_empty() {
         return None;
     }
@@ -507,14 +515,7 @@ fn construct_lambda_function(f: &mut Parsed, ctx: &Ctx<'_>) -> TResult<CfnResour
             if !ac.is_object() {
                 return Err(Cause::property_type(&id, "AcceleratorConfig", Some("map")).into());
             }
-            // shortcut: upstream also runs the pydantic AcceleratorConfig model here
-            // (required AcceleratorMemorySize: int); only that required key is checked.
-            if ac.get("AcceleratorMemorySize").is_none() {
-                return err(
-                    &id,
-                    "Property 'AcceleratorConfig.AcceleratorMemorySize' is required.",
-                );
-            }
+            validate_accelerator_config(&id, ac)?;
         }
         l.set("AcceleratorConfig", Some(ac.clone()));
     }
@@ -526,6 +527,45 @@ fn construct_lambda_function(f: &mut Parsed, ctx: &Ctx<'_>) -> TResult<CfnResour
     }
     validate_package_type(&l)?;
     Ok(l)
+}
+
+/// `_validate_accelerator_config`: the pydantic `AcceleratorConfig` model
+/// (`AcceleratorMemorySize: SamIntrinsicable[int]`, extra fields forbidden), with
+/// `_format_all_errors` messages.
+fn validate_accelerator_config(id: &str, ac: &Value) -> TResult<()> {
+    let m = ac.as_object().unwrap();
+    let mut msgs = Vec::new();
+    match m.get("AcceleratorMemorySize") {
+        None => msgs.push("Property 'AcceleratorConfig.AcceleratorMemorySize' is required.".to_owned()),
+        Some(v) if !(v.is_object() || pydantic_int(v)) => msgs.push(
+            "Property 'AcceleratorConfig.AcceleratorMemorySize' value must be dictionary or integer.".to_owned(),
+        ),
+        _ => {}
+    }
+    for k in m.keys().filter(|k| *k != "AcceleratorMemorySize") {
+        msgs.push(format!(
+            "Property 'AcceleratorConfig.{k}' is an invalid property."
+        ));
+    }
+    if msgs.is_empty() {
+        Ok(())
+    } else {
+        err(id, msgs.join(" "))
+    }
+}
+
+/// What pydantic v1 accepts for `int` (ints, bools, whole floats, integer strings).
+fn pydantic_int(v: &Value) -> bool {
+    match v {
+        Value::Bool(_) => true,
+        Value::Number(n) => {
+            n.as_i64().is_some()
+                || n.as_u64().is_some()
+                || n.as_f64().is_some_and(|f| f.fract() == 0.0)
+        }
+        Value::String(s) => s.trim().parse::<i64>().is_ok(),
+        _ => false,
+    }
 }
 
 /// `_transform_capacity_provider_config`.
@@ -1128,7 +1168,9 @@ fn make_and_conditions(
             let name = gen_condition_name(&format!("{r}AND{p}"), logical_id);
             ctx.conditions_mut().insert(
                 name.clone(),
-                json!({"Fn::And": [{"Condition": r}, {"Condition": p}]}),
+                // Upstream hands pre-wrapped `{"Condition": ..}` items to
+                // `make_and_condition`, which wraps each again.
+                json!({"Fn::And": [{"Condition": {"Condition": r}}, {"Condition": {"Condition": p}}]}),
             );
             Some(name)
         }
