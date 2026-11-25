@@ -1,0 +1,10 @@
+{
+  "args": [
+    "publish"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ]
+}
