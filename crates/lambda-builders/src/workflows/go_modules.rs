@@ -220,10 +220,11 @@ impl GoModulesWorkflow {
         let output_path = if params.runtime.as_deref() != Some("provided") {
             match &handler {
                 Some(h) => params.artifacts_dir.join(h),
-                // os.path.join(artifacts_dir, <not a str>) raises TypeError in the constructor.
+                // os.path.join(artifacts_dir, <not a str>) raises TypeError in the constructor
+                // (Python 3.12 `genericpath._check_arg_types` wording).
                 None => {
                     return Err(LambdaBuilderError::Other(format!(
-                        "expected str, bytes or os.PathLike object, not {}",
+                        "join() argument must be str, bytes, or os.PathLike object, not '{}'",
                         py_type_name(handler_v)
                     )))
                 }
@@ -332,7 +333,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             err.to_string(),
-            "expected str, bytes or os.PathLike object, not NoneType"
+            "join() argument must be str, bytes, or os.PathLike object, not 'NoneType'"
         );
         assert!(!err.is_workflow_error());
         assert!(GoModulesWorkflow::new(params("provided", json!({}))).is_ok());
