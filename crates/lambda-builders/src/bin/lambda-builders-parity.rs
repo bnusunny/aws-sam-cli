@@ -31,6 +31,9 @@ use serde_json::{json, Value};
 
 use lambda_builders::utils::{copytree, listdir_os, which};
 
+#[path = "parity/builders_c.rs"]
+mod builders_c;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Deps {
     None,
@@ -63,6 +66,10 @@ struct Case {
     layer: bool,
     flags: Vec<&'static str>,
     options: Option<Value>,
+    mode: Option<&'static str>,
+    /// build both sides at the same path, one after the other (for outputs whose layout follows
+    /// the root's text, not just its bytes)
+    same_root: bool,
     env: Vec<(&'static str, &'static str)>,
     /// prepare the testdata copy before building
     setup: Option<fn(&Path)>,
@@ -94,6 +101,8 @@ impl Case {
             layer: false,
             flags: vec![],
             options: None,
+            mode: None,
+            same_root: false,
             env: vec![],
             setup: None,
         }
@@ -133,6 +142,10 @@ impl Case {
     }
     fn options(mut self, o: Value) -> Self {
         self.options = Some(o);
+        self
+    }
+    fn mode(mut self, m: &'static str) -> Self {
+        self.mode = Some(m);
         self
     }
 }
@@ -323,6 +336,7 @@ fn cases() -> Vec<Case> {
         },
     ]);
     v.extend(extra_cases());
+    v.extend(builders_c::cases());
     v
 }
 
@@ -408,16 +422,27 @@ impl Side {
 fn request(case: &Case, side: &Side, download: bool) -> String {
     let td = side.testdata();
     let s = |p: PathBuf| p.display().to_string();
+    // `<TESTDATA>` in an option string is this side's testdata copy.
+    let mut options = case.options.clone().unwrap_or(json!({}));
+    if let Some(o) = options.as_object_mut() {
+        for v in o.values_mut() {
+            if let Some(t) = v.as_str().filter(|t| t.contains("<TESTDATA>")) {
+                *v = json!(t.replace("<TESTDATA>", &s(td.clone())));
+            }
+        }
+    }
+    // "" is no dependency manager (`provided`), sent as null like SAM CLI does.
+    let dm = Some(case.dependency_manager).filter(|d| !d.is_empty());
     let mut params = json!({
         "__protocol_version": "0.3",
-        "capability": {"language": case.language, "dependency_manager": case.dependency_manager, "application_framework": null},
+        "capability": {"language": case.language, "dependency_manager": dm, "application_framework": null},
         "source_dir": s(if case.source.is_empty() { td.clone() } else { td.join(&case.source) }),
         "artifacts_dir": s(side.artifacts()),
         "scratch_dir": s(side.scratch()),
         "manifest_path": s(td.join(&case.manifest)),
         "runtime": case.runtime,
         "optimizations": {},
-        "options": case.options.clone().unwrap_or(json!({})),
+        "options": options,
         "architecture": case.architecture,
         "is_building_layer": case.layer,
         "experimental_flags": case.flags,
@@ -426,6 +451,9 @@ fn request(case: &Case, side: &Side, download: bool) -> String {
     });
     if let Some(b) = case.build_in_source {
         params["build_in_source"] = json!(b);
+    }
+    if let Some(m) = case.mode {
+        params["mode"] = json!(m);
     }
     if case.deps != Deps::None {
         params["dependencies_dir"] = json!(s(side.deps()));
@@ -446,7 +474,42 @@ fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    sort_cargo_progress(&pip.replace_all(&m, "<PIP-TMP>"))
+}
+
+/// Object keys sorted at every level (serde_json keeps insertion order in this workspace).
+fn sort_json_keys(v: Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let mut entries: Vec<(String, Value)> = m.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k, sort_json_keys(v)))
+                    .collect(),
+            )
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(sort_json_keys).collect()),
+        other => other,
+    }
+}
+
+/// cargo prints `   Compiling <crate>` (and similar) as its parallel jobs start, in an order that
+/// differs between two runs of the same build; those lines are compared as a sorted block in
+/// front of the rest, which keeps its order.
+fn sort_cargo_progress(m: &str) -> String {
+    let re = regex::Regex::new(
+        r"^\s*(Compiling|Checking|Downloaded|Downloading|Updating|Locking|Adding|Blocking|Building) ",
+    )
+    .expect("regex");
+    let (mut progress, rest): (Vec<&str>, Vec<&str>) = m.split('\n').partition(|l| re.is_match(l));
+    if progress.is_empty() {
+        return m.to_string();
+    }
+    progress.sort_unstable();
+    progress.extend(rest);
+    progress.join("\n")
 }
 
 fn has_pip_tmp(bytes: &[u8]) -> bool {
@@ -459,7 +522,11 @@ fn has_pip_tmp(bytes: &[u8]) -> bool {
 /// embeds pip's random build dir in its DWARF, whose string order, offsets and build-id hash all
 /// follow from that name: for an ELF file that contains one, the `.debug*` sections and the
 /// build-id note are zeroed. Code, data and symbol tables are still compared byte for byte.
+/// Go executables: see [`normalise_go_elf`].
 fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
+    if let Some(b) = normalise_go_elf(bytes, root) {
+        return b;
+    }
     if !has_pip_tmp(bytes) {
         return replace_bytes(bytes, root, b"<ROOT>");
     }
@@ -471,6 +538,111 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
         .expect("regex")
         .replace_all(&b, &b"<PIP-TMP>"[..])
         .into_owned()
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle)
+}
+
+/// A Go ELF executable (it has a `.note.go.buildid`), compared as: the raw bytes up to its first
+/// `.debug*` section, then every section from there on by name and content, the `.debug*` ones
+/// decompressed (`SHF_COMPRESSED`, zlib); the root is replaced throughout. Without `-trimpath` Go
+/// embeds the source root, so the zlib output and sizes, and the offsets of the sections laid out
+/// after it (`.symtab`, `.strtab`, ...), follow from the root's text; the compressed bytes and
+/// those `sh_offset`/`sh_size` header fields are what is left out. When the root occurs anywhere
+/// (raw or decompressed), both build IDs (`.note.go.buildid` and the `.note.gnu.build-id` derived
+/// from it) are zeroed too: they hash the build's inputs, paths included. Evidence
+/// (r4-builders-c.md): two Python builds of one project at two roots differ only there and their
+/// decompressed DWARF is equal after replacing the root; at the same root, or with `-trimpath` at
+/// two roots, the files are byte-identical.
+fn normalise_go_elf(bytes: &[u8], root: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !bytes.starts_with(b"\x7fELF") || bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
+        return None;
+    }
+    let at = |o: usize, n: usize| -> Option<usize> {
+        let s = bytes.get(o..o + n)?;
+        Some(
+            s.iter()
+                .rev()
+                .fold(0usize, |acc, b| (acc << 8) | *b as usize),
+        )
+    };
+    let (shoff, shentsize, shnum, shstrndx) =
+        (at(0x28, 8)?, at(0x3A, 2)?, at(0x3C, 2)?, at(0x3E, 2)?);
+    let header = |i: usize| shoff + i * shentsize;
+    let strtab = at(header(shstrndx) + 0x18, 8)?;
+    // (header offset, name, type, flags, offset, size)
+    let mut sections = Vec::new();
+    for i in 0..shnum {
+        let h = header(i);
+        let tail = bytes.get(strtab + at(h, 4)?..)?;
+        let name = tail[..tail.iter().position(|c| *c == 0)?].to_vec();
+        sections.push((
+            h,
+            name,
+            at(h + 4, 4)?,
+            at(h + 8, 8)?,
+            at(h + 0x18, 8)?,
+            at(h + 0x20, 8)?,
+        ));
+    }
+    if !sections.iter().any(|s| s.1 == b".note.go.buildid") {
+        return None;
+    }
+    const SHT_NOBITS: usize = 8;
+    const SHF_COMPRESSED: usize = 0x800;
+    let is_debug = |name: &[u8]| name.starts_with(b".debug");
+    // Everything from the first compressed section on can shift with its size.
+    let shifting_from = sections
+        .iter()
+        .filter(|s| is_debug(&s.1) && s.2 != SHT_NOBITS)
+        .map(|s| s.4)
+        .min()
+        .unwrap_or(bytes.len())
+        .min(bytes.len());
+    let mut head = bytes[..shifting_from].to_vec();
+    let mut tail = Vec::new();
+    let mut ids = Vec::new();
+    for (h, name, kind, flags, off, size) in &sections {
+        let range = *off..(off + size).min(bytes.len());
+        if *kind != SHT_NOBITS && *off >= shifting_from {
+            // Compared by name and content, not by position.
+            let raw = bytes.get(range.clone())?;
+            let mut data = raw.to_vec();
+            if is_debug(name) && flags & SHF_COMPRESSED != 0 {
+                // Elf64_Chdr is 24 bytes; the zlib stream follows.
+                data.clear();
+                flate2::read::ZlibDecoder::new(raw.get(24..)?)
+                    .read_to_end(&mut data)
+                    .ok()?;
+            }
+            tail.extend_from_slice(name);
+            tail.push(0);
+            tail.extend(replace_bytes(&data, root, b"<ROOT>"));
+            // sh_offset, and sh_size for the compressed ones, in the header table.
+            if let Some(f) = head.get_mut(h + 0x18..h + 0x20) {
+                f.fill(0);
+            }
+            if is_debug(name) {
+                if let Some(f) = head.get_mut(h + 0x20..h + 0x28) {
+                    f.fill(0);
+                }
+            }
+        } else if name == b".note.go.buildid" || name == b".note.gnu.build-id" {
+            ids.push(range);
+        }
+    }
+    if contains(bytes, root) || contains(&tail, b"<ROOT>") {
+        for r in ids {
+            if let Some(f) = head.get_mut(r) {
+                f.fill(0);
+            }
+        }
+    }
+    let mut out = replace_bytes(&head, root, b"<ROOT>");
+    out.extend(tail);
+    Some(out)
 }
 
 /// Zero `.debug*` and `.note.gnu.build-id` in a 64-bit little-endian ELF (Linux x86_64/arm64).
@@ -667,9 +839,19 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
     };
     names.sort();
     let root_b = os_bytes(root.as_os_str());
+    // rustc's incremental session dirs (debug builds) are named `s-<time>-<random>` per
+    // compilation, and the `query-cache.bin` in them differs between two runs of the same build.
+    let in_incremental = prefix.contains("/incremental/") && !prefix.ends_with("/incremental/");
+    let session =
+        regex::Regex::new(r"^s-[0-9a-z]+-[0-9a-z]+(-[0-9a-z]+)?(\.lock)?$").expect("regex");
     for n in names {
         let p = dir.join(&n);
         let name = key_name(&n);
+        let name = if in_incremental {
+            session.replace(&name, "s-<SESSION>$2").into_owned()
+        } else {
+            name
+        };
         let rel = format!("{prefix}{name}");
         let Ok(meta) = fs::symlink_metadata(&p) else {
             continue;
@@ -687,6 +869,21 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
             let mut bytes = fs::read(&p).unwrap_or_default();
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
                 bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
+            }
+            // A timestamp-based `.pyc` (PEP 552 flags 0) stores its source's mtime in bytes
+            // 8..12: the time pip unpacked the `.py`, so two runs of the same Python build differ
+            // there (and only there, r4-builders-c.md). The source size in 12..16 is kept.
+            if name.ends_with(".pyc") && bytes.len() >= 16 && bytes[4..8] == [0; 4] {
+                bytes[8..12].fill(0);
+            }
+            // cargo writes this cache from a HashMap: the same entries in a varying order.
+            if name == ".rustc_info.json" {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+                    bytes = sort_json_keys(v).to_string().into_bytes();
+                }
+            }
+            if name == "query-cache.bin" && prefix.contains("/incremental/") {
+                bytes.clear();
             }
             let mut h = DefaultHasher::new();
             h.write(&normalise_content(&bytes, &root_b));
@@ -792,6 +989,9 @@ fn main() {
         .unwrap_or_else(std::env::temp_dir)
         .join("lb-parity");
     fs::create_dir_all(&work).expect("work dir");
+    // A symlinked work dir (`/home` -> `/local/home`) makes `go` see the module root under a
+    // different name than the source dir it is given ("outside main module"), on both sides.
+    let work = fs::canonicalize(&work).expect("canonical work dir");
     let py = find_python_builder(python, &work);
     println!("reference: {}", py.display());
 
@@ -806,19 +1006,22 @@ fn main() {
             continue;
         }
         let dir = work.join(case.name.replace(['+', '/'], "_"));
+        // `same_root`: both sides build at one path, one after the other (each side is
+        // snapshotted before the next one is prepared there).
         let (pys, rss) = (
             Side {
-                root: dir.join("py"),
+                root: dir.join(if case.same_root { "side" } else { "py" }),
             },
             Side {
-                root: dir.join("rs"),
+                root: dir.join(if case.same_root { "side" } else { "rs" }),
             },
         );
         prepare(&pys, &case, &upstream);
-        prepare(&rss, &case, &upstream);
         let po = build(&pys, &case, &|r| run_python(&py, r, &case.env));
+        let ps = snapshots(&pys);
+        prepare(&rss, &case, &upstream);
         let ro = build(&rss, &case, &|r| run_rust(r, &case.env));
-        let (ps, rs) = (snapshots(&pys), snapshots(&rss));
+        let rs = snapshots(&rss);
         let mut problems = Vec::new();
         if po != ro {
             problems.push(format!("outcome: python={po:?} rust={ro:?}"));
