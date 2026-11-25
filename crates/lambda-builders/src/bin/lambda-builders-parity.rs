@@ -407,6 +407,48 @@ fn esbuild_shared_install(root: &Path) {
     npm_install(&root.join("workspaces-monorepo"), &["--install-links"]);
 }
 
+/// A source dir holding `pyproject-numpy.toml` as its `pyproject.toml`.
+fn uv_numpy_project(root: &Path) {
+    let d = root.join("numpy-project");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["main.py", "__init__.py"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    fs::copy(root.join("pyproject-numpy.toml"), d.join("pyproject.toml")).expect("copy");
+}
+
+fn uv_drop_workspace_lock(root: &Path) {
+    fs::remove_file(root.join("workspace/uv.lock")).expect("rm uv.lock");
+}
+
+/// A locked uv project beside requirements files that would fail the build if chosen.
+fn uv_detect_project(root: &Path) {
+    let d = root.join("detect");
+    fs::create_dir_all(&d).expect("mkdir");
+    for f in ["pyproject.toml", "uv.lock"] {
+        fs::copy(root.join(f), d.join(f)).expect("copy");
+    }
+    for f in ["requirements.txt", "requirements-dev.txt"] {
+        fs::write(
+            d.join(f),
+            "this-package-does-not-exist-lambda-builders==1.0\n",
+        )
+        .expect("write");
+    }
+}
+
+fn uv_require_hashes_project(root: &Path) {
+    let d = root.join("hashes");
+    fs::create_dir_all(&d).expect("mkdir");
+    fs::copy(root.join("uv.lock"), d.join("uv.lock")).expect("copy");
+    let text = fs::read_to_string(root.join("pyproject.toml")).expect("read");
+    fs::write(
+        d.join("pyproject.toml"),
+        text + "\n[tool.uv.pip]\nrequire-hashes = true\n",
+    )
+    .expect("write");
+}
+
 fn esbuild_binary_install(root: &Path) {
     npm_install(&root.join("esbuild-binary"), &[]);
 }
@@ -454,6 +496,154 @@ fn builders_a_cases() -> Vec<Case> {
             "esbuild-manifest-outside-root/manifest/package.json",
         )
     };
+    let uv = |name: &str, manifest: &str, runtime: &'static str| {
+        Case::new(
+            "PythonUvBuilder",
+            name,
+            "python_uv/testdata",
+            "python",
+            "uv",
+            runtime,
+        )
+        .src("", manifest)
+    };
+    let uv_local = |name: &str, dir: &'static str, manifest: &str| {
+        Case::new("PythonUvBuilder", name, dir, "python", "uv", PIP_RT).src("", manifest)
+    };
+    let with_setup = |mut c: Case, f: fn(&Path)| {
+        c.setup = Some(f);
+        c
+    };
+    v.extend([
+        // test_workflow_uses_requirements_txt_file / _with_dependencies_dir
+        uv(
+            "requirements-simple",
+            "requirements-simple.txt",
+            "python3.9",
+        ),
+        uv(
+            "requirements-simple+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download),
+        uv(
+            "requirements-simple+deps-dir-reuse",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Reuse),
+        uv(
+            "requirements-simple+deps-dir-no-combine",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .deps(Deps::Download)
+        .no_combine(),
+        uv(
+            "requirements-simple+no-download+deps-dir",
+            "requirements-simple.txt",
+            "python3.9",
+        )
+        .no_download()
+        .deps(Deps::Download),
+        // test_workflow_uses_pyproject_toml_file / _with_lock_file: testdata's own uv.lock
+        uv("pyproject+uv.lock", "pyproject.toml", "python3.9"),
+        uv("pyproject+uv.lock+deps-dir", "pyproject.toml", "python3.12").deps(Deps::Download),
+        uv("numpy+python3.13", "requirements-numpy.txt", "python3.13"),
+        uv(
+            "numpy+python3.12+arm64",
+            "requirements-numpy.txt",
+            "python3.12",
+        )
+        .arch("arm64"),
+        uv("numpy+python3.12", "requirements-numpy.txt", "python3.12"),
+        uv("wrapt+python3.13", "requirements-wrapt.txt", "python3.13"),
+        uv(
+            "invalid+python3.13",
+            "requirements-invalid.txt",
+            "python3.13",
+        ),
+        uv("inflate", "requirements-inflate.txt", "python3.12"),
+        uv("simple+python3.99", "requirements-simple.txt", "python3.99"),
+        // uv.lock is not a manifest
+        uv("uv.lock-as-manifest", "uv.lock", "python3.12"),
+        // test_workflow_builds_numpy_with_pyproject: no lock, so `uv lock` writes one in source
+        with_setup(
+            uv(
+                "pyproject-numpy+python3.13",
+                "numpy-project/pyproject.toml",
+                "python3.13",
+            ),
+            uv_numpy_project,
+        )
+        .src("numpy-project", "numpy-project/pyproject.toml"),
+        // test_workflow_reuses_existing_workspace_lock / _builds_with_dependencies_within_workspace
+        uv("workspace", "workspace/app/pyproject.toml", "python3.12")
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+        with_setup(
+            uv(
+                "workspace+no-lock",
+                "workspace/app/pyproject.toml",
+                "python3.12",
+            )
+            .src("workspace/app", "workspace/app/pyproject.toml"),
+            uv_drop_workspace_lock,
+        ),
+        // test_workflow_detects_uv_project_over_requirements_files
+        with_setup(
+            uv(
+                "detect-uv-project",
+                "detect/no-manifest-given",
+                "python3.12",
+            )
+            .src("detect", "detect/no-manifest-given"),
+            uv_detect_project,
+        ),
+        // test_workflow_uses_lock_file_with_require_hashes
+        with_setup(
+            uv("require-hashes", "hashes/pyproject.toml", "python3.12")
+                .src("hashes", "hashes/pyproject.toml"),
+            uv_require_hashes_project,
+        ),
+        uv_local("opts+groups+extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": ["lambda"], "uv_extras": ["dns"]})),
+        uv_local("opts+all-extras", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_all_extras": true})),
+        uv_local("opts+bad-option", "local:uv-opts", "pyproject.toml")
+            .options(json!({"uv_groups": "lambda"})),
+        uv_local("prune+boto3", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["boto3"]})),
+        uv_local("prune+not-locked", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["not-a-locked-package"]})),
+        uv_local("prune+project-itself", "local:uv-prune", "pyproject.toml")
+            .options(json!({"uv_prune": ["PruneApp"]})),
+        uv_local("prune+on-requirements", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_prune": ["six"]})),
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE",
+                "local:uv-six",
+                "requirements.txt",
+            );
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        {
+            let mut c = uv_local(
+                "six+UV_COMPILE_BYTECODE+option-false",
+                "local:uv-six",
+                "requirements.txt",
+            )
+            .options(json!({"uv_compile_bytecode": false}));
+            c.env = vec![("UV_COMPILE_BYTECODE", "1")];
+            c
+        },
+        uv_local("six+compile-bytecode", "local:uv-six", "requirements.txt")
+            .options(json!({"uv_compile_bytecode": true})),
+        uv_local("warnings", "local:uv-warn", "pyproject.toml"),
+        uv_local("no-manifest", "local:uv-none", "requirements.txt"),
+    ]);
     v.extend([
         esb("with-deps-esbuild", "with-deps-esbuild", &["included.js"]),
         esb(
@@ -731,13 +921,20 @@ const PIP_TMP: &str = r"pip-[a-z]+(?:-[a-z]+)*-[a-z0-9_]{8}(?:/[A-Za-z0-9_.-]+_[
 const GEM_BUILD_TMP: &str =
     r"\.gem\.[0-9]{8}-[0-9]+-[a-z0-9]+|/cc[A-Za-z0-9]{6}\.(?:ltrans[0-9]+\.(?:ltrans\.)?)?o\b";
 
-/// The only volatile parts tolerated in error messages: npm's timestamped debug-log path and pip
-/// temp-dir names.
+/// The only volatile parts tolerated in error messages: npm's timestamped debug-log path, pip
+/// temp-dir names and uv's build temp dirs.
 fn normalise_message(m: &str) -> String {
     let re = regex::Regex::new(r"_logs/[0-9T_:.Z-]+-debug-[0-9]+\.log").expect("regex");
     let m = re.replace_all(m, "_logs/<TS>-debug.log");
     let pip = regex::Regex::new(PIP_TMP).expect("regex");
-    pip.replace_all(&m, "<PIP-TMP>").into_owned()
+    let m = pip.replace_all(&m, "<PIP-TMP>");
+    // uv's per-build temp dirs (Rust `tempfile` names) under its cache, quoted in build failures.
+    let uv = regex::Regex::new(r"builds-v0/\.tmp[A-Za-z0-9]{6}").expect("regex");
+    uv.replace_all(&m, "builds-v0/<UV-TMP>").into_owned()
+}
+
+fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && bytes.windows(needle.len()).any(|w| w == needle)
 }
 
 fn has_pip_tmp(bytes: &[u8]) -> bool {
@@ -755,7 +952,7 @@ fn normalise_content(bytes: &[u8], root: &[u8]) -> Vec<u8> {
         // A native build under the root (a gem's C extension, compiled in `vendor/bundle`)
         // embeds the root in its DWARF, and its build-id is a hash over that: mask the build-id.
         let mut b = bytes.to_vec();
-        if b.windows(root.len()).any(|w| w == root) {
+        if contains(&b, root) {
             mask_elf_sections(&mut b, false);
         }
         let b = replace_bytes(&b, root, b"<ROOT>");
@@ -833,8 +1030,10 @@ fn mask_elf_sections(b: &mut [u8], debug: bool) {
 }
 
 /// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
-/// name (see [`normalise_content`]) that hash is masked, as it only reflects the dir name.
-fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
+/// name (see [`normalise_content`]) or the side's root (a local package's `direct_url.json`),
+/// that hash is masked: the file itself is compared after normalisation, and its hash only
+/// reflects the dir name.
+fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(record) else {
         return record.to_vec();
     };
@@ -843,7 +1042,7 @@ fn normalise_record(record: &[u8], site: &Path) -> Vec<u8> {
             let mut f: Vec<&str> = line.splitn(3, ',').collect();
             if f.len() == 3
                 && fs::read(site.join(f[0]))
-                    .map(|b| has_pip_tmp(&b))
+                    .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
             {
                 f[1] = "<pip-tmp-hash>";
@@ -990,7 +1189,7 @@ fn snapshot(dir: &Path, root: &Path, out: &mut BTreeMap<String, Entry>, prefix: 
         } else {
             let mut bytes = fs::read(&p).unwrap_or_default();
             if name == "RECORD" && dir.extension().is_some_and(|e| e == "dist-info") {
-                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir));
+                bytes = normalise_record(&bytes, dir.parent().unwrap_or(dir), &root_b);
             }
             let mut h = DefaultHasher::new();
             h.write(&normalise_content(&bytes, &root_b));
@@ -1029,6 +1228,22 @@ fn prepare(side: &Side, case: &Case, upstream: &Path) {
     }
     if let Some(f) = case.setup {
         f(&side.testdata());
+    }
+    // After the setup too: removing or adding a file stamps its directory with the current time.
+    sync_dir_mtimes(&src, &side.testdata());
+}
+
+/// Give every copied directory its source's mtime, so both sides start from identical inputs:
+/// uv records a local package's source-dir mtime in the installed `uv_cache.json`.
+fn sync_dir_mtimes(src: &Path, dst: &Path) {
+    for name in listdir_os(src).unwrap_or_default() {
+        let (s, d) = (src.join(&name), dst.join(&name));
+        if fs::symlink_metadata(&s).is_ok_and(|m| m.is_dir()) {
+            sync_dir_mtimes(&s, &d);
+        }
+    }
+    if let Ok(m) = fs::metadata(src) {
+        let _ = filetime::set_file_mtime(dst, filetime::FileTime::from_last_modification_time(&m));
     }
 }
 
@@ -1174,7 +1389,7 @@ fn main() {
         let project = case.manifest.split('/').next().unwrap_or("");
         let pk = (
             case.workflow,
-            if case.workflow == "PythonPipBuilder" {
+            if case.workflow == "PythonPipBuilder" || case.workflow == "PythonUvBuilder" {
                 format!("{}/{}", case.testdata, case.manifest)
             } else {
                 format!("{}/{project}", case.testdata)

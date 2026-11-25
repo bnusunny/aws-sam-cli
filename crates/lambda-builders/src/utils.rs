@@ -64,9 +64,28 @@ pub fn fnmatch(name: &str, pattern: &str) -> bool {
 /// `os.listdir` keeping names as raw `OsString`s (Python round-trips non-UTF-8 names through
 /// surrogateescape), in directory order. Use this wherever a name is joined back into a path.
 pub fn listdir_os(path: &Path) -> io::Result<Vec<OsString>> {
-    fs::read_dir(path)?
+    fs::read_dir(path)
+        .map_err(|e| py_os_error(e, path))?
         .map(|e| e.map(|e| e.file_name()))
         .collect()
+}
+
+/// An OS error worded as Python's `OSError` str: `[Errno 2] No such file or directory: '<path>'`.
+pub fn py_os_error(e: io::Error, path: &Path) -> io::Error {
+    let Some(code) = e.raw_os_error() else {
+        return e;
+    };
+    let text = e.to_string();
+    let strerror = text
+        .strip_suffix(&format!(" (os error {code})"))
+        .unwrap_or(&text);
+    io::Error::new(
+        e.kind(),
+        format!(
+            "[Errno {code}] {strerror}: {}",
+            py_str_repr(&path.display().to_string())
+        ),
+    )
 }
 
 /// `os.listdir` as UTF-8-lossy names, in directory order.
@@ -498,6 +517,15 @@ pub fn py_str_repr(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn listdir_errors_read_like_python_oserror() {
+        let e = super::listdir_os(std::path::Path::new("/no/such/dir")).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "[Errno 2] No such file or directory: '/no/such/dir'"
+        );
+    }
+
     use super::*;
 
     #[test]
