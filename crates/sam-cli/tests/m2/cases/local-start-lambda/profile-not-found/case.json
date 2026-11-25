@@ -1,5 +1,6 @@
 {
   "args": ["local", "start-lambda", "--profile", "nope", "--port", "<PORT>"],
+  "docker": true,
   "server": {"ready_timeout": 20, "requests": []},
-  "note": "Recorded from Python sam (oracle.sh). The config files are /dev/null on both sides (harness code), so profile nope does not exist. A server case so a sam-rs that starts anyway is stopped with SIGINT instead of hanging the harness."
+  "note": "Recorded from Python sam (oracle.sh: Python fails before Docker). Marked docker because sam-rs does not check --profile yet (review H2, fixed in shared code on r6/cli-wave1) and so starts a Docker-backed server; the harness stops it with SIGINT. Expected to FAIL until that fix is rebased in."
 }
