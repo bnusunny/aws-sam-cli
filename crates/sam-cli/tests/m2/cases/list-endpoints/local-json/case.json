@@ -1,0 +1,8 @@
+{
+  "args": [
+    "list",
+    "endpoints",
+    "--output",
+    "json"
+  ]
+}
