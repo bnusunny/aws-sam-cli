@@ -53,6 +53,73 @@ impl ObsError {
         }
     }
 
+    /// botocore raised a modelled exception class (`client.exceptions.<Code>`), not a
+    /// bare `ClientError`: samcli's handlers look exception types up exactly, so upstream
+    /// lets it escape as an unexpected error.
+    pub fn is_modeled(&self) -> bool {
+        let ObsError::Service {
+            operation, code, ..
+        } = self
+        else {
+            return false;
+        };
+        let codes: &[&str] = match *operation {
+            "FilterLogEvents" | "DescribeLogStreams" => &[
+                "AccessDeniedException",
+                "ConflictException",
+                "DataAlreadyAcceptedException",
+                "InternalServerException",
+                "InternalStreamingException",
+                "InvalidOperationException",
+                "InvalidParameterException",
+                "InvalidSequenceTokenException",
+                "LimitExceededException",
+                "MalformedQueryException",
+                "OperationAbortedException",
+                "ResourceAlreadyExistsException",
+                "ResourceNotFoundException",
+                "ServiceQuotaExceededException",
+                "ServiceUnavailableException",
+                "SessionStreamingException",
+                "SessionTimeoutException",
+                "ThrottlingException",
+                "TooManyTagsException",
+                "UnrecognizedClientException",
+                "ValidationException",
+            ],
+            "GetTraceSummaries" | "BatchGetTraces" | "GetServiceGraph" => &[
+                "InvalidPolicyRevisionIdException",
+                "InvalidRequestException",
+                "LockoutPreventionException",
+                "MalformedPolicyDocumentException",
+                "PolicyCountLimitExceededException",
+                "PolicySizeLimitExceededException",
+                "ResourceNotFoundException",
+                "RuleLimitExceededException",
+                "ThrottledException",
+                "TooManyTagsException",
+            ],
+            "ListStackResources" => &["StackNotFoundException", "InvalidOperationException"],
+            "GetStage" => &[
+                "AccessDeniedException",
+                "BadRequestException",
+                "ConflictException",
+                "NotFoundException",
+                "TooManyRequestsException",
+            ],
+            "DescribeStateMachine" => &[
+                "InvalidArn",
+                "StateMachineDoesNotExist",
+                "KmsAccessDeniedException",
+                "KmsInvalidStateException",
+                "KmsThrottlingException",
+                "ValidationException",
+            ],
+            _ => &[],
+        };
+        codes.contains(&code.as_str())
+    }
+
     pub fn code(&self) -> Option<&str> {
         match self {
             ObsError::Service { code, .. } => Some(code),

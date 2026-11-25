@@ -74,7 +74,10 @@ pub(super) async fn clients(inv: &Invocation) -> obs::Clients {
 
 /// `command_exception_handler`: `ClientError` -> `AWSServiceClientError` (with the
 /// credentials hint), `BotoCoreError` -> `SDKError`, samcli errors as they are.
-pub(super) fn obs_error(e: ObsError) -> CmdError {
+pub(super) fn obs_error(cmd: &str, e: ObsError) -> CmdError {
+    if e.is_modeled() {
+        return unexpected(cmd, &e);
+    }
     match &e {
         ObsError::Service { .. } => super::user(format!(
             "{}\n\nFor more information please visit: https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html",
@@ -82,6 +85,18 @@ pub(super) fn obs_error(e: ObsError) -> CmdError {
         )),
         _ => super::user(e.botocore_text()),
     }
+}
+
+/// A modelled botocore exception escapes samcli's handlers: click's top-level handler
+/// prints it as an unexpected error (exit 1).
+// shortcut: upstream also prints the Python traceback between the two parts.
+fn unexpected(cmd: &str, e: &ObsError) -> CmdError {
+    let code = e.code().unwrap_or_default();
+    eprintln!(
+        "\nError: {}\n\nAn unexpected error was encountered while executing \"sam {cmd}\".\nSearch for an existing issue:\nhttps://github.com/aws/aws-sam-cli/issues?q=is%3Aissue+is%3Aopen+Bug%3A%20sam%20{cmd}%20-%20{code}\nOr create a bug report:\nhttps://github.com/aws/aws-sam-cli/issues/new?template=Bug_report.md&title=Bug%3A%20sam%20{cmd}%20-%20{code}",
+        e.botocore_text()
+    );
+    CmdError::Exit(1)
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
@@ -133,7 +148,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "Invalid --stack-name parameter. Stack with id '{}' does not exist",
             stack_name.unwrap_or_default()
         )),
-        _ => obs_error(e),
+        _ => obs_error("logs", e),
     })?;
     if inv.flag("tail") {
         let suggestions = format!(

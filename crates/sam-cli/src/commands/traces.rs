@@ -19,9 +19,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         let mut pullers = obs::xray::trace_pullers(output(inv));
         return tail_until_interrupted(&c, &mut pullers, start_ms, &mut console)
             .await
-            .map_err(obs_error);
+            .map_err(|e| obs_error("traces", e));
     }
     obs::xray::run_traces(&c, &trace_ids, start_ms, end_ms, output(inv), &mut console)
         .await
-        .map_err(obs_error)
+        .map_err(|e| obs_error("traces", e))
 }
