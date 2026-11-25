@@ -21,6 +21,9 @@ and `zip-tree.zip`: `make_zip_with_lambda_permissions` of a fixed tree (see belo
         <crate>/tests/fixtures/package-adversarial <crate>/tests/golden/package-adversarial
 
 does the same for the adversarial corpus, once per `VARIANTS` entry (`<out>/<variant>/`).
+
+Do not run it with `python3 -I`: isolated mode ignores PYTHONPATH and imports whatever
+samcli is installed; the script refuses anything but 1.174.1.
 """
 
 import base64
@@ -30,7 +33,29 @@ import shutil
 import sys
 import tempfile
 
-import boto3
+# Isolation that does not depend on the caller: botocore must never open ~/.aws or see
+# the caller's credentials or profile. Set before anything imports botocore.
+for _var in (
+    "AWS_PROFILE",
+    "AWS_DEFAULT_PROFILE",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_SECURITY_TOKEN",
+):
+    os.environ.pop(_var, None)
+os.environ["AWS_CONFIG_FILE"] = os.devnull
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+
+import samcli  # noqa: E402
+
+assert samcli.__version__ == "1.174.1", (
+    f"samcli {samcli.__version__} from {samcli.__file__}: put the 1.174.1 checkout on "
+    "PYTHONPATH and run without -I"
+)
+
+import boto3  # noqa: E402
 
 from samcli.commands.package.package_context import PackageContext
 from samcli.lib.package.code_signer import CodeSigner

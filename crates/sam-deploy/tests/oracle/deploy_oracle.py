@@ -8,6 +8,9 @@ them). The client records every call; the recording plus the captured stdout and
 final error become `<scenario>.json`, which the Rust test replays.
 
     PYTHONPATH=<upstream>/aws-sam-cli python3 deploy_oracle.py <out-dir>
+
+Do not run it with `python3 -I`: isolated mode ignores PYTHONPATH and imports whatever
+samcli is installed; the script refuses anything but 1.174.1.
 """
 
 import contextlib
@@ -18,10 +21,32 @@ import sys
 import types
 from datetime import datetime, timezone
 
-import botocore.exceptions
-import botocore.hooks
-import botocore.session
-from botocore.waiter import create_waiter_with_client
+# Isolation that does not depend on the caller: botocore must never open ~/.aws or see
+# the caller's credentials or profile. Set before anything imports botocore.
+for _var in (
+    "AWS_PROFILE",
+    "AWS_DEFAULT_PROFILE",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_SECURITY_TOKEN",
+):
+    os.environ.pop(_var, None)
+os.environ["AWS_CONFIG_FILE"] = os.devnull
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+
+import samcli  # noqa: E402
+
+assert samcli.__version__ == "1.174.1", (
+    f"samcli {samcli.__version__} from {samcli.__file__}: put the 1.174.1 checkout on "
+    "PYTHONPATH and run without -I"
+)
+
+import botocore.exceptions  # noqa: E402
+import botocore.hooks  # noqa: E402
+import botocore.session  # noqa: E402
+from botocore.waiter import create_waiter_with_client  # noqa: E402
 
 os.environ.pop("COLUMNS", None)
 
