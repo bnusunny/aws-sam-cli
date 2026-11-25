@@ -49,7 +49,7 @@ fn prompt(text: &str) -> CmdResult<String> {
         let _ = std::io::stdout().flush();
         let mut line = String::new();
         if stdin.lock().read_line(&mut line)? == 0 {
-            println!();
+            // click echoes a newline on EOF only for `hide_input` prompts.
             eprintln!("Aborted!");
             return Err(CmdError::Exit(1));
         }
