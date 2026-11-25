@@ -799,7 +799,7 @@ impl Gen {
                 ed.add_resource_policy(rp, &pk, &stage)?;
             }
             if let Some(cs) = rp.get("CustomStatements").filter(|c| c.truthy()) {
-                ed.add_custom_statements(cs);
+                ed.add_custom_statements(cs)?;
             }
         }
         let b = self.openapi_postprocess(ed.swagger())?;
@@ -1670,7 +1670,12 @@ impl Gen {
         if zid.is_none() && zname.is_none() {
             return Err(res_err(&id, "HostedZoneId or HostedZoneName is required to enable Route53 support on Custom Domains."));
         }
-        let zone = zid.clone().filter(Py::truthy).or(zname.clone()).unwrap();
+        // `HostedZoneId or HostedZoneName`: `None` when the id is falsy and the name absent.
+        let zone = zid
+            .clone()
+            .filter(Py::truthy)
+            .or(zname.clone())
+            .unwrap_or(Py::None);
         let lid = format!(
             "RecordSetGroup{}",
             LogicalIdGenerator::new("", Some(&zone.to_value()), None).gen()

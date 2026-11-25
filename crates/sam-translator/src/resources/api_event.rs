@@ -397,11 +397,12 @@ fn request_parameters(
     for p in rp.as_list().cloned().unwrap_or_default() {
         match &p {
             Py::Dict(d) => {
-                let (name, val) = d
-                    .iter()
-                    .next()
-                    .map(|(k, v)| (d.key_py(&k), v.clone()))
-                    .unwrap();
+                // Upstream's `next(iter(parameter.items()))` raises StopIteration on `{}`;
+                // an empty map has no key in the required format.
+                let Some((name, val)) = d.iter().next().map(|(k, v)| (d.key_py(&k), v.clone()))
+                else {
+                    return Err(event_err(eid, bad_key));
+                };
                 if !key_re.is_match(name.as_str().unwrap()) {
                     return Err(event_err(eid, bad_key));
                 }
@@ -587,7 +588,7 @@ pub fn add_auth_to_swagger(
         )?;
         editor.add_resource_policy(rp, path, stage)?;
         if let Some(cs) = rp.get("CustomStatements").filter(|c| c.truthy()) {
-            editor.add_custom_statements(cs);
+            editor.add_custom_statements(cs)?;
         }
     }
     Ok(())

@@ -216,4 +216,55 @@ mod tests {
             assert!(out["Resources"].get(&id).is_some(), "{name}: no {id}");
         }
     }
+
+    fn invalid_document(r: Result<Value, TransformError>) -> String {
+        match r {
+            Err(TransformError::InvalidDocument(d)) => d.joined_message(),
+            other => panic!("expected InvalidDocument, got {other:?}"),
+        }
+    }
+
+    /// Review r5 finding 2: a falsy `Route53.HostedZoneId` with no `HostedZoneName`
+    /// translates as upstream (`zone = None`; the group keeps the falsy id).
+    #[test]
+    fn falsy_hosted_zone_id_translates_like_upstream() {
+        for zone in [json!(""), json!({}), json!([])] {
+            let out = run(
+                json!({"Resources": {"MyApi": {"Type": "AWS::Serverless::Api",
+                "Properties": {"StageName": "Prod", "Domain": {"DomainName": "d.example.com",
+                    "CertificateArn": "arn:aws:acm:us-east-1:1:certificate/x",
+                    "Route53": {"HostedZoneId": zone.clone()}}}}}}),
+            )
+            .unwrap();
+            let g = &out["Resources"]["RecordSetGroup"]["Properties"];
+            assert_eq!(g["HostedZoneId"], zone);
+            assert_eq!(g["RecordSets"][0]["Name"], "d.example.com");
+        }
+    }
+
+    /// Review r5 finding 3: `RequestParameters: [{}]` (upstream: StopIteration).
+    #[test]
+    fn empty_request_parameter_map_is_an_error() {
+        let msg = invalid_document(run(json!({"Resources": {"F": {
+            "Type": "AWS::Serverless::Function", "Properties": {
+                "Runtime": "python3.13", "Handler": "i.h", "CodeUri": "s3://b/k",
+                "Events": {"E": {"Type": "Api", "Properties": {
+                    "Path": "/p", "Method": "get", "RequestParameters": [{}]}}}}}}})));
+        assert!(msg.contains("Event with id [E] is invalid. Invalid value for 'RequestParameters' property. Keys must be"), "{msg}");
+    }
+
+    /// Review r5 finding 4: a non-dict `x-amazon-apigateway-policy` in the body
+    /// (upstream: TypeError).
+    #[test]
+    fn non_dict_body_policy_is_an_error() {
+        let msg = invalid_document(run(json!({"Resources": {"MyApi": {
+            "Type": "AWS::Serverless::Api", "Properties": {"StageName": "Prod",
+                "DefinitionBody": {"swagger": "2.0", "paths": {},
+                    "x-amazon-apigateway-policy": ["x"]},
+                "Auth": {"ResourcePolicy": {"CustomStatements": [{"Effect": "Allow"}]}}}}}})));
+        assert!(
+            msg.contains("Value of 'x-amazon-apigateway-policy' must be a dictionary."),
+            "{msg}"
+        );
+    }
 }

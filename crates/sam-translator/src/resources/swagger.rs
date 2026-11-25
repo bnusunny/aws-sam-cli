@@ -1035,11 +1035,11 @@ impl SwaggerEditor {
         }
         if let Some(l) = g("IpRangeWhitelist") {
             let r = self.method_path_uri_list(&p, stage)?;
-            self.add_ip_policy(&l, "NotIpAddress", r);
+            self.add_ip_policy(&l, "NotIpAddress", r)?;
         }
         if let Some(l) = g("IpRangeBlacklist") {
             let r = self.method_path_uri_list(&p, stage)?;
-            self.add_ip_policy(&l, "IpAddress", r);
+            self.add_ip_policy(&l, "IpAddress", r)?;
         }
         let resolved = |v: &Option<Py>| match v {
             None => true,
@@ -1059,7 +1059,7 @@ impl SwaggerEditor {
             g("IntrinsicVpceBlacklist").as_ref(),
             "StringEquals",
             r.clone(),
-        );
+        )?;
         let allow_vpc = g("SourceVpcWhitelist");
         if !resolved(&allow_vpc) {
             return Err(doc_err("SourceVpcWhitelist must be a list of strings. Use IntrinsicVpcWhitelist instead for values that use Intrinsic Functions"));
@@ -1070,15 +1070,23 @@ impl SwaggerEditor {
             g("IntrinsicVpceWhitelist").as_ref(),
             "StringNotEquals",
             r,
-        );
+        )?;
         self.doc.set(X_APIGW_POLICY, self.resource_policy.clone());
         Ok(())
     }
 
+    /// `self.resource_policy[...] = ...`. Upstream raises `TypeError` when the body's
+    /// existing `x-amazon-apigateway-policy` is not a dict; here it is a document error.
+    fn policy_mut(&mut self) -> TResult<&mut PyDict> {
+        self.resource_policy
+            .as_dict_mut()
+            .ok_or_else(|| doc_err(format!("Value of '{X_APIGW_POLICY}' must be a dictionary.")))
+    }
+
     /// `add_custom_statements`.
-    pub fn add_custom_statements(&mut self, statements: &Py) {
+    pub fn add_custom_statements(&mut self, statements: &Py) -> TResult<()> {
         if *statements != Py::None {
-            let rp = self.resource_policy.as_dict_mut().unwrap();
+            let rp = self.policy_mut()?;
             rp.set("Version", Py::s("2012-10-17"));
             match rp.get("Statement").filter(|s| **s != Py::None).cloned() {
                 None => rp.set("Statement", statements.clone()),
@@ -1101,10 +1109,11 @@ impl SwaggerEditor {
             }
         }
         self.doc.set(X_APIGW_POLICY, self.resource_policy.clone());
+        Ok(())
     }
 
-    fn push_statements(&mut self, stmts: Vec<Py>, dedupe: bool) {
-        let rp = self.resource_policy.as_dict_mut().unwrap();
+    fn push_statements(&mut self, stmts: Vec<Py>, dedupe: bool) -> TResult<()> {
+        let rp = self.policy_mut()?;
         match rp.get("Statement").filter(|s| **s != Py::None).cloned() {
             None => rp.set(
                 "Statement",
@@ -1127,6 +1136,7 @@ impl SwaggerEditor {
                 rp.set("Statement", Py::List(st));
             }
         }
+        Ok(())
     }
 
     fn add_iam_policy(&mut self, list: &Py, effect: &str, resources: Py) -> TResult<()> {
@@ -1143,32 +1153,25 @@ impl SwaggerEditor {
             Py::List(_) => list.clone(),
             other => Py::List(vec![other.clone()]),
         };
-        self.resource_policy
-            .as_dict_mut()
-            .unwrap()
-            .set("Version", Py::s("2012-10-17"));
+        self.policy_mut()?.set("Version", Py::s("2012-10-17"));
         let st = py27(vec![
             ("Effect", Py::s(effect)),
             ("Action", Py::s("execute-api:Invoke")),
             ("Resource", resources),
             ("Principal", py27(vec![("AWS", list)])),
         ]);
-        self.push_statements(vec![st], false);
-        Ok(())
+        self.push_statements(vec![st], false)
     }
 
-    fn add_ip_policy(&mut self, list: &Py, conditional: &str, resources: Py) {
+    fn add_ip_policy(&mut self, list: &Py, conditional: &str, resources: Py) -> TResult<()> {
         if !list.truthy() {
-            return;
+            return Ok(());
         }
         let list = match list {
             Py::List(_) => list.clone(),
             other => Py::List(vec![other.clone()]),
         };
-        self.resource_policy
-            .as_dict_mut()
-            .unwrap()
-            .set("Version", Py::s("2012-10-17"));
+        self.policy_mut()?.set("Version", Py::s("2012-10-17"));
         let (allow, deny) = allow_deny(
             resources,
             crate::resources::pyval::plain(vec![(
@@ -1176,7 +1179,7 @@ impl SwaggerEditor {
                 crate::resources::pyval::plain(vec![("aws:SourceIp", list)]),
             )]),
         );
-        self.push_statements(vec![allow, deny], true);
+        self.push_statements(vec![allow, deny], true)
     }
 
     fn add_vpc_policy(
@@ -1186,7 +1189,7 @@ impl SwaggerEditor {
         intrinsic_vpce: Option<&Py>,
         conditional: &str,
         resources: Py,
-    ) {
+    ) -> TResult<()> {
         let mut cond = PyDict::py27();
         let push = |cond: &mut PyDict, key: &str, items: Vec<Py>| {
             let mut cur = match cond.get(key) {
@@ -1237,17 +1240,14 @@ impl SwaggerEditor {
         }
         let empty = |k: &str| !cond.get(k).is_some_and(Py::truthy);
         if empty("aws:SourceVpc") && empty("aws:SourceVpce") {
-            return;
+            return Ok(());
         }
-        self.resource_policy
-            .as_dict_mut()
-            .unwrap()
-            .set("Version", Py::s("2012-10-17"));
+        self.policy_mut()?.set("Version", Py::s("2012-10-17"));
         let (allow, deny) = allow_deny(
             resources,
             crate::resources::pyval::plain(vec![(conditional, Py::Dict(cond))]),
         );
-        self.push_statements(vec![allow, deny], true);
+        self.push_statements(vec![allow, deny], true)
     }
 
     /// `_get_method_path_uri_list`.
