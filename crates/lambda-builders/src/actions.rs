@@ -338,25 +338,33 @@ pub struct MoveDependenciesAction {
     pub deps: DependencyManager,
 }
 
-/// `shutil.move`: rename, or copy + delete across file systems.
+/// `shutil.move`: rename, or (when rename fails, e.g. across file systems or into a missing
+/// parent) copy + delete. The copy keeps symlinks verbatim, like `copytree(symlinks=True)`.
 pub fn move_path(src: &Path, dst: &Path) -> std::io::Result<()> {
-    let dst = if dst.is_dir() && !is_symlink(dst) {
-        dst.join(src.file_name().unwrap_or_default())
+    // `os.path.isdir` follows a symlinked destination, as upstream does.
+    let real_dst = if dst.is_dir() {
+        let real = dst.join(src.file_name().unwrap_or_default());
+        if real.exists() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("Destination path '{}' already exists", real.display()),
+            ));
+        }
+        real
     } else {
         dst.to_path_buf()
     };
-    if fs::rename(src, &dst).is_ok() {
+    if fs::rename(src, &real_dst).is_ok() {
         return Ok(());
     }
     if is_symlink(src) {
-        let target = fs::read_link(src)?;
-        create_symlink_or_copy(&target, &dst)?;
+        utils::symlink(&fs::read_link(src)?, &real_dst)?;
         fs::remove_file(src)
     } else if src.is_dir() {
-        copytree(src, &dst, &[], true)?;
+        utils::copytree_keep_links(src, &real_dst)?;
         fs::remove_dir_all(src)
     } else {
-        copy2(src, &dst)?;
+        copy2(src, &real_dst)?;
         fs::remove_file(src)
     }
 }
@@ -475,6 +483,44 @@ mod tests {
         }
         .execute()
         .unwrap();
+    }
+
+    /// H1: `shutil.move` falls back to `copytree(symlinks=True)` when `rename` fails (here: the
+    /// destination's parent does not exist yet), which keeps link text as written.
+    #[cfg(unix)]
+    #[test]
+    fn move_dependencies_fallback_keeps_relative_symlinks() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, art) = (t.path().join("s"), t.path().join("a"));
+        fs::create_dir_all(&src).unwrap();
+        let bin = art.join("node_modules/.bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(art.join("node_modules/semver/bin")).unwrap();
+        fs::write(art.join("node_modules/semver/bin/semver.js"), "x").unwrap();
+        std::os::unix::fs::symlink("../semver/bin/semver.js", bin.join("semver")).unwrap();
+        std::os::unix::fs::symlink("nowhere", bin.join("dangling")).unwrap();
+        let dest = t.path().join("deps/new");
+        MoveDependenciesAction {
+            deps: DependencyManager {
+                source_dir: src,
+                artifact_dir: art.clone(),
+                dest_dir: dest.clone(),
+                manifest_dir: None,
+            },
+        }
+        .execute()
+        .unwrap();
+        let moved = dest.join("node_modules/.bin");
+        assert_eq!(
+            fs::read_link(moved.join("semver")).unwrap(),
+            Path::new("../semver/bin/semver.js")
+        );
+        assert_eq!(
+            fs::read_link(moved.join("dangling")).unwrap(),
+            Path::new("nowhere")
+        );
+        assert!(moved.join("semver").is_file(), "link resolves");
+        assert!(!art.join("node_modules").exists(), "source removed");
     }
 
     #[cfg(unix)]

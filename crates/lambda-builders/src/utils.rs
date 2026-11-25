@@ -191,6 +191,39 @@ pub fn copytree(
     Ok(())
 }
 
+/// `shutil.copytree(source, destination, symlinks=True)`: the destination must not exist (its
+/// parents are created); symlinks are recreated with their link text unchanged, dangling ones
+/// included. This is what `shutil.move` uses, unlike [`copytree`] (upstream `utils.copytree`),
+/// whose `maintain_symlinks` rewrites links to absolute paths.
+pub fn copytree_keep_links(source: &Path, destination: &Path) -> io::Result<()> {
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::create_dir(destination)?;
+    for e in fs::read_dir(source)? {
+        let e = e?;
+        let (s, d) = (e.path(), destination.join(e.file_name()));
+        let ft = e.file_type()?;
+        if ft.is_symlink() {
+            symlink(&fs::read_link(&s)?, &d)?;
+            // `copystat(follow_symlinks=False)`: times only, Linux has no lchmod.
+            if let Ok(meta) = fs::symlink_metadata(&s) {
+                let _ = filetime::set_symlink_file_times(
+                    &d,
+                    filetime::FileTime::from_last_access_time(&meta),
+                    filetime::FileTime::from_last_modification_time(&meta),
+                );
+            }
+        } else if ft.is_dir() {
+            copytree_keep_links(&s, &d)?;
+        } else {
+            copy2(&s, &d)?;
+        }
+    }
+    copystat(source, destination);
+    Ok(())
+}
+
 /// `os.path.abspath`: absolute and lexically normalised, without resolving symlinks.
 pub fn abspath(p: &Path) -> PathBuf {
     let joined = if p.is_absolute() {
@@ -291,12 +324,12 @@ pub fn create_symlink_or_copy(source: &Path, destination: &Path) -> io::Result<(
 }
 
 #[cfg(unix)]
-fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(src, dst)
 }
 
 #[cfg(windows)]
-fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
     if src.is_dir() {
         std::os::windows::fs::symlink_dir(src, dst)
     } else {
