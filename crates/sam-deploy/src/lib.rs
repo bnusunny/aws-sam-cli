@@ -1,22 +1,37 @@
-//! Everything that talks to AWS on the user's behalf: `package`, `deploy`, `delete`,
-//! `sync`, `publish`, `list`, `logs`, `traces`, `remote` and `pipeline bootstrap`.
+//! `sam package`, `sam deploy` and `sam delete` as a library (upstream
+//! `samcli/lib/package`, `samcli/lib/deploy`, `samcli/commands/{package,deploy,delete}`).
+//! Later phases add `sync`, `publish`, `list`, `logs`, `traces`, `remote` and
+//! `pipeline bootstrap` here.
 //!
-//! Planned modules (upstream in parentheses):
-//! - `package`: walk packageable properties, zip/upload to S3/ECR (`samcli/lib/package`).
-//! - `deploy`: change sets, event streaming, guided prompts (`samcli/lib/deploy`).
-//! - `bootstrap`: managed `aws-sam-cli-managed-default` stack (`samcli/lib/bootstrap`).
-//! - `sync`: watch + incremental flows (`samcli/lib/sync`).
-//! - `observability`: logs/traces pullers (`samcli/lib/observability`).
-//! - `remote_invoke`: Lambda/SFN/SQS/Kinesis executors (`samcli/lib/remote_invoke`).
+//! Entry points:
+//! - [`package()`] with [`PackageOptions`] + [`package::Clients`]
+//! - [`deploy()`] with [`DeployOptions`] + [`deploy::DeployClients`]
+//! - [`delete()`] with [`DeleteOptions`] + [`delete::DeleteClients`]
 //!
-//! AWS access goes through `aws-sdk-rust`, added per service as each module lands.
+//! AWS is reached only through the `sam_common::aws::{s3, cloudformation, ecr}` traits
+//! (in-memory fakes and recorded-response replays live next to them); Docker through
+//! [`uploaders::ImageClient`]. All output goes through a [`Console`]. See
+//! `docs/deploy-api.md` for the CLI wiring contract.
 
-use sam_common::{Error, Result};
+pub mod archive;
+pub mod bootstrap;
+pub mod console;
+pub mod delete;
+pub mod deploy;
+pub mod deployer;
+pub mod error;
+pub mod exporter;
+pub mod package;
+pub mod paths;
+pub mod pyyaml;
+pub mod table;
+pub mod uploaders;
+
+pub use console::Console;
+pub use delete::{delete, DeleteOptions, DeleteOutcome};
+pub use deploy::{deploy, DeployOptions, DeployOutcome};
+pub use error::{DeployError, Result};
+pub use package::{package, PackageOptions, PackageOutput};
 
 /// Name of the managed bootstrap stack upstream creates for artifacts.
-pub const MANAGED_STACK_NAME: &str = "aws-sam-cli-managed-default";
-
-/// Deploy a template. Not ported yet.
-pub fn deploy(stack_name: &str) -> Result<()> {
-    Err(Error::NotImplemented(format!("deploy {stack_name}")))
-}
+pub const MANAGED_STACK_NAME: &str = bootstrap::SAM_CLI_STACK_NAME;

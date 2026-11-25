@@ -1,0 +1,140 @@
+//! Errors with upstream's user-facing messages (`samcli/commands/package/exceptions.py`,
+//! `samcli/commands/deploy/exceptions.py`, `samcli/commands/delete/exceptions.py`).
+
+use sam_common::aws::AwsError;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DeployError {
+    // ---- package
+    #[error("Parameter {property_name} of resource {resource_id} refers to a file or folder that does not exist {local_path}")]
+    InvalidLocalPath {
+        resource_id: String,
+        property_name: String,
+        local_path: String,
+    },
+    #[error("{property_name} parameter of {resource_id} resource is invalid. It must be a S3 URL or path to CloudFormation template file. Actual: {template_path}")]
+    InvalidTemplateUrlParameter {
+        resource_id: String,
+        property_name: String,
+        template_path: String,
+    },
+    #[error("Unable to upload artifact {property_value} referenced by {property_name} parameter of {resource_id} resource.\n{ex}")]
+    ExportFailed {
+        resource_id: String,
+        property_name: String,
+        property_value: String,
+        ex: String,
+    },
+    #[error("Unable to delete artifact referenced by {property_name} parameter of {resource_id} resource.\n{ex}")]
+    DeleteArtifactFailed {
+        resource_id: String,
+        property_name: String,
+        ex: String,
+    },
+    #[error("Image not found for {property_name} parameter of {resource_id} resource. \n")]
+    ImageNotFound {
+        resource_id: String,
+        property_name: String,
+    },
+    #[error("{0}")]
+    EcrAuthorization(String),
+    #[error("{0}")]
+    DockerPushFailed(String),
+    #[error("Failed to package template: {template_file}. \n {ex}")]
+    PackageFailed { template_file: String, ex: String },
+    #[error("\nS3 Bucket does not exist.")]
+    NoSuchBucket,
+    #[error("\nS3 Bucket not specified, use --s3-bucket to specify a bucket name, or use --resolve-s3 to create a managed default bucket, or run sam deploy --guided")]
+    BucketNotSpecified,
+    #[error("Cannot use both --resolve-s3 and --s3-bucket parameters. Please use only one.")]
+    PackageResolveS3AndS3Set,
+    #[error("Failed to initiate signing job: {0}")]
+    CodeSigningInitiation(String),
+
+    // ---- deploy
+    #[error("No changes to deploy. Stack {stack_name} is up to date")]
+    ChangeEmpty { stack_name: String },
+    #[error("Failed to create changeset for the stack: {stack_name}, {msg}")]
+    ChangeSet { stack_name: String, msg: String },
+    #[error("Failed to create/update the stack: {stack_name}, {msg}")]
+    DeployFailed { stack_name: String, msg: String },
+    #[error("Failed to get outputs from stack: {stack_name}, {msg}")]
+    DeployStackOutputFailed { stack_name: String, msg: String },
+    #[error("{0} : deployment s3 bucket is in a different region, try sam deploy --guided")]
+    DeployBucketInDifferentRegion(String),
+    #[error("Templates with a size greater than 51,200 bytes must be deployed via an S3 Bucket. Please add the --s3-bucket parameter to your command. The local template will be copied to that S3 bucket and then deployed.")]
+    DeployBucketRequired,
+    #[error("Cannot use both --resolve-s3 and --s3-bucket parameters in non-guided deployments. Please use only one or use the --guided option for a guided deployment.")]
+    DeployResolveS3AndS3Set,
+    #[error("Was not able to find a stack with the name: {0}, please check your parameters and try again.")]
+    DeployStackStatusMissing(String),
+    #[error("Failed to create managed resources: {0}")]
+    ManagedStack(String),
+    /// `UserException` with a free-form message.
+    #[error("{0}")]
+    User(String),
+    #[error("{0}")]
+    Usage(String),
+
+    // ---- delete
+    #[error("Failed to delete the stack: {stack_name}, msg: {msg}{}", status_suffix(.stack_status))]
+    DeleteFailed {
+        stack_name: String,
+        msg: String,
+        stack_status: Option<String>,
+    },
+    #[error("Stack {stack_name} could not be deleted as it encountered DELETE_FAILED, msg: {msg}{}", status_suffix(.stack_status))]
+    CfDeleteFailedStatus {
+        stack_name: String,
+        msg: String,
+        stack_status: Option<String>,
+    },
+    #[error("Failed to fetch the template for the stack: {stack_name}, {msg}")]
+    FetchTemplateFailed { stack_name: String, msg: String },
+    #[error("Failed to complete an API call to fetch stack information for {stack_name}: {msg}")]
+    StackFetch { stack_name: String, msg: String },
+    #[error("Stack {0} cannot be deleted while TerminationProtection is enabled.")]
+    StackProtectionEnabled(String),
+
+    // ---- plumbing
+    #[error("{0}")]
+    Aws(String),
+    #[error("{0}")]
+    Io(String),
+    #[error("{0}")]
+    Template(String),
+}
+
+fn status_suffix(s: &Option<String>) -> String {
+    match s {
+        Some(s) if !s.is_empty() => format!(", status: {s}"),
+        _ => String::new(),
+    }
+}
+
+impl From<std::io::Error> for DeployError {
+    fn from(e: std::io::Error) -> Self {
+        DeployError::Io(e.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, DeployError>;
+
+/// `str(botocore.exceptions.ClientError)`:
+/// `An error occurred (<Code>) when calling the <Operation> operation: <Message>`.
+pub fn client_error(operation: &str, e: &AwsError) -> String {
+    match e {
+        AwsError::Service { code, message } => {
+            format!("An error occurred ({code}) when calling the {operation} operation: {message}")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// The service error code, if any.
+pub fn error_code(e: &AwsError) -> Option<&str> {
+    match e {
+        AwsError::Service { code, .. } => Some(code),
+        _ => None,
+    }
+}

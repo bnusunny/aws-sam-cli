@@ -9,6 +9,19 @@ rust-version.workspace = true
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+indexmap.workspace = true
+tokio = { workspace = true, features = ["time"] }
+crc32fast = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+md-5 = "0.10"
+tempfile = "3"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time", "test-util"] }
 
 [lints]
 workspace = true

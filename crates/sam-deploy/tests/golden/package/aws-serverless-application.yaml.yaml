@@ -1,0 +1,10 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Serverless Application
+Resources:
+  myApp:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: https://s3.us-east-1.amazonaws.com/sam-rs-bucket/prefix/810d274d910cf710d71d0bb8713f17b0.template
+    Metadata:
+      SamResourceId: myApp
