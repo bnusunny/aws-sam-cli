@@ -262,14 +262,8 @@ pub fn translate(
         tctx.sar,
     )?;
     plugins::before_transform_template(&mut sam_template, &params)?;
-    // shortcut: embedded `Connectors:` attributes expand into AWS::Serverless::Connector
-    // resources; ported with the Connector item.
-    if sam_template["Resources"]
-        .as_object()
-        .is_some_and(|r| r.values().any(|v| v.get("Connectors").is_some()))
-    {
-        return Err(Error::NotImplemented("embedded Connectors".into()));
-    }
+    let embedded_connector_errors =
+        resources::connector::expand_embedded_connectors(&mut sam_template)?;
 
     let mut template = sam_template.clone();
     let mappings = template
@@ -298,7 +292,7 @@ pub fn translate(
         managed_policies: None,
     };
 
-    let mut errors: Vec<Cause> = Vec::new();
+    let mut errors: Vec<Cause> = embedded_connector_errors;
     let mut refs = SupportedResourceReferences::default();
     let mut changed_ids: IndexMap<String, String> = IndexMap::new();
     let mut generated = GeneratedIds::default();

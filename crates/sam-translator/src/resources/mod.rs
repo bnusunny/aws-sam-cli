@@ -24,6 +24,7 @@
 
 pub mod application;
 pub mod common;
+pub mod connector;
 pub mod function;
 pub mod layer_version;
 pub mod simple_table;
@@ -76,7 +77,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     &application::KIND,
     &layer_version::KIND,
     pending!("AWS::Serverless::StateMachine"),
-    pending!("AWS::Serverless::Connector"),
+    &connector::KIND,
     pending!("AWS::Serverless::GraphQLApi"),
     pending!("AWS::Serverless::CapacityProvider"),
     pending!("AWS::Serverless::NetworkConnector"),
