@@ -78,9 +78,10 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
     let (parsed, root_matches) = match parse(argv) {
         Ok(p) => p,
         Err(e) => {
-            if e.kind() == clap::error::ErrorKind::InvalidSubcommand {
-                // `BaseCommand.get_command` logs through the root logger
-                // (`%(asctime)s %(message)s`) before click's usage error.
+            if e.kind() == clap::error::ErrorKind::InvalidSubcommand && selected.path.is_empty() {
+                // The root `BaseCommand.get_command` logs through the root logger
+                // (`%(asctime)s %(message)s`) before click's usage error; sub-groups such as
+                // `sam local` are plain click groups and log nothing.
                 // shortcut: the time is UTC; Python's asctime is local time (same on UTC hosts).
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
