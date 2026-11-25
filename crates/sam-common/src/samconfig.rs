@@ -16,17 +16,18 @@
 //! command. Values are exposed as `serde_json::Value` so callers can coerce them per option.
 //!
 //! TOML documents are kept as a `toml_edit` document, so comments, ordering and formatting
-//! survive a `put` + `flush` (upstream uses `tomlkit`). YAML files are read and written through
-//! `yaml-rust2`; shortcut: YAML writes do not keep comments (upstream's `ruamel.yaml` does),
-//! upgrade once a comment-preserving YAML emitter is chosen for the workspace.
+//! survive a `put` + `flush` (upstream uses `tomlkit`). YAML files are read and written by
+//! [`yaml`] on `saphyr-parser` with ruamel's YAML 1.2 resolution; shortcut: YAML writes do
+//! not keep comments (upstream's `ruamel.yaml` does), upgrade once a comment-preserving YAML
+//! emitter is chosen for the workspace.
 
 mod schema;
+mod yaml;
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item, Table};
-use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
 
 pub use schema::validate as validate_schema;
 
@@ -478,66 +479,15 @@ fn read_yaml(path: &Path) -> Result<Map<String, Value>> {
         tracing::debug!("could not read {}", path.display());
         return Ok(Map::new());
     };
-    let docs = YamlLoader::load_from_str(&text).map_err(|e| config_error(path, e.to_string()))?;
-    match docs.into_iter().next().map(|d| yaml_to_json(&d)) {
+    match yaml::load(&text).map_err(|e| config_error(path, e))? {
         None | Some(Value::Null) => Ok(Map::new()),
         Some(Value::Object(m)) => Ok(m),
         Some(_) => Err(config_error(path, "top level must be a mapping".into())),
     }
 }
 
-fn yaml_to_json(y: &Yaml) -> Value {
-    match y {
-        Yaml::Real(s) => s
-            .parse::<f64>()
-            .ok()
-            .and_then(serde_json::Number::from_f64)
-            .map(Value::Number)
-            .unwrap_or_else(|| Value::String(s.clone())),
-        Yaml::Integer(i) => Value::from(*i),
-        Yaml::String(s) => Value::String(s.clone()),
-        Yaml::Boolean(b) => Value::Bool(*b),
-        Yaml::Array(a) => Value::Array(a.iter().map(yaml_to_json).collect()),
-        Yaml::Hash(h) => Value::Object(
-            h.iter()
-                .map(|(k, v)| {
-                    let key = match yaml_to_json(k) {
-                        Value::String(s) => s,
-                        other => other.to_string(),
-                    };
-                    (key, yaml_to_json(v))
-                })
-                .collect(),
-        ),
-        Yaml::Alias(_) | Yaml::Null | Yaml::BadValue => Value::Null,
-    }
-}
-
-fn json_to_yaml(v: &Value) -> Yaml {
-    match v {
-        Value::Null => Yaml::Null,
-        Value::Bool(b) => Yaml::Boolean(*b),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) => Yaml::Integer(i),
-            None => Yaml::Real(n.to_string()),
-        },
-        Value::String(s) => Yaml::String(s.clone()),
-        Value::Array(a) => Yaml::Array(a.iter().map(json_to_yaml).collect()),
-        Value::Object(o) => Yaml::Hash(
-            o.iter()
-                .map(|(k, v)| (Yaml::String(k.clone()), json_to_yaml(v)))
-                .collect(),
-        ),
-    }
-}
-
 fn emit_yaml(m: &Map<String, Value>) -> String {
-    let mut out = String::new();
-    YamlEmitter::new(&mut out)
-        .dump(&json_to_yaml(&Value::Object(m.clone())))
-        .expect("writing YAML to a String cannot fail");
-    let body = out.strip_prefix("---\n").unwrap_or(&out);
-    format!("{body}\n")
+    yaml::emit(m)
 }
 
 fn object_entry<'a>(m: &'a mut Map<String, Value>, key: &str) -> &'a mut Map<String, Value> {
