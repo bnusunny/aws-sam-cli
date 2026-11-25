@@ -464,6 +464,8 @@ fn translator_conformance() {
             println!("FAIL {id}: {e}");
         }
     }
+    let ids: BTreeSet<String> = cases.iter().map(Case::id).collect();
+    let stale: Vec<&String> = ratchet.difference(&ids).collect();
     let total = n_success + n_error;
     let pass = pass_success + pass_error;
     for (f, (p, n)) in &by_family {
@@ -473,6 +475,15 @@ fn translator_conformance() {
         "PASS {pass} / {total} (success {pass_success}/{n_success}, error {pass_error}/{n_error})"
     );
     assert_eq!(total, EXPECTED_TOTAL, "fixture denominator changed");
+    assert!(
+        stale.is_empty(),
+        "conformance-passing.txt lists ids that are not cases:\n{}",
+        stale
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     assert!(
         regressions.is_empty(),
         "cases in conformance-passing.txt now fail:\n{}",

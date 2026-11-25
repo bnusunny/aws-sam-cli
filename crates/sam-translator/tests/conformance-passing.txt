@@ -1973,7 +1973,6 @@ state_machine_with_xray_role[aws]
 streams[aws-cn]
 streams[aws-us-gov]
 streams[aws]
-translator_conformance
 unsupported_resources[aws-cn]
 unsupported_resources[aws-us-gov]
 unsupported_resources[aws]
