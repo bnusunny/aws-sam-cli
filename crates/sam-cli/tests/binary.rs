@@ -58,7 +58,7 @@ fn unported_commands_exit_2_with_not_implemented() {
         &["traces"][..],
         &["list", "resources"],
         &["local", "generate-event", "s3", "put"],
-        &["docs"],
+        &["logs"],
     ] {
         let out = sam(args, d.path());
         assert_eq!(out.status.code(), Some(2), "{args:?}");

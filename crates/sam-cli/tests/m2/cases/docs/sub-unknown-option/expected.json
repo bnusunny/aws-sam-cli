@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam docs build [OPTIONS]\nTry 'sam docs build -h' for help.\n\nError: No such option: --foo\n"
+}

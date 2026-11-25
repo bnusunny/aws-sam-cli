@@ -74,6 +74,10 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
 
 /// Runs the CLI and returns the process exit code.
 pub async fn run(argv: Vec<OsString>) -> i32 {
+    // `sam docs` builds its click command from argv (`DocsSubCommand`), not a fixed tree.
+    if argv.get(1).is_some_and(|a| a == "docs") {
+        return commands::docs::run_argv(&argv);
+    }
     let selected = cli::command_path(&argv);
     let (parsed, root_matches) = match parse(argv) {
         Ok(p) => p,

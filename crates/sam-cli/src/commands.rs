@@ -5,7 +5,7 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
-mod docs;
+pub mod docs;
 mod init;
 mod local_invoke;
 mod package;
@@ -27,6 +27,7 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["package"],
     &["deploy"],
     &["delete"],
+    &["docs"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {

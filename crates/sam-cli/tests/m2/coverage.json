@@ -39,5 +39,12 @@
     "mode:no-prompts", "mode:prompt", "mode:deploy-section", "mode:profile-credentials",
     "error:missing-stack", "error:no-name-no-prompts", "error:prompt-eof",
     "error:profile-missing"
+  ],
+  "docs": [
+    "success", "error", "samconfig",
+    "mode:landing", "mode:browser", "mode:sub-command", "mode:nested-sub-command",
+    "mode:no-browser", "mode:browser-%s", "mode:browser-exit-nonzero",
+    "mode:browser-missing", "mode:browser-list",
+    "error:unknown-command", "error:unknown-option"
   ]
 }
