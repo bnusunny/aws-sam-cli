@@ -33,6 +33,8 @@ pub mod http_api_generator;
 pub mod implicit_http_api;
 pub mod open_api;
 pub mod pyval;
+pub mod state_machine;
+pub mod state_machine_events;
 pub mod swagger;
 
 use serde_json::{Map, Value};
@@ -82,7 +84,7 @@ pub static REGISTRY: &[&ResourceKind] = &[
     pending!("AWS::Serverless::SimpleTable"),
     pending!("AWS::Serverless::Application"),
     pending!("AWS::Serverless::LayerVersion"),
-    pending!("AWS::Serverless::StateMachine"),
+    &state_machine::KIND,
     pending!("AWS::Serverless::Connector"),
     pending!("AWS::Serverless::GraphQLApi"),
     pending!("AWS::Serverless::CapacityProvider"),
