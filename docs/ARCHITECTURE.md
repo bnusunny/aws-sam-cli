@@ -125,11 +125,11 @@ integrator. Crate authors request a dependency; they do not edit that table on a
 | `model/connector/*`, `model/connector_profiles/profiles.json` | `connectors` (JSON embedded) |
 | `policy_template_processor/`, `policy_templates_data/` | `policy_templates` (JSON embedded) |
 | `intrinsics/` | `sam-template::resolve::passthrough` (shared), translator-specific actions in `intrinsics` |
-| `translator/logical_id_generator.py`, `translator/arn_generator.py`, `region_configuration.py` | `logical_id` (uses `sam-template::canonical_json`), `arn` |
+| `translator/logical_id_generator.py`, `translator/arn_generator.py`, `region_configuration.py` | `sam-template::logical_id` (uses `sam-template::pyjson`), `sam-common::aws::partition` |
 | `translator/managed_policy_translator.py`, `plugins/application/serverless_app_plugin.py` | traits `ManagedPolicyMap`, `SarClient` (fakes for tests; SDK impls behind feature `aws`) |
 | `feature_toggle/` | `feature_toggle` (trait; default all-off) |
 | `schema/`, `internal/schema_source` (pydantic) | `schema` (serde structs, `serde_path_to_error` for paths) |
-| `utils/py27hash_fix.py`, `third_party/py27hash` | `py27` — **decision pending**, see §8 |
+| `utils/py27hash_fix.py`, `third_party/py27hash` | `sam-template::py27` (faithful port, §8 #2) |
 | `validator/` | `validator` (`jsonschema` crate) |
 
 ### aws-lambda-builders (`aws_lambda_builders/`)
@@ -154,8 +154,8 @@ integrator. Crate authors request a dependency; they do not edit that table on a
 | docker (docker-py) | containers | `bollard` | Honour `DOCKER_HOST`; Finch/Podman sockets later. |
 | Flask | local API GW / Lambda endpoint | `axum` on `hyper`/`tokio` | Bind `127.0.0.1` by default, as upstream. |
 | requests | HTTP (layer download, templates) | `reqwest` (rustls) | |
-| PyYAML, ruamel_yaml | template IO | **TBD** (§8): candidates `saphyr`/`yaml-rust2` + own YAML 1.1 scalar resolver and CFN tag constructor | `serde_yaml` is archived. Two loader modes (translator vs CLI timestamps). No comment-preserving writer exists in Rust; `package`/`deploy` output loses comments (documented difference). |
-| json | everything | `serde_json` (`preserve_order`) + own `canonical_json` writer | Logical IDs hash Python `json.dumps` bytes (`ensure_ascii`, float format, key sort). |
+| PyYAML, ruamel_yaml | template IO | `saphyr-parser` (events) + own YAML 1.1 resolver and CFN tag constructor in `sam-template::yaml` (§8 #1) | `serde_yaml` is archived. Two loader modes (translator vs CLI timestamps). No comment-preserving writer exists in Rust; `package`/`deploy` output loses comments (documented difference). |
+| json | everything | `serde_json` (`preserve_order`) + own `sam-template::pyjson` writer | Logical IDs hash Python `json.dumps` bytes (`ensure_ascii`, float format, key sort). |
 | tomlkit | samconfig.toml round trip | `toml_edit` (write), `toml` (read) | `toml_edit` replaces `toml` when guided deploy starts writing config. |
 | cookiecutter, chevron (Jinja/mustache) | `sam init`, pipeline templates | `minijinja`, `git2` (clone `aws-sam-cli-app-templates`) | Cookiecutter hooks/prompts re-implemented. |
 | jmespath | `--query`-like filters | `jmespath` | |
@@ -205,7 +205,7 @@ The translator mutates a template in place (it edits other resources — S3 noti
 implicit APIs), so the model is mutable, not a persistent tree.
 
 ### 5.2 Canonical JSON (shared primitive)
-`sam-template::canonical_json` reproduces Python `json.dumps(..., sort_keys=True,
+`sam-template::pyjson` reproduces Python `json.dumps(..., sort_keys=True,
 separators=…)` byte for byte (`ensure_ascii` `\uXXXX` escapes, Python float repr, code-point
 key order). Logical IDs (`ServerlessRestApiDeployment<sha1>`, function `Version<sha1>`,
 connector and state-machine IDs) hash these bytes. Every API/versioned fixture depends on it,
@@ -237,8 +237,9 @@ where `<command>` is the command path with `-`→`_` (`local_start_api`). Implem
 
 ### 5.6 Local emulation
 Keep upstream's design: build a `rapid` overlay on `public.ecr.aws/lambda/<runtime>` /
-`public.ecr.aws/sam/emulation-*` with the RIE binary, then invoke over HTTP. The RIE binaries
-are **not** committed; they are downloaded from the upstream release at first use and cached.
+`public.ecr.aws/sam/emulation-*` with the RIE binary, then invoke over HTTP. sam-rs uses
+upstream's **prebuilt** `aws-lambda-rie-{x86_64,arm64}` (`samcli/local/rapid/`) unchanged; it
+never rebuilds or rewrites RIE (§8 #8).
 
 ### 5.7 Container builds
 `sam build --use-container` keeps talking JSON-RPC protocol 0.3 to the **Python**
@@ -256,25 +257,31 @@ Local servers bind `127.0.0.1` unless `--host` is given. No credentials are read
 | Layer | What | Oracle |
 |---|---|---|
 | Unit | Each module, `#[cfg(test)]` next to code | Ported upstream unit tests where they exist (`tests/unit/...`) |
-| **Translator conformance** | `xtask conformance translator`: enumerates upstream `tests/translator/input/*.yaml` at a **pinned SHA**, runs each case in partitions aws / aws-cn / aws-us-gov | Upstream checked-in `output/**/*.json` |
-| Template IO | Round-trip every one of the 905 translator inputs through load → emit → load | Value equality |
+| **Translator conformance** | `cargo test -p sam-translator --test conformance -- --nocapture`: enumerates upstream `tests/translator/input/*.yaml` at the pinned SHA, runs each success case in partitions aws / aws-cn / aws-us-gov and each `error_*` case once; prints `PASS n / 2064` | Upstream checked-in `output/**/*.json` |
+| Template IO | `sam-template/tests/corpus.rs`: every one of the 905 inputs round-trips load → emit → load, and loads byte-identical to PyYAML (`json.dumps`) | PyYAML 6 `safe_load` + upstream tag constructor |
 | CLI surface | Snapshot `sam <leaf> --help` option sets against upstream's (`--help` from the pinned Python `sam`) | Option names/short flags/defaults |
 | lambda-builders | Port upstream workflow unit tests (action lists); integration: build the `sam init` hello-world per runtime and diff the artifact tree | Python `lambda-builders` via JSON-RPC on the same request |
 | Local | `local invoke` hello-world (python, node) in Docker; response JSON and stdout/stderr split | Upstream `sam local invoke` on the same template |
 | AWS commands | `package`/`deploy`/`delete`/`sync`/`logs` against recorded SDK responses (`aws-smithy-mocks`) | Recorded upstream request sequences |
 
 **Golden-file conformance rules** (from `sam-translator.md` §4):
-- Fixtures are read from an upstream checkout given by `SAM_UPSTREAM_DIR`, pinned in
-  `third_party/UPSTREAM.lock` (repo + SHA). Copying fixtures into the repo, if ever needed,
+- Fixtures are read in place from an upstream checkout: `SAM_UPSTREAM_DIR` (the directory
+  holding the three clones), else the first ancestor directory with `upstream/`; pinned in
+  `third_party/UPSTREAM.lock` (repo + SHA). Without a checkout the corpus tests print SKIP. Copying fixtures into the repo, if ever needed,
   goes under `third_party/<repo>/` with upstream LICENSE/NOTICE.
 - The harness mirrors upstream `test_translator.py`: `parameter_values =
   {param1: value1, param2: value2}`; fixed managed-policy map; SAR fake keyed on
-  `ApplicationId`; feature toggles off except `feature_toggle_*`; `deep_sort_lists`
-  comparison (lists sorted, except `Layers`); error cases compare `errorMessage` exactly.
-- One named trial per (case, partition) via `libtest-mimic`, so failures are individually named.
-- `conformance/translator-expected-failures.txt` lists not-yet-passing cases. The run fails on a
-  **regression and on an unexpected pass**, so the list only shrinks. The pass count is the KPI
-  (`milestones.md` M1).
+  `ApplicationId`; feature toggles off (`feature_toggle_*` cases are outside the 2064, as
+  upstream runs them in a separate test); `deep_sort_lists` comparison with Python `==`
+  semantics (every list is sorted: upstream declares `DO_NOT_SORT = ["Layers"]` but never
+  uses it); error cases compare the cause-sorted joined message to `errorMessage` exactly.
+- The list sort reproduces CPython's `list.sort` (count_run + binary insertion) because the
+  comparator is not a total order on mixed types; checked byte-identical against upstream's
+  Python on all 908 expected outputs. Lists of 64+ items use a stable merge sort (shortcut).
+- `CONFORMANCE_VERBOSE=1` names every failing case. Ratchet:
+  `crates/sam-translator/tests/conformance-passing.txt` lists case IDs that must pass; the run
+  fails on a **regression and on an unlisted pass**, so the list only grows. The pass count is
+  the KPI (`milestones.md` M1).
 - Skipped, panicking or timed-out cases count as failures.
 
 **Local CI**: `make check` = `cargo fmt --check`, `cargo clippy --workspace --all-targets
@@ -304,12 +311,18 @@ translates) only for SAM templates. Phases 2–3 can run in parallel once phase 
 
 ---
 
-## 8. Open decisions
+## 8. Decisions (phase 1)
 
-| # | Decision | Recommendation |
+Recorded 2026-11-25 by the contracts phase; each was an open question in `plan-review.md` §7.
+
+| # | Decision | Outcome and evidence |
 |---|---|---|
-| 1 | YAML crate and YAML 1.1 semantics | `saphyr` (event/node API) + own YAML 1.1 scalar resolver and CFN tag constructor in `sam-template::yaml`; decide in phase 1 by running the 905-input round trip on candidates. |
-| 2 | Port `py27hash` order emulation faithfully? | Start without it (IndexMap insertion order). If API-fixture hash mismatches cluster, port it (~600 LOC, deterministic). |
-| 3 | Upstream pin | Pin the three SHAs in `third_party/UPSTREAM.lock` in phase 1; re-pin only as a deliberate item. (`milestones.md` records the SHAs its counts used.) |
-| 4 | Deploy conformance | Recorded SDK fixtures (deterministic, no credentials) over LocalStack. |
-| 5 | Rust `lambda-builders` RPC server | Library first; add the bin for Python-vs-Rust parity tests after phase 3. |
+| 1 | YAML crate and YAML 1.1 semantics | **`saphyr-parser` 0.4** (event API) with sam-rs's own YAML 1.1 resolver, constructors and CFN tag constructor (`sam-template::yaml`). Both candidates were run through the same loader over the 905 translator inputs: `saphyr-parser` and `yaml-rust2` 0.13 each round-trip 905/905 and match PyYAML 905/905 byte for byte. On 40 hand-written edge cases `yaml-rust2` keeps a leading BOM in the first key (`"\ufeffa"`, PyYAML strips it) and reports worse error positions; `saphyr-parser` matches PyYAML on all representable cases. Known gaps (load errors instead of values): `.inf`/`.nan`, integers beyond 64 bits, `!!binary`/`!!set`; integer/bool/null mapping keys are coerced to strings at load the way `json.dumps` does. |
+| 2 | Port `py27hash` order emulation faithfully? | **Yes**, `sam-template::py27`: CPython 2.7 string/tuple/float hash, `Py27Keys` open addressing with resize/merge/copy/deepcopy, `Py27Dict`, and the `to_py27_compatible_template` predicates. Upstream's iteration-order tests 01–07 pass. `Py27Dict::clone` is `copy.deepcopy` (it can reorder). |
+| 3 | Upstream pin | `third_party/UPSTREAM.lock`: aws-sam-cli v1.174.1 `1c7f80ac`, serverless-application-model v1.118.0 `961adecb`, aws-lambda-builders v1.71.0 `1b0cb16d`. Re-pin only as a deliberate item. |
+| 4 | Translator value model | The translator works on **order-preserving `serde_json::Value`** (`preserve_order`), as upstream works on dicts. Schema-generated serde types are used **only for validation** (deserialize, map errors to upstream's messages), never as the working model. |
+| 5 | samconfig.toml writes | **`toml_edit`** (format- and comment-preserving round trip, like `tomlkit`); `toml` stays for plain reads until then. |
+| 6 | Telemetry | **None.** No usage data is collected or sent; `SAM_CLI_TELEMETRY` and `--no-telemetry`-style switches are accepted and ignored. |
+| 7 | Deploy conformance | **Recorded SDK responses** (`aws-smithy-mocks` / replayed fixtures). Tests never use a real AWS account or credentials; LocalStack is not used either. |
+| 8 | Lambda RIE | **Keep upstream's prebuilt RIE binaries** (`aws-lambda-rie-x86_64`, `-arm64` from `samcli/local/rapid/`), unchanged, for the `rapid` overlay image. No rewrite, no rebuild. |
+| 9 | Rust `lambda-builders` RPC server | Library first; add the bin for Python-vs-Rust parity tests after phase 3 (unchanged). |

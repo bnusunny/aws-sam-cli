@@ -1,0 +1,5 @@
+# Upstream commits every sam-rs fixture count and port refers to.
+# repo                                                   tag       commit
+https://github.com/aws/aws-sam-cli                       v1.174.1  1c7f80ac1dc0272f399860835c050e47448de17e
+https://github.com/aws/serverless-application-model      v1.118.0  961adecb2ac2c07d767da9fd96288fe8c8011cb8
+https://github.com/aws/aws-lambda-builders               v1.71.0   1b0cb16d14688a372895c39fc6c59f1883b43e6a

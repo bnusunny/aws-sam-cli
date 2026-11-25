@@ -13,15 +13,17 @@ matches upstream. Phase numbers refer to `docs/ARCHITECTURE.md` §7.
 - [x] Telemetry: no-op (deliberate; see ARCHITECTURE §Non-goals)
 - [ ] `--info` output matching upstream shape (currently version + OS/arch only)
 - [ ] Full upstream option set per command (M2: 518 options)
-- [ ] `third_party/UPSTREAM.lock` pinning the three upstream SHAs
+- [x] `third_party/UPSTREAM.lock` pinning the three upstream SHAs
 
 ## sam-template (phase 1)
 
-- [~] `Template` / `Resource` model (JSON only)
-- [~] Intrinsic classification (`Ref`, `Fn::GetAtt`, `Fn::Sub`, `Fn::Join`, `Fn::If`, other `Fn::*`)
-- [ ] YAML 1.1 loader with CFN short-form tags (translator mode and CLI timestamp mode)
-- [ ] YAML/JSON emitter
-- [ ] Python-compatible canonical JSON + SHA-1 logical-ID helper
+- [x] `Template` / `Resource` model (JSON and YAML via `Template::parse`)
+- [x] Intrinsic AST: every CFN intrinsic, typed GetAtt/Sub/If views, long-form builders
+- [x] YAML 1.1 loader with CFN short-form tags (translator mode and CLI timestamp mode); 905/905 inputs match PyYAML
+- [x] YAML/JSON emitter (YAML round-trips 905/905; JSON via `pyjson`)
+- [x] Python-compatible JSON (`pyjson`) + SHA-1 `LogicalIdGenerator`
+- [x] py27hash port (Python 2.7 dict order)
+- [x] `sam-common::aws`: AwsContext, partition/ARN, IAM managed policies, SAR (traits + fakes)
 - [ ] `resolve::passthrough` (translator)
 - [ ] `resolve::evaluate` (local/build)
 - [ ] Providers: functions, layers, APIs, nested stacks
@@ -29,7 +31,7 @@ matches upstream. Phase numbers refer to `docs/ARCHITECTURE.md` §7.
 
 ## sam-translator (phase 2)
 
-- [ ] Conformance runner (`xtask conformance translator`), pass count per family
+- [x] Conformance runner (`cargo test -p sam-translator --test conformance`), pass count per family: PASS 0 / 2064
 - [~] Pass-through of non-SAM templates (strips `Transform`/`Globals`)
 - [ ] Plugins: Globals, implicit REST/HTTP API, default definition body, policy templates, SAR application
 - [ ] `AWS::Serverless::Function` (+ alias/version, DeploymentPreference, FunctionUrl, SnapStart)
