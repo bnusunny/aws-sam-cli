@@ -89,6 +89,21 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         construct: workflows::dotnet_clipackage::DotnetCliPackageWorkflow::boxed,
         prepare_shared_project: None,
     },
+    WorkflowEntry {
+        info: &workflows::go_modules::INFO,
+        construct: workflows::go_modules::GoModulesWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::rust_cargo::INFO,
+        construct: workflows::rust_cargo::RustCargoLambdaWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::custom_make::INFO,
+        construct: workflows::custom_make::CustomMakeWorkflow::boxed,
+        prepare_shared_project: None,
+    },
 ];
 
 /// Every workflow upstream ships (`language`, `dependency_manager`); only some are in [`REGISTRY`].
