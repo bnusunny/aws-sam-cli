@@ -1,0 +1,116 @@
+//! Library side of `sam logs` and `sam traces` (upstream `samcli/lib/observability`,
+//! `samcli/commands/logs/{logs_context,puller_factory}.py`,
+//! `samcli/commands/traces/traces_puller_factory.py`, `samcli/lib/utils/cloudformation.py`).
+//!
+//! Entry points: [`logs::run`] and [`xray::run_traces`], writing through a [`Sink`].
+//! Pullers run one after the other in the order upstream creates them (upstream runs them
+//! concurrently on threads, so its interleaving is not defined).
+// shortcut: `--tail` (polling until interrupted) is not ported; the command refuses it.
+
+pub mod logs;
+pub mod pyfmt;
+pub mod time;
+pub mod xray;
+
+use aws_sdk_cloudwatchlogs::error::{DisplayErrorContext, ProvideErrorMetadata, SdkError};
+
+/// Where the observability output goes: `click.echo` text (with ANSI styling; the sink
+/// strips it when stdout is not a terminal) and `LOG.warning` messages.
+pub trait Sink {
+    /// `click.echo(text, nl=False)`.
+    fn echo(&mut self, text: &str);
+    /// `LOG.warning(msg)`.
+    fn warn(&mut self, msg: &str);
+}
+
+/// An AWS call failure, as botocore reports it.
+#[derive(Debug, Clone)]
+pub enum ObsError {
+    /// botocore `ClientError` of `operation`.
+    Service {
+        operation: &'static str,
+        code: String,
+        message: String,
+    },
+    /// Anything else (`BotoCoreError`): connection, credentials, parsing.
+    Client(String),
+    /// A samcli `UserException` raised by the library (`NoPullerGeneratedException`).
+    User(String),
+}
+
+impl ObsError {
+    /// `str(ClientError)` / `str(BotoCoreError)`.
+    pub fn botocore_text(&self) -> String {
+        match self {
+            ObsError::Service {
+                operation,
+                code,
+                message,
+            } => format!(
+                "An error occurred ({code}) when calling the {operation} operation: {message}"
+            ),
+            ObsError::Client(m) | ObsError::User(m) => m.clone(),
+        }
+    }
+
+    pub fn code(&self) -> Option<&str> {
+        match self {
+            ObsError::Service { code, .. } => Some(code),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn sdk_err<E, R>(operation: &'static str) -> impl FnOnce(SdkError<E, R>) -> ObsError
+where
+    E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
+    R: std::fmt::Debug + Send + Sync + 'static,
+{
+    move |e| match &e {
+        SdkError::ServiceError(_) => ObsError::Service {
+            operation,
+            code: e.code().unwrap_or("Unknown").to_owned(),
+            message: e.message().unwrap_or_default().to_owned(),
+        },
+        _ => ObsError::Client(DisplayErrorContext(&e).to_string()),
+    }
+}
+
+/// The SDK clients `sam logs` / `sam traces` use, from one shared config.
+#[derive(Clone)]
+pub struct Clients {
+    pub logs: aws_sdk_cloudwatchlogs::Client,
+    pub xray: aws_sdk_xray::Client,
+    pub cloudformation: aws_sdk_cloudformation::Client,
+    pub lambda: aws_sdk_lambda::Client,
+    pub apigatewayv2: aws_sdk_apigatewayv2::Client,
+    pub sfn: aws_sdk_sfn::Client,
+}
+
+impl Clients {
+    pub fn from_config(cfg: &aws_config::SdkConfig) -> Self {
+        Clients {
+            logs: aws_sdk_cloudwatchlogs::Client::new(cfg),
+            xray: aws_sdk_xray::Client::new(cfg),
+            cloudformation: aws_sdk_cloudformation::Client::new(cfg),
+            lambda: aws_sdk_lambda::Client::new(cfg),
+            apigatewayv2: aws_sdk_apigatewayv2::Client::new(cfg),
+            sfn: aws_sdk_sfn::Client::new(cfg),
+        }
+    }
+}
+
+/// `--output`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Output {
+    Text,
+    Json,
+}
+
+/// Milliseconds since the epoch, now.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
+}
