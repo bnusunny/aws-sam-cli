@@ -5,6 +5,5 @@
   "covers": [
     "review:r10"
   ],
-  "note": "out-of-range \\U escape (PyYAML raises ValueError from chr)",
-  "gap": "review-r10-w1 F6: PyYAML raises ValueError from chr() for an out-of-range \\U escape, which validate prints as 'chr() arg not in range(0x110000)'; pyyaml::check accepts it and saphyr's text is printed"
+  "note": "out-of-range \\U escape (PyYAML raises ValueError from chr)"
 }

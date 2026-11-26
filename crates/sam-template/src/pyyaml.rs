@@ -96,10 +96,15 @@ struct Error {
     context_mark: Option<Mark>,
     problem: String,
     problem_mark: Mark,
+    /// A Python exception other than a `MarkedYAMLError` (its `str()` is `problem`).
+    bare: bool,
 }
 
 impl Error {
     fn render(&self, buf: &[char]) -> String {
+        if self.bare {
+            return self.problem.clone();
+        }
         let mut lines = Vec::new();
         if let Some(c) = &self.context {
             lines.push(c.clone());
@@ -121,6 +126,7 @@ fn err(context: Option<&str>, context_mark: Option<Mark>, problem: String, mark:
         context_mark,
         problem,
         problem_mark: mark,
+        bare: false,
     }
 }
 
@@ -1100,8 +1106,19 @@ impl<'a> Scanner<'a> {
                             ));
                         }
                     }
-                    // shortcut: `chr(code)` above U+10FFFF raises ValueError upstream (a
-                    // crash, not a YAML error); it is accepted here.
+                    let code: String = (0..len).map(|k| self.peek(k)).collect();
+                    if u32::from_str_radix(&code, 16).is_ok_and(|c| c > 0x10FFFF) {
+                        // `chr(code)` raises ValueError (not a YAML error).
+                        return Err(Error {
+                            bare: true,
+                            ..err(
+                                None,
+                                None,
+                                "chr() arg not in range(0x110000)".into(),
+                                self.mark(),
+                            )
+                        });
+                    }
                     self.forward(len);
                 } else if BRK.contains(ch) {
                     self.scan_line_break();
@@ -2004,6 +2021,12 @@ mod tests {
             check("a: b: c\n").unwrap_err(),
             "mapping values are not allowed here\n  in \"<unicode string>\", line 1, column 5:\n    a: b: c\n        ^"
         );
+        // `chr(0x110000)`'s ValueError; U+10FFFF itself is fine.
+        assert_eq!(
+            check("a: \"\\U00110000\"\n").unwrap_err(),
+            "chr() arg not in range(0x110000)"
+        );
+        assert_eq!(check("a: \"\\U0010FFFF\"\n"), Ok(()));
         assert_eq!(
             check("a: \x01\n").unwrap_err(),
             "unacceptable character #x0001: special characters are not allowed\n  in \"<unicode string>\", position 3"
