@@ -186,8 +186,11 @@ fn check_unresolvable_values(root: &Value, root_module: usize, arena: &ModuleAre
                 let config_truthy =
                     property_builder::config_value_truthy(*builder, config_resource);
                 if config_truthy && !planned.value.as_ref().is_some_and(truthy) {
-                    tracing::warn!(
-                        "\nUnresolvable attributes discovered in project, run terraform apply to resolve them.\n"
+                    // `Colored().color_log(.., Colors.WARNING)` without rich logging:
+                    // `click.style(msg, fg="yellow")`.
+                    // tracing escapes ANSI codes, so the coloured line is written directly.
+                    eprintln!(
+                        "\x1b[33m\nUnresolvable attributes discovered in project, run terraform apply to resolve them.\n\x1b[0m"
                     );
                     return Ok(());
                 }

@@ -51,12 +51,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .unwrap_or(sam_local::DEFAULT_API_PORT);
     // sam-rs deviation (safety): refuse non-loopback hosts before anything starts.
     sam_local::http_server::check_host(&host).map_err(local_error)?;
-    if inv.str("hook_name").is_some() || inv.str("terraform_plan_file").is_some() {
-        // shortcut: the hook packages (terraform) are not ported.
-        return Err(user(
-            "--hook-name / --terraform-plan-file are not implemented in sam-rs yet",
-        ));
-    }
     if inv.str("ssl_cert_file").is_some() || inv.str("ssl_key_file").is_some() {
         // shortcut: HTTPS needs a TLS stack (rustls) sam-rs does not ship yet.
         return Err(user(
@@ -77,7 +71,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     for (name, flag) in [
         ("debug_function", "--debug-function"),
         ("shutdown", "--shutdown"),
-        ("skip_prepare_infra", "--skip-prepare-infra"),
     ] {
         let given = match inv.get(name) {
             Value::Bool(b) => *b,
@@ -149,7 +142,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     match result? {
         Stop::Interrupt => {
-            print!("{NEXT_COMMANDS}");
+            // `if not hook_name:` the suggestions are not printed for a hooked project.
+            if inv.str("hook_name").is_none() {
+                print!("{NEXT_COMMANDS}");
+            }
             Ok(())
         }
         Stop::Terminate => Ok(()),

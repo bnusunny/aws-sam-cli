@@ -41,7 +41,8 @@
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
 //! - `env`: extra environment variables for both sides, applied last so they win (`AWS_*` and
-//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`).
+//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`). `<PATH>` is the harness's
+//!   own PATH, so `"PATH": "<CASE>/bin:<PATH>"` puts a case's fake tool first.
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
@@ -667,7 +668,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .unwrap_or("")
                 .replace("<CASE>", &cwd.display().to_string())
                 .replace("<ROOT>", &root.display().to_string())
-                .replace("<UPSTREAM>", &upstream.display().to_string());
+                .replace("<UPSTREAM>", &upstream.display().to_string())
+                // r10 W4: `PATH=<CASE>/bin:<PATH>` puts a case's fake tool (terraform) first.
+                .replace("<PATH>", &std::env::var("PATH").unwrap_or_default());
             cmd.env(k, v);
         }
         cmd.stdin(Stdio::piped()).stderr(Stdio::piped());

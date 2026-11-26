@@ -395,11 +395,6 @@ fn strs(inv: &Invocation, k: &str) -> Vec<String> {
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
-    if inv.str("hook_name").is_some() {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam build --hook-name".into(),
-        )));
-    }
     let cached = inv.flag("cached");
     let use_container = inv.flag("use_container");
     if cached {
@@ -611,7 +606,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         let architecture = f.architecture().map_err(|e| CmdError::Sam(e.into()))?;
         let metadata = f.metadata.clone().map(|mut m| {
             if let Some(o) = m.as_object_mut() {
-                o.remove("SamResourceId");
+                o.shift_remove("SamResourceId");
             }
             m
         });
@@ -667,7 +662,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .and_then(Value::as_object)
             .map(|m| {
                 let mut m = m.clone();
-                m.remove("SamNormalized");
+                m.shift_remove("SamNormalized");
                 m
             })
             .unwrap_or_default();

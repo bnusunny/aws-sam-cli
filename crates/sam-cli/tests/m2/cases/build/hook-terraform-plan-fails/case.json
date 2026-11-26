@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "--hook-name",
+    "terraform"
+  ],
+  "requires": [
+    "make",
+    "python3"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "note": "the fake terraform's plan exits 1: PrepareHookException with its stderr"
+}

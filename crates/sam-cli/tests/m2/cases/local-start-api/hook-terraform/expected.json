@@ -1,0 +1,36 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "26",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\": \"hello world\"}"
+    },
+    {
+      "status": 502,
+      "headers": {
+        "content-length": "36",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Internal server error\"}\n"
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "43",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Missing Authentication Token\"}\n"
+    }
+  ],
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}

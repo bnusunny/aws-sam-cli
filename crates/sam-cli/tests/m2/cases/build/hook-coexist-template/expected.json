@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Invalid value: Parameters hook-name, and t,template-file,template,parameter-overrides,build-in-source cannot be used together\n"
+}

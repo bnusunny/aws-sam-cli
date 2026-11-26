@@ -29,8 +29,11 @@ hyper = { workspace = true, features = ["server", "http1"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 http-body-util.workspace = true
 
-[dev-dependencies]
+# Archive CodeUri extraction (`unzip.rs`).
 tempfile.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
 
 [lints]
 workspace = true

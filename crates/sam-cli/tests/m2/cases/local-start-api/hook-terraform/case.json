@@ -1,0 +1,86 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--hook-name",
+    "terraform",
+    "--terraform-plan-file",
+    "custom-plan.json"
+  ],
+  "docker": true,
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/hello"
+      },
+      {
+        "method": "POST",
+        "path": "/hello",
+        "body": "x"
+      },
+      {
+        "method": "GET",
+        "path": "/missing"
+      }
+    ],
+    "ignore_headers": [
+      "connection",
+      "etag",
+      "last-modified"
+    ]
+  },
+  "note": "upstream testdata start_api/terraform/terraform-v1-api-simple with its custom-plan.json (python3.9 -> python3.13; amazonaws.com hosts renamed service.invalid for the Docker preflight).",
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "ignore_stderr": true,
+  "ignore_stderr_note": "the layered rapid image's build logs (\"is a local Layer in the template\", \"Local image was not found.\", the Building image dots) depend on whether that image exists from an earlier run, and sam-rs does not print the layer lines yet; responses and stdout are compared, and the prepare-hook log lines are compared in local-invoke/hook-terraform and local-start-lambda/hook-terraform"
+}

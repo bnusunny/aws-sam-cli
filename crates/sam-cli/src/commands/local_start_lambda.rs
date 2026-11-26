@@ -173,21 +173,6 @@ fn refuse_unported(inv: &Invocation) -> CmdResult {
             "sam local start-lambda {flag} ({why})"
         ))))
     };
-    if inv.str("hook_name").is_some() {
-        return refuse("--hook-name", "Terraform hook support is not ported");
-    }
-    if inv.str("terraform_plan_file").is_some() {
-        return refuse(
-            "--terraform-plan-file",
-            "Terraform hook support is not ported",
-        );
-    }
-    if inv.flag("skip_prepare_infra") {
-        return refuse(
-            "--skip-prepare-infra",
-            "Terraform hook support is not ported",
-        );
-    }
     // LANGUAGE-EXTENSIONS: upstream resolves `--language-extensions` /
     // SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS (`resolve_language_extensions_enabled`) and expands
     // AWS::LanguageExtensions (Fn::ForEach, ...) in the template before the function

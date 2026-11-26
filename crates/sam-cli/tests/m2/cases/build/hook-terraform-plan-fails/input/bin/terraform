@@ -1,0 +1,18 @@
+#!/bin/sh
+# Fake terraform for M2 hook cases: no providers, no network. `show -json <plan>` replays
+# plan.json, `show -json` (state) replays state.json; init/plan/apply only log.
+here=$(cd "$(dirname "$0")" && pwd)
+case "$1" in
+  init) echo "Terraform has been successfully initialized!" ;;
+  plan)
+    echo "Error: No valid credential sources found" >&2; exit 1
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "-out" ]; then shift; echo fake-plan > "$1"; fi
+      shift
+    done
+    echo "Plan: 0 to add, 0 to change, 0 to destroy." ;;
+  apply) echo "Apply complete! Resources: 0 added, 0 changed, 0 destroyed." ;;
+  show)
+    if [ $# -ge 3 ]; then cat "$here/plan.json"; else cat "$here/state.json"; fi ;;
+  *) echo "fake terraform: unsupported command $*" >&2; exit 1 ;;
+esac
