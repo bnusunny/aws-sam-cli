@@ -1,0 +1,19 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--signing-profiles",
+    "HelloFunction=FnProfile",
+    "HelloLayer=LayerProfile:123456789012"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:signing-profiles"
+  ]
+}

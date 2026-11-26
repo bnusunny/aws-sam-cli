@@ -241,6 +241,97 @@ pub fn image_repositories(v: &Value) -> Result<BTreeMap<String, String>, String>
     Ok(out)
 }
 
+/// Python's `repr` of a tuple of strings (`('a',)`, `('a', 'b')`), as click shows the
+/// value of a greedy option in an error.
+fn py_tuple_repr(items: &[String]) -> String {
+    let one = |s: &str| {
+        let q = if s.contains('\'') && !s.contains('"') {
+            '"'
+        } else {
+            '\''
+        };
+        let mut out = String::from(q);
+        for c in s.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                '\t' => out.push_str("\\t"),
+                '\r' => out.push_str("\\r"),
+                c if c == q => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                c => out.push(c),
+            }
+        }
+        out.push(q);
+        out
+    };
+    let parts: Vec<String> = items.iter().map(|s| one(s)).collect();
+    match parts.len() {
+        1 => format!("({},)", parts[0]),
+        _ => format!("({})", parts.join(", ")),
+    }
+}
+
+fn signing_pattern() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r#"(?: )([A-Za-z0-9"]+)=("(?:\\.|[^"\\]+)*"|(?:\\.|[^ "\\]+)+)"#)
+            .expect("static regex")
+    })
+}
+
+/// `SigningProfilesOptionType.convert`: `FunctionOrLayer=ProfileName[:ProfileOwner]` items
+/// (several per string, space separated; values may be double-quoted) -> logical id ->
+/// profile, in the order given (a repeated id keeps its first position, the last value).
+/// Reusable for `sam deploy --guided` (samconfig `signing_profiles`, command line tokens).
+/// `Err` is click's `BadParameter` message.
+pub fn signing_profiles(v: &Value) -> Result<sam_deploy::uploaders::SigningProfiles, String> {
+    let mut out = sam_deploy::uploaders::SigningProfiles::new();
+    // The `{}` default (or an already-converted mapping): nothing to sign.
+    let vals: Vec<String> = match v {
+        Value::Object(_) | Value::Null => return Ok(out),
+        other => items(other).iter().map(py_str).collect(),
+    };
+    if vals.len() == 1 && vals[0].is_empty() {
+        return Ok(out);
+    }
+    for val in &vals {
+        let normalized = format!(" {}", val.trim());
+        let mut any = false;
+        for c in signing_pattern().captures_iter(&normalized) {
+            any = true;
+            let value = unquote(&c[2]);
+            let (name, owner) = match value.matches(':').count() {
+                0 => (value.clone(), String::new()),
+                1 => {
+                    let (n, o) = value.split_once(':').unwrap_or((&value, ""));
+                    (n.to_owned(), o.to_owned())
+                }
+                _ => (String::new(), String::new()),
+            };
+            if name.is_empty() {
+                return Err("Signer profile option has invalid format, it should look like this MyFunction=MySigningProfile or MyFunction=MySigningProfile:MySigningProfileOwner".into());
+            }
+            out.insert(
+                unquote(&c[1]),
+                sam_deploy::uploaders::SigningProfile {
+                    profile_name: name,
+                    profile_owner: (!owner.is_empty()).then_some(owner),
+                },
+            );
+        }
+        if !any {
+            return Err(format!(
+                "{} is not a valid code sign config, it should look like this 'MyFunction=SigningProfile'",
+                py_tuple_repr(&vals)
+            ));
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,5 +365,25 @@ mod tests {
         );
         assert_eq!(string_list(&Value::Null), None);
         assert_eq!(metadata(&json!("a=1,b=2")).unwrap().unwrap()["b"], "2");
+    }
+
+    #[test]
+    fn signing_profiles_parse_like_upstream() {
+        let p = signing_profiles(&json!(["Fn=Prof", "Layer=\"LP:111122223333\" B=X"])).unwrap();
+        assert_eq!(p.keys().collect::<Vec<_>>(), vec!["Fn", "Layer", "B"]);
+        assert_eq!(p["Fn"].profile_owner, None);
+        assert_eq!(p["Layer"].profile_name, "LP");
+        assert_eq!(p["Layer"].profile_owner.as_deref(), Some("111122223333"));
+        assert!(signing_profiles(&json!({})).unwrap().is_empty());
+        assert!(signing_profiles(&json!("")).unwrap().is_empty());
+        assert_eq!(
+            signing_profiles(&json!(["Fn"])).unwrap_err(),
+            "('Fn',) is not a valid code sign config, it should look like this 'MyFunction=SigningProfile'"
+        );
+        assert!(signing_profiles(&json!("Fn=a:b:c"))
+            .unwrap_err()
+            .starts_with("Signer profile option has invalid format"));
+        assert!(signing_profiles(&json!("Fn=:owner")).is_err());
+        assert_eq!(py_tuple_repr(&["a'b".into(), "c".into()]), "(\"a'b\", 'c')");
     }
 }

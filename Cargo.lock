@@ -300,6 +300,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-signer"
+version = "1.124.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af00221d91d69b8dd8d937d360104b411678936d7133ab481b390704931065ea"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-sso"
 version = "1.122.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2765,6 +2788,7 @@ dependencies = [
  "aws-sdk-cloudformation",
  "aws-sdk-ecr",
  "aws-sdk-s3",
+ "aws-sdk-signer",
  "aws-smithy-mocks",
  "crc32fast",
  "flate2",

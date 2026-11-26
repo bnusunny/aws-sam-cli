@@ -1,0 +1,15 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Initiated code signing job 00000001-LayerProfile-self\nChecking status of code signing job failed 00000001-LayerProfile-self\nError: Unable to upload artifact layer/ referenced by ContentUri parameter of HelloLayer resource.\nFailed to sign package: Signing job failed 00000001-LayerProfile-self\n",
+  "aws_state": {
+    "objects": [
+      "m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip",
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": [],
+    "signing_jobs": [
+      "00000001-LayerProfile-self Failed m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip@v2 -> m2 fake: signing failed"
+    ]
+  }
+}

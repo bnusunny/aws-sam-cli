@@ -122,6 +122,9 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
+    /// `CodeSigningConfigArn` (`codesign_config_arn`; `sam deploy --guided` asks for
+    /// signing profiles of functions that have one).
+    pub codesign_config_arn: Option<Value>,
 }
 
 impl Function {
@@ -596,6 +599,10 @@ fn extract_function(
         logging_config: props.get("LoggingConfig").cloned(),
         capacity_provider_config: props.get("CapacityProviderConfig").cloned(),
         tenancy_config: props.get("TenancyConfig").cloned(),
+        codesign_config_arn: props
+            .get("CodeSigningConfigArn")
+            .filter(|v| !v.is_null())
+            .cloned(),
     }))
 }
 
