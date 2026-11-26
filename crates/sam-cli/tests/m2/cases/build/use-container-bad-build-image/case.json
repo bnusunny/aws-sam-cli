@@ -1,0 +1,5 @@
+{
+  "args": ["build", "--use-container", "--build-image", "HelloFunction="],
+  "covers": ["error:bad-build-image"],
+  "_note": "Fails in option processing, before any Docker call, on both sides."
+}

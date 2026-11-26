@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "stdout": "\nSuccessfully packaged artifacts and wrote output template to file packaged.yaml.\nExecute the following command to deploy the packaged template\nsam deploy --template-file <CASE>/packaged.yaml --stack-name <YOUR STACK NAME>\n\n",
+  "stderr": "\r\tUploading to dd1fc75a6dcfbb010465af805f2a01d1.zip  445 / 445  (100.00%)\nInitiated code signing job 00000001-FnProfile-self\nPackage has successfully signed into the location m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip/signed_00000001-FnProfile-self.zip\n\r\tUploading to 5916e5deb5471d06f8afbbd809479d2e.zip  166 / 166  (100.00%)\nInitiated code signing job 00000002-LayerProfile-123456789012\nPackage has successfully signed into the location m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip/signed_00000002-LayerProfile-123456789012.zip\n",
+  "files": {
+    "packaged.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 code signing\nResources:\n  HelloFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: s3://m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip/signed_00000001-FnProfile-self.zip\n      Handler: app.lambda_handler\n      Runtime: python3.12\n      CodeSigningConfigArn: arn:aws:lambda:us-east-1:123456789012:code-signing-config:csc-0123456789abcdef0\n      Layers:\n      - Ref: HelloLayer\n    Metadata:\n      SamResourceId: HelloFunction\n  HelloLayer:\n    Type: AWS::Serverless::LayerVersion\n    Properties:\n      ContentUri: s3://m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip/signed_00000002-LayerProfile-123456789012.zip\n      CompatibleRuntimes:\n      - python3.12\n    Metadata:\n      SamResourceId: HelloLayer\n"
+  },
+  "aws_state": {
+    "objects": [
+      "m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip",
+      "m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip/signed_00000002-LayerProfile-123456789012.zip",
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip",
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip/signed_00000001-FnProfile-self.zip"
+    ],
+    "stacks": [],
+    "signing_jobs": [
+      "00000001-FnProfile-self Succeeded m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip@v1 -> m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip/signed_00000001-FnProfile-self.zip",
+      "00000002-LayerProfile-123456789012 Succeeded m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip@v2 -> m2-bucket/5916e5deb5471d06f8afbbd809479d2e.zip/signed_00000002-LayerProfile-123456789012.zip"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-param-file",
+    "--resolve-s3",
+    "--parameter-overrides",
+    "file://a.yaml",
+    "--no-execute-changeset"
+  ],
+  "aws": true,
+  "covers": [
+    "error"
+  ]
+}

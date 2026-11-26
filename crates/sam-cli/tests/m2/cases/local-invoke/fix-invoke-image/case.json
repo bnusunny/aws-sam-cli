@@ -1,0 +1,21 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--invoke-image",
+    "HelloFunction=public.ecr.aws/lambda/python:3.13-x86_64",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "covers": [
+    "mode:zip"
+  ],
+  "_note": "Review r8 (strict criterion c): --invoke-image for one function (the same base image, already local). Recorded by oracle_docker.sh.",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ]
+}

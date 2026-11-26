@@ -1,4 +1,5 @@
-//! aws-sdk-rust implementations of the `sam_common::aws::{s3, cloudformation, ecr}` traits:
+//! aws-sdk-rust implementations of the `sam_common::aws::{s3, cloudformation, ecr}` traits
+//! and of [`crate::uploaders::SignerApi`] (AWS Signer):
 //! what the CLI wires in for real use. Each method maps the trait's request to one SDK
 //! call and the response (or service error code/message) back. Nothing in sam-rs's tests
 //! builds these against a real endpoint: the unit tests below use `aws-smithy-mocks`
@@ -10,6 +11,7 @@ use aws_sdk_cloudformation as cfn;
 use aws_sdk_ecr as ecr;
 use aws_sdk_s3 as s3;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_signer as signer;
 
 use sam_common::aws::cloudformation::{
     ChangeSetDescription, ChangeSetSummary, CloudFormationApi, CreateChangeSetInput,
@@ -21,6 +23,8 @@ use sam_common::aws::s3::{s3_endpoint_url, BoxFuture, PutObjectOutput, PutObject
 use sam_common::aws::AwsError;
 
 use aws_credential_types::provider::error::CredentialsError;
+
+use crate::uploaders::{SignerApi, SigningJob, SigningProfile};
 
 /// `.map_err(sdk_error(url))`: see [`map_sdk_error`].
 fn sdk_error<E, R>(url: &str) -> impl FnOnce(SdkError<E, R>) -> AwsError + '_
@@ -615,6 +619,173 @@ impl CloudFormationApi for SdkCloudFormation {
                     change_set_name: s.change_set_name.unwrap_or_default(),
                 })
                 .collect())
+        })
+    }
+}
+
+fn capabilities(caps: &[String]) -> Option<Vec<cfn::types::Capability>> {
+    Some(
+        caps.iter()
+            .map(|c| cfn::types::Capability::from(c.as_str()))
+            .collect(),
+    )
+}
+
+impl crate::companion_stack::CompanionStackApi for SdkCloudFormation {
+    fn create_stack<'a>(
+        &'a self,
+        stack_name: &'a str,
+        template_url: &'a str,
+        caps: &'a [String],
+    ) -> BoxFuture<'a, Result<(), AwsError>> {
+        Box::pin(async move {
+            self.client
+                .create_stack()
+                .stack_name(stack_name)
+                .template_url(template_url)
+                .set_capabilities(capabilities(caps))
+                .send()
+                .await
+                .map(|_| ())
+                .map_err(sdk_error(&self.endpoint))
+        })
+    }
+
+    fn update_stack<'a>(
+        &'a self,
+        stack_name: &'a str,
+        template_url: &'a str,
+        caps: &'a [String],
+    ) -> BoxFuture<'a, Result<(), AwsError>> {
+        Box::pin(async move {
+            self.client
+                .update_stack()
+                .stack_name(stack_name)
+                .template_url(template_url)
+                .set_capabilities(capabilities(caps))
+                .send()
+                .await
+                .map(|_| ())
+                .map_err(sdk_error(&self.endpoint))
+        })
+    }
+
+    fn list_stack_resources<'a>(
+        &'a self,
+        stack_name: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<crate::companion_stack::StackResourceSummary>, AwsError>> {
+        Box::pin(async move {
+            let mut out = Vec::new();
+            let mut token: Option<String> = None;
+            loop {
+                let page = self
+                    .client
+                    .list_stack_resources()
+                    .stack_name(stack_name)
+                    .set_next_token(token.take())
+                    .send()
+                    .await
+                    .map_err(sdk_error(&self.endpoint))?;
+                for r in page.stack_resource_summaries.unwrap_or_default() {
+                    out.push(crate::companion_stack::StackResourceSummary {
+                        logical_resource_id: r.logical_resource_id.unwrap_or_default(),
+                        physical_resource_id: r.physical_resource_id.unwrap_or_default(),
+                        resource_type: r.resource_type.unwrap_or_default(),
+                    });
+                }
+                match page.next_token {
+                    Some(t) if !t.is_empty() => token = Some(t),
+                    _ => return Ok(out),
+                }
+            }
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// AWS Signer
+
+pub struct SdkSigner {
+    client: signer::Client,
+    endpoint: String,
+}
+
+impl SdkSigner {
+    pub fn new(client: signer::Client) -> Self {
+        let endpoint = service_url("signer", client.config().region().map(|r| r.as_ref()));
+        SdkSigner { client, endpoint }
+    }
+
+    pub fn from_config(config: &aws_config::SdkConfig) -> Self {
+        Self::new(signer::Client::new(config))
+    }
+}
+
+impl SignerApi for SdkSigner {
+    fn start_signing_job<'a>(
+        &'a self,
+        profile: &'a SigningProfile,
+        bucket: &'a str,
+        key: &'a str,
+        version: &'a str,
+        target_prefix: &'a str,
+    ) -> BoxFuture<'a, Result<String, AwsError>> {
+        Box::pin(async move {
+            let source = signer::types::S3Source::builder()
+                .bucket_name(bucket)
+                .key(key)
+                .version(version)
+                .build()
+                .map_err(|e| AwsError::Client(e.to_string()))?;
+            let destination = signer::types::S3Destination::builder()
+                .bucket_name(bucket)
+                .prefix(target_prefix)
+                .build();
+            // `start_signing_job` takes no default owner: only send a non-empty one.
+            let out = self
+                .client
+                .start_signing_job()
+                .source(signer::types::Source::builder().s3(source).build())
+                .destination(
+                    signer::types::Destination::builder()
+                        .s3(destination)
+                        .build(),
+                )
+                .profile_name(&profile.profile_name)
+                .set_profile_owner(profile.profile_owner.clone().filter(|o| !o.is_empty()))
+                .send()
+                .await
+                .map_err(sdk_error(&format!("{}signing-jobs", self.endpoint)))?;
+            Ok(out.job_id.unwrap_or_default())
+        })
+    }
+
+    fn describe_signing_job<'a>(
+        &'a self,
+        job_id: &'a str,
+    ) -> BoxFuture<'a, Result<SigningJob, AwsError>> {
+        Box::pin(async move {
+            let out = self
+                .client
+                .describe_signing_job()
+                .job_id(job_id)
+                .send()
+                .await
+                .map_err(sdk_error(&format!(
+                    "{}signing-jobs/{}",
+                    self.endpoint,
+                    percent_encode(job_id)
+                )))?;
+            let signed = out.signed_object().and_then(|o| o.s3());
+            Ok(SigningJob {
+                status: out
+                    .status()
+                    .map(|s| s.as_str().to_string())
+                    .unwrap_or_default(),
+                status_reason: out.status_reason().map(str::to_string),
+                signed_bucket: signed.and_then(|s| s.bucket_name()).map(str::to_string),
+                signed_key: signed.and_then(|s| s.key()).map(str::to_string),
+            })
         })
     }
 }

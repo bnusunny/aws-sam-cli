@@ -1,0 +1,23 @@
+{
+  "args": [
+    "build"
+  ],
+  "docker": true,
+  "cleanup_images": [
+    "m2imagefunction:v1"
+  ],
+  "files": [
+    ".aws-sam/build.toml",
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "image_files": {
+    "image": "m2imagefunction:v1",
+    "prefix": "var/task/"
+  }
+}

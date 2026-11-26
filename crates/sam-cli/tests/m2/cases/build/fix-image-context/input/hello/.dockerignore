@@ -1,0 +1,5 @@
+*.pem
+!KEEP.pem
+**/.env
+docs
+!docs/keep.md

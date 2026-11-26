@@ -1,0 +1,13 @@
+# existing config
+version = 0.1
+
+[default.build.parameters]
+cached = true
+
+[default.deploy.parameters]
+stack_name = "m2-existing" # trailing
+region = "us-east-1"
+confirm_changeset = false
+capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
+parameter_overrides = "Suffix=\"from-config\""
+s3_bucket = "old-bucket"

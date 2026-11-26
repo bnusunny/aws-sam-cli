@@ -1,0 +1,24 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Metadata": {
+    "SamCliInfo": "1.174.1",
+    "key": "m2-img-existing-2c25b173-CompanionStack"
+  },
+  "Resources": {
+    "OldFunction10b40c2dRepo": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "RepositoryName": "m2imgexisting2c25b173/oldfunction10b40c2drepo"
+      }
+    },
+    "ImageFunction069e6a78Repo": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "RepositoryName": "m2imgexisting2c25b173/imagefunction069e6a78repo"
+      }
+    }
+  },
+  "Outputs": {},
+  "Description": "AWS SAM CLI Managed ECR Repo Stack"
+}

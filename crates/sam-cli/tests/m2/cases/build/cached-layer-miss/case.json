@@ -1,0 +1,6 @@
+{
+  "args": ["build", "--cached"],
+  "requires": ["python3.12", "make"],
+  "files": [".aws-sam/build.toml", ".aws-sam/build/template.yaml", ".aws-sam/build/MakeLayer/python/lib.py", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:cached", "mode:layer"]
+}

@@ -1,0 +1,13 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-img",
+    "--s3-bucket",
+    "m2-bucket",
+    "--resolve-image-repos",
+    "--image-repositories",
+    "ImageFunction=127.0.0.1:5000/m2repo"
+  ],
+  "aws": true
+}

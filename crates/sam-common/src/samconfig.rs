@@ -266,6 +266,12 @@ impl SamConfig {
         if !truthy(&global) || global != command {
             return;
         }
+        let command = match &command {
+            Value::String(s) => s.clone(),
+            Value::Bool(true) => "True".into(),
+            Value::Bool(false) => "False".into(),
+            other => other.to_string(),
+        };
         tracing::info!(
             "\n\tParameter \"{key}={command}\" in [{env}.{cmd_key}.{section}] is defined as a global \
              parameter [{env}.{DEFAULT_GLOBAL_CMDNAME}.{section}].\n\tThis parameter will be only \
@@ -322,11 +328,9 @@ impl SamConfig {
                 Doc::Toml(d) => {
                     d.insert(VERSION_KEY, toml_edit::value(SAM_CONFIG_VERSION));
                 }
+                // `document.update({VERSION_KEY: ...})`: appended after the environments.
                 Doc::Yaml(m) => {
-                    let mut with_version = Map::new();
-                    with_version.insert(VERSION_KEY.to_owned(), Value::from(SAM_CONFIG_VERSION));
-                    with_version.extend(std::mem::take(m));
-                    *m = with_version;
+                    m.insert(VERSION_KEY.to_owned(), Value::from(SAM_CONFIG_VERSION));
                 }
             }
         }
@@ -370,10 +374,62 @@ fn truthy(v: &Value) -> bool {
 
 // ---- TOML ----
 
+/// `FileManager.read`'s `filepath.read_text()`: an `OSError` is logged at debug level and
+/// the file treated as empty; a file that is not UTF-8 raises `UnicodeDecodeError` (never
+/// read as empty, so a later write cannot replace it).
+fn read_text(path: &Path) -> Result<Option<String>> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::debug!("could not read {}: {e}", path.display());
+            return Ok(None);
+        }
+    };
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))
+}
+
+/// CPython's `UnicodeDecodeError` text for a UTF-8 decode error.
+fn unicode_decode_error(bytes: &[u8], e: std::str::Utf8Error) -> String {
+    let start = e.valid_up_to();
+    let first = bytes[start];
+    let (len, reason) = match e.error_len() {
+        None => (bytes.len() - start, "unexpected end of data"),
+        Some(n) if (0x80..=0xc1).contains(&first) || first >= 0xf5 => (n, "invalid start byte"),
+        Some(n) => (n, "invalid continuation byte"),
+    };
+    if len == 1 {
+        format!("'utf-8' codec can't decode byte 0x{first:02x} in position {start}: {reason}")
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            start + len - 1
+        )
+    }
+}
+
+/// `FILE_MANAGER_MAPPER[suffix].read(path)` for a `--parameter-overrides file://` file
+/// (`.toml`, `.yaml`, `.yml`; `None` for any other suffix): the document as JSON, `{}` when
+/// it cannot be read (`OSError`), an error when it does not parse (`FileParseException`).
+pub fn read_parameter_file(path: &Path) -> Option<Result<Value>> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    match ext {
+        "toml" => Some(read_toml(path).map(|d| table_to_json(d.as_table()))),
+        "yaml" | "yml" => Some(read_text(path).and_then(|t| {
+            match t {
+                None => Ok(Value::Object(Map::new())),
+                Some(t) => yaml::load(&t)
+                    .map(|v| v.unwrap_or(Value::Null))
+                    .map_err(|e| config_error(path, e)),
+            }
+        })),
+        _ => None,
+    }
+}
+
 fn read_toml(path: &Path) -> Result<DocumentMut> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        // Upstream logs OSError at debug level and treats the file as empty.
-        tracing::debug!("could not read {}", path.display());
+    let Some(text) = read_text(path)? else {
         return Ok(DocumentMut::new());
     };
     text.parse::<DocumentMut>()
@@ -452,7 +508,7 @@ fn json_to_toml_value(v: &Value) -> toml_edit::Value {
             Some(i) => i.into(),
             None => n.as_f64().unwrap_or_default().into(),
         },
-        Value::String(s) => s.as_str().into(),
+        Value::String(s) => tomlkit_string(s),
         Value::Array(a) => toml_edit::Value::Array(
             a.iter()
                 .map(json_to_toml_value)
@@ -468,6 +524,37 @@ fn json_to_toml_value(v: &Value) -> toml_edit::Value {
     }
 }
 
+/// A string as tomlkit writes it: always a basic (double-quoted) string, escaping `"`, `\\`
+/// and control characters (`\b \t \n \f \r \e`, else `\uXXXX`). toml_edit would pick
+/// a literal `'...'` string for text with double quotes.
+fn tomlkit_string(s: &str) -> toml_edit::Value {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '\u{1b}' => out.push_str("\\e"),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    match out.parse::<toml_edit::Value>() {
+        Ok(mut v) => {
+            v.decor_mut().clear();
+            v
+        }
+        Err(_) => s.into(),
+    }
+}
+
 fn json_to_toml(v: &Value) -> Item {
     Item::Value(json_to_toml_value(v))
 }
@@ -475,8 +562,7 @@ fn json_to_toml(v: &Value) -> Item {
 // ---- YAML ----
 
 fn read_yaml(path: &Path) -> Result<Map<String, Value>> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        tracing::debug!("could not read {}", path.display());
+    let Some(text) = read_text(path)? else {
         return Ok(Map::new());
     };
     match yaml::load(&text).map_err(|e| config_error(path, e))? {

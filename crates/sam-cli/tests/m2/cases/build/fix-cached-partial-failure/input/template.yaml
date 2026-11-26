@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  AFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: a/
+      Handler: bootstrap
+      Runtime: provided.al2023
+    Metadata:
+      BuildMethod: makefile
+  BFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: b/
+      Handler: bootstrap
+      Runtime: provided.al2023
+    Metadata:
+      BuildMethod: makefile

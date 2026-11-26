@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 image package\nResources:\n  M2PkgFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      ImageUri: <REGISTRY>/m2-repo:m2-pkg-image-9d0ef31f4c54-v1\n      Timeout: 5\n    Metadata:\n      SamResourceId: M2PkgFunction\n\n",
+  "stderr": "\n\u001b[0A\u001b[0G\u001b[0KThe push refers to repository [<REGISTRY>/m2-repo]\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Preparing \u001b[0B\u001b[0G\u001b[1A\u001b[0G\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Pushed \u001b[1B\u001b[0G\n\u001b[0A\u001b[0G\u001b[0Km2-pkg-image-9d0ef31f4c54-v1: digest: sha256:<DIGEST> size: 524\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "registry": [
+    "m2-repo:m2-pkg-image-9d0ef31f4c54-v1"
+  ]
+}

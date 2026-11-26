@@ -39,6 +39,34 @@
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
+//! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
+//!   exc_info=e)` from stderr (both sides; sam-rs prints the log line and the error only).
+//! - `registry`: start a throwaway `registry:2` container published only on
+//!   `127.0.0.1:<random port>` (Docker cases only). `<REGISTRY>` in the args and in the
+//!   input's text files becomes its `127.0.0.1:<port>`; the fake's ECR
+//!   `GetAuthorizationToken` names it as the proxy endpoint, so image pushes stay on the
+//!   host. The container is removed after the run.
+//! - `cleanup_images`: image references (`m2-...`) removed before and after each run, so
+//!   both sides build from a cold cache and nothing is left behind.
+//! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
+//! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
+//!   image id on both sides; list their tags in `cleanup_images`).
+//! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
+//!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
+//!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
+//! - `images`: images a Docker case needs locally (build images, `FROM` bases, the RIE
+//!   base). The harness never pulls: a missing one fails the case with "pre-pull ...", and
+//!   every Docker case must pass `--skip-pull-image` where the command has it.
+//! - Docker cases may not name a real registry: their args and input text files must not
+//!   mention `amazonaws.com` (pushes go only to `<REGISTRY>`, the 127.0.0.1 registry).
+//! - `image_files`: `{"image": tag, "prefix": "var/task/"}`: after the run, the image's
+//!   files under `prefix` (`docker create` + `docker export`), each as `path` plus its kind
+//!   and a sha256 of its content or link target (Docker cases; the image content that id and
+//!   digest normalization would otherwise hide).
+//! - `check_leftovers`: add `leftovers` to the result: how many containers created during the
+//!   run that mount something under the work dir still exist, and how many `tmp-<32 hex>`
+//!   dirs remain under it (Docker cases; any leftover container is removed afterwards).
 //! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
 //!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
 //! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
@@ -67,12 +95,21 @@
 //!   must equal it key by key, so only the documented sam-rs behaviour is accepted.
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
+//! - `setup_args`: command lines run before `args` in the same work dir, output discarded
+//!   (a first `build --cached`, so the case's run hits the cache).
+//!
 //! Docker cases run outside the netns. Both sides always start the AWS fake and point
 //! `AWS_ENDPOINT_URL` at it, so the STS call for `AWS::AccountId` (and any other call) reaches
 //! the fake and never real AWS.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, timestamps `<TIME>`, the registry's
+//! `<REGISTRY>`, v4 UUIDs (build graph keys, `.aws-sam/deps/<uuid>`) `<UUID>`,
+//! `SAM_CONTAINER_ID: <64 hex>` `SAM_CONTAINER_ID: <ID>` and the image pull's progress dots
+//! (`container image....`) `container image<DOTS>`. CPython's one-time `GetPassWarning` (a
+//! warnings line naming the interpreter's `getpass.py`, printed when a hidden prompt reads a
+//! non-terminal stdin) is dropped: it is the interpreter's, not sam's. Docker cases only (see
+//! [`normalize_docker`]): image / container ids and digests, and the push progress block.
 
 #![allow(dead_code)]
 
@@ -358,6 +395,9 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
+    if case.docker() {
+        docker_preflight(case)?;
+    }
     let work = tempfile::Builder::new()
         .prefix("m2-")
         .tempdir()
@@ -382,9 +422,54 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         )
         .map_err(|e| format!("seed app templates: {e}"))?;
     }
+    if case.spec.get("signal").is_some() && case.spec.get("server").is_some() {
+        return Err("`signal` and `server` do not combine (use `server.signal`)".into());
+    }
+
+    let images = ImageCleanup(
+        case.spec["cleanup_images"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+    );
+    images.remove();
+    for f in case.spec["load_images"].as_array().into_iter().flatten() {
+        let p = cwd.join(f.as_str().unwrap_or(""));
+        docker_cli(&["load", "-q", "-i", &p.display().to_string()])?;
+    }
+    for b in case.spec["build_images"].as_array().into_iter().flatten() {
+        // `[tag, context dir in input]`: a runnable image the case needs (an Image function's
+        // `ImageUri`); list the tag in `cleanup_images`.
+        let (tag, dir) = (b[0].as_str().unwrap_or(""), b[1].as_str().unwrap_or("."));
+        if !tag.starts_with("m2") {
+            return Err(format!("build_images tag must be an m2 image: {tag}"));
+        }
+        docker_cli(&[
+            "build",
+            "-q",
+            "-t",
+            tag,
+            &cwd.join(dir).display().to_string(),
+        ])?;
+    }
+    let registry = if case.flag("registry") {
+        if !case.docker() {
+            return Err("`registry` needs a Docker case".into());
+        }
+        let r = Registry::start()?;
+        substitute_tree(&cwd, "<REGISTRY>", &r.addr).map_err(|e| format!("substitute: {e}"))?;
+        Some(r)
+    } else {
+        None
+    };
 
     let fake = if case.flag("aws") || case.docker() {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
+        if let Some(r) = &registry {
+            f.set_registry(&r.addr);
+        }
         for (name, file) in case.spec["stacks"].as_object().into_iter().flatten() {
             let t = std::fs::read_to_string(cwd.join(file.as_str().unwrap_or("")))
                 .map_err(|e| format!("stack template: {e}"))?;
@@ -397,6 +482,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if case.flag("sts_fails") {
             f.fail_sts();
+        }
+        if case.flag("signer_fails") {
+            f.fail_signer();
         }
         for (name, m) in case.spec["managed_stacks"]
             .as_object()
@@ -425,126 +513,168 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
     };
-
-    let mut cmd = match side {
-        Side::Python { upstream } => {
-            let mut c = Command::new("python3");
-            c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
-            // Every AWS call goes to the fake; a case without one gets a closed loopback
-            // port. This matters for Docker cases, which oracle_docker.sh records outside
-            // the netns: a stray call (STS for AccountId) must never reach real AWS.
-            match &fake {
-                Some(f) => {
-                    c.args(["--endpoint", &f.endpoint()]);
-                }
-                None if case.docker() => {
-                    c.args(["--endpoint", "http://127.0.0.1:9"]);
-                }
-                None => {}
-            }
-            if let Some(cfg) = case.spec["aws_config"].as_str() {
-                c.arg("--aws-config").arg(cwd.join(cfg));
-            }
-            c.arg("--");
-            c.env_clear();
-            c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
-            c
-        }
-        Side::Rust { bin } => {
-            let mut c = Command::new(bin);
-            c.env_clear();
-            // Static dummy credentials and region, set here in code: the binary never sees
-            // the caller's AWS setup, and every AWS call goes to the fake.
-            c.env("AWS_ACCESS_KEY_ID", "testing");
-            c.env("AWS_SECRET_ACCESS_KEY", "testing");
-            c.env("AWS_DEFAULT_REGION", "us-east-1");
-            match case.spec["aws_config"].as_str() {
-                Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
-                None => c.env("AWS_CONFIG_FILE", "/dev/null"),
-            };
-            c.env("AWS_SHARED_CREDENTIALS_FILE", "/dev/null");
-            c.env("AWS_EC2_METADATA_DISABLED", "true");
-            // Every AWS call goes to the fake; a case without one gets a closed loopback
-            // port, so a stray call (STS for AccountId) fails fast like Python's in the
-            // netns, and never reaches real AWS.
-            match &fake {
-                Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
-                None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
-            };
-            c
-        }
-    };
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
         0
     };
-    cmd.args(
-        case.args()
-            .iter()
-            .map(|a| a.replace("<PORT>", &port.to_string())),
-    );
-    if let Some(d) = &durable {
-        let port = case.spec["durable"]["port"]
-            .as_str()
-            .map_or_else(|| d.port().to_string(), str::to_owned);
-        cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
-    }
-    cmd.current_dir(&cwd);
-    cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
-    // GlobalConfig.config_dir (`metadata.json`, the app-templates clone) is
-    // `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`: both point into the case's temp home.
-    cmd.env("HOME", &home);
-    cmd.env("__SAM_CLI_APP_DIR", home.join(".aws-sam"));
-    cmd.env("TMPDIR", &tmpdir);
-    cmd.env("LANG", "C.UTF-8");
-    cmd.env("SAM_CLI_TELEMETRY", "0");
-    cmd.env("SAM_CLI_POLL_DELAY", "0.1");
-    // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
-    // set only by the harness and sam_oracle.py.
-    git_offline_env(&mut cmd, &upstream);
-    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
-        // A case may move the app dir, but only into its own work dir.
-        let app_dir_in_case =
-            k == "__SAM_CLI_APP_DIR" && v.as_str().is_some_and(|v| v.starts_with("<CASE>"));
-        if k.starts_with("AWS_") || k == "HOME" || (k == "__SAM_CLI_APP_DIR" && !app_dir_in_case) {
-            return Err(format!("case env may not set {k}"));
+
+    // One command line of this side, with the case's environment (`setup_args` and the
+    // case's own run use the same).
+    let command = |args: &[String]| -> Result<Command, String> {
+        let mut cmd = match side {
+            Side::Python { upstream } => {
+                let mut c = Command::new("python3");
+                c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
+                // Every AWS call goes to the fake; a case without one gets a closed loopback
+                // port. This matters for Docker cases, which oracle_docker.sh records outside
+                // the netns: a stray call (STS for AccountId) must never reach real AWS.
+                match &fake {
+                    Some(f) => {
+                        c.args(["--endpoint", &f.endpoint()]);
+                    }
+                    None if case.docker() => {
+                        c.args(["--endpoint", "http://127.0.0.1:9"]);
+                    }
+                    None => {}
+                }
+                if let Some(cfg) = case.spec["aws_config"].as_str() {
+                    c.arg("--aws-config").arg(cwd.join(cfg));
+                }
+                c.arg("--");
+                c.env_clear();
+                c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
+                c
+            }
+            Side::Rust { bin } => {
+                let mut c = Command::new(bin);
+                c.env_clear();
+                // Static dummy credentials and region, set here in code: the binary never sees
+                // the caller's AWS setup, and every AWS call goes to the fake.
+                c.env("AWS_ACCESS_KEY_ID", "testing");
+                c.env("AWS_SECRET_ACCESS_KEY", "testing");
+                c.env("AWS_DEFAULT_REGION", "us-east-1");
+                match case.spec["aws_config"].as_str() {
+                    Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
+                    None => c.env("AWS_CONFIG_FILE", "/dev/null"),
+                };
+                c.env("AWS_SHARED_CREDENTIALS_FILE", "/dev/null");
+                c.env("AWS_EC2_METADATA_DISABLED", "true");
+                // Every AWS call goes to the fake; a case without one gets a closed loopback
+                // port, so a stray call (STS for AccountId) fails fast like Python's in the
+                // netns, and never reaches real AWS.
+                match &fake {
+                    Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
+                    None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
+                };
+                c
+            }
+        };
+        cmd.args(args.iter().map(|a| {
+            let a = a.replace("<PORT>", &port.to_string());
+            match &registry {
+                Some(r) => a.replace("<REGISTRY>", &r.addr),
+                None => a,
+            }
+        }));
+        if let Some(d) = &durable {
+            let port = case.spec["durable"]["port"]
+                .as_str()
+                .map_or_else(|| d.port().to_string(), str::to_owned);
+            cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
         }
-        let v = v
-            .as_str()
-            .unwrap_or("")
-            .replace("<CASE>", &cwd.display().to_string())
-            .replace("<ROOT>", &root.display().to_string())
-            .replace("<UPSTREAM>", &upstream.display().to_string());
-        cmd.env(k, v);
-    }
-    for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR"] {
-        if let Ok(v) = std::env::var(k) {
+        cmd.current_dir(&cwd);
+        cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+        // GlobalConfig.config_dir (`metadata.json`, the app-templates clone) is
+        // `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`: both point into the case's temp home.
+        cmd.env("HOME", &home);
+        cmd.env("__SAM_CLI_APP_DIR", home.join(".aws-sam"));
+        cmd.env("TMPDIR", &tmpdir);
+        cmd.env("LANG", "C.UTF-8");
+        cmd.env("SAM_CLI_TELEMETRY", "0");
+        cmd.env("SAM_CLI_POLL_DELAY", "0.1");
+        // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
+        // set only by the harness and sam_oracle.py.
+        git_offline_env(&mut cmd, &upstream);
+        for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
+            // A case may move the app dir, but only into its own work dir.
+            let app_dir_in_case =
+                k == "__SAM_CLI_APP_DIR" && v.as_str().is_some_and(|v| v.starts_with("<CASE>"));
+            if k.starts_with("AWS_")
+                || k == "HOME"
+                || (k == "__SAM_CLI_APP_DIR" && !app_dir_in_case)
+            {
+                return Err(format!("case env may not set {k}"));
+            }
+            let v = v
+                .as_str()
+                .unwrap_or("")
+                .replace("<CASE>", &cwd.display().to_string())
+                .replace("<ROOT>", &root.display().to_string())
+                .replace("<UPSTREAM>", &upstream.display().to_string());
             cmd.env(k, v);
         }
-    }
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let real_home = real_home_state();
-    let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
-    {
-        let mut stdin = child.stdin.take().expect("piped stdin");
-        if let Some(s) = case.spec["stdin"].as_str() {
-            let _ = stdin.write_all(s.as_bytes());
+        for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR"] {
+            if let Ok(v) = std::env::var(k) {
+                cmd.env(k, v);
+            }
         }
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        Ok(cmd)
+    };
+    let spawn =
+        |args: &[String]| -> Result<(std::process::Child, std::process::ChildStdin), String> {
+            let mut child = command(args)?.spawn().map_err(|e| format!("spawn: {e}"))?;
+            let mut stdin = child.stdin.take().expect("piped stdin");
+            if let Some(s) = case.spec["stdin"].as_str() {
+                let _ = stdin.write_all(s.as_bytes());
+            }
+            Ok((child, stdin))
+        };
+
+    let real_home = real_home_state();
+    // `setup_args`: command lines run first in the same work dir (output discarded), e.g. a
+    // first `build --cached` so the case's own run finds the cache.
+    for setup in case.spec["setup_args"].as_array().into_iter().flatten() {
+        let a: Vec<String> = setup
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+        let (child, stdin) = spawn(&a)?;
+        drop(stdin);
+        child.wait_with_output().map_err(|e| e.to_string())?;
     }
-    let stdout = capture(child.stdout.take().expect("piped stdout"));
-    let stderr = capture(child.stderr.take().expect("piped stderr"));
-    let responses = case
-        .spec
-        .get("server")
-        .map(|server| drive_server(&mut child, port, server, &stderr.0));
-    let status = child.wait().map_err(|e| e.to_string())?;
-    let out = std::process::Output {
-        status,
-        stdout: stdout.join(),
-        stderr: stderr.join(),
+    let before = case
+        .flag("check_leftovers")
+        .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
+        .transpose()?;
+    let (mut child, stdin) = spawn(&case.args())?;
+    let mut responses = None;
+    let out = match case.spec.get("signal") {
+        Some(sig) => wait_with_signal(child, sig, stdin)?,
+        None => {
+            drop(stdin);
+            let stdout = capture(child.stdout.take().expect("piped stdout"));
+            let stderr = capture(child.stderr.take().expect("piped stderr"));
+            responses = case
+                .spec
+                .get("server")
+                .map(|server| drive_server(&mut child, port, server, &stderr.0));
+            let status = child.wait().map_err(|e| e.to_string())?;
+            std::process::Output {
+                status,
+                stdout: stdout.join(),
+                stderr: stderr.join(),
+            }
+        }
+    };
+    let leftovers = match &before {
+        Some(b) => Some(leftovers(b, &cwd)?),
+        None => None,
     };
     // `server.count_containers`: Docker containers left behind that mount this case's work
     // dir (each side must remove all of its own). Counted, then removed.
@@ -576,10 +706,18 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let sort_lines = case.spec["sort_lines"]
         .as_str()
         .and_then(|r| regex::Regex::new(r).ok());
+    let reg_addr = registry.as_ref().map(|r| r.addr.clone());
+    let docker = case.docker();
     let norm = |s: &str| {
         let mut s = normalize(s, &root, endpoint.as_deref())
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>")
             .replace(&upstream_s, "<UPSTREAM>");
+        if let Some(a) = &reg_addr {
+            s = s.replace(a.as_str(), "<REGISTRY>");
+        }
+        if docker {
+            s = normalize_docker(&s);
+        }
         for (re, to) in &extra {
             s = re.replace_all(&s, to.as_str()).into_owned();
         }
@@ -605,7 +743,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         "stdout": norm(&String::from_utf8_lossy(&out.stdout)),
     });
     if !case.flag("ignore_stderr") {
-        result["stderr"] = Value::String(norm(&String::from_utf8_lossy(&out.stderr)));
+        let mut err = norm(&String::from_utf8_lossy(&out.stderr));
+        if case.flag("strip_tracebacks") {
+            err = strip_tracebacks(&err);
+        }
+        result["stderr"] = Value::String(err);
     }
     if !files.is_empty() {
         result["files"] = Value::Object(files);
@@ -629,8 +771,6 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .collect();
         result["responses"] = Value::Array(rs);
     }
-    // Only cases that asked for the fake record its state (Docker cases start it on the
-    // Python side for safety alone).
     let mut trees = Map::new();
     for d in case.spec["tree"].as_array().into_iter().flatten() {
         let rel = d.as_str().unwrap_or("");
@@ -639,8 +779,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if !trees.is_empty() {
         result["tree"] = Value::Object(trees);
     }
+    // Only cases that asked for the fake record its state (Docker cases start it on the
+    // Python side for safety alone).
     if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        let jobs = f.signing_jobs();
+        if !jobs.is_empty() {
+            result["aws_state"]["signing_jobs"] = json!(jobs);
+        }
         if case.flag("aws_access_keys") {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
@@ -667,7 +813,441 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if !pairs.is_empty() {
         result["paired_lines"] = Value::Array(pairs);
     }
+    if let Some(r) = &registry {
+        result["registry"] = json!(r.contents());
+    }
+    if let Some(l) = leftovers {
+        result["leftovers"] = l;
+    }
+    if let Some(spec) = case.spec.get("image_files") {
+        result["image_files"] = image_files(spec)?;
+    }
+    drop(registry);
+    drop(images);
     Ok(result)
+}
+
+/// Wait for `child`, sending `spec.sig` once its stdout or stderr contains `spec.after`.
+/// `stdin` stays open until the child exits (a prompt waits instead of reading EOF).
+fn wait_with_signal(
+    mut child: std::process::Child,
+    spec: &Value,
+    stdin: std::process::ChildStdin,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    use std::sync::{Arc, Mutex};
+    let after = spec["after"].as_str().unwrap_or("").to_owned();
+    let sig = match spec["sig"].as_str() {
+        Some(s @ ("INT" | "TERM")) => s.to_owned(),
+        other => return Err(format!("signal.sig must be INT or TERM, not {other:?}")),
+    };
+    let delay = std::time::Duration::from_millis(spec["delay_ms"].as_u64().unwrap_or(1000));
+    let pid = child.id().to_string();
+    let sent = Arc::new(Mutex::new(false));
+    let reader = |mut r: Box<dyn Read + Send>| {
+        let (after, sig, pid, sent) = (after.clone(), sig.clone(), pid.clone(), sent.clone());
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match r.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => b.extend_from_slice(&chunk[..n]),
+                }
+                if String::from_utf8_lossy(&b).contains(&after) {
+                    let mut s = sent.lock().unwrap_or_else(|e| e.into_inner());
+                    if !*s {
+                        *s = true;
+                        std::thread::sleep(delay);
+                        let _ = Command::new("kill")
+                            .args([format!("-{sig}"), pid.clone()])
+                            .status();
+                    }
+                }
+            }
+            b
+        })
+    };
+    // A trigger that never appears must not hang the run: kill the child after 120 s.
+    {
+        let (sent, pid) = (sent.clone(), pid.clone());
+        std::thread::spawn(move || {
+            for _ in 0..1200 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if *sent.lock().unwrap_or_else(|e| e.into_inner()) {
+                    return;
+                }
+            }
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        });
+    }
+    let out_t = reader(Box::new(child.stdout.take().expect("piped stdout")));
+    let err_t = reader(Box::new(child.stderr.take().expect("piped stderr")));
+    let status = child.wait().map_err(|e| e.to_string())?;
+    drop(stdin);
+    let stdout = out_t.join().unwrap_or_default();
+    let stderr = err_t.join().unwrap_or_default();
+    if !*sent.lock().unwrap_or_else(|e| e.into_inner()) {
+        return Err(format!(
+            "signal: {after:?} never appeared:\n{}{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        ));
+    }
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
+/// `check_leftovers`: containers created since `before` (a `docker ps -aq --no-trunc`
+/// listing) that mount something under `cwd`, and `tmp-<32 hex>` dirs under `cwd`. The
+/// containers found are removed.
+fn leftovers(before: &str, cwd: &Path) -> Result<Value, String> {
+    let now = docker_cli(&["ps", "-aq", "--no-trunc"])?;
+    let prefix = cwd.display().to_string();
+    let mut containers = 0;
+    for id in now.lines().filter(|l| !before.lines().any(|b| b == *l)) {
+        let Ok(mounts) = docker_cli(&[
+            "inspect",
+            "--format",
+            "{{range .Mounts}}{{.Source}}\n{{end}}",
+            id,
+        ]) else {
+            continue; // removed meanwhile
+        };
+        if mounts.lines().any(|m| m.starts_with(&prefix)) {
+            containers += 1;
+            let _ = docker_cli(&["rm", "-f", id]);
+        }
+    }
+    fn tmp_dirs(d: &Path, n: &mut usize) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            if !e.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let hex = name.strip_prefix("tmp-").unwrap_or("");
+            if hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                *n += 1;
+            }
+            tmp_dirs(&e.path(), n);
+        }
+    }
+    let mut dirs = 0;
+    tmp_dirs(cwd, &mut dirs);
+    Ok(json!({"containers": containers, "tmp_dirs": dirs}))
+}
+
+/// `image_files`: the files under `prefix` in `image` (absent image: `null`).
+fn image_files(spec: &Value) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    let image = spec["image"].as_str().unwrap_or("");
+    let prefix = spec["prefix"].as_str().unwrap_or("");
+    if docker_cli(&["image", "inspect", "--format", "{{.Id}}", image]).is_err() {
+        return Ok(Value::Null);
+    }
+    let id = docker_cli(&["create", image])?.trim().to_owned();
+    let listing = (|| -> Result<Vec<String>, String> {
+        let mut child = Command::new("docker")
+            .args(["export", &id])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("docker export: {e}"))?;
+        let mut out = Vec::new();
+        let mut a = tar::Archive::new(child.stdout.take().expect("piped stdout"));
+        for e in a.entries().map_err(|e| e.to_string())? {
+            let mut e = e.map_err(|e| e.to_string())?;
+            let path = e
+                .path()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .into_owned();
+            if !path.starts_with(prefix) {
+                continue;
+            }
+            let ty = e.header().entry_type();
+            let line = if ty.is_symlink() {
+                let t = e
+                    .link_name()
+                    .ok()
+                    .flatten()
+                    .map(|l| l.to_string_lossy().into_owned());
+                format!("{path} -> {}", t.unwrap_or_default())
+            } else if ty.is_dir() {
+                format!("{path} dir")
+            } else {
+                let mut h = Sha256::new();
+                std::io::copy(&mut e, &mut h).map_err(|e| e.to_string())?;
+                format!("{path} {}", hex::encode(h.finalize()))
+            };
+            out.push(line);
+        }
+        let _ = child.wait();
+        Ok(out)
+    })();
+    let _ = docker_cli(&["rm", "-f", &id]);
+    let mut v = listing?;
+    v.sort();
+    Ok(json!(v))
+}
+
+/// Docker cases: every image in `images` is present (the harness never pulls), and nothing
+/// in the args or the input names a real registry (a push from the host daemon, outside the
+/// netns, must only ever reach the 127.0.0.1 `<REGISTRY>`).
+fn docker_preflight(case: &Case) -> Result<(), String> {
+    let real = |s: &str| s.contains("amazonaws.com");
+    if let Some(a) = case.args().iter().find(|a| real(a)) {
+        return Err(format!(
+            "{}: Docker case names a real registry ({a}); use <REGISTRY>",
+            case.id
+        ));
+    }
+    fn texts(d: &Path, out: &mut Vec<(PathBuf, String)>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                texts(&p, out);
+            } else if let Ok(t) = std::fs::read_to_string(&p) {
+                out.push((p, t));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    texts(&case.dir.join("input"), &mut files);
+    if let Some((p, _)) = files.iter().find(|(_, t)| real(t)) {
+        return Err(format!(
+            "{}: Docker case input {} names a real registry; use <REGISTRY>",
+            case.id,
+            p.display()
+        ));
+    }
+    if case
+        .args()
+        .first()
+        .is_some_and(|c| c == "build" || c == "local")
+        && case
+            .args()
+            .iter()
+            .any(|a| a == "--use-container" || a == "invoke")
+        && !case.args().iter().any(|a| a == "--skip-pull-image")
+    {
+        return Err(format!(
+            "{}: a Docker case must pass --skip-pull-image (no registry pulls in tests)",
+            case.id
+        ));
+    }
+    for img in case.spec["images"].as_array().into_iter().flatten() {
+        let img = img.as_str().unwrap_or("");
+        if docker_cli(&["image", "inspect", "--format", "{{.Id}}", img]).is_err() {
+            return Err(format!(
+                "{}: image {img} is not present; pre-pull it (the harness never pulls)",
+                case.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `docker` CLI on the host daemon (the harness's own container / image bookkeeping).
+fn docker_cli(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("docker")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
+    if !out.status.success() {
+        return Err(format!(
+            "docker {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// Images a case creates; removed (with their untagged build parents) before and after.
+struct ImageCleanup(Vec<String>);
+
+impl ImageCleanup {
+    fn remove(&self) {
+        for i in &self.0 {
+            assert!(
+                i.starts_with("m2"),
+                "cleanup_images entries must be m2 images: {i}"
+            );
+            let _ = docker_cli(&["image", "rm", "-f", i]);
+        }
+    }
+}
+
+impl Drop for ImageCleanup {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+/// A `registry:2` container published only on `127.0.0.1:<random port>`.
+pub struct Registry {
+    id: String,
+    /// `127.0.0.1:<port>`.
+    pub addr: String,
+}
+
+impl Registry {
+    pub fn start() -> Result<Self, String> {
+        let name = format!(
+            "m2-registry-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        );
+        let id = docker_cli(&[
+            "run",
+            "-d",
+            "--name",
+            &name,
+            "--label",
+            "m2-registry=1",
+            "-p",
+            "127.0.0.1:0:5000",
+            "registry:2",
+        ])?;
+        let mut reg = Registry {
+            id,
+            addr: String::new(),
+        };
+        let port = docker_cli(&["port", &reg.id, "5000/tcp"])?;
+        reg.addr = port
+            .lines()
+            .find(|l| l.starts_with("127.0.0.1:"))
+            .ok_or_else(|| format!("registry not published on 127.0.0.1: {port}"))?
+            .to_owned();
+        for _ in 0..100 {
+            if reg.get("/v2/").is_some() {
+                return Ok(reg);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Err(format!("registry {} did not come up", reg.addr))
+    }
+
+    /// A plain HTTP GET against the registry; the body on 200.
+    fn get(&self, path: &str) -> Option<String> {
+        use std::io::Read;
+        let mut s = std::net::TcpStream::connect(&self.addr).ok()?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .ok()?;
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            self.addr
+        )
+        .ok()?;
+        let mut buf = String::new();
+        s.read_to_string(&mut buf).ok()?;
+        let (head, body) = buf.split_once("\r\n\r\n")?;
+        head.starts_with("HTTP/1.1 200").then(|| body.to_owned())
+    }
+
+    /// `repository:tag` of everything pushed, sorted.
+    pub fn contents(&self) -> Vec<String> {
+        let json_of = |p: &str| -> Value {
+            self.get(p)
+                .map(|b| {
+                    // Chunked bodies: take the JSON object.
+                    let start = b.find('{').unwrap_or(0);
+                    let end = b.rfind('}').map(|e| e + 1).unwrap_or(b.len());
+                    serde_json::from_str(&b[start..end]).unwrap_or(Value::Null)
+                })
+                .unwrap_or(Value::Null)
+        };
+        let mut out = Vec::new();
+        let catalog = json_of("/v2/_catalog");
+        for repo in catalog["repositories"].as_array().into_iter().flatten() {
+            let repo = repo.as_str().unwrap_or("");
+            let tags = json_of(&format!("/v2/{repo}/tags/list"));
+            for t in tags["tags"].as_array().into_iter().flatten() {
+                out.push(format!("{repo}:{}", t.as_str().unwrap_or("")));
+            }
+        }
+        out.sort();
+        out
+    }
+}
+
+impl Drop for Registry {
+    fn drop(&mut self) {
+        // The local tags the push created (`<addr>/<repo>:<tag>`).
+        if let Ok(list) = docker_cli(&["images", "--format", "{{.Repository}}:{{.Tag}}"]) {
+            for i in list
+                .lines()
+                .filter(|l| l.starts_with(&format!("{}/", self.addr)))
+            {
+                let _ = docker_cli(&["image", "rm", "-f", i]);
+            }
+        }
+        let _ = docker_cli(&["rm", "-f", "-v", &self.id]);
+    }
+}
+
+/// Replaces `from` with `to` in every UTF-8 file under `dir`.
+fn substitute_tree(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let p = e.path();
+        if e.file_type()?.is_dir() {
+            substitute_tree(&p, from, to)?;
+        } else if let Ok(text) = std::fs::read_to_string(&p) {
+            if text.contains(from) {
+                std::fs::write(&p, text.replace(from, to))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Docker cases only: what the daemon makes up per run. Image and container ids in the
+/// classic builder's log (` ---> <id>`, `Running in <id>`, `Removed intermediate container
+/// <id>`, `Successfully built <id>`),
+/// `sha256:` digests, and the push progress: the per-layer lines of a `docker push` stream
+/// (`<layer>: Preparing|Waiting|Pushing [...]|Pushed|Layer already exists|Mounted from`,
+/// with their cursor escapes) collapse to one `<PUSH PROGRESS>` line, as their number and
+/// order follow the daemon's upload timing.
+pub fn normalize_docker(s: &str) -> String {
+    let res = [
+        (r"sha256:[0-9a-f]{64}", "sha256:<DIGEST>"),
+        (r"(?m)^ ---> [0-9a-f]{12}$", " ---> <ID>"),
+        (r" ---> Running in [0-9a-f]{12}", " ---> Running in <ID>"),
+        (
+            r"Successfully built [0-9a-f]{12}",
+            "Successfully built <ID>",
+        ),
+        (
+            r"Removed intermediate container [0-9a-f]{12}",
+            "Removed intermediate container <ID>",
+        ),
+    ];
+    // Push progress: the intermediate `Pushing [====>] <bytes>` / `Waiting` frames of a
+    // layer (their number follows upload timing) are dropped; `Preparing`, `Pushed` and the
+    // digest line stay.
+    let mut s = regex::Regex::new(
+        r"\n\x1b\[0A\x1b\[0G\x1b\[0K\r[0-9a-f]{12}: (?:Pushing|Waiting) [^\x1b]*(?:\x1b\[\d+[AB]\x1b\[0G)*",
+    )
+    .expect("static regex")
+    .replace_all(s, "")
+    .into_owned();
+    for (re, to) in res {
+        s = regex::Regex::new(re)
+            .expect("static regex")
+            .replace_all(&s, to)
+            .into_owned();
+    }
+    s
 }
 
 /// Sort each run of consecutive lines that match `re` (an order upstream takes from a Python
@@ -1050,6 +1630,18 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     }
     let res = [
         (r"samcli-deploy\d+", "samcli-deploy<TS>"),
+        // Build graph keys and `.aws-sam/deps/<uuid>` (uuid4 upstream).
+        (
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            "<UUID>",
+        ),
+        // Docker container ids, and the pull progress dots (one per pull status line).
+        (r"SAM_CONTAINER_ID: [0-9a-f]{64}", "SAM_CONTAINER_ID: <ID>"),
+        (r"(container image)\.+", "${1}<DOTS>"),
+        (
+            r"\S*getpass\.py:\d+: GetPassWarning: Can not control echo on the terminal\.\n  passwd = fallback_getpass\(prompt, stream\)\n",
+            "",
+        ),
         (
             r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
             "<TIME>",
@@ -1064,6 +1656,24 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     s
 }
 
+/// Removes each `Traceback (most recent call last):` block: the header, the indented frame
+/// lines and the final `<module>.<Exception>: <message>` line.
+pub fn strip_tracebacks(s: &str) -> String {
+    let mut out = String::new();
+    let mut lines = s.split_inclusive('\n').peekable();
+    while let Some(l) = lines.next() {
+        if l.trim_end() != "Traceback (most recent call last):" {
+            out.push_str(l);
+            continue;
+        }
+        while lines.peek().is_some_and(|n| n.starts_with(' ')) {
+            lines.next();
+        }
+        lines.next();
+    }
+    out
+}
+
 pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     let Ok(rd) = std::fs::read_dir(from) else {
@@ -1073,7 +1683,10 @@ pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let target = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
+        if e.file_type()?.is_symlink() {
+            // Kept as a link (build-context cases test that a link is never followed).
+            std::os::unix::fs::symlink(std::fs::read_link(e.path())?, target)?;
+        } else if e.file_type()?.is_dir() {
             copy_tree(&e.path(), &target)?;
         } else {
             std::fs::copy(e.path(), target)?;

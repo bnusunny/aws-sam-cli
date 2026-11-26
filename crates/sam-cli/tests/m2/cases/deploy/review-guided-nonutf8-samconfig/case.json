@@ -1,0 +1,23 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "review:r8"
+  ],
+  "divergence": "upstream crashes with a UnicodeDecodeError traceback (exit 1, file untouched); sam-rs prints the same decode error as a config error (exit 1, file untouched)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: Error reading configuration: invalid config file <CASE>/samconfig.toml: 'utf-8' codec can't decode byte 0xe9 in position 5: invalid continuation byte\n",
+    "files": {
+      "samconfig.toml": "# caf�\nversion = 0.1\n[default.build.parameters]\ncached = true\n"
+    }
+  }
+}

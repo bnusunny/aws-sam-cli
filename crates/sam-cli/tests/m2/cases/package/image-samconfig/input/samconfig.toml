@@ -1,0 +1,5 @@
+version = 0.1
+[default.package.parameters]
+image_repositories = ["M2PkgFunction=<REGISTRY>/m2-cfg"]
+no_progressbar = true
+output_template_file = "out.yaml"

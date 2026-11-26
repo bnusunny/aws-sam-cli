@@ -1,0 +1,13 @@
+{
+  "args": [
+    "build"
+  ],
+  "docker": true,
+  "cleanup_images": [
+    "m2missingfunction:latest"
+  ],
+  "covers": [
+    "mode:image",
+    "error:image-build"
+  ]
+}

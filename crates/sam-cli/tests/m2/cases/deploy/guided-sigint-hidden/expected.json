@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "\nConfiguring SAM deploy\n======================\n\n\tLooking for config file [samconfig.toml] :  Not found\n\n\tSetting default arguments for 'sam deploy'\n\t=========================================\n\tStack Name [sam-app]: \tAWS Region [us-east-1]: \tParameter Suffix [from-template]: \tParameter Secret:\n",
+  "stderr": "Warning: Password input may be echoed.\n Aborted!\n",
+  "files": {
+    "samconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

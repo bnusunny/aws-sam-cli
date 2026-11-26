@@ -1,0 +1,17 @@
+{
+  "args": [
+    "package",
+    "--image-repository",
+    "<REGISTRY>/m2-repo"
+  ],
+  "aws": true,
+  "docker": true,
+  "registry": true,
+  "covers": [
+    "mode:image",
+    "error:image-push"
+  ],
+  "images": [
+    "registry:2"
+  ]
+}

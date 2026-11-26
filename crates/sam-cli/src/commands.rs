@@ -2,11 +2,15 @@
 //! (which the M2 harness reads); the rest exit 2 "not implemented".
 
 mod build;
+mod build_image;
 mod common;
 mod delete;
 mod deploy;
 pub mod docs;
+mod image_push;
+mod image_repos;
 pub mod init;
+mod interrupt;
 mod local_callback;
 mod local_execution;
 mod local_generate_event;
@@ -87,19 +91,12 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    (&["build"], "--use-container"),
-    (&["build"], "--cached"),
     (&["build"], "--hook-name"),
-    (&["build"], "PackageType: Image functions"),
+    (&["build"], "--use-buildkit (PackageType: Image functions)"),
     (
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
     ),
-    (&["package"], "--signing-profiles"),
-    (&["package"], "PackageType: Image functions"),
-    (&["deploy"], "--guided"),
-    (&["deploy"], "--signing-profiles"),
-    (&["deploy"], "--resolve-image-repos"),
     (
         &["local", "start-api"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",

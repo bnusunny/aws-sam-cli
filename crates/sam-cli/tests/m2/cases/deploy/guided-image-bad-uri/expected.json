@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "\nConfiguring SAM deploy\n======================\n\n\tLooking for config file [samconfig.toml] :  Not found\n\n\tSetting default arguments for 'sam deploy'\n\t=========================================\n\tStack Name [sam-app]: \tAWS Region [us-east-1]: \t#Shows you resources changes to be deployed and require a 'Y' to initiate deploy\n\tConfirm changes before deploy [y/N]: \t#SAM needs permission to be able to create roles to connect to the resources in your template\n\tAllow SAM CLI IAM role creation [Y/n]: \t#Preserves the state of previously provisioned resources when an operation fails\n\tDisable rollback [y/N]: \tSave arguments to configuration file [Y/n]: \tSAM configuration file [samconfig.toml]: \tSAM configuration environment [default]: \n\tLooking for resources needed for deployment:\n\tCreating the required resources...\n\tSuccessfully created!\n\n\tManaged S3 bucket: samclisourcebucket-m2\n\tAuto resolution of buckets can be turned off by setting resolve_s3=False\n\tTo use a specific S3 bucket, set --s3-bucket=<bucket_name>\n\tAbove settings can be stored in samconfig.toml\n\t Image repositories: Not found.\n\t #Managed repositories will be deleted when their functions are removed from the template and deployed\n\t Create managed ECR repositories for all functions? [Y/n]: \t ECR repository for ImageFunction: ",
+  "stderr": "Error: Invalid Image Repository ECR URI: not-a-uri\n",
+  "files": {
+    "samconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-default CREATE_COMPLETE"
+    ]
+  }
+}

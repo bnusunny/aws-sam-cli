@@ -1,0 +1,5 @@
+{
+  "args": ["build", "--use-container", "--skip-pull-image", "--output", "json"],
+  "covers": ["mode:use-container", "mode:mount-with", "error"],
+  "_note": "Review r8 M10: --output json cannot confirm the writable mount, so upstream fails up front."
+}

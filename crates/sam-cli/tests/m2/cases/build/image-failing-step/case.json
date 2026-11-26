@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "M2FailFunction"
+  ],
+  "docker": true,
+  "cleanup_images": [
+    "m2failfunction:latest"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "args": ["deploy", "--guided"],
+  "aws": true,
+  "stdin": "\n\n\n",
+  "signal": {"after": "Password input may be echoed", "sig": "INT", "delay_ms": 500},
+  "files": ["samconfig.toml"],
+  "covers": ["mode:guided", "error"]
+}

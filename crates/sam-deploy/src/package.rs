@@ -18,7 +18,7 @@ use crate::exporter::{ExportContext, TemplateExport};
 use crate::paths;
 use crate::pyyaml;
 use crate::uploaders::{
-    CodeSigner, EcrUploader, ImageClient, S3Uploader, SignerApi, SigningProfile, Uploaders,
+    CodeSigner, EcrUploader, ImageClient, S3Uploader, SignerApi, SigningProfiles, Uploaders,
 };
 
 /// `sam package` options (upstream flag in parentheses).
@@ -47,7 +47,7 @@ pub struct PackageOptions {
     /// `--metadata`.
     pub metadata: Option<BTreeMap<String, String>>,
     /// `--signing-profiles`.
-    pub signing_profiles: BTreeMap<String, SigningProfile>,
+    pub signing_profiles: SigningProfiles,
     /// `--resolve-s3`: create/use the `aws-sam-cli-managed-default` bucket.
     pub resolve_s3: bool,
     /// `--region` (for `--resolve-s3` messages only; clients come pre-built).

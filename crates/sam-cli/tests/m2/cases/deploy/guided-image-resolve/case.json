@@ -1,0 +1,17 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--resolve-image-repos"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided",
+    "mode:image",
+    "mode:resolve-image-repos"
+  ]
+}

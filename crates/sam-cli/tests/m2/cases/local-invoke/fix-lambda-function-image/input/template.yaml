@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  M2LocalImageFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Code:
+        ImageUri: m2-li-image:v1
+      Role: arn:aws:iam::123456789012:role/m2
+      Timeout: 20
+      Environment:
+        Variables:
+          EXTRA: set-by-template

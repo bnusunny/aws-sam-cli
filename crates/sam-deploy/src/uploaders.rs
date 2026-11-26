@@ -3,6 +3,8 @@
 //! signer (`samcli/lib/package/code_signer.py`).
 
 use std::collections::BTreeMap;
+
+use indexmap::IndexMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -203,7 +205,8 @@ impl S3Uploader {
             .get_object_tagging(&loc.bucket, &loc.key)
             .await
             .map_err(|e| DeployError::Aws(client_error("GetObjectTagging", &e)))?
-            .ok_or_else(|| DeployError::User(format!("S3 object {s3_url} has no VersionId")))
+            // `s3_object_tagging["VersionId"]`: a KeyError upstream.
+            .ok_or_else(|| DeployError::User("'VersionId'".into()))
     }
 }
 
@@ -535,29 +538,58 @@ fn base64_decode(s: &str) -> Option<String> {
 // ---------------------------------------------------------------------------------------
 // Code signing.
 
-/// `--signing-profiles` entry.
+/// `--signing-profiles` entry (`{"profile_name": .., "profile_owner": ..}`; upstream
+/// stores a missing owner as `""`, here `None`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SigningProfile {
     pub profile_name: String,
     pub profile_owner: Option<String>,
 }
 
-/// AWS Signer calls `CodeSigner` makes. Returns the signed object's key.
+/// `--signing-profiles` as `SigningProfilesOptionType` returns it: function or layer
+/// logical id -> profile, in the order given (a dict upstream).
+pub type SigningProfiles = IndexMap<String, SigningProfile>;
+
+/// `describe_signing_job` as far as `CodeSigner` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SigningJob {
+    /// `InProgress` / `Failed` / `Succeeded`.
+    pub status: String,
+    pub status_reason: Option<String>,
+    /// `signedObject.s3`.
+    pub signed_bucket: Option<String>,
+    pub signed_key: Option<String>,
+}
+
+/// The AWS Signer calls `CodeSigner` makes (`start_signing_job`, `describe_signing_job`).
+/// Errors are the service's / client's message (upstream only logs them).
 pub trait SignerApi: Send + Sync {
-    fn sign<'a>(
+    /// `start_signing_job(source={"s3": {bucketName, key, version}}, destination={"s3":
+    /// {bucketName, prefix}}, profileName[, profileOwner])` -> `jobId`.
+    fn start_signing_job<'a>(
         &'a self,
         profile: &'a SigningProfile,
         bucket: &'a str,
         key: &'a str,
         version: &'a str,
         target_prefix: &'a str,
-    ) -> BoxFuture<'a, std::result::Result<String, String>>;
+    ) -> BoxFuture<'a, std::result::Result<String, AwsError>>;
+
+    fn describe_signing_job<'a>(
+        &'a self,
+        job_id: &'a str,
+    ) -> BoxFuture<'a, std::result::Result<SigningJob, AwsError>>;
 }
+
+/// The `successful_signing_job` waiter (botocore signer waiters-2: `DescribeSigningJob`,
+/// 25 attempts) with the `WaiterConfig={"Delay": 5}` `CodeSigner` passes.
+pub const SIGNING_WAITER_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+pub const SIGNING_WAITER_MAX_ATTEMPTS: usize = 25;
 
 /// `CodeSigner`.
 #[derive(Clone, Default)]
 pub struct CodeSigner {
-    pub signing_profiles: BTreeMap<String, SigningProfile>,
+    pub signing_profiles: SigningProfiles,
     pub signer: Option<Arc<dyn SignerApi>>,
 }
 
@@ -566,12 +598,16 @@ impl CodeSigner {
         self.signing_profiles.contains_key(resource_id)
     }
 
-    /// `sign_package(resource_id, s3_url, s3_version)`.
+    /// `sign_package(resource_id, s3_url, s3_version)`: start a job that signs the object
+    /// into `<key's dir>/signed_` (the key itself when it has no `/`), wait for it, and
+    /// return `s3://<bucket>/<signed key>`. The `LOG.info` / `LOG.error` lines go to
+    /// `console`'s stderr (the tracebacks upstream logs with them are not reproduced).
     pub async fn sign_package(
         &self,
         resource_id: &str,
         s3_url: &str,
         s3_version: &str,
+        console: &Console,
     ) -> Result<String> {
         let profile = &self.signing_profiles[resource_id];
         let loc = parse_s3_url(s3_url, false).ok_or_else(|| {
@@ -583,15 +619,79 @@ impl CodeSigner {
             "{}/signed_",
             loc.key.rsplit_once('/').map(|(p, _)| p).unwrap_or(&loc.key)
         );
-        let signer = self.signer.as_ref().ok_or_else(|| {
+        let initiation_failed = || {
+            console.info("Initiating job signing job has failed");
             DeployError::CodeSigningInitiation("Initiating job signing job has failed".into())
-        })?;
-        let key = signer
-            .sign(profile, &loc.bucket, &loc.key, s3_version, &prefix)
+        };
+        let signer = self.signer.as_ref().ok_or_else(initiation_failed)?;
+        let job_id = signer
+            .start_signing_job(profile, &loc.bucket, &loc.key, s3_version, &prefix)
             .await
-            .map_err(|e| DeployError::User(format!("Failed to sign package: {e}")))?;
-        Ok(format!("s3://{}/{key}", loc.bucket))
+            .map_err(|_| initiation_failed())?;
+        console.info(&format!("Initiated code signing job {job_id}"));
+        let job_failed = |msg: String| DeployError::User(format!("Failed to sign package: {msg}"));
+        if wait_for_signing_job(signer.as_ref(), &job_id)
+            .await
+            .is_err()
+        {
+            console.info(&format!(
+                "Checking status of code signing job failed {job_id}"
+            ));
+            return Err(job_failed(format!("Signing job failed {job_id}")));
+        }
+        let result = match signer.describe_signing_job(&job_id).await {
+            Ok(r) => r,
+            Err(_) => {
+                console.info(&format!(
+                    "Checking the result of the code signing job failed {job_id}"
+                ));
+                return Err(job_failed(format!(
+                    "Signing job has failed status {job_id}"
+                )));
+            }
+        };
+        if result.status == "Succeeded" {
+            let py = |v: &Option<String>| v.clone().unwrap_or_else(|| "None".into());
+            console.info(&format!(
+                "Package has successfully signed into the location {}/{}",
+                py(&result.signed_bucket),
+                py(&result.signed_key)
+            ));
+            if let Some(key) = result.signed_key {
+                return Ok(format!("s3://{}/{key}", loc.bucket));
+            }
+        }
+        console.info(&format!("Failed to sign the package, result: {result:?}"));
+        Err(job_failed(format!("Signing job not succeeded {job_id}")))
     }
+}
+
+/// `waiter.wait(jobId=..., WaiterConfig={"Delay": 5})` for `successful_signing_job`:
+/// `status` `Succeeded` -> done, `Failed` or `ResourceNotFoundException` -> failure, else
+/// poll again after the delay, up to the attempt limit.
+async fn wait_for_signing_job(
+    signer: &dyn SignerApi,
+    job_id: &str,
+) -> std::result::Result<(), String> {
+    for attempt in 1..=SIGNING_WAITER_MAX_ATTEMPTS {
+        match signer.describe_signing_job(job_id).await {
+            Ok(j) if j.status == "Succeeded" => return Ok(()),
+            Ok(j) if j.status == "Failed" => {
+                return Err(
+                    "Waiter SuccessfulSigningJob failed: Waiter encountered a terminal failure state: For expression \"status\" we matched expected path: \"Failed\"".into(),
+                )
+            }
+            Err(AwsError::Service { code, message }) if code == "ResourceNotFoundException" => {
+                return Err(format!("Waiter SuccessfulSigningJob failed: {message}"))
+            }
+            Err(e) => return Err(format!("Waiter SuccessfulSigningJob failed: {e}")),
+            Ok(_) => {}
+        }
+        if attempt < SIGNING_WAITER_MAX_ATTEMPTS {
+            tokio::time::sleep(SIGNING_WAITER_DELAY).await;
+        }
+    }
+    Err("Waiter SuccessfulSigningJob failed: Max attempts exceeded".into())
 }
 
 /// Bundles what the exporters upload with (`samcli/lib/package/uploaders.py`).
@@ -605,6 +705,104 @@ pub struct Uploaders {
 mod tests {
     use super::*;
     use sam_common::aws::s3::{InMemoryS3, S3Call};
+
+    /// Jobs answer `statuses` in turn (the last one repeats); records start requests.
+    struct FakeSigner {
+        statuses: Mutex<Vec<&'static str>>,
+        started: Mutex<Vec<String>>,
+    }
+
+    impl SignerApi for FakeSigner {
+        fn start_signing_job<'a>(
+            &'a self,
+            profile: &'a SigningProfile,
+            bucket: &'a str,
+            key: &'a str,
+            version: &'a str,
+            target_prefix: &'a str,
+        ) -> BoxFuture<'a, std::result::Result<String, AwsError>> {
+            self.started.lock().unwrap().push(format!(
+                "{bucket}/{key}@{version} {target_prefix} {} {:?}",
+                profile.profile_name, profile.profile_owner
+            ));
+            Box::pin(async { Ok("job-1".to_string()) })
+        }
+
+        fn describe_signing_job<'a>(
+            &'a self,
+            _job_id: &'a str,
+        ) -> BoxFuture<'a, std::result::Result<SigningJob, AwsError>> {
+            let mut st = self.statuses.lock().unwrap();
+            let status = if st.len() > 1 { st.remove(0) } else { st[0] };
+            Box::pin(async move {
+                Ok(SigningJob {
+                    status: status.into(),
+                    status_reason: None,
+                    signed_bucket: Some("b".into()),
+                    signed_key: Some("dir/signed_job-1.zip".into()),
+                })
+            })
+        }
+    }
+
+    fn code_signer(statuses: Vec<&'static str>) -> (CodeSigner, Arc<FakeSigner>) {
+        let fake = Arc::new(FakeSigner {
+            statuses: Mutex::new(statuses),
+            started: Mutex::new(Vec::new()),
+        });
+        let mut profiles = SigningProfiles::new();
+        profiles.insert(
+            "Fn".into(),
+            SigningProfile {
+                profile_name: "P".into(),
+                profile_owner: None,
+            },
+        );
+        let signer = CodeSigner {
+            signing_profiles: profiles,
+            signer: Some(fake.clone() as Arc<dyn SignerApi>),
+        };
+        (signer, fake)
+    }
+
+    // tests/unit/lib/package/test_code_signer.py
+    #[tokio::test(start_paused = true)]
+    async fn sign_package_waits_and_returns_the_signed_key() {
+        let (signer, fake) = code_signer(vec!["InProgress", "Succeeded"]);
+        assert!(signer.should_sign_package("Fn") && !signer.should_sign_package("Other"));
+        let console = Console::capture([]);
+        let url = signer
+            .sign_package("Fn", "s3://b/dir/abc.zip", "v1", &console)
+            .await
+            .unwrap();
+        assert_eq!(url, "s3://b/dir/signed_job-1.zip");
+        assert_eq!(
+            fake.started.lock().unwrap().as_slice(),
+            ["b/dir/abc.zip@v1 dir/signed_ P None"]
+        );
+        assert_eq!(
+            console.stderr(),
+            "Initiated code signing job job-1\nPackage has successfully signed into the location b/dir/signed_job-1.zip\n"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sign_package_reports_a_failed_job() {
+        let (signer, _) = code_signer(vec!["Failed"]);
+        let console = Console::capture([]);
+        let err = signer
+            .sign_package("Fn", "s3://b/abc.zip", "v1", &console)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Failed to sign package: Signing job failed job-1"
+        );
+        assert_eq!(
+            console.stderr(),
+            "Initiated code signing job job-1\nChecking status of code signing job failed job-1\n"
+        );
+    }
 
     fn uploader(s3: Arc<InMemoryS3>) -> S3Uploader {
         S3Uploader::new(

@@ -105,22 +105,33 @@ pub struct Aws {
     pub s3: Arc<sam_deploy::sdk::SdkS3>,
     pub cfn: Arc<sam_deploy::sdk::SdkCloudFormation>,
     pub ecr: Arc<sam_deploy::sdk::SdkEcr>,
+    pub signer: Arc<sam_deploy::sdk::SdkSigner>,
 }
 
 pub async fn aws(inv: &Invocation) -> Aws {
     let region = region(inv).unwrap_or_else(|| "us-east-1".into());
-    let cfg = sam_deploy::sdk::load_config(Some(region.clone()), profile(inv)).await;
+    aws_in(region, profile(inv)).await
+}
+
+/// [`aws`] for a region chosen at run time (the `--guided` answer).
+pub async fn aws_in(region: String, profile: Option<String>) -> Aws {
+    let cfg = sam_deploy::sdk::load_config(Some(region.clone()), profile).await;
     Aws {
         region,
         s3: Arc::new(sam_deploy::sdk::SdkS3::from_config(&cfg)),
         cfn: Arc::new(sam_deploy::sdk::SdkCloudFormation::from_config(&cfg)),
         ecr: Arc::new(sam_deploy::sdk::SdkEcr::from_config(&cfg)),
+        signer: Arc::new(sam_deploy::sdk::SdkSigner::from_config(&cfg)),
     }
 }
 
 /// A `sam_deploy::DeployError` at the command boundary: usage errors print with the usage
 /// frame (exit 2), the rest as `Error: <msg>` (exit 1).
 pub fn deploy_error(e: sam_deploy::DeployError) -> CmdError {
+    if matches!(e, sam_deploy::DeployError::Aborted) {
+        eprintln!("Aborted!");
+        return CmdError::Exit(1);
+    }
     if e.exit_code() == 2 {
         CmdError::Usage(e.to_string())
     } else {

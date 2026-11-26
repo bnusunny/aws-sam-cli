@@ -4,10 +4,13 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{common, types, user, CmdError, CmdResult};
+use super::{common, image_repos, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    // `SigningProfilesOptionType` converts while click parses: before the command body.
+    let signing_profiles = types::signing_profiles(inv.get("signing_profiles"))
+        .map_err(|m| common::bad_parameter(inv, "signing_profiles", &m))?;
     let template = common::template_file(inv, true);
     let s3_bucket = inv.str("s3_bucket").map(str::to_owned);
     let resolve_s3 = inv.flag("resolve_s3");
@@ -17,6 +20,16 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if !resolve_s3 && s3_bucket.is_none() && has_zip_artifacts(&template) {
         return Err(CmdError::Usage("Missing option '--s3-bucket'".into()));
     }
+    let image_repository = image_repos::image_repository(inv)?;
+    let image_repositories = image_repos::image_repositories(inv)?;
+    image_repos::validate(
+        inv,
+        &template,
+        image_repository.as_deref(),
+        &image_repositories,
+        inv.flag("resolve_image_repos"),
+        &common::overrides_map(&Default::default()),
+    )?;
     if inv.flag("resolve_image_repos") && s3_bucket.is_none() && !resolve_s3 {
         return Err(user(
             "Cannot skip both --resolve-s3 and --s3-bucket parameters. Please provide one of these arguments.",
@@ -25,9 +38,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let opts = sam_deploy::PackageOptions {
         template_file: template.display().to_string(),
         s3_bucket: if resolve_s3 { None } else { s3_bucket },
-        image_repository: inv.str("image_repository").map(str::to_owned),
-        image_repositories: types::image_repositories(inv.get("image_repositories"))
-            .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?,
+        image_repository,
+        image_repositories,
         s3_prefix: inv.str("s3_prefix").map(str::to_owned),
         kms_key_id: inv.str("kms_key_id").map(str::to_owned),
         output_template_file: inv.str("output_template_file").map(str::to_owned),
@@ -38,23 +50,19 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .map_err(|m| common::bad_parameter(inv, "metadata", &m))?,
         resolve_s3,
         region: inv.str("region").map(str::to_owned),
+        signing_profiles,
         language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     };
-    if !matches!(inv.get("signing_profiles"), Value::Null)
-        && inv.get("signing_profiles") != &Value::Object(Default::default())
-    {
-        return Err(user(
-            "--signing-profiles is not supported by sam-rs yet (no AWS Signer client)",
-        ));
-    }
     let aws = common::aws(inv).await;
     let clients = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
-        docker: None,
+        docker: Some(Arc::new(super::image_push::DockerImageClient::new(
+            inv.flag("no_progressbar"),
+        ))),
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
-        signer: None,
+        signer: Some(aws.signer.clone() as Arc<_>),
     };
     let console = sam_deploy::Console::live();
     sam_deploy::package(&opts, &clients, &console)

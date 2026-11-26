@@ -15,6 +15,7 @@
 
 pub mod archive;
 pub mod bootstrap;
+pub mod companion_stack;
 pub mod console;
 pub mod delete;
 pub mod deploy;

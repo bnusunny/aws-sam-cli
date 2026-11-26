@@ -1,0 +1,23 @@
+{
+  "setup_args": [
+    [
+      "build",
+      "--cached"
+    ]
+  ],
+  "args": [
+    "build",
+    "--cached"
+  ],
+  "requires": [
+    "make"
+  ],
+  "files": [
+    ".aws-sam/build.toml"
+  ],
+  "covers": [
+    "mode:cached",
+    "mode:cached-hit"
+  ],
+  "_note": "The first build (setup_args) builds AFunction (makefile, so the source-hash cached strategy) and fails on BFunction; its __exit__ still saves AFunction's source hash, so this run finds AFunction's cache valid."
+}

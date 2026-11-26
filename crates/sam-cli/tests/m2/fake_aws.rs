@@ -1,5 +1,6 @@
-//! A small AWS fake on `127.0.0.1` for the M2 checks: the CloudFormation query API and the
-//! S3 REST calls that `sam package`, `sam deploy` and `sam delete` make. Python sam
+//! A small AWS fake on `127.0.0.1` for the M2 checks: the CloudFormation query API, the
+//! S3 REST calls and the AWS Signer jobs that `sam package`, `sam deploy` and `sam delete`
+//! make. Python sam
 //! (botocore) and sam-rs (aws-sdk-rust) both reach it through `AWS_ENDPOINT_URL`, so the
 //! two see the same responses. It never forwards anything anywhere.
 //!
@@ -64,12 +65,16 @@ struct State {
     access_keys: std::collections::BTreeSet<String>,
     /// `GetCallerIdentity` fails (`InvalidClientTokenId`) instead of answering.
     sts_fails: bool,
+    /// `127.0.0.1:<port>` of the case's local registry (ECR's proxy endpoint).
+    registry: Option<String>,
     /// IAM OIDC identity provider ARNs (`ListOpenIDConnectProviders`).
     oidc_providers: Vec<String>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
     clock: i64,
+    /// AWS Signer (see the Signer section).
+    signer: SignerState,
 }
 
 impl State {
@@ -196,6 +201,25 @@ impl FakeAws {
     /// Makes STS `GetCallerIdentity` fail, as it does with no or bad credentials.
     pub fn fail_sts(&self) {
         self.state.lock().unwrap().sts_fails = true;
+    }
+
+    /// Makes every AWS Signer job end `Failed` (see the Signer section).
+    pub fn fail_signer(&self) {
+        self.state.lock().unwrap().signer.fails = true;
+    }
+
+    /// One line per signing job (see the Signer section); empty when none ran.
+    pub fn signing_jobs(&self) -> Vec<String> {
+        signing_jobs(&self.state.lock().unwrap())
+    }
+
+    /// The local registry ECR's `GetAuthorizationToken` points at (`127.0.0.1:<port>`).
+    pub fn set_registry(&self, addr: &str) {
+        assert!(
+            addr.starts_with("127.0.0.1:"),
+            "registry must be on loopback"
+        );
+        self.state.lock().unwrap().registry = Some(addr.to_owned());
     }
 
     /// One line per request served (`CFN <Action>` / `S3 <METHOD> <path>`).
@@ -375,6 +399,16 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
     {
         state.lock().unwrap().access_keys.insert(cred.to_owned());
     }
+    if req.path == "/signing-jobs" || req.path.starts_with("/signing-jobs/") {
+        return signer(req, state);
+    }
+    if let Some(op) = req
+        .header("x-amz-target")
+        .and_then(|t| t.strip_prefix("AmazonEC2ContainerRegistry_V20150921."))
+    {
+        state.lock().unwrap().log.push(format!("ECR {op}"));
+        return ecr(op, &req.body, state);
+    }
     // Secrets Manager (JSON 1.1): only `GetSecretValue` of the pipeline user's key secret,
     // which the stage stack "creates" with a fixed access key pair.
     if let Some(op) = req
@@ -459,6 +493,61 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
         .log
         .push(format!("S3 {} {}", req.method, req.path));
     s3(req, state)
+}
+
+/// ECR (JSON 1.1). `GetAuthorizationToken` hands out a dummy token whose proxy endpoint is
+/// the case's local registry (`registry` in case.json), so `docker login` / `push` stay on
+/// 127.0.0.1; without a registry it fails as an account without ECR access would.
+fn ecr(op: &str, body: &[u8], state: &Mutex<State>) -> Response {
+    let json = |status: u16, body: String| -> Response {
+        (
+            status,
+            vec![("Content-Type".into(), "application/x-amz-json-1.1".into())],
+            body.into_bytes(),
+        )
+    };
+    let err = |code: &str, msg: &str| {
+        json(
+            400,
+            format!("{{\"__type\":\"{code}\",\"message\":\"{msg}\"}}"),
+        )
+    };
+    match op {
+        "GetAuthorizationToken" => {
+            let st = state.lock().unwrap();
+            match &st.registry {
+                // base64("AWS:m2-dummy-token")
+                Some(r) => json(
+                    200,
+                    format!(
+                        "{{\"authorizationData\":[{{\"authorizationToken\":\"QVdTOm0yLWR1bW15LXRva2Vu\",\"expiresAt\":4102444800.0,\"proxyEndpoint\":\"http://{r}\"}}]}}"
+                    ),
+                ),
+                None => err(
+                    "AccessDeniedException",
+                    "m2 fake: no local registry for this case",
+                ),
+            }
+        }
+        "DeleteRepository" => {
+            // Every repository "exists" (the companion stack's are not tracked here).
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let name = v["repositoryName"].as_str().unwrap_or("").to_owned();
+            json(
+                200,
+                format!(
+                    "{{\"repository\":{{\"repositoryName\":{},\"registryId\":\"{ACCOUNT}\",\"repositoryArn\":\"arn:aws:ecr:us-east-1:{ACCOUNT}:repository/{}\",\"repositoryUri\":\"{ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/{}\"}}}}",
+                    Value::String(name.clone()),
+                    name,
+                    name
+                ),
+            )
+        }
+        other => err(
+            "InvalidAction",
+            &format!("m2 fake: unsupported ECR operation {other}"),
+        ),
+    }
 }
 
 fn parse_form(s: &str) -> Vec<(String, String)> {
@@ -584,6 +673,34 @@ fn template_resources(body: &str) -> Vec<(String, String)> {
                     .unwrap_or("")
                     .to_owned(),
             )
+        })
+        .collect()
+}
+
+/// Top-level `(logical id, type, physical id)`: an ECR repository's physical id is its
+/// `RepositoryName`, anything else `<logical id>-physical`.
+fn template_resource_names(body: &str) -> Vec<(String, String, String)> {
+    let Ok(doc) = sam_template::yaml::load_template(body, sam_template::yaml::LoadMode::Cli) else {
+        return Vec::new();
+    };
+    doc.get("Resources")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| {
+            let ty = v
+                .get("Type")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let physical = v
+                .get("Properties")
+                .and_then(|p| p.get("RepositoryName"))
+                .and_then(Value::as_str)
+                .filter(|_| ty == "AWS::ECR::Repository")
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{k}-physical"));
+            (k.clone(), ty, physical)
         })
         .collect()
 }
@@ -997,11 +1114,32 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
             cfn_ok(action, "")
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
-        // `update_stack` (sam pipeline bootstrap on an existing stage stack): applied at once;
-        // the same template, parameters and tags is CloudFormation's "No updates" error.
-        "UpdateStack" => {
-            let Some(template) = get(form, "TemplateBody").map(str::to_owned) else {
-                return cfn_err("ValidationError", "Either Template URL or Template Body must be specified.");
+        // `create_stack` (the `--resolve-image-repos` companion stack) completes at once;
+        // `update_stack` (that companion stack, or `sam pipeline bootstrap` on an existing
+        // stage stack) is applied at once, and the same template, parameters and tags is
+        // CloudFormation's "No updates" error.
+        "CreateStack" | "UpdateStack" => {
+            let exists = st.stacks.contains_key(&name);
+            if action == "CreateStack" && exists {
+                return cfn_err("AlreadyExistsException", &format!("Stack [{name}] already exists"));
+            }
+            if action == "UpdateStack" && !exists {
+                return missing();
+            }
+            let template = match (get(form, "TemplateBody"), get(form, "TemplateURL")) {
+                (Some(b), _) => b.to_owned(),
+                (None, Some(url)) => {
+                    let found = st
+                        .objects
+                        .iter()
+                        .find(|((b, k), _)| url.contains(b.as_str()) && url.ends_with(k.as_str()))
+                        .map(|(_, v)| String::from_utf8_lossy(v).into_owned());
+                    match found {
+                        Some(t) => t,
+                        None => return cfn_err("ValidationError", "TemplateURL must reference a valid S3 object to which you have access."),
+                    }
+                }
+                _ => return cfn_err("ValidationError", "Either Template URL or Template Body must be specified."),
             };
             let parameters: Vec<(String, String)> = members(form, "Parameters", "ParameterKey")
                 .into_iter()
@@ -1011,29 +1149,51 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
                 .into_iter()
                 .zip(members(form, "Tags", "Value"))
                 .collect();
-            let time = st.tick();
-            let Some(stack) = st.stacks.get_mut(&name) else {
-                return missing();
-            };
-            if stack.template == template && stack.parameters == parameters && stack.tags == tags {
+            if action == "UpdateStack"
+                && st.stacks.get(&name).is_some_and(|s| {
+                    s.template == template && s.parameters == parameters && s.tags == tags
+                })
+            {
                 return cfn_err("ValidationError", "No updates are to be performed.");
             }
-            let n = stack.events.len();
-            stack.events.push(Event {
-                id: format!("event-{}", n + 1),
-                logical_id: name.clone(),
-                ty: "AWS::CloudFormation::Stack".into(),
-                status: "UPDATE_COMPLETE".into(),
-                time,
-            });
-            stack.outputs = template_outputs(&template, &name, &parameters);
+            let time = st.tick();
+            let outputs = template_outputs(&template, &name, &parameters);
+            let stack = st.stacks.entry(name.clone()).or_default();
+            if action == "CreateStack" {
+                stack.id = stack_arn(&name);
+                stack.status = "CREATE_COMPLETE".into();
+            } else {
+                let n = stack.events.len();
+                stack.events.push(Event {
+                    id: format!("event-{}", n + 1),
+                    logical_id: name.clone(),
+                    ty: "AWS::CloudFormation::Stack".into(),
+                    status: "UPDATE_COMPLETE".into(),
+                    time,
+                });
+                stack.status = "UPDATE_COMPLETE".into();
+            }
+            stack.outputs = outputs;
             stack.template = template;
             stack.parameters = parameters;
             stack.tags = tags;
-            stack.status = "UPDATE_COMPLETE".into();
             let id = stack.id.clone();
             cfn_ok(action, &format!("<StackId>{id}</StackId>"))
         }
+        "ListStackResources" => match st.stacks.get(&name) {
+            Some(s) => {
+                let mut x = String::from("<StackResourceSummaries>");
+                for (lid, ty, physical) in template_resource_names(&s.template) {
+                    x.push_str(&format!(
+                        "<member><LogicalResourceId>{}</LogicalResourceId><PhysicalResourceId>{}</PhysicalResourceId><ResourceType>{}</ResourceType><LastUpdatedTimestamp>2024-05-06T07:08:09.000Z</LastUpdatedTimestamp><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>",
+                        xml_escape(&lid), xml_escape(&physical), xml_escape(&ty)
+                    ));
+                }
+                x.push_str("</StackResourceSummaries>");
+                cfn_ok(action, &x)
+            }
+            None => missing(),
+        },
         // Only the stage stack's `OidcProvider` (an `AWS::IAM::OIDCProvider` whose condition
         // held when it was deployed) is known: its physical id is the provider ARN.
         "DescribeStackResource" => {
@@ -1095,6 +1255,19 @@ fn s3(req: &Request, state: &Mutex<State>) -> Response {
         )
     };
     match (req.method.as_str(), key.is_empty()) {
+        ("GET", false) if req.query.split('&').any(|q| q == "tagging" || q == "tagging=") => {
+            match object_version(&st, &bucket, &key) {
+                Some(v) => (
+                    200,
+                    vec![
+                        ("Content-Type".into(), "application/xml".into()),
+                        ("x-amz-version-id".into(), v),
+                    ],
+                    b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet/></Tagging>".to_vec(),
+                ),
+                None => s3_err(404, "NoSuchKey", "The specified key does not exist."),
+            }
+        }
         ("HEAD", false) | ("GET", false) => match st.objects.get(&(bucket.clone(), key.clone())) {
             Some(b) => (
                 200,
@@ -1109,6 +1282,11 @@ fn s3(req: &Request, state: &Mutex<State>) -> Response {
         },
         ("PUT", false) => {
             let etag = md5_hex(&req.body);
+            st.signer.versions += 1;
+            let version = format!("v{}", st.signer.versions);
+            st.signer
+                .object_versions
+                .insert((bucket.clone(), key.clone()), version);
             st.objects.insert((bucket, key), req.body.clone());
             (200, vec![("ETag".into(), format!("\"{etag}\""))], Vec::new())
         }
@@ -1161,4 +1339,195 @@ fn s3(req: &Request, state: &Mutex<State>) -> Response {
 fn md5_hex(b: &[u8]) -> String {
     use md5::{Digest, Md5};
     hex::encode(Md5::digest(b))
+}
+
+// ---------------------------------------------------------------------------------------
+// AWS Signer (`--signing-profiles`): the REST-JSON `StartSigningJob` (POST /signing-jobs)
+// and `DescribeSigningJob` (GET /signing-jobs/{jobId}). A job completes at once: it copies
+// the source object version to `<destination prefix><jobId>.zip` in the same fake S3 and is
+// `Succeeded`, or `Failed` with a reason when the case sets `signer_fails`. Job ids are
+// deterministic and carry the profile name and owner, so the packaged template shows
+// which profile signed what. Objects get a version id (`v<N>`) per PUT, reported by
+// GetObjectTagging as `x-amz-version-id` (upstream's `get_version_of_artifact`).
+
+#[derive(Default)]
+struct SignerState {
+    fails: bool,
+    jobs: Vec<SigningJob>,
+    /// Version ids of objects written by PUT (`put_object` objects get one on first use).
+    object_versions: BTreeMap<(String, String), String>,
+    versions: u64,
+}
+
+struct SigningJob {
+    id: String,
+    profile_name: String,
+    profile_owner: Option<String>,
+    bucket: String,
+    key: String,
+    version: String,
+    dest_bucket: String,
+    signed_key: Option<String>,
+    status: &'static str,
+    reason: Option<String>,
+}
+
+fn object_version(st: &State, bucket: &str, key: &str) -> Option<String> {
+    let k = (bucket.to_owned(), key.to_owned());
+    st.objects.contains_key(&k).then(|| {
+        st.signer
+            .object_versions
+            .get(&k)
+            .cloned()
+            .unwrap_or_else(|| "v0".into())
+    })
+}
+
+fn signing_jobs(st: &State) -> Vec<String> {
+    st.signer
+        .jobs
+        .iter()
+        .map(|j| {
+            format!(
+                "{} {} {}/{}@{} -> {}",
+                j.id,
+                j.status,
+                j.bucket,
+                j.key,
+                j.version,
+                j.signed_key
+                    .as_ref()
+                    .map(|k| format!("{}/{k}", j.dest_bucket))
+                    .unwrap_or_else(|| j.reason.clone().unwrap_or_default())
+            )
+        })
+        .collect()
+}
+
+fn signer_json(status: u16, body: Value) -> Response {
+    (
+        status,
+        vec![("Content-Type".into(), "application/json".into())],
+        body.to_string().into_bytes(),
+    )
+}
+
+fn signer_err(status: u16, code: &str, message: &str) -> Response {
+    let mut r = signer_json(
+        status,
+        serde_json::json!({ "message": message, "code": code }),
+    );
+    r.1.push(("x-amzn-ErrorType".into(), code.into()));
+    r
+}
+
+/// Profile names are `[a-zA-Z0-9_]{2,64}`, owners 12 digits: both fit an id as they are.
+fn signer(req: &Request, state: &Mutex<State>) -> Response {
+    let mut st = state.lock().unwrap();
+    if req.method == "POST" && req.path == "/signing-jobs" {
+        st.log.push("SIGNER StartSigningJob".into());
+        let Ok(body) = serde_json::from_slice::<Value>(&req.body) else {
+            return signer_err(
+                400,
+                "ValidationException",
+                "m2 fake: request body is not JSON",
+            );
+        };
+        let s = |v: &Value| v.as_str().map(str::to_owned);
+        let src = &body["source"]["s3"];
+        let (Some(bucket), Some(key), Some(version)) =
+            (s(&src["bucketName"]), s(&src["key"]), s(&src["version"]))
+        else {
+            return signer_err(
+                400,
+                "ValidationException",
+                "source.s3 needs bucketName, key and version",
+            );
+        };
+        let dest = &body["destination"]["s3"];
+        let dest_bucket = s(&dest["bucketName"]).unwrap_or_default();
+        let prefix = s(&dest["prefix"]).unwrap_or_default();
+        let Some(profile_name) = s(&body["profileName"]) else {
+            return signer_err(400, "ValidationException", "profileName is required");
+        };
+        let profile_owner = s(&body["profileOwner"]);
+        let Some(current) = object_version(&st, &bucket, &key) else {
+            return signer_err(
+                404,
+                "ResourceNotFoundException",
+                "The source object does not exist.",
+            );
+        };
+        if current != version {
+            return signer_err(
+                400,
+                "ValidationException",
+                "The source object version does not exist.",
+            );
+        }
+        let n = st.signer.jobs.len() + 1;
+        let id = format!(
+            "{n:08}-{profile_name}-{}",
+            profile_owner.as_deref().unwrap_or("self")
+        );
+        let (status, signed_key, reason) = if st.signer.fails {
+            ("Failed", None, Some("m2 fake: signing failed".to_owned()))
+        } else {
+            let signed = format!("{prefix}{id}.zip");
+            let data = st.objects[&(bucket.clone(), key.clone())].clone();
+            st.objects
+                .insert((dest_bucket.clone(), signed.clone()), data);
+            ("Succeeded", Some(signed), None)
+        };
+        st.signer.jobs.push(SigningJob {
+            id: id.clone(),
+            profile_name,
+            profile_owner,
+            bucket,
+            key,
+            version,
+            dest_bucket,
+            signed_key,
+            status,
+            reason,
+        });
+        return signer_json(200, serde_json::json!({ "jobId": id, "jobOwner": ACCOUNT }));
+    }
+    if req.method == "GET" {
+        st.log.push("SIGNER DescribeSigningJob".into());
+        let id = url_decode(req.path.trim_start_matches("/signing-jobs/"));
+        let Some(j) = st.signer.jobs.iter().find(|j| j.id == id) else {
+            return signer_err(
+                404,
+                "ResourceNotFoundException",
+                &format!("Job {id} does not exist."),
+            );
+        };
+        let mut out = serde_json::json!({
+            "jobId": j.id,
+            "status": j.status,
+            "profileName": j.profile_name,
+            "source": {"s3": {"bucketName": j.bucket, "key": j.key, "version": j.version}},
+            "platformId": "AWSLambda-SHA384-ECDSA",
+        });
+        if let Some(o) = &j.profile_owner {
+            out["jobInvoker"] = Value::String(o.clone());
+        }
+        if let Some(k) = &j.signed_key {
+            out["signedObject"] =
+                serde_json::json!({"s3": {"bucketName": j.dest_bucket, "key": k}});
+        }
+        if let Some(r) = &j.reason {
+            out["statusReason"] = Value::String(r.clone());
+        }
+        return signer_json(200, out);
+    }
+    signer_err(
+        400,
+        "ValidationException",
+        &format!(
+            "m2 fake: unsupported Signer request {} {}",
+            req.method, req.path
+        ),
+    )
 }
