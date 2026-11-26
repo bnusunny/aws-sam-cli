@@ -435,7 +435,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // set only by the harness and sam_oracle.py.
     git_offline_env(&mut cmd, &upstream);
     for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
-        if k.starts_with("AWS_") || k == "HOME" || k == "__SAM_CLI_APP_DIR" {
+        // A case may move the app dir, but only into its own work dir.
+        let app_dir_in_case =
+            k == "__SAM_CLI_APP_DIR" && v.as_str().is_some_and(|v| v.starts_with("<CASE>"));
+        if k.starts_with("AWS_") || k == "HOME" || (k == "__SAM_CLI_APP_DIR" && !app_dir_in_case) {
             return Err(format!("case env may not set {k}"));
         }
         let v = v

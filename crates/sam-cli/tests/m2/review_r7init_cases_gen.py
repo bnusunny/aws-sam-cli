@@ -1,9 +1,12 @@
 """Review probes for r7/cli-init (sam init / docs / pipeline init / pipeline bootstrap).
 
     python3 crates/sam-cli/tests/m2/review_r7init_cases_gen.py
-    M2_CASES_DIR=crates/sam-cli/tests/m2/review-cases-r7init SAM_UPSTREAM_DIR=... \
-        crates/sam-cli/tests/m2/oracle.sh [FILTER]
-    M2_CASES_DIR=... SAM_UPSTREAM_DIR=... target/debug/examples/m2 check [FILTER]
+    SAM_UPSTREAM_DIR=... crates/sam-cli/tests/m2/oracle.sh [FILTER]
+    SAM_UPSTREAM_DIR=... target/debug/examples/m2 check [FILTER]
+
+The cases live with the others in tests/m2/cases (fix r7/cli-init moved them there); the
+M2 markers (gap / divergence / help) of the ones that still differ are in
+review_r7init_markers.json and are applied here.
 
 Every case is offline: app templates from the local snapshot, AWS only via the 127.0.0.1 fake.
 """
@@ -14,7 +17,9 @@ import shutil
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "review-cases-r7init")
+ROOT = os.path.join(HERE, "cases")
+with open(os.path.join(HERE, "review_r7init_markers.json")) as _f:
+    MARKERS = json.load(_f)
 C = {"app_templates_cache": True}
 N3 = "N\nN\nN\n"
 QS = "1\n1\ny\n"  # quick start, Hello World, most popular runtime
@@ -35,6 +40,7 @@ def case(cmd, name, args, inputs=None, **kw):
             f.write(body)
     spec = {"args": args}
     spec.update(kw)
+    spec.update(MARKERS.get(f"{cmd}/{name}", {}))
     with open(os.path.join(d, "case.json"), "w") as f:
         json.dump(spec, f, indent=2)
         f.write("\n")

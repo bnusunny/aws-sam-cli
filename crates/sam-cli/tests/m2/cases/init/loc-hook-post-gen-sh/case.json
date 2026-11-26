@@ -10,5 +10,6 @@
   },
   "tree": [
     "."
-  ]
+  ],
+  "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
 }

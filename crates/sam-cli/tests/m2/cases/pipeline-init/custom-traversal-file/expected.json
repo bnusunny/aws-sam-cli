@@ -6,6 +6,7 @@
     ".": {
       ".aws-sam/pipeline/pipelineconfig.toml": "- 5b5bc72a99aa76978aae2e033079c6cf0a40003ba7c510a6acd1b6a61ed546e2",
       ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "escaped.txt": "- a8004cccbb607f9bc31ab387231f7827f169ac9a7fd9bd8f78297fc560dabe63",
       "tmp/.keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "tmpl/cookiecutter.json": "- 257db09efb3012aafcbfe56239813880e2734dc21599f6e55606ff3540a1ab26",
       "tmpl/metadata.json": "- 33229cedf62e7115a727ab8b347413598c09cef258c3736c4770b01963ca62bd",

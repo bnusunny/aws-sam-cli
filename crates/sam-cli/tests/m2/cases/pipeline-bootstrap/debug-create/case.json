@@ -11,5 +11,6 @@
   "aws": true,
   "files": [
     ".aws-sam/pipeline/pipelineconfig.toml"
-  ]
+  ],
+  "gap": "known difference: --debug log line format (not gated)"
 }

@@ -6,5 +6,6 @@
   ],
   "env": {
     "BROWSER": "<CASE>/browser.sh"
-  }
+  },
+  "help": true
 }

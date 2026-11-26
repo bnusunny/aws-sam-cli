@@ -10,5 +10,6 @@
   ],
   "files": [
     "app/template.yaml"
-  ]
+  ],
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
 }

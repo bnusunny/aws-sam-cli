@@ -24,5 +24,6 @@
   "aws": true,
   "files": [
     ".aws-sam/pipeline/pipelineconfig.toml"
-  ]
+  ],
+  "gap": "refused mode: --permissions-provider oidc creating a new IAM OIDC identity provider (upstream crashes on this input)"
 }

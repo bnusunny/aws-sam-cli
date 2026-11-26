@@ -6,5 +6,6 @@
   "stdin": "2\ntmpl\n",
   "tree": [
     "."
-  ]
+  ],
+  "gap": "known difference: PyYAML's parse-error text for a malformed questions.json"
 }
