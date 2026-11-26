@@ -22,5 +22,11 @@
     "mode:ssl"
   ],
   "note": "Reviewer case (r10 W5 review): --ssl-cert-file/--ssl-key-file that are not PEM. Upstream: werkzeug's load_cert_chain raises ssl.SSLError, start_api/cli.py:298 turns it into `Error: SSL Error: <strerror>` (exit 1). Recorded from Python sam 1.174.1 with make m2-oracle-docker.",
-  "gap": "SSL error reason text: upstream prints OpenSSL's `[SSL] PEM lib (_ssl.c:3855)`, sam-rs rustls's `ssl/cert.pem: no certificate` (same exit 1, same line position). Needs a conductor ruling (pin as accepted divergence, or map rustls PEM errors to OpenSSL's text)."
+  "divergence": "accepted divergence (conductor ruling r10 local-start-api/review-ssl-bad-cert): TLS library error text (rustls vs OpenSSL `[SSL] PEM lib (_ssl.c:N)`); same exit 1 and position",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Mounting HelloFunction at https://127.0.0.1:<PORT>/hello [GET]\nYou can now browse to the above endpoints to invoke your functions. You do not need to restart/reload SAM CLI while working on your functions, changes will be reflected instantly/automatically. If you used sam build before running local commands, you will need to re-run sam build for the changes to be picked up. You only need to restart SAM CLI if you update your AWS SAM template\nError: SSL Error: ssl/cert.pem: no certificate\n",
+    "responses": []
+  }
 }
