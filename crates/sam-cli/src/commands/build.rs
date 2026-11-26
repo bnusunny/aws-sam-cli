@@ -647,53 +647,57 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
 
     let mut artifacts: BTreeMap<String, PathBuf> = BTreeMap::new();
-    // `DefaultBuildStrategy.build`: layers first, then functions.
-    for ((l, env), ei) in selected_layers
-        .iter()
-        .zip(&layer_env_vars)
-        .zip(&layer_entry)
-    {
-        let r = build_layer_with(
-            inv,
-            &strategy,
-            &mut bg.layers[*ei],
-            l,
-            env,
-            &build_dir,
-            &base_dir,
-            &mut artifacts,
-        );
-        if let Err(msg) = r {
-            return fail(json_output, msg);
-        }
-    }
     // Image functions: the built image's tag (`_build_lambda_image`), see build_image.rs.
     let mut images: BTreeMap<String, String> = BTreeMap::new();
-    for (d, ei) in defs.iter().zip(&def_entry) {
-        let r = if d.functions[0].packagetype == providers::IMAGE {
-            if inv.flag("use_buildkit") {
-                // shortcut: the BuildKit path (`docker buildx build`) is not ported; refused
-                // rather than silently building with the classic builder (REFUSED_MODES).
-                return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-                    "sam build --use-buildkit for PackageType: Image functions".into(),
-                )));
-            }
-            build_image_definition(d, &base_dir, &mut images).await
-        } else {
-            build_definition_with(
+    // `DefaultBuildStrategy.build` (`with self:`): layers first, then functions; the cached
+    // wrapper's `__exit__` below runs whether or not a definition failed.
+    let built: Result<(), String> = 'build: {
+        for ((l, env), ei) in selected_layers
+            .iter()
+            .zip(&layer_env_vars)
+            .zip(&layer_entry)
+        {
+            let r = build_layer_with(
                 inv,
                 &strategy,
-                &mut bg.functions[*ei],
-                d,
+                &mut bg.layers[*ei],
+                l,
+                env,
                 &build_dir,
                 &base_dir,
                 &mut artifacts,
-            )
-        };
-        if let Err(msg) = r {
-            return fail(json_output, msg);
+            );
+            if let Err(msg) = r {
+                break 'build Err(msg);
+            }
         }
-    }
+        for (d, ei) in defs.iter().zip(&def_entry) {
+            let r = if d.functions[0].packagetype == providers::IMAGE {
+                if inv.flag("use_buildkit") {
+                    // shortcut: the BuildKit path (`docker buildx build`) is not ported; refused
+                    // rather than silently building with the classic builder (REFUSED_MODES).
+                    return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+                        "sam build --use-buildkit for PackageType: Image functions".into(),
+                    )));
+                }
+                build_image_definition(d, &base_dir, &mut images).await
+            } else {
+                build_definition_with(
+                    inv,
+                    &strategy,
+                    &mut bg.functions[*ei],
+                    d,
+                    &build_dir,
+                    &base_dir,
+                    &mut artifacts,
+                )
+            };
+            if let Err(msg) = r {
+                break 'build Err(msg);
+            }
+        }
+        Ok(())
+    };
     // `CachedOrIncrementalBuildStrategyWrapper.__exit__`.
     if cached {
         if building_specific {
@@ -704,6 +708,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             graph::clean_redundant_folders(&strategy.cache_dir, &uuids);
             graph::clean_redundant_folders(Path::new(graph::DEPENDENCIES_DIR), &uuids);
         }
+    }
+    if let Err(msg) = built {
+        return fail(json_output, msg);
     }
 
     let out_template = build_dir.join("template.yaml");
