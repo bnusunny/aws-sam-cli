@@ -406,7 +406,13 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
             "<TIME>",
         ),
     ];
+    // Review knob: `M2_NO_TIME_NORM=1` keeps timestamps (r7 outputs print seeded,
+    // deterministic times that `<TIME>` would otherwise hide).
+    let keep_time = std::env::var_os("M2_NO_TIME_NORM").is_some();
     for (re, to) in res {
+        if keep_time && to == "<TIME>" {
+            continue;
+        }
         s = regex::Regex::new(re)
             .expect("static regex")
             .replace_all(&s, to)

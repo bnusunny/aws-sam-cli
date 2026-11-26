@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "stdout": "app/two 2024-01-01T00:00:04+00:00 ERROR something broke\napp/one 2024-01-01T00:00:05+00:00 ERROR again: disk full\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "logs POST / DescribeLogStreams {\"limit\":1,\"logGroupName\":\"/custom/app\"}",
+    "logs POST / FilterLogEvents {\"endTime\":1704070800000,\"filterPattern\":\"ERROR\",\"interleaved\":true,\"logGroupName\":\"/custom/app\",\"startTime\":1704067200000}"
+  ]
+}
