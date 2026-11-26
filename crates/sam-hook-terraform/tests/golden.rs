@@ -25,7 +25,7 @@ fn run_case(case: &Path) -> Result<(), String> {
         std::fs::create_dir_all(tmp.path().join(d)).unwrap();
     }
     let out = tmp.path().join(".aws-sam-iacs/iacs_metadata");
-    let params = PrepareParams {
+    let mut params = PrepareParams {
         iac_project_path: tmp.path().to_path_buf(),
         output_dir_path: out.clone(),
         debug: false,
@@ -36,6 +36,15 @@ fn run_case(case: &Path) -> Result<(), String> {
         project_root_dir: None,
         mount_symlinks: false,
     };
+    if let Ok(text) = std::fs::read_to_string(case.join("params.json")) {
+        let extra: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if let Some(v) = extra.get("MountSymlinks") {
+            params.mount_symlinks = v.as_bool().unwrap();
+        }
+        if let Some(v) = extra.get("ProjectRootDir").and_then(|v| v.as_str()) {
+            params.project_root_dir = Some(PathBuf::from(v.replace("<ROOT>", &root)));
+        }
+    }
     let expected_dir = case.join("expected");
     let result = prepare_with(&params, Some("python3"));
     let expected_error = std::fs::read_to_string(expected_dir.join("error.txt")).ok();

@@ -432,6 +432,37 @@ CASES["err_image_config_list"] = {
                                                                      image_config=[{}, {}]))],
                  {"resources": [config("aws_lambda_function", "f", {"filename": const("f.zip")})]}),
 }
+CASES["applied_links_symlinks"] = {
+    "dirs": ["src/f", "proj"],
+    "params": {"MountSymlinks": True, "ProjectRootDir": "<ROOT>/proj"},
+    "plan": plan(
+        [
+            planned("", "aws_lambda_layer_version", "l", {"filename": "l.zip",
+                                                         "arn": "arn:aws:lambda:us-east-1:1:layer:l:3"}),
+            planned("", "aws_lambda_function", "f", fn_values(
+                "f", filename="f.zip", invoke_arn="arn:invoke:f",
+                layers=["arn:aws:lambda:us-east-1:1:layer:l:3", "arn:aws:lambda:us-east-1:1:layer:other:1"])),
+            metadata("", "f", {"resource_name": "aws_lambda_function.f", "resource_type": "ZIP_LAMBDA_FUNCTION",
+                               "original_source_code": "src/f"}),
+            planned("", "aws_api_gateway_rest_api", "api", {"name": "api", "id": "abc", "root_resource_id": "r00t"}),
+            planned("", "aws_api_gateway_method", "m", {"http_method": "ANY", "rest_api_id": "abc",
+                                                        "resource_id": "r00t"}),
+            planned("", "aws_api_gateway_integration", "i", {"http_method": "ANY", "rest_api_id": "abc",
+                                                             "resource_id": "r00t", "type": "AWS_PROXY",
+                                                             "uri": "arn:invoke:f"}),
+        ],
+        {"resources": [
+            config("aws_lambda_layer_version", "l", {"filename": const("l.zip")}),
+            config("aws_lambda_function", "f", {"filename": const("f.zip"),
+                                                "layers": ref_attr("aws_lambda_layer_version.l", "arn")}),
+            metadata_config("f"),
+            config("aws_api_gateway_rest_api", "api", {"name": const("api")}),
+            config("aws_api_gateway_method", "m", {"rest_api_id": ref_attr("aws_api_gateway_rest_api.api", "id")}),
+            config("aws_api_gateway_integration", "i", {"type": const("AWS_PROXY"),
+                                                        "uri": ref_attr("aws_lambda_function.f", "invoke_arn")}),
+        ]},
+    ),
+}
 CASES["empty_plan"] = {"dirs": [], "plan": {"format_version": "1.2", "planned_values": {}}}
 
 
@@ -448,6 +479,9 @@ def run_case(upstream, name, case):
         f.write("\n")
     with open(os.path.join(case_dir, "dirs.json"), "w") as f:
         json.dump(case["dirs"], f)
+    if "params" in case:
+        with open(os.path.join(case_dir, "params.json"), "w") as f:
+            json.dump(case["params"], f)
 
     root = tempfile.mkdtemp()
     try:
@@ -456,6 +490,8 @@ def run_case(upstream, name, case):
         out = os.path.join(root, ".aws-sam-iacs", "iacs_metadata")
         params = {"IACProjectPath": root, "OutputDirPath": out,
                   "PlanFile": os.path.join(case_dir, "plan.json")}
+        for k, v in case.get("params", {}).items():
+            params[k] = v.replace("<ROOT>", root) if isinstance(v, str) else v
         try:
             hook.prepare(params)
         except Exception as e:  # noqa: BLE001 - recorded as the expected error
