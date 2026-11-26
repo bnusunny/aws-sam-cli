@@ -1,0 +1,6 @@
+{
+  "args": ["build", "--use-container", "--skip-pull-image", "--container-env-var", "NOVALUE", "--container-env-var", ".X=1"],
+  "docker": true,
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:use-container", "error:bad-container-env-var"]
+}

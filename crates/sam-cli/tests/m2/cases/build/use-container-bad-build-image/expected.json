@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Starting Build inside a container\nError: Invalid command line image input HelloFunction=.\n"
+}

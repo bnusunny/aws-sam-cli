@@ -1,0 +1,6 @@
+{
+  "args": ["build"],
+  "docker": true,
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:use-container"]
+}

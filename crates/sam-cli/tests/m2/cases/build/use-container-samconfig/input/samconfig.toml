@@ -1,0 +1,5 @@
+version = 0.1
+[default.build.parameters]
+use_container = true
+skip_pull_image = true
+container_env_var = ["FROM_CONFIG=1"]

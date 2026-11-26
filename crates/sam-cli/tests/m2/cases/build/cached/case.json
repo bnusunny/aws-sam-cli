@@ -1,13 +1,6 @@
 {
-  "args": [
-    "build",
-    "--cached"
-  ],
-  "requires": [
-    "python3.12"
-  ],
-  "covers": [
-    "mode:cached"
-  ],
-  "gap": "--cached"
+  "args": ["build", "--cached"],
+  "requires": ["python3.12"],
+  "files": [".aws-sam/build.toml", ".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:cached"]
 }

@@ -1,0 +1,8 @@
+{
+  "setup_args": [["build", "--cached"]],
+  "args": ["build", "--cached"],
+  "requires": ["python3.12"],
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:cached", "mode:cached-hit"],
+  "_note": "setup_args runs the first build in the same work dir (output discarded) so this run hits the cache."
+}

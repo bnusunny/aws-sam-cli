@@ -29,8 +29,13 @@
 //! - `divergence`: an accepted difference (upstream crashes with a traceback); not counted.
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
+//! - `setup_args`: command lines run before `args` in the same work dir, output discarded
+//!   (a first `build --cached`, so the case's run hits the cache).
+//!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, timestamps `<TIME>`, v4 UUIDs (build graph
+//! keys, `.aws-sam/deps/<uuid>`) `<UUID>`, `SAM_CONTAINER_ID: <64 hex>` `SAM_CONTAINER_ID: <ID>`
+//! and the image pull's progress dots (`container image....`) `container image<DOTS>`.
 
 #![allow(dead_code)]
 
@@ -244,85 +249,99 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
-    let mut cmd = match side {
-        Side::Python { upstream } => {
-            let mut c = Command::new("python3");
-            c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
-            // Every AWS call goes to the fake; a case without one gets a closed loopback
-            // port. This matters for Docker cases, which oracle_docker.sh records outside
-            // the netns: a stray call (STS for AccountId) must never reach real AWS.
-            match &fake {
-                Some(f) => {
-                    c.args(["--endpoint", &f.endpoint()]);
+    // `setup_args`: command lines run first in the same work dir (output discarded), e.g. a
+    // first `build --cached` so the case's own run finds the cache.
+    let run = |args: &[String]| -> Result<std::process::Output, String> {
+        let mut cmd = match side {
+            Side::Python { upstream } => {
+                let mut c = Command::new("python3");
+                c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
+                // Every AWS call goes to the fake; a case without one gets a closed loopback
+                // port. This matters for Docker cases, which oracle_docker.sh records outside
+                // the netns: a stray call (STS for AccountId) must never reach real AWS.
+                match &fake {
+                    Some(f) => {
+                        c.args(["--endpoint", &f.endpoint()]);
+                    }
+                    None if case.docker() => {
+                        c.args(["--endpoint", "http://127.0.0.1:9"]);
+                    }
+                    None => {}
                 }
-                None if case.docker() => {
-                    c.args(["--endpoint", "http://127.0.0.1:9"]);
+                if let Some(cfg) = case.spec["aws_config"].as_str() {
+                    c.arg("--aws-config").arg(cwd.join(cfg));
                 }
-                None => {}
+                c.arg("--");
+                c.env_clear();
+                c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
+                c
             }
-            if let Some(cfg) = case.spec["aws_config"].as_str() {
-                c.arg("--aws-config").arg(cwd.join(cfg));
+            Side::Rust { bin } => {
+                let mut c = Command::new(bin);
+                c.env_clear();
+                // Static dummy credentials and region, set here in code: the binary never sees
+                // the caller's AWS setup, and every AWS call goes to the fake.
+                c.env("AWS_ACCESS_KEY_ID", "testing");
+                c.env("AWS_SECRET_ACCESS_KEY", "testing");
+                c.env("AWS_DEFAULT_REGION", "us-east-1");
+                match case.spec["aws_config"].as_str() {
+                    Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
+                    None => c.env("AWS_CONFIG_FILE", "/dev/null"),
+                };
+                c.env("AWS_SHARED_CREDENTIALS_FILE", "/dev/null");
+                c.env("AWS_EC2_METADATA_DISABLED", "true");
+                // Every AWS call goes to the fake; a case without one gets a closed loopback
+                // port, so a stray call (STS for AccountId) fails fast like Python's in the
+                // netns, and never reaches real AWS.
+                match &fake {
+                    Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
+                    None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
+                };
+                c
             }
-            c.arg("--");
-            c.env_clear();
-            c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
-            c
+        };
+        cmd.args(args);
+        cmd.current_dir(&cwd);
+        cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+        cmd.env("HOME", &home);
+        cmd.env("LANG", "C.UTF-8");
+        cmd.env("SAM_CLI_TELEMETRY", "0");
+        cmd.env("SAM_CLI_POLL_DELAY", "0.1");
+        // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
+        // set only by the harness and sam_oracle.py.
+        for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
+            if k.starts_with("AWS_") {
+                return Err(format!("case env may not set {k}"));
+            }
+            cmd.env(k, v.as_str().unwrap_or(""));
         }
-        Side::Rust { bin } => {
-            let mut c = Command::new(bin);
-            c.env_clear();
-            // Static dummy credentials and region, set here in code: the binary never sees
-            // the caller's AWS setup, and every AWS call goes to the fake.
-            c.env("AWS_ACCESS_KEY_ID", "testing");
-            c.env("AWS_SECRET_ACCESS_KEY", "testing");
-            c.env("AWS_DEFAULT_REGION", "us-east-1");
-            match case.spec["aws_config"].as_str() {
-                Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
-                None => c.env("AWS_CONFIG_FILE", "/dev/null"),
-            };
-            c.env("AWS_SHARED_CREDENTIALS_FILE", "/dev/null");
-            c.env("AWS_EC2_METADATA_DISABLED", "true");
-            // Every AWS call goes to the fake; a case without one gets a closed loopback
-            // port, so a stray call (STS for AccountId) fails fast like Python's in the
-            // netns, and never reaches real AWS.
-            match &fake {
-                Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
-                None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
-            };
-            c
+        for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
+            if let Ok(v) = std::env::var(k) {
+                cmd.env(k, v);
+            }
         }
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
+        {
+            let mut stdin = child.stdin.take().expect("piped stdin");
+            if let Some(s) = case.spec["stdin"].as_str() {
+                let _ = stdin.write_all(s.as_bytes());
+            }
+        }
+        child.wait_with_output().map_err(|e| e.to_string())
     };
-    cmd.args(case.args());
-    cmd.current_dir(&cwd);
-    cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
-    cmd.env("HOME", &home);
-    cmd.env("LANG", "C.UTF-8");
-    cmd.env("SAM_CLI_TELEMETRY", "0");
-    cmd.env("SAM_CLI_POLL_DELAY", "0.1");
-    // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
-    // set only by the harness and sam_oracle.py.
-    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
-        if k.starts_with("AWS_") {
-            return Err(format!("case env may not set {k}"));
-        }
-        cmd.env(k, v.as_str().unwrap_or(""));
+    for setup in case.spec["setup_args"].as_array().into_iter().flatten() {
+        let a: Vec<String> = setup
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+        run(&a)?;
     }
-    for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
-        if let Ok(v) = std::env::var(k) {
-            cmd.env(k, v);
-        }
-    }
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
-    {
-        let mut stdin = child.stdin.take().expect("piped stdin");
-        if let Some(s) = case.spec["stdin"].as_str() {
-            let _ = stdin.write_all(s.as_bytes());
-        }
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = run(&case.args())?;
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
     let norm = |s: &str| normalize(s, &root, endpoint.as_deref());
@@ -362,6 +381,14 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     }
     let res = [
         (r"samcli-deploy\d+", "samcli-deploy<TS>"),
+        // Build graph keys and `.aws-sam/deps/<uuid>` (uuid4 upstream).
+        (
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            "<UUID>",
+        ),
+        // Docker container ids, and the pull progress dots (one per pull status line).
+        (r"SAM_CONTAINER_ID: [0-9a-f]{64}", "SAM_CONTAINER_ID: <ID>"),
+        (r"(container image)\.+", "${1}<DOTS>"),
         (
             r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
             "<TIME>",

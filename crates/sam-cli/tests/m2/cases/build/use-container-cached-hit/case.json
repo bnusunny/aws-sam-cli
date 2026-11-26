@@ -1,0 +1,7 @@
+{
+  "setup_args": [["build", "--use-container", "--skip-pull-image", "--cached"]],
+  "args": ["build", "--use-container", "--skip-pull-image", "--cached"],
+  "docker": true,
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:use-container", "mode:cached", "mode:cached-hit"]
+}
