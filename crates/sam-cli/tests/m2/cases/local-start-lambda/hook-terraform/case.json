@@ -45,6 +45,10 @@
     [
       "Max Memory Used: \\d+ MB",
       "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
     ]
   ],
   "paired_lines": [
@@ -56,8 +60,9 @@
   "covers": [
     "mode:hook-terraform"
   ],
-  "note": "upstream testdata invoke/terraform/simple_application_no_building_logic (runtime python3.9 -> python3.13, a local image); the IAM principal lambda.amazonaws.com is renamed lambda.service.invalid (the Docker preflight refuses real AWS hosts; IAM roles are not translated)",
+  "note": "upstream testdata invoke/terraform/simple_application_no_building_logic with its custom-plan.json (runtime python3.9 -> python3.13, a local image)",
   "images": [
     "public.ecr.aws/lambda/python:3.13-x86_64"
-  ]
+  ],
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random (as in local-start-api/rest-hello); START lines are removed on both sides and paired_lines checks sam-rs prints one per END."
 }

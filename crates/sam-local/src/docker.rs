@@ -226,6 +226,8 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
                     l.arn
                 )));
             }
+            // `LayerDownloader.download`.
+            tracing::info!("{} is a local Layer in the template", l.arn);
             layers.push(l.clone());
         }
         rapid = layered_image_tag(&layers, &runtime_tag);
@@ -233,6 +235,9 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
     // An explicit image URI is never pulled (upstream sets skip_pull_image when `image`).
     let skip_pull = req.skip_pull_image || req.imageuri.is_some();
     let exists = docker.inspect_image(&rapid).await.is_ok();
+    if !exists {
+        tracing::info!("Local image was not found.");
+    }
     if exists && !req.force_image_build && layers.is_empty() {
         return Ok(rapid);
     }

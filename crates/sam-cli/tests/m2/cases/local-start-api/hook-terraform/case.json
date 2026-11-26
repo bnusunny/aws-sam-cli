@@ -18,11 +18,6 @@
         "path": "/hello"
       },
       {
-        "method": "POST",
-        "path": "/hello",
-        "body": "x"
-      },
-      {
         "method": "GET",
         "path": "/missing"
       }
@@ -33,7 +28,7 @@
       "last-modified"
     ]
   },
-  "note": "upstream testdata start_api/terraform/terraform-v1-api-simple with its custom-plan.json (python3.9 -> python3.13; amazonaws.com hosts renamed service.invalid for the Docker preflight).",
+  "note": "upstream testdata start_api/terraform/terraform-v1-api-simple with its custom-plan.json (python3.9 -> python3.13).",
   "covers": [
     "mode:hook-terraform"
   ],
@@ -70,6 +65,14 @@
     [
       "Invalid API Gateway Response Keys: \\{[^}]*\\}",
       "Invalid API Gateway Response Keys: {<KEYS>}"
+    ],
+    [
+      "(?m)^Local image was not found\\.\\n",
+      ""
+    ],
+    [
+      "Building image\\.+",
+      "Building image..."
     ]
   ],
   "paired_lines": [
@@ -81,6 +84,6 @@
   "images": [
     "public.ecr.aws/lambda/python:3.13-x86_64"
   ],
-  "ignore_stderr": true,
-  "ignore_stderr_note": "the layered rapid image's build logs (\"is a local Layer in the template\", \"Local image was not found.\", the Building image dots) depend on whether that image exists from an earlier run, and sam-rs does not print the layer lines yet; responses and stdout are compared, and the prepare-hook log lines are compared in local-invoke/hook-terraform and local-start-lambda/hook-terraform"
+  "normalize_note": "The layered rapid image (function + local layer) is rebuilt on every run, but whether it already existed (the 'Local image was not found.' line) and how many progress dots its build stream prints (cached vs fresh steps) depend on the Docker cache, so only those two are normalized; everything else in stderr is compared.",
+  "requests_note": "POST /hello (an aws_api_gateway_integration with no Lambda behind it, 'Mounting None') is not requested: Python sam answers it by crashing (TypeError traceback, 502). sam-rs answers the same 502 without a traceback; a crash is not pinned (r10 ruling), so the request is left out and the divergence is noted in analysis/r10-w4.md."
 }
