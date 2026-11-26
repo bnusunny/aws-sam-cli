@@ -14,6 +14,5 @@
   "covers": [
     "error:deprecated-runtime"
   ],
-  "gap": "click's error hint names '-r' before '--runtime' (declaration order); the spec does not record it",
   "app_templates_cache": true
 }

@@ -12,7 +12,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "cases", "init")
 C = {"app_templates_cache": True}
 HW = ["--app-template", "hello-world"]
-HINT = "click's error hint names '-r' before '--runtime' (declaration order); the spec does not record it"
 
 
 def case(name, args, **kw):
@@ -111,9 +110,9 @@ write(os.path.join(case("output-exists", PY + ["-n", "exists"], covers=["error:o
                    "exists", "keep"), "x\n")
 case("location-invalid", ["--location", "does-not-exist", "--no-input"], covers=["error:invalid-location"])
 case("bad-runtime", ["--no-interactive", "-r", "python2.0", "-d", "pip"] + HW + ["-n", "x"],
-     covers=["error:bad-runtime"], gap=HINT)
+     covers=["error:bad-runtime"])
 case("deprecated-runtime", ["--no-interactive", "-r", "nodejs14.x", "-d", "npm"] + HW + ["-n", "x"],
-     covers=["error:deprecated-runtime"], gap=HINT, **C)
+     covers=["error:deprecated-runtime"], **C)
 case("image-python-hw", ["--no-interactive", "--package-type", "Image", "--base-image", "amazon/python3.12-base",
                          "--app-template", "hello-world-lambda-image", "-n", "img-app"], tree=["img-app"],
      files=["img-app/samconfig.toml"], covers=["mode:image"], **C)
