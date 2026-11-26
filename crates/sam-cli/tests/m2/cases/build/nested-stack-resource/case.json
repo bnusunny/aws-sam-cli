@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "ChildApp/ChildFunction"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/ChildApp/template.yaml",
+    ".aws-sam/build/ChildApp/ChildFunction/app.py"
+  ],
+  "covers": [
+    "mode:nested-stack"
+  ]
+}

@@ -21,6 +21,8 @@ use futures_util::StreamExt;
 use serde_json::{json, Map, Value};
 
 const BASE: &str = "/tmp/samcli";
+/// `LambdaBuildContainer.get_container_dirs(...)["scratch_dir"]`.
+pub(crate) const CONTAINER_SCRATCH_DIR: &str = "/tmp/samcli/scratch";
 const IMAGE_URI_PREFIX: &str = "public.ecr.aws/sam/build";
 /// `aws_lambda_builders.RPC_PROTOCOL_VERSION`, what SAM CLI 1.174.1 sends.
 const PROTOCOL_VERSION: &str = "0.3";

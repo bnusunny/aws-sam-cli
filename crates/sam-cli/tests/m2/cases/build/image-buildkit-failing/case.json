@@ -1,0 +1,21 @@
+{
+  "args": [
+    "build",
+    "--use-buildkit",
+    "M2BuildkitFailFunction"
+  ],
+  "docker": true,
+  "cleanup_images": [
+    "m2buildkitfailfunction:v1"
+  ],
+  "normalize": [
+    [
+      "(?m)^#\\d+ .*\\n\\n?",
+      ""
+    ]
+  ],
+  "covers": [
+    "mode:buildkit"
+  ],
+  "note": "Dockerfile parse error under BuildKit: 'Build failed with exit code 1'. FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides"
+}

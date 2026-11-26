@@ -119,11 +119,6 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["build"], "--hook-name"),
-    (&["build"], "--use-buildkit (PackageType: Image functions)"),
-    (
-        &["build"],
-        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-    ),
     (
         &["local", "start-api"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",

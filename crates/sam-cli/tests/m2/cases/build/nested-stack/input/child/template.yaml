@@ -1,0 +1,30 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Greeting:
+    Type: String
+Resources:
+  ChildFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: fn/
+      Handler: app.handler
+      Runtime: python3.12
+      Layers: [!Ref ChildLayer]
+      Environment:
+        Variables:
+          GREETING: !Ref Greeting
+  ChildLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: layer/
+      CompatibleRuntimes: [python3.12]
+    Metadata:
+      BuildMethod: python3.12
+  GrandChild:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: grand/template.yaml
+Outputs:
+  ChildFunctionName:
+    Value: !Ref ChildFunction
