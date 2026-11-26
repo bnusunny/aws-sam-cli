@@ -101,6 +101,8 @@ struct Corpus<'a> {
     placeholder: bool,
     /// `--language-extensions`.
     language_extensions: bool,
+    /// `--parameter-overrides`.
+    parameter_overrides: &'a [(&'a str, &'a str)],
 }
 
 #[derive(Default)]
@@ -152,6 +154,11 @@ async fn check(c: &Corpus<'_>, names: &[String]) -> Outcome {
         let opts = PackageOptions {
             template_file: name.replace("__", "/"),
             language_extensions: c.language_extensions,
+            parameter_overrides: c
+                .parameter_overrides
+                .iter()
+                .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+                .collect(),
             s3_bucket: Some(BUCKET.into()),
             s3_prefix: c.prefix.map(str::to_string),
             image_repository: Some(IMAGE_REPO.into()),
@@ -259,6 +266,7 @@ async fn package_matches_upstream_on_its_test_templates() {
         force_upload: false,
         placeholder: false,
         language_extensions: false,
+        parameter_overrides: &[],
     };
     let o = check(&corpus, &golden_names(&golden)).await;
     println!(
@@ -290,6 +298,7 @@ async fn package_with_language_extensions_matches_upstream() {
             force_upload: false,
             placeholder: false,
             language_extensions: true,
+            parameter_overrides: &[],
         };
         let o = check(&corpus, &golden_names(&golden)).await;
         pass += o.pass;
@@ -383,6 +392,7 @@ async fn package_matches_upstream_on_adversarial_corpus() {
             force_upload,
             placeholder: true,
             language_extensions: false,
+            parameter_overrides: &[],
         };
         let o = check(&corpus, &names).await;
         println!(
@@ -415,6 +425,7 @@ async fn adversarial_f7_known_failures() {
         force_upload: false,
         placeholder: true,
         language_extensions: false,
+        parameter_overrides: &[],
     };
     for name in ["known-f7-nonfinite.yaml", "known-f7-keys.yaml"] {
         let o = check(&corpus, &[name.to_string()]).await;
@@ -506,11 +517,36 @@ async fn review_package_with_language_extensions_matches_upstream() {
         force_upload: false,
         placeholder: false,
         language_extensions: true,
+        parameter_overrides: &[],
     };
     let o = check(&corpus, &golden_names(&golden)).await;
     println!(
         "review package --language-extensions parity: PASS {} / {} (zip bodies with a different MD5: {})",
         o.pass, o.total, o.zip_md5_diff
     );
+    assert!(o.failures.is_empty(), "{}", o.failures.join("\n\n"));
+}
+
+/// F7: `tests/review/review_package_overrides_oracle.py`, `sam package
+/// --language-extensions --parameter-overrides Names=beta` on a `!Ref Names` loop. The
+/// override, not the `alpha,beta` default, decides the collection
+/// (`package_context.py:266-270`).
+#[tokio::test(flavor = "multi_thread")]
+async fn package_with_language_extensions_and_parameter_overrides_matches_upstream() {
+    let data = crate_dir().join("tests/fixtures/review-langext");
+    let golden = crate_dir().join("tests/golden/review-langext-overrides");
+    let corpus = Corpus {
+        data: &data,
+        golden: &golden,
+        prefix: Some(PREFIX),
+        use_json: false,
+        force_upload: false,
+        placeholder: false,
+        language_extensions: true,
+        parameter_overrides: &[("Names", "beta")],
+    };
+    let names = golden_names(&golden);
+    assert_eq!(names, ["pkg-param-coll.yaml"]);
+    let o = check(&corpus, &names).await;
     assert!(o.failures.is_empty(), "{}", o.failures.join("\n\n"));
 }

@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Parameters:
+  Names:
+    Type: CommaDelimitedList
+    Default: alpha,beta
+Resources:
+  Fn::ForEach::Fns:
+  - Name
+  - Ref: Names
+  - ${Name}Fn:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+        CodeUri:
+          Fn::FindInMap:
+          - SAMCodeUriFns
+          - Ref: Name
+          - CodeUri
+Mappings:
+  SAMCodeUriFns:
+    beta:
+      CodeUri: s3://sam-rs-bucket/prefix/cc45c90eefa47f44f318bee529e53239

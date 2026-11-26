@@ -146,7 +146,7 @@ def make_tree(root):
 
 def export_all(
     data_dir, out_dir, prefix=PREFIX, use_json=False, force=False, skip=(), placeholder=False,
-    names=None, language_extensions=False,
+    names=None, language_extensions=False, parameter_overrides=None,
 ):
     """`PackageContext._export` every template in `data_dir` into `out_dir`.
 
@@ -179,7 +179,7 @@ def export_all(
             template_file=name, s3_bucket=BUCKET, image_repository=IMAGE_REPO, image_repositories=None,
             s3_prefix=prefix, kms_key_id=None, output_template_file=None, use_json=use_json,
             force_upload=force, no_progressbar=True, metadata=None, region=REGION, profile=None,
-            language_extensions=language_extensions,
+            language_extensions=language_extensions, parameter_overrides=parameter_overrides,
         )
         ctx.uploaders = Uploaders(s3, ecr)
         ctx.code_signer = CodeSigner(None, None)
