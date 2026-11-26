@@ -490,9 +490,9 @@ impl Flow {
             None,
         )?;
         let files = if source == CUSTOM_SOURCE {
-            self.from_custom_location().await?
+            self.gen_from_custom_location().await?
         } else {
-            self.from_app_pipeline_templates().await?
+            self.gen_from_app_pipeline_templates().await?
         };
         echo("Successfully created the pipeline configuration file(s):");
         for f in files {
@@ -501,7 +501,7 @@ impl Flow {
         Ok(())
     }
 
-    async fn from_app_pipeline_templates(&self) -> CmdResult<Vec<String>> {
+    async fn gen_from_app_pipeline_templates(&self) -> CmdResult<Vec<String>> {
         let shared = shared_dir();
         let dir = match git_clone(
             APP_PIPELINE_TEMPLATES_REPO_URL,
@@ -525,7 +525,7 @@ impl Flow {
             .await
     }
 
-    async fn from_custom_location(&self) -> CmdResult<Vec<String>> {
+    async fn gen_from_custom_location(&self) -> CmdResult<Vec<String>> {
         let loc = Prompt::new("Template Git location").ask()?;
         if Path::new(&loc).exists() {
             return self.select_and_generate(Path::new(&loc)).await;

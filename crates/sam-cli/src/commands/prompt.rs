@@ -146,7 +146,7 @@ impl<'a> Prompt<'a> {
                 line
             };
             if let Some(c) = self.choices {
-                if !c.iter().any(|x| *x == value) {
+                if !c.contains(&value) {
                     let list: Vec<String> = c.iter().map(|x| py_repr(x)).collect();
                     if c.len() == 1 {
                         echo(&format!("Error: {} is not {}.", py_repr(&value), list[0]));

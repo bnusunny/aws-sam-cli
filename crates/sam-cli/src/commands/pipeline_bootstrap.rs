@@ -637,10 +637,8 @@ impl Guided<'_> {
                     self.prompt_branch()?;
                 }
             }
-            Some(BITBUCKET) => {
-                if some(&self.oidc.bitbucket_repo_uuid).is_none() {
-                    self.prompt_bitbucket_uuid()?;
-                }
+            Some(BITBUCKET) if some(&self.oidc.bitbucket_repo_uuid).is_none() => {
+                self.prompt_bitbucket_uuid()?;
             }
             _ => {}
         }
