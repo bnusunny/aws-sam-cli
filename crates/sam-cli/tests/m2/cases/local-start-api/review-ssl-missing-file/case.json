@@ -1,0 +1,21 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--ssl-cert-file",
+    "ssl/nope.pem",
+    "--ssl-key-file",
+    "ssl/nope.pem"
+  ],
+  "server": {
+    "requests": [],
+    "ready_timeout": 30
+  },
+  "covers": [
+    "mode:ssl"
+  ],
+  "note": "Reviewer case (r10 W5 review): --ssl-cert-file/--ssl-key-file that do not exist (click.Path(exists=True)). Recorded from Python sam 1.174.1 with make m2-oracle."
+}

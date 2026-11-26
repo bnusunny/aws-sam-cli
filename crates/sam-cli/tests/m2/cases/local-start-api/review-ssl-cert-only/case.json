@@ -1,0 +1,19 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--ssl-cert-file",
+    "ssl/cert.pem"
+  ],
+  "server": {
+    "requests": [],
+    "ready_timeout": 30
+  },
+  "covers": [
+    "mode:ssl"
+  ],
+  "note": "Reviewer case (r10 W5 review): --ssl-cert-file without --ssl-key-file (ClickMutex required_param_lists). Recorded from Python sam 1.174.1 with make m2-oracle."
+}

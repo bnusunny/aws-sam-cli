@@ -617,6 +617,110 @@ mod tests {
         assert!(!outside("slip.py") && !outside("x.py"));
     }
 
+    /// Review r10 W5: adversarial zips. Every one is refused or stays inside the layer dir,
+    /// with and without --mount-symlinks.
+    #[test]
+    fn review_adversarial_zips_stay_inside() {
+        let outer = tempfile::tempdir().unwrap();
+        let canon = |p: &Path| std::fs::canonicalize(p).unwrap();
+        type Entries<'a> = Vec<(&'a str, Option<&'a str>, &'a [u8])>;
+        let cases: Vec<(&str, Entries)> = vec![
+            ("dotdot", vec![("../../../slip.py", None, b"x")]),
+            ("dotdot-mid", vec![("a/../../slip.py", None, b"x")]),
+            ("absolute", vec![("/tmp/../slip.py", None, b"x")]),
+            ("backslash", vec![("..\\..\\slip.py", None, b"x")]),
+            ("link-dotdot", vec![("l", Some("../.."), b"")]),
+            ("link-abs", vec![("l", Some("/"), b"")]),
+            (
+                "link-then-file",
+                vec![("l", Some("../"), b""), ("l/slip.py", None, b"x")],
+            ),
+            (
+                "file-through-inside-link",
+                vec![("d", Some("sub"), b""), ("d/../../slip.py", None, b"x")],
+            ),
+        ];
+        for mount in [false, true] {
+            for (name, entries) in &cases {
+                let d = outer.path().join(format!("{name}-{mount}"));
+                let _ = unzip(&zip_of(entries), &d, mount, MAX_LAYER_BYTES);
+                if d.exists() {
+                    for e in walk(&d) {
+                        if let Ok(real) = std::fs::canonicalize(&e) {
+                            assert!(
+                                real.starts_with(canon(&d)),
+                                "{name}: {} escapes",
+                                e.display()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(!outer.path().join("slip.py").exists());
+        assert!(!outer.path().parent().unwrap().join("slip.py").exists());
+    }
+
+    fn walk(d: &Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                out.extend(walk(&p));
+            }
+            out.push(p);
+        }
+        out
+    }
+
+    /// Review r10 W5: a deflate bomb (64 MiB of zeros, ~64 KiB compressed) against a 1 MiB
+    /// cap is refused while unpacking, and the partial file is removed.
+    #[test]
+    fn review_zip_bomb_is_refused() {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        w.start_file("bomb.bin", o).unwrap();
+        let chunk = vec![0u8; 1 << 20];
+        for _ in 0..64 {
+            w.write_all(&chunk).unwrap();
+        }
+        let z = w.finish().unwrap().into_inner();
+        assert!(z.len() < 1 << 20, "compressed {}", z.len());
+        let dir = tempfile::tempdir().unwrap();
+        let e = unzip(&z, dir.path(), false, 1 << 20)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("larger than 1048576 bytes"), "{e}");
+        assert!(!dir.path().join("bomb.bin").exists());
+    }
+
+    /// Review r10 W5 finding: a link chain whose final target does not exist (dangling) is
+    /// not caught by the final `canonicalize` pass. `a/b/B -> C/../../q` is lexically
+    /// inside (root/a/q) and `C` is not a link yet when `B` is written; `a/b/C -> ../..`
+    /// (root) is inside too. Together `B` resolves to `<root>/../../q`, outside the layer.
+    /// The image build follows symlinks (`docker.rs` `follow_symlinks(true)`), and the
+    /// cached layer is never re-validated, so once that path exists its content is copied
+    /// into the image.
+    #[test]
+    #[ignore = "review r10 W5 F1: dangling link chain escapes the layer dir (fix: next commit)"]
+    fn review_dangling_link_chain_escapes() {
+        let outer = tempfile::tempdir().unwrap();
+        let root = outer.path().join("cache").join("layer");
+        let z = zip_of(&[
+            ("a/b/B", Some("C/../../q"), b""),
+            ("a/b/C", Some("../.."), b""),
+        ]);
+        let r = unzip(&z, &root, false, MAX_LAYER_BYTES);
+        // Create the outside target after extraction (another layer, a later file).
+        std::fs::write(outer.path().join("q"), "host secret").unwrap();
+        let leaked = std::fs::read_to_string(root.join("a/b/B")).ok();
+        assert!(
+            r.is_err() && leaked.is_none(),
+            "accepted: {r:?}, a/b/B reads {leaked:?} from outside the layer"
+        );
+    }
+
     #[test]
     fn unzip_caps_the_unpacked_size() {
         let dir = tempfile::tempdir().unwrap();
