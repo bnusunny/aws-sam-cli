@@ -395,6 +395,9 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
+    if case.docker() {
+        docker_preflight(case)?;
+    }
     let work = tempfile::Builder::new()
         .prefix("m2-")
         .tempdir()
