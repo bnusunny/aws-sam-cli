@@ -121,12 +121,10 @@ case("help", ["--help"], help=True)
 
 # Template toggles
 for t in ["tracing", "application-insights", "structured-logging"]:
-    case(f"toggle-{t}", PY + ["-n", "app", f"--{t}"], files=["app/template.yaml"], covers=[f"mode:{t}"],
-         gap="--tracing/--application-insights/--structured-logging refused (ruamel rewrite)", **C)
+    case(f"toggle-{t}", PY + ["-n", "app", f"--{t}"], files=["app/template.yaml"], covers=[f"mode:{t}"], **C)
 case("toggles-nodejs", ["--no-interactive", "-r", "nodejs22.x", "-d", "npm"] + HW
      + ["-n", "app", "--tracing", "--application-insights", "--structured-logging"],
-     files=["app/template.yaml"], covers=["mode:tracing"],
-     gap="--tracing/--application-insights/--structured-logging refused (ruamel rewrite)", **C)
+     files=["app/template.yaml"], covers=["mode:tracing"], **C)
 
 # Interactive (prompts read from stdin)
 N3 = "N\nN\nN\n"  # X-Ray, Application Insights, structured logging
@@ -150,9 +148,7 @@ case("interactive-invalid-choice", [], stdin="3\n\n1\n1\nmaybe\ny\n" + N3 + "\n"
 case("interactive-eof", [], stdin="1\n1\n", covers=["error:interactive-eof"], **C)
 case("interactive-output-json", ["--output", "json"], covers=["error:interactive-output-json"], **C)
 case("interactive-toggles-yes", [], stdin="1\n1\ny\ny\ny\ny\ntr-app\n", tree=["tr-app"],
-     files=["tr-app/template.yaml"], covers=["mode:interactive-toggles"],
-     gap="X-Ray / Application Insights / structured logging answered Y: the template modifiers "
-         "(commands/init/modifiers.rs, another branch) are no-ops until merged", **C)
+     files=["tr-app/template.yaml"], covers=["mode:interactive-toggles"], **C)
 case("interactive-eventbridge-schema", ["-r", "python3.12", "--app-template", "eventBridge-schema-app", "-n", "eb"]
      + NO_TOGGLES, covers=["mode:interactive-eventbridge-schema"],
      gap="EventBridge schema template refused (AWS profile/region prompt and EventBridge Schemas API)", **C)

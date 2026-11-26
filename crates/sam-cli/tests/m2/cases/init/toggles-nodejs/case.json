@@ -20,6 +20,5 @@
   "covers": [
     "mode:tracing"
   ],
-  "gap": "--tracing/--application-insights/--structured-logging refused (ruamel rewrite)",
   "app_templates_cache": true
 }
