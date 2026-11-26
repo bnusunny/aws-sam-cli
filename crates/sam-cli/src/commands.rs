@@ -167,10 +167,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["local", "invoke"], DURABLE_REFUSED),
     (&["local", "start-api"], DURABLE_REFUSED),
     (&["local", "start-lambda"], DURABLE_REFUSED),
-    (
-        &["pipeline", "bootstrap"],
-        "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
-    ),
     (&["init"], "interactive EventBridge schema template (eventBridge-schema-app: AWS profile/region prompt and EventBridge Schemas API calls)"),
     (&["init"], "--tracing / --application-insights / --structured-logging on a template using YAML constructs outside the ruamel round-trip emulation (%YAML/%TAG directives, anchors/aliases, collection/bool/float/null mapping keys, explicit !! tags, verbatim/named tag handles or %-escapes in tags, hex/octal/binary/underscored ints, exponent/inf/nan floats, timestamps with a time, a comment after a block scalar indicator)"),
     (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
@@ -183,10 +179,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["pipeline", "init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
     (&["pipeline", "init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
     (&["pipeline", "init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
-    (
-        &["pipeline", "init"],
-        "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
-    ),
     // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
     (
         &["sync"],

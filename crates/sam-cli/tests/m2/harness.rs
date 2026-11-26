@@ -108,6 +108,7 @@
 //! clone from the snapshots under the upstream dir, and any other `https://` remote is
 //! rewritten to a path that does not exist. `<CASE>`, `<ROOT>` and `<UPSTREAM>` in `env`
 //! values expand to the work dir, the temp root and the upstream dir.
+//! `<FAKE>` in `args` expands to the AWS fake's endpoint (`http://127.0.0.1:<port>`).
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -616,11 +617,22 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                     Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
                     None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
                 };
+                // The fake OIDC TLS server is on 443 only inside a netns (fake/oidc.rs).
+                if fake.is_some() && fake_aws::oidc::tls_port() != 443 {
+                    c.env(
+                        "SAM_RS_OIDC_TLS_PORT",
+                        fake_aws::oidc::tls_port().to_string(),
+                    );
+                }
                 c
             }
         };
         cmd.args(args.iter().map(|a| {
             let a = a.replace("<PORT>", &port.to_string());
+            let a = match &fake {
+                Some(f) => a.replace("<FAKE>", &f.endpoint()),
+                None => a,
+            };
             match &registry {
                 Some(r) => a.replace("<REGISTRY>", &r.addr),
                 None => a,

@@ -13,6 +13,9 @@ use super::prompt::{confirm, echo, Prompt};
 use super::{user, CmdError, CmdResult};
 use crate::params::Invocation;
 
+#[path = "pipeline/thumbprint.rs"]
+mod thumbprint;
+
 const STAGE_TEMPLATE: &str = include_str!("pipeline/stage_resources.yaml");
 pub const PIPELINE_CONFIG_DIR: &str = ".aws-sam/pipeline";
 pub const PIPELINE_CONFIG_FILENAME: &str = "pipelineconfig.toml";
@@ -1072,14 +1075,12 @@ impl Stage {
         let stack_name = self.stack_name();
         let cfg = self.sdk_config().await;
         let mut create_new_oidc = false;
+        let mut thumbprint = String::new();
         if self.use_oidc {
             create_new_oidc = self.should_create_new_provider(&cfg, &stack_name).await?;
             if create_new_oidc {
-                // shortcut: the thumbprint comes from a TLS connection to the provider's
-                // jwks host (requests + pyOpenSSL upstream); not ported yet.
-                return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-                    "sam pipeline bootstrap: creating a new IAM OIDC identity provider (downloading the provider's TLS certificate thumbprint)".into(),
-                )));
+                thumbprint =
+                    thumbprint::generate(self.oidc_provider_url.as_deref().unwrap_or("")).await?;
             }
         }
         let b = |v: bool| if v { "true" } else { "false" }.to_owned();
@@ -1108,7 +1109,7 @@ impl Stage {
                 "ImageRepositoryArn",
                 self.image_repository.arn.clone().unwrap_or_default(),
             ),
-            ("IdentityProviderThumbprint", String::new()),
+            ("IdentityProviderThumbprint", thumbprint),
             (
                 "OidcClientId",
                 self.oidc_client_id.clone().unwrap_or_default(),

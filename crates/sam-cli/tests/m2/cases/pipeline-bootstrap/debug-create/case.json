@@ -12,5 +12,6 @@
   "files": [
     ".aws-sam/pipeline/pipelineconfig.toml"
   ],
-  "gap": "known difference: --debug log line format (not gated)"
+  "ignore_stderr": true,
+  "note": "--debug log lines are not part of the contract (conductor ruling r10): stderr is not compared; exit code, stdout and files are"
 }
