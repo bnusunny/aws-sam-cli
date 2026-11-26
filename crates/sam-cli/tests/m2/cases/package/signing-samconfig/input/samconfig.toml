@@ -1,0 +1,6 @@
+version = 0.1
+[default.package.parameters]
+s3_bucket = "m2-bucket"
+s3_prefix = "cfg"
+output_template_file = "packaged.yaml"
+signing_profiles = "HelloFunction=CfgProfile:111122223333 HelloLayer=\"LayerProfile\""

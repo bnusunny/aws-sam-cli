@@ -1,0 +1,19 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--output-template-file",
+    "packaged.yaml",
+    "--signing-profiles",
+    "HelloFunction=FnProfile",
+    "HelloLayer=LayerProfile:123456789012"
+  ],
+  "aws": true,
+  "files": [
+    "packaged.yaml"
+  ],
+  "covers": [
+    "mode:signing-profiles"
+  ]
+}
