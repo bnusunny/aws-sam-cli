@@ -1,0 +1,160 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop541": [
+    "Name",
+    [
+     false
+    ],
+    {
+     "${Name}Loop541R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P1": {
+        "Ref": "Name"
+       }
+      }
+     },
+     "Fn::ForEach::Loop885": [
+      "Env",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${Env}Loop885R0${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "Env"
+         },
+         "P1": {
+          "Fn::If": [
+           "C0",
+           "Prod",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop492": [
+    "Svc",
+    [
+     "my_item",
+     "é"
+    ],
+    {
+     "${Svc}Loop492R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::If": [
+         "C1",
+         43,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "-",
+       [
+        "a b",
+        "x-y",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

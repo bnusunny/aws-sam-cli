@@ -1,0 +1,78 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop181": [
+    "X",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${X}Loop181R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{X}",
+       "P1": "a b"
+      }
+     },
+     "Fn::ForEach::Loop720": [
+      "Env",
+      [
+       2,
+       false
+      ],
+      {
+       "${Env}Loop720R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "Users",
+         "P1": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Fn::ForEach::Loop122": [
+        "Item",
+        {
+         "Ref": "P0"
+        },
+        {
+         "${Item}Loop122R0${X}${Env}": {
+          "Type": "AWS::SQS::Queue",
+          "Properties": {
+           "P0": 67,
+           "P1": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           },
+           "P2": "&{X}"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "b",
+   "Alpha",
+   "c"
+  ]
+ }
+}

@@ -1,0 +1,187 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop770": [
+    "Item",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop770R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "a b",
+       "P1": "it's",
+       "P2": {
+        "Fn::Sub": "${!Literal}"
+       }
+      },
+      "Condition": "C0"
+     },
+     "${Item}Loop770R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": "a b"
+      }
+     },
+     "Fn::ForEach::Loop994": [
+      "Env",
+      [],
+      {
+       "${Env}Loop994R0${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": 46,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::Region"
+           },
+           "id": "${Item}"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop489": [
+    "X",
+    [
+     "x-y",
+     "b"
+    ],
+    {
+     "${X}Loop489R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": [
+         "d",
+         "b"
+        ]
+       },
+       "P1": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P2": [
+        "a b",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": 0.1,
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Ref": "SomeResource"
+       }
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "c,b,Beta"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "List<String>"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "q\"t",
+     76
+    ]
+   },
+   "Fn::ForEach::Loop117": [
+    "Name",
+    [
+     "my_item",
+     "a b"
+    ],
+    {
+     "${Name}Loop117R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P3": "b,Alpha"
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

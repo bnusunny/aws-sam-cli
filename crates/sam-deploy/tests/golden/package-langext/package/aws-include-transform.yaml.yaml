@@ -1,0 +1,10 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Transform only app
+Resources:
+  Fn::Transform:
+    Name: AWS::Include
+    Parameters:
+      Location: s3://sam-rs-bucket/prefix/893f2e2a225af5d0078f36641284f5f2
+    Metadata:
+      SamResourceId: Fn::Transform

@@ -1,0 +1,84 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop955": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop955R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "é",
+       "P1": {
+        "Fn::Base64": "hello"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop854": [
+    "Name",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Name}Loop854R0": {
+      "Value": [
+       0.1,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${Name}Loop854R1": {
+      "Value": "Users"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Base64": "hello"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha, Beta"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop738": [
+    "Env",
+    [
+     1.5,
+     2
+    ],
+    {
+     "${Env}Loop738R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     },
+     "${Env}Loop738R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

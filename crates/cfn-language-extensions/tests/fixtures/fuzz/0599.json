@@ -1,0 +1,188 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop641": [
+    "Item",
+    [
+     false
+    ],
+    {
+     "${Item}Loop641R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop415": [
+      "X",
+      [
+       "a"
+      ],
+      {
+       "${X}Loop415R0${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            56,
+            "a b",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           ",",
+           [
+            "Orders",
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": [
+       {
+        "Ref": "AWS::NotificationARNs"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop100": [
+    "Name",
+    [],
+    {
+     "${Name}Loop100R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "Size",
+        {
+         "DefaultValue": "x-y"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "AWS::URLSuffix"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "c, Beta, b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "Fn::ForEach::Loop997": [
+    "Env",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Env}Loop997R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     },
+     "${Env}Loop997R1": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

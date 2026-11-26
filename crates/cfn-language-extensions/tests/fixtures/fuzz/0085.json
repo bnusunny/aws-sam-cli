@@ -1,0 +1,140 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop554": [
+    "X",
+    [],
+    {
+     "${X}Loop554R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       }
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop554R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "a",
+          95,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop987": [
+    "Name",
+    [],
+    {
+     "${Name}Loop987R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C1",
+         "my_item",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "${Name}Loop987R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "P3"
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": [
+     "a",
+     "Beta",
+     "Alpha"
+    ]
+   },
+   "Loop554": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P1": "c,Alpha,a"
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

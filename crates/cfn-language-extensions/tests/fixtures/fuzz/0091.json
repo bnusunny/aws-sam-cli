@@ -1,0 +1,137 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop419": [
+    "Svc",
+    [
+     true,
+     false
+    ],
+    {
+     "${Svc}Loop419R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "é"
+      }
+     },
+     "${Svc}Loop419R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": false,
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": "1",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         },
+         "id": "${Svc}"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop699": [
+      "Name",
+      {
+       "Fn::If": [
+        "C0",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Name}Loop699R0${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": "my_item",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P1"
+           },
+           "id": "${Name}"
+          }
+         },
+         "P1": {
+          "Ref": "Svc"
+         },
+         "P2": {
+          "Fn::Sub": "x-${Res.Arn}"
+         }
+        }
+       },
+       "${Name}Loop699R1${Svc}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": false,
+         "P1": [
+          "b",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,228 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop701": [
+    "X",
+    [
+     false
+    ],
+    {
+     "${X}Loop701R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": true,
+       "P1": {
+        "Fn::Length": [
+         "d"
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop532": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop532R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{Svc}",
+       "P1": {
+        "Ref": "AWS::Partition"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop563": [
+      "SvcN",
+      {
+       "Fn::FindInMap": [
+        "M1",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${SvcN}Loop563R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "x-${Res.Arn}"
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P4"
+        },
+        "UpdateReplacePolicy": "Delete"
+       },
+       "${SvcN}Loop563R1${Svc}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Users",
+           "Other",
+           {
+            "DefaultValue": "Prod"
+           }
+          ]
+         },
+         "P1": false,
+         "P2": {
+          "Fn::Join": [
+           "-",
+           [
+            true,
+            92,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "c, a"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, Alpha"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P5"
+     },
+     "dev"
+    ]
+   },
+   "Fn::ForEach::Loop504": [
+    "X",
+    {
+     "Fn::FindInMap": [
+      "M2",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${X}Loop504R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

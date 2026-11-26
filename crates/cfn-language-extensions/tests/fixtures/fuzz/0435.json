@@ -1,0 +1,243 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop807": [
+    "Name",
+    [
+     true
+    ],
+    {
+     "${Name}Loop807R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": [
+        "my_item",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop979": [
+      "Item",
+      [
+       1
+      ],
+      {
+       "${Item}Loop979R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "P1": {
+          "Fn::If": [
+           "C0",
+           "it's",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       },
+       "${Item}Loop979R1${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": 82
+        }
+       },
+       "Fn::ForEach::Loop461": [
+        "Svc",
+        [
+         false,
+         2
+        ],
+        {
+         "${Svc}Loop461R0${Name}${Item}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::GetAtt": [
+             "Other",
+             "Arn"
+            ]
+           },
+           "P1": "Orders",
+           "P2": {
+            "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+           }
+          }
+         },
+         "${Svc}Loop461R1${Name}${Item}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Ref": "AWS::URLSuffix"
+           },
+           "P1": {
+            "Fn::Join": [
+             "-",
+             [
+              "é",
+              "Prod",
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           },
+           "P2": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop10": [
+    "Name",
+    [
+     "c"
+    ],
+    {
+     "${Name}Loop10R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": true,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": "b"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": "it's",
+     "P1": "Orders"
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "Beta"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "List<String>",
+    "Default": "c,b,a"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop14": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop14R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

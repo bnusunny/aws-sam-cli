@@ -1,0 +1,174 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop582": [
+    "X",
+    [
+     "b"
+    ],
+    {
+     "${X}Loop582R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${X}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop815": [
+      "Env",
+      [
+       "c",
+       "d"
+      ],
+      {
+       "${Env}Loop815R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C0",
+           -0.0,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": "${Env}-suffix",
+         "P2": {
+          "Fn::Length": {
+           "Ref": "P1"
+          }
+         },
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": {
+            "Fn::Select": [
+             0,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           }
+          }
+         ]
+        }
+       },
+       "${Env}Loop815R1${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Users",
+           "Other",
+           {
+            "DefaultValue": "é"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop811": [
+    "Name",
+    [
+     1.5,
+     2
+    ],
+    {
+     "${Name}Loop811R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P2"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

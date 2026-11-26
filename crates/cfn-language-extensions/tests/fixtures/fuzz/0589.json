@@ -1,0 +1,265 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop608": [
+    "X",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop608R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": -0.0,
+       "P1": "&{X}",
+       "P2": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop148": [
+    "Item",
+    [
+     false,
+     true
+    ],
+    {
+     "${Item}Loop148R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": 3.25
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       },
+       "P2": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop726": [
+      "X",
+      [
+       "q\"t"
+      ],
+      {
+       "${X}Loop726R0${Item}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": [
+          1.5,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P1": {
+          "Ref": "AWS::URLSuffix"
+         },
+         "P2": {
+          "Fn::FindInMap": [
+           "M1",
+           "Users",
+           "Other",
+           {
+            "DefaultValue": "Prod"
+           }
+          ]
+         },
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": [
+            "1",
+            {
+             "Ref": "AWS::NoValue"
+            },
+            null
+           ]
+          }
+         ]
+        }
+       },
+       "${X}Loop726R1${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::Partition"
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         },
+         "P2": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::FindInMap": [
+       "M2",
+       "Orders",
+       "Size",
+       {
+        "DefaultValue": 44
+       }
+      ]
+     },
+     "P1": [
+      "q\"t",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "c"
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": [
+     "a",
+     "c",
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

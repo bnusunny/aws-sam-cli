@@ -1,0 +1,10 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Stack
+Resources:
+  myStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: https://s3.us-east-1.amazonaws.com/sam-rs-bucket/prefix/e6ac18ae35086eee5c7852b71d12c1b9.template
+    Metadata:
+      SamResourceId: myStack

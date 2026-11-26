@@ -1,0 +1,154 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop933": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop933R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": "${Env}-suffix",
+       "P2": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       }
+      }
+     },
+     "${Env}Loop933R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       },
+       "P1": {
+        "Fn::Base64": "é"
+       },
+       "P2": {
+        "Ref": "Env"
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": 13
+        }
+       ]
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop890": [
+      "X",
+      {
+       "Ref": "P0"
+      },
+      {
+       "${X}Loop890R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "&{X}",
+         "P1": {
+          "Fn::Base64": {
+           "Ref": "AWS::StackName"
+          }
+         },
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop431": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop431R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Beta",
+   "c"
+  ]
+ }
+}

@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple AWS Lambda Function
+Resources:
+  MyLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role:
+        Fn::GetAtt:
+        - LambdaExecutionRole
+        - Arn
+      Code:
+        S3Bucket: sam-rs-bucket
+        S3Key: prefix/7015fe2d0ef60019ec17fa7762ce748c
+      Runtime: nodejs18.x
+      Timeout: 25
+    Metadata:
+      SamResourceId: MyLambdaFunction

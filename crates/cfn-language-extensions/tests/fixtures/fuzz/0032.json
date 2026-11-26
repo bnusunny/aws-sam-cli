@@ -1,0 +1,163 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop636": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Svc}Loop636R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        "1",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "Ünï",
+       "P2": {
+        "Ref": "Svc"
+       }
+      }
+     },
+     "${Svc}Loop636R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop310": [
+      "Name",
+      [
+       true,
+       false
+      ],
+      {
+       "${Name}Loop310R0${Svc}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": "1",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "att": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           }
+          }
+         },
+         "P1": 9
+        },
+        "DeletionPolicy": "Retain"
+       },
+       "${Name}Loop310R1${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "é"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop378": [
+    "Item",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop378R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "Size",
+        {
+         "DefaultValue": 18
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Ünï"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

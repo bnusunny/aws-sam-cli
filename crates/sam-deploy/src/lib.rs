@@ -21,6 +21,7 @@ pub mod deploy;
 pub mod deployer;
 pub mod error;
 pub mod exporter;
+pub mod lang_ext;
 pub mod package;
 pub mod paths;
 pub mod pyyaml;

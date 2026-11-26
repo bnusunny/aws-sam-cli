@@ -1,0 +1,56 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop99": [
+    "Name",
+    [
+     "b",
+     "1"
+    ],
+    {
+     "${Name}Loop99R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "x-${Res.Arn}"
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop329": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Item}Loop329R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     },
+     "${Item}Loop329R1": {
+      "Fn::Equals": [
+       "${Item}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

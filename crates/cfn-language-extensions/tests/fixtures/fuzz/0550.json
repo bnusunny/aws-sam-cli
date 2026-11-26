@@ -1,0 +1,152 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop535": [
+    "X",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop535R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "P0"
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P2": {
+        "Ref": "AWS::Partition"
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::If": [
+           "C0",
+           "q\"t",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P3"
+      }
+     },
+     "${X}Loop535R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": 70
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop719": [
+    "Item",
+    {
+     "Ref": "P4"
+    },
+    {
+     "${Item}Loop719R0": {
+      "Value": {
+       "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+      }
+     },
+     "${Item}Loop719R1": {
+      "Value": "${Item}-suffix"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Length": [
+      "c",
+      "d"
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P4": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "a b",
+     1e+20
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod",
+  "P4": [
+   "Alpha",
+   "b"
+  ]
+ }
+}

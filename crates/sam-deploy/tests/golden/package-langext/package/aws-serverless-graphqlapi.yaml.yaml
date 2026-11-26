@@ -1,0 +1,52 @@
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  DynamoDBPostsTable:
+    Type: AWS::Serverless::SimpleTable
+    Metadata:
+      SamResourceId: DynamoDBPostsTable
+  SuperCoolAPI:
+    Type: AWS::Serverless::GraphQLApi
+    Properties:
+      SchemaUri: s3://sam-rs-bucket/prefix/74794f1cc923f044fa56a14ecfc9a0a9
+      Auth:
+        Type: AWS_IAM
+      DataSources:
+        DynamoDb:
+          PostsDataSource:
+            TableName:
+              Ref: DynamoDBPostsTable
+            TableArn:
+              Fn::GetAtt:
+              - DynamoDBPostsTable
+              - Arn
+      Functions:
+        createPostItem:
+          Runtime:
+            Name: APPSYNC_JS
+            Version: 1.0.0
+          DataSource: PostsDataSource
+          CodeUri: s3://sam-rs-bucket/prefix/9c40cb4d4036e1a7c1b5f0f91cede61a
+        getPostFromTable:
+          Runtime:
+            Name: APPSYNC_JS
+            Version: 1.0.0
+          DataSource: PostsDataSource
+          CodeUri: s3://sam-rs-bucket/prefix/9c40cb4d4036e1a7c1b5f0f91cede61a
+      Resolvers:
+        Mutation:
+          addPost:
+            Runtime:
+              Name: APPSYNC_JS
+              Version: 1.0.0
+            Pipeline:
+            - createPostItem
+        Query:
+          getPost:
+            CodeUri: s3://sam-rs-bucket/prefix/2e03f89a28e1787854a20009cb32c8ee
+            Runtime:
+              Name: APPSYNC_JS
+              Version: 1.0.0
+            Pipeline:
+            - getPostFromTable
+    Metadata:
+      SamResourceId: SuperCoolAPI

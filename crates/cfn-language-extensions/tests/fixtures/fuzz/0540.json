@@ -1,0 +1,229 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop251": [
+    "Env",
+    [
+     "Ünï",
+     "q\"t"
+    ],
+    {
+     "${Env}Loop251R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Env"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop305": [
+      "Name",
+      [
+       2
+      ],
+      {
+       "${Name}Loop305R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "SomeResource"
+         }
+        }
+       },
+       "${Name}Loop305R1${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Ref": "Name"
+         },
+         "P1": "${Env}-suffix"
+        },
+        "DeletionPolicy": "Retain",
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop249": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop249R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": true
+         }
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop840": [
+      "Svc",
+      {
+       "Ref": "P0"
+      },
+      {
+       "${Svc}Loop840R0${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": [
+           1.5,
+           false
+          ]
+         },
+         "P1": "&{Svc}",
+         "P2": "a",
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": {
+            "Fn::If": [
+             "C1",
+             "a",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": 45,
+     "P1": "x-y",
+     "P2": -0.0
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop743": [
+    "Name",
+    [
+     2,
+     3
+    ],
+    {
+     "${Name}Loop743R0": {
+      "Value": {
+       "Fn::Join": [
+        "",
+        [
+         "Prod",
+         true,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     },
+     "${Name}Loop743R1": {
+      "Value": [
+       -1,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "P2"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta, c, Alpha"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,294 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop317": [
+    "X",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop317R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": [
+        true,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "q\"t"
+      }
+     },
+     "${X}Loop317R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          true,
+          1e+20,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": "${X}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop975": [
+      "Svc",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${Svc}Loop975R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C0",
+           true,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": {
+          "Ref": "AWS::Partition"
+         },
+         "P2": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop969": [
+    "Name",
+    [],
+    {
+     "${Name}Loop969R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P2": [
+        "a",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Ref": "AWS::Partition"
+         }
+        }
+       ]
+      },
+      "Condition": "C2"
+     },
+     "Fn::ForEach::Loop68": [
+      "Item",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Item}Loop68R0${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": 40,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "att": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           },
+           "id": "${Name}"
+          }
+         },
+         "P1": {
+          "Ref": "Name"
+         }
+        }
+       },
+       "${Item}Loop68R1${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "é",
+         "P1": "b"
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": [
+      true,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": "q\"t"
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": {
+       "x": {
+        "Fn::Equals": [
+         "a",
+         "a"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop914": [
+    "Env",
+    [
+     false
+    ],
+    {
+     "${Env}Loop914R0": {
+      "Value": "&{Env}"
+     },
+     "${Env}Loop914R1": {
+      "Value": {
+       "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "SomeResource"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Beta"
+    ]
+   },
+   "P2": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P3": {
+    "Type": "List<String>"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     false,
+     1.5
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "1",
+     "true"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P3": "a,Beta,b"
+ }
+}

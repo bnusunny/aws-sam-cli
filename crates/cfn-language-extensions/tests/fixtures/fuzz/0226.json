@@ -1,0 +1,193 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop971": [
+    "X",
+    [
+     1.5,
+     false,
+     "A"
+    ],
+    {
+     "${X}Loop971R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": "&{X}",
+       "P2": "${X}-suffix"
+      }
+     },
+     "${X}Loop971R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "${!Literal}"
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         0.1,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop616": [
+      "Env",
+      {
+       "Fn::If": [
+        "C3",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Env}Loop616R0${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "${X}-suffix",
+         "P1": "${X}-suffix",
+         "P2": {
+          "Fn::Base64": "hello"
+         }
+        },
+        "DeletionPolicy": "Retain",
+        "Condition": "C1"
+       },
+       "${Env}Loop616R1${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "SomeResource"
+         }
+        },
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C2"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": false,
+     "P1": {
+      "Fn::Sub": [
+       "${a}-${b}",
+       {
+        "a": "A",
+        "b": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      ]
+     },
+     "P2": {
+      "Fn::If": [
+       "C4",
+       51,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "List<String>",
+    "Default": [
+     "a"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Not": [
+     {
+      "Condition": "C2"
+     }
+    ]
+   },
+   "C4": {
+    "Fn::Not": [
+     {
+      "Condition": "C3"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop0": [
+    "Name",
+    [
+     "q\"t",
+     "Ünï",
+     "a b"
+    ],
+    {
+     "${Name}Loop0R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     },
+     "${Name}Loop0R1": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

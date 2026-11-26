@@ -1,0 +1,185 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop195": [
+    "Svc",
+    [
+     "it's",
+     "true",
+     "b"
+    ],
+    {
+     "${Svc}Loop195R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": 32,
+       "P1": "${Svc}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop523": [
+      "SvcN",
+      {
+       "Fn::If": [
+        "C0",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${SvcN}Loop523R0${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": 40,
+         "P1": "${SvcN}-suffix"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop892": [
+    "Env",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Env}Loop892R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": [
+        "true",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::FindInMap": [
+       "M0",
+       "Missing",
+       "Other",
+       {
+        "DefaultValue": 77
+       }
+      ]
+     },
+     "P1": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     },
+     "P2": {
+      "Fn::Base64": "hello"
+     }
+    },
+    "DeletionPolicy": "Retain",
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop859": [
+    "Svc",
+    [
+     true
+    ],
+    {
+     "${Svc}Loop859R0": {
+      "Value": 18
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "1"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "Svc": {
+    "Type": "String",
+    "Default": "z"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P1": "prod"
+ }
+}

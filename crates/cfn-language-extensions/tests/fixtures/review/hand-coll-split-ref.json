@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Parameters": {"S": {"Type": "String", "Default": "a;b"}}, "Resources": {"Fn::ForEach::L": ["N", {"Fn::Split": [";", {"Ref": "S"}]}, {"T${N}": {"Type": "AWS::SNS::Topic"}}]}}, "expect": "ok"}

@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Http API
+Resources:
+  MyRestApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      BodyS3Location:
+        Bucket: sam-rs-bucket
+        Key: prefix/7c35a4616377160b7f04438ebffc9350
+      Description: A test API
+      Name: MyHttpApi
+    Metadata:
+      SamResourceId: MyRestApi

@@ -1,0 +1,157 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop552": [
+    "Svc",
+    [
+     1
+    ],
+    {
+     "${Svc}Loop552R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       },
+       "P1": {
+        "Fn::Base64": "hello"
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": {
+          "Fn::Base64": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        }
+       ]
+      },
+      "Condition": "C0"
+     },
+     "${Svc}Loop552R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C1",
+         75,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": "&{Svc}",
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": false,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "hello"
+     },
+     "P1": [
+      false,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P2": {
+      "Fn::FindInMap": [
+       "M0",
+       "Orders",
+       "Size",
+       {
+        "DefaultValue": "Prod"
+       }
+      ]
+     }
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": {
+     "Ref": "Missing"
+    }
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "Fn::ForEach::Loop137": [
+    "Svc",
+    [],
+    {
+     "${Svc}Loop137R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

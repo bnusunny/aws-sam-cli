@@ -1,0 +1,119 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop223": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop223R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "a b"
+      }
+     },
+     "Fn::ForEach::Loop820": [
+      "Item",
+      {
+       "Ref": "P1"
+      },
+      {
+       "${Item}Loop820R0${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Users",
+           "Other",
+           {
+            "DefaultValue": "Orders"
+           }
+          ]
+         },
+         "P1": "${Item}-suffix"
+        },
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C0"
+       },
+       "${Item}Loop820R1${Name}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            53,
+            "é",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": 58
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha, c, b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

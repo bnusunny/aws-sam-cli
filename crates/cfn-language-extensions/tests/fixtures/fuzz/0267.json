@@ -1,0 +1,137 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop567": [
+    "Name",
+    [
+     2,
+     3
+    ],
+    {
+     "${Name}Loop567R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::Join": [
+           "",
+           [
+            "1",
+            57,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": 3.25,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "att": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "P1": [
+      true,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P2": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P0"
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Select": [
+       5,
+       [
+        "a"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop524": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Name}Loop524R0": {
+      "Value": {
+       "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      0,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  }
+ }
+}

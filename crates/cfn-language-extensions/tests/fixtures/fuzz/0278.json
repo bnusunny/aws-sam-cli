@@ -1,0 +1,207 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop452": [
+    "Item",
+    [
+     "d",
+     "b"
+    ],
+    {
+     "${Item}Loop452R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": [
+        "a",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "Fn::ForEach::Loop918": [
+      "Svc",
+      {
+       "Fn::If": [
+        "C0",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Svc}Loop918R0${Item}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "my_item",
+         "P1": "${Item}-suffix",
+         "P2": [
+          "a b",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       },
+       "Fn::ForEach::Loop964": [
+        "Name",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Orders",
+          "List"
+         ]
+        },
+        {
+         "${Name}Loop964R0${Item}${Svc}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Sub": [
+             "${a}-${b}",
+             {
+              "a": "A",
+              "b": {
+               "Ref": "AWS::StackName"
+              }
+             }
+            ]
+           },
+           "P1": "Prod"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Ref": "P0"
+     },
+     "P1": "a b",
+     "P2": false
+    },
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop132": [
+    "X",
+    [],
+    {
+     "${X}Loop132R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "my_item",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "P1"
+        },
+        "att": {
+         "Fn::GetAtt": [
+          "Res",
+          "Arn"
+         ]
+        },
+        "id": "${X}"
+       }
+      }
+     },
+     "${X}Loop132R1": {
+      "Value": {
+       "Fn::Base64": "hello"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "q\"t"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop487": [
+    "X",
+    [],
+    {
+     "${X}Loop487R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     },
+     "${X}Loop487R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

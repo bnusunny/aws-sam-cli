@@ -1,0 +1,267 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop578": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop578R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": false,
+       "P2": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop920": [
+      "SvcN",
+      [],
+      {
+       "${SvcN}Loop920R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "my_item"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop528": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop528R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": false,
+       "P1": {
+        "Ref": "P0"
+       }
+      }
+     },
+     "${Name}Loop528R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop804": [
+      "X",
+      [
+       false
+      ],
+      {
+       "${X}Loop804R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "${X}-suffix",
+         "P1": {
+          "Ref": "X"
+         },
+         "P2": {
+          "Fn::ToJsonString": {
+           "k": true,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "id": "${X}"
+          }
+         }
+        }
+       },
+       "${X}Loop804R1${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "&{X}"
+        },
+        "Condition": "C1"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Base64": "hello"
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P2"
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop378": [
+    "Svc",
+    [
+     false
+    ],
+    {
+     "${Svc}Loop378R0": {
+      "Value": {
+       "Fn::If": [
+        "C2",
+        "x-y",
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     },
+     "${Svc}Loop378R1": {
+      "Value": {
+       "Ref": "Svc"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "AWS::URLSuffix"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": [
+     "c",
+     "a",
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

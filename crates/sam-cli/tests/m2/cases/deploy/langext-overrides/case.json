@@ -1,0 +1,19 @@
+{
+  "args": [
+    "deploy",
+    "--language-extensions",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--parameter-overrides",
+    "Names=B"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

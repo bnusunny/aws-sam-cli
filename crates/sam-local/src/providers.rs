@@ -30,6 +30,9 @@ pub struct Stack {
     pub location: String,
     pub parameters: Map<String, Value>,
     pub template: Value,
+    /// `original_template_dict`: the `Fn::ForEach` form, set only when the template was
+    /// expanded for Language Extensions (`sam build` writes it back).
+    pub original_template: Option<Value>,
     pub metadata: Map<String, Value>,
 }
 
@@ -276,6 +279,20 @@ pub fn get_stacks(
     template_file: &Path,
     opts: &StackOptions,
 ) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
+    get_stacks_with_language_extensions(template_file, opts, false)
+}
+
+/// [`get_stacks`] with `language_extensions_enabled` (`--language-extensions` /
+/// `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the caller): every stack template
+/// that declares `AWS::LanguageExtensions` is expanded (`Fn::ForEach`, `Fn::Length`, ...)
+/// with `{**DEFAULT_PSEUDO_PARAM_VALUES, **merged parameters}` before its resources are
+/// read, as upstream. An expansion error is upstream's `InvalidSamDocumentException`
+/// text.
+pub fn get_stacks_with_language_extensions(
+    template_file: &Path,
+    opts: &StackOptions,
+    language_extensions: bool,
+) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
     let template = load_template(template_file)?;
     let mut stacks = Vec::new();
     let mut remote = Vec::new();
@@ -290,6 +307,7 @@ pub fn get_stacks(
         &mut stacks,
         &mut remote,
         0,
+        language_extensions,
     )?;
     Ok((stacks, remote))
 }
@@ -306,6 +324,7 @@ fn collect_stacks(
     out: &mut Vec<Stack>,
     remote: &mut Vec<String>,
     depth: usize,
+    language_extensions: bool,
 ) -> Result<(), LocalError> {
     // shortcut: a fixed depth cap instead of cycle detection; upstream recurses unbounded.
     if depth > 32 {
@@ -314,12 +333,25 @@ fn collect_stacks(
         )));
     }
     let merged = merge_params(&parameters, global);
+    let (template, original_template) = match template {
+        Value::Object(t) if language_extensions => {
+            let r = cfn_language_extensions::sam_integration::expand_for_sam_cli(&t, &merged, true)
+                .map_err(|e| LocalError::User(e.to_string()))?;
+            // `sam_stack_provider.py:288`: the original is kept only when expanded.
+            let original = r
+                .had_language_extensions
+                .then(|| Value::Object(r.original_template));
+            (Value::Object(r.expanded_template), original)
+        }
+        other => (other, None),
+    };
     let stack = Stack {
         parent_stack_path,
         name,
         location: location.clone(),
         parameters: merged.clone(),
         template,
+        original_template,
         metadata,
     };
     let stack_path = stack.stack_path();
@@ -362,6 +394,7 @@ fn collect_stacks(
             out,
             remote,
             depth + 1,
+            language_extensions,
         )?;
     }
     Ok(())
@@ -696,6 +729,42 @@ mod tests {
             file_url_path("file:///tmp/a%20b.yaml").unwrap(),
             "/tmp/a b.yaml"
         );
+    }
+
+    #[test]
+    fn language_extensions_expand_only_when_enabled() {
+        let d = tempfile::tempdir().unwrap();
+        let root = write(
+            d.path(),
+            "template.yaml",
+            r#"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Parameters:
+  Names: {Type: CommaDelimitedList, Default: "Users, Orders"}
+Resources:
+  Fn::ForEach::Fns:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties: {CodeUri: "./${Name}", Handler: app.handler, Runtime: python3.13}
+"#,
+        );
+        let (on, _) =
+            get_stacks_with_language_extensions(&root, &StackOptions::default(), true).unwrap();
+        let ids: Vec<String> = on[0].resources().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(ids, ["UsersFunction", "OrdersFunction"]);
+        assert_eq!(
+            on[0].template["Resources"]["OrdersFunction"]["Properties"]["CodeUri"],
+            "./Orders"
+        );
+        let original = on[0].original_template.as_ref().unwrap();
+        assert!(original["Resources"].get("Fn::ForEach::Fns").is_some());
+        let (off, _) = get_stacks(&root, &StackOptions::default()).unwrap();
+        assert!(off[0].template["Resources"]
+            .get("Fn::ForEach::Fns")
+            .is_some());
+        assert!(off[0].original_template.is_none());
     }
 
     #[test]

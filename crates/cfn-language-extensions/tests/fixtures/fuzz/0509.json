@@ -1,0 +1,183 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop337": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop337R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": 1e+20,
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": "${Svc}-suffix"
+        }
+       ]
+      }
+     },
+     "${Svc}Loop337R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          1.5,
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         "",
+         [
+          "my_item",
+          true,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P2": "my_item"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop791": [
+    "Svc",
+    [
+     true,
+     false
+    ],
+    {
+     "${Svc}Loop791R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         3.25,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P2": false
+      },
+      "Condition": "C1"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": 1.5
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop508": [
+    "Svc",
+    [
+     false,
+     true
+    ],
+    {
+     "${Svc}Loop508R0": {
+      "Value": {
+       "Fn::Select": [
+        1,
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "P2"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "a, Alpha"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     2.0,
+     "Prod"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "Fn::ForEach::Loop216": [
+    "Env",
+    [
+     "a"
+    ],
+    {
+     "${Env}Loop216R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     },
+     "${Env}Loop216R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ }
+}

@@ -1,0 +1,274 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop182": [
+    "Item",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop182R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": true
+         }
+        ]
+       }
+      }
+     },
+     "${Item}Loop182R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "${Item}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop6": [
+      "ItemN",
+      [
+       "1",
+       "a"
+      ],
+      {
+       "${ItemN}Loop6R0${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M1",
+           "Missing",
+           "Other",
+           {
+            "DefaultValue": true
+           }
+          ]
+         },
+         "Fn::ForEach::PropEnv": [
+          "Env",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Env}": {
+            "Ref": "AWS::Partition"
+           }
+          }
+         ]
+        },
+        "DeletionPolicy": "Retain"
+       },
+       "Fn::ForEach::Loop205": [
+        "Svc",
+        {
+         "Fn::FindInMap": [
+          "M2",
+          "Users",
+          "List"
+         ]
+        },
+        {
+         "${Svc}Loop205R0${Item}${ItemN}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": {
+             "Ref": "AWS::StackName"
+            }
+           },
+           "P1": -0.0,
+           "P2": {
+            "Fn::Join": [
+             ",",
+             [
+              true,
+              "x-y",
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           },
+           "Fn::ForEach::PropEnv": [
+            "Env",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${Env}": {
+              "Fn::Length": {
+               "Ref": "P2"
+              }
+             }
+            }
+           ]
+          },
+          "DeletionPolicy": {
+           "Ref": "P3"
+          },
+          "UpdateReplacePolicy": "Delete"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop842": [
+    "Svc",
+    [
+     "Ünï"
+    ],
+    {
+     "${Svc}Loop842R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "my_item",
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "${Svc}Loop842R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": 1e+20
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": true
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P4"
+     },
+     "Retain"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod",
+  "P2": [
+   "Alpha"
+  ]
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

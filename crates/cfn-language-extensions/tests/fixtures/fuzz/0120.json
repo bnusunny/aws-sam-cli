@@ -1,0 +1,211 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop755": [
+    "Env",
+    [
+     "Prod",
+     "x-y",
+     "a"
+    ],
+    {
+     "${Env}Loop755R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "x-y",
+       "P1": "Prod",
+       "P2": {
+        "Fn::Sub": "${!Literal}"
+       }
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop426": [
+      "Item",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Item}Loop426R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "${Env}-suffix",
+         "P1": {
+          "Fn::Length": {
+           "Fn::Split": [
+            "-",
+            "a-b-c"
+           ]
+          }
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P2"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop808": [
+    "X",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${X}Loop808R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          0.1,
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": false
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": true,
+     "Fn::ForEach::PropX": [
+      "X",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${X}": {
+        "Fn::If": [
+         "C2",
+         "Ünï",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": [
+       {
+        "Ref": "AWS::NotificationARNs"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop733": [
+    "Svc",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Svc}Loop733R0": {
+      "Value": "&{Svc}"
+     },
+     "${Svc}Loop733R1": {
+      "Value": "${Svc}-suffix"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Sub": [
+      "${a}-${b}",
+      {
+       "a": "A",
+       "b": {
+        "Ref": "AWS::StackName"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "a"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "a",
+     "true"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop796": [
+    "Item",
+    [
+     "A"
+    ],
+    {
+     "${Item}Loop796R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

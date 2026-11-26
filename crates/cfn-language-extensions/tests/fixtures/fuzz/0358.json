@@ -1,0 +1,38 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop533": [
+    "Item",
+    [
+     "A"
+    ],
+    {
+     "${Item}Loop533R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Item}-suffix"
+      }
+     },
+     "${Item}Loop533R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${Item}-suffix"
+      },
+      "Condition": "C0"
+     }
+    }
+   ]
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     14,
+     69
+    ]
+   }
+  }
+ }
+}

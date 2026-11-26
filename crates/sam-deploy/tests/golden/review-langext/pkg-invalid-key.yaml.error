@@ -1,0 +1,8 @@
+Invalid collection values for CloudFormation Mapping keys in Fn::ForEach 'Fns'.
+
+The following collection values contain invalid characters: "a.b"
+
+CloudFormation Mapping keys can only contain alphanumeric characters (a-z, A-Z, 0-9), hyphens (-), and underscores (_).
+
+Please update your collection values to use only valid characters.
+For example, use 'user-service' instead of 'user.service' or 'user/service'.

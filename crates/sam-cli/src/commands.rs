@@ -65,10 +65,6 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (
-        &["validate"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
         &["build"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
@@ -80,20 +76,8 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
     ),
-    (
-        &["local", "invoke"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
-        &["package"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (&["package"], "--signing-profiles"),
     (&["package"], "PackageType: Image functions"),
-    (
-        &["deploy"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
@@ -110,7 +94,7 @@ pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {
 
 /// `resolve_language_extensions_enabled`: the flag wins (tri-state), else
 /// `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS` in `1`/`true`/`yes` (trimmed, any case).
-fn language_extensions_enabled(inv: &Invocation) -> bool {
+pub(crate) fn language_extensions_enabled(inv: &Invocation) -> bool {
     match inv.get("language_extensions").as_bool() {
         Some(b) => b,
         None => std::env::var("SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS")
@@ -120,13 +104,14 @@ fn language_extensions_enabled(inv: &Invocation) -> bool {
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!(path = ?inv.spec.path, "dispatching");
-    // language-extensions hook: the single call site where `crates/cfn-language-extensions`
-    // (r6/language-extensions) plugs in, expanding the template before the SAM transform /
-    // the providers of validate, build, local invoke, package and deploy. Until that crate
-    // merges, the flag and its env var fail loudly instead of being ignored.
-    if inv.spec.option("language_extensions").is_some() && language_extensions_enabled(inv) {
+    // language-extensions hook: validate, local invoke, package and deploy pass the
+    // resolved flag into `cfn-language-extensions` (through sam-translator, sam-local and
+    // sam-deploy). `sam build` still refuses it: upstream writes the built artifact paths
+    // back into the `Fn::ForEach` form (`build_context.py` / `_update_foreach_*`), which is
+    // not ported yet (review F2).
+    if inv.spec.path == ["build"] && language_extensions_enabled(inv) {
         return Err(user(
-            "--language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: AWS::LanguageExtensions expansion lands with crates/cfn-language-extensions",
+            "sam build --language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: writing built artifacts back into Fn::ForEach templates is not ported",
         ));
     }
     match inv.spec.path {

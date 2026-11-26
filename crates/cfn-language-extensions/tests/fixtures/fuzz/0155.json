@@ -1,0 +1,116 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop935": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop935R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P1": {
+        "Fn::Base64": "é"
+       }
+      }
+     },
+     "Fn::ForEach::Loop495": [
+      "XN",
+      [
+       "A"
+      ],
+      {
+       "${XN}Loop495R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "Fn::ForEach::PropSvc": [
+          "Svc",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Svc}": {
+            "Fn::Base64": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          }
+         ]
+        }
+       },
+       "${XN}Loop495R1${X}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "Prod"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "hello"
+     },
+     "P1": "my_item"
+    },
+    "Condition": "C0"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "dev"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "b"
+  ],
+  "P1": "prod"
+ }
+}
