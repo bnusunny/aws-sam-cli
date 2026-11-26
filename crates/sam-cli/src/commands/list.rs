@@ -106,9 +106,9 @@ async fn stack_outputs(inv: &Invocation) -> CmdResult {
 /// `get_template_data` + `ResourceMappingProducer.get_translated_dict` +
 /// `SamLocalStackProvider.get_stacks(...)[0].resources`.
 ///
-/// shortcut: `--parameter-overrides` is parsed (bad values exit 2 as upstream) but not
-/// passed to the translator: `translate_for_validate` (shared with `sam validate`) takes no
-/// parameter values. Templates whose translation depends on parameter values can differ.
+/// `--parameter-overrides` are the translator's parameter values
+/// (`SamTemplateValidator(parameter_overrides=...)` -> `Translator.translate(parameter_values=...)`),
+/// so e.g. an `AutoPublishAlias: !Ref Param` names its alias from the override.
 /// The `SamLocalStackProvider` intrinsic resolution of the translated template is not run:
 /// only resource logical ids and the API `Body.paths` keys are read from it.
 fn local_resources(inv: &Invocation) -> CmdResult<Map<String, Value>> {
@@ -124,7 +124,8 @@ fn local_resources(inv: &Invocation) -> CmdResult<Map<String, Value>> {
         .map_err(|e| user(format!("Failed to parse template: {e}")))?;
     // LANGEXT: expand_language_extensions(doc, parameter_values) before translating
     let region = common::region(inv);
-    let translated = match translate_for_validate(doc, region.as_deref()) {
+    let overrides = common::overrides_map(&common::parameter_overrides(inv)?);
+    let translated = match translate_for_validate(doc, region.as_deref(), &overrides) {
         Ok(v) => v,
         Err(ValidateError::Invalid(d)) => return Err(user(sam_cli_message(&d))),
         Err(ValidateError::NoRegion) => {

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "list",
+    "resources",
+    "--parameter-overrides",
+    "AliasName=prod",
+    "--output",
+    "json"
+  ],
+  "covers": [
+    "mode:parameter-overrides",
+    "mode:output-json"
+  ]
+}
