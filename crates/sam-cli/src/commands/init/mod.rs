@@ -683,7 +683,8 @@ fn generate_non_cookiecutter_project(
         Err(CcError::RepositoryNotFound(_)) => return Err(bad()),
         Err(e) => return Err(generate_failed("", e)),
     };
-    copy_dir(&downloaded, output_dir, true).map_err(|e| generate_failed("", e))?;
+    // Dropping `downloaded` removes a zip's run-owned temp dir (the clone's is `tmp`).
+    copy_dir(&downloaded.dir, output_dir, true).map_err(|e| generate_failed("", e))?;
     Ok(output_dir.to_path_buf())
 }
 

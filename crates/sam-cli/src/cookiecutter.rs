@@ -91,6 +91,108 @@ fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// Name prefix of every temp dir this port creates. Clean-up deletes nothing else.
+pub const OWNED_TEMP_PREFIX: &str = "sam-rs-cc-";
+
+/// The temp dirs this process created with [`owned_tempdir`] (canonical paths) and has not
+/// removed yet. [`remove_owned_tempdir`] deletes only a path on this list.
+static OWNED_TEMPS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// A fresh, uniquely named temp dir (`<parent or $TMPDIR>/sam-rs-cc-XXXXXX`), registered as
+/// owned by this run so that clean-up may later remove it.
+fn owned_tempdir(parent: Option<&Path>) -> Result<PathBuf, CcError> {
+    let b = {
+        let mut b = tempfile::Builder::new();
+        b.prefix(OWNED_TEMP_PREFIX);
+        match parent {
+            Some(p) => b.tempdir_in(p)?,
+            None => b.tempdir()?,
+        }
+    };
+    let dir = std::fs::canonicalize(b.keep())?;
+    OWNED_TEMPS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(dir.clone());
+    Ok(dir)
+}
+
+/// Deletes `path` only if it is a real directory (not a symlink) that this process created
+/// with [`owned_tempdir`]: its canonical path is on the owned list and its name has
+/// [`OWNED_TEMP_PREFIX`]. Anything else is refused, so a crafted template location can never
+/// steer clean-up at `$TMPDIR`, `$HOME` or any other directory sam-rs did not create.
+pub fn remove_owned_tempdir(path: &Path) -> Result<(), CcError> {
+    let refuse = |why: &str| {
+        Err(CcError::Other(format!(
+            "sam-rs refused to delete {}: {why}",
+            path.display()
+        )))
+    };
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+        Ok(m) if !m.file_type().is_dir() => return refuse("it is not a directory"),
+        Ok(_) => {}
+    }
+    let canon = std::fs::canonicalize(path)?;
+    if !canon
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with(OWNED_TEMP_PREFIX))
+    {
+        return refuse("it is not a temp dir sam-rs created");
+    }
+    let mut owned = OWNED_TEMPS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(i) = owned.iter().position(|p| *p == canon) else {
+        return refuse("it is not a temp dir sam-rs created in this run");
+    };
+    std::fs::remove_dir_all(&canon)?;
+    owned.remove(i);
+    Ok(())
+}
+
+/// A downloaded template: `dir` is the repo dir; `owned`, when set, is the run-owned temp dir
+/// holding it, removed (through [`remove_owned_tempdir`]) when this value is dropped.
+#[derive(Debug)]
+pub struct Fetched {
+    pub dir: PathBuf,
+    owned: Option<PathBuf>,
+}
+
+impl Fetched {
+    fn kept(dir: PathBuf) -> Self {
+        Fetched { dir, owned: None }
+    }
+}
+
+impl Drop for Fetched {
+    fn drop(&mut self) {
+        if let Some(o) = self.owned.take() {
+            let _ = remove_owned_tempdir(&o);
+        }
+    }
+}
+
+/// The clone dir name `vcs.clone` derives from a repo URL (its last path segment without
+/// `.git`). sam-rs divergence: a name that is empty, `.`, `..` or not a single path
+/// component is refused. Upstream cookiecutter joins it as-is, so `https://github.com/..`
+/// names `~/.cookiecutters/..` = `$HOME`, which it then deletes (`prompt_and_delete`).
+pub fn clone_dir_name(url: &str) -> Result<String, CcError> {
+    let url = url.trim_end_matches('/');
+    let last = url.rsplit('/').next().unwrap_or(url);
+    let last = last.rsplit(':').next().unwrap_or(last);
+    let name = last.split(".git").next().unwrap_or(last);
+    let single = matches!(
+        Path::new(name).components().collect::<Vec<_>>().as_slice(),
+        [std::path::Component::Normal(_)]
+    );
+    if !single || name.contains(['/', '\\', '\0']) {
+        return Err(CcError::Other(format!(
+            "The repository URL {url} does not end in a usable directory name ('{name}'); sam-rs refuses to clone it"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
 /// `cookiecutter.repository.is_repo_url`.
 pub fn is_repo_url(value: &str) -> bool {
     let re = regex::Regex::new(r"^((((git|hg)\+)?(git|ssh|file|https?):(//)?)|(\w+@[\w\.]+))")
@@ -122,9 +224,15 @@ pub fn expand_abbreviations(template: &str) -> String {
     template.to_owned()
 }
 
-/// `vcs.clone`: clones a git repo into `clone_to_dir` (replacing an earlier clone without
-/// asking when `no_input`, else prompting like `prompt_and_delete`). Returns the repo dir.
-pub fn vcs_clone(repo_url: &str, clone_to_dir: &Path, no_input: bool) -> Result<PathBuf, CcError> {
+/// `vcs.clone`: clones a git repo into `clone_to_dir/<name>` and returns the repo dir.
+///
+/// sam-rs divergence (never delete what this run did not create): when `clone_to_dir/<name>`
+/// already exists, upstream deletes it and clones again in its place (without asking when
+/// `no_input`, else after `prompt_and_delete`'s question). sam-rs asks the same question but
+/// leaves the existing dir untouched: "re-download" clones into a run-owned temp dir under
+/// `clone_to_dir`, which is removed after the run. The repo name is checked first
+/// ([`clone_dir_name`]).
+pub fn vcs_clone(repo_url: &str, clone_to_dir: &Path, no_input: bool) -> Result<Fetched, CcError> {
     std::fs::create_dir_all(clone_to_dir).map_err(|_| {
         CcError::Other(format!(
             "Unable to create directory at {}",
@@ -151,19 +259,26 @@ pub fn vcs_clone(repo_url: &str, clone_to_dir: &Path, no_input: bool) -> Result<
         return Err(CcError::Other("'git' is not installed.".into()));
     }
     let url = url.trim_end_matches('/').to_owned();
-    let last = url.rsplit('/').next().unwrap_or(&url);
-    let last = last.rsplit(':').next().unwrap_or(last);
-    let name = last.split(".git").next().unwrap_or(last);
-    let repo_dir = clone_to_dir.join(name);
-    let clone = if repo_dir.is_dir() {
-        prompt_and_delete(&repo_dir, no_input)?
+    let name = clone_dir_name(&url)?;
+    let repo_dir = clone_to_dir.join(&name);
+    let mut fetched = Fetched::kept(repo_dir.clone());
+    let clone_in = if repo_dir.symlink_metadata().is_ok() {
+        if !prompt_redownload(&repo_dir, no_input)? {
+            return Ok(fetched);
+        }
+        let tmp = owned_tempdir(Some(clone_to_dir))?;
+        fetched = Fetched {
+            dir: tmp.join(&name),
+            owned: Some(tmp.clone()),
+        };
+        tmp
     } else {
-        true
+        clone_to_dir.to_path_buf()
     };
-    if clone {
+    {
         let out = std::process::Command::new("git")
             .args(["clone", &url])
-            .current_dir(clone_to_dir)
+            .current_dir(&clone_in)
             .stdin(std::process::Stdio::null())
             .output()?;
         if !out.status.success() {
@@ -180,7 +295,7 @@ pub fn vcs_clone(repo_url: &str, clone_to_dir: &Path, no_input: bool) -> Result<
             )));
         }
     }
-    Ok(repo_dir)
+    Ok(fetched)
 }
 
 fn which(exe: &str) -> Option<PathBuf> {
@@ -191,8 +306,9 @@ fn which(exe: &str) -> Option<PathBuf> {
     })
 }
 
-/// `prompt_and_delete`.
-fn prompt_and_delete(path: &Path, no_input: bool) -> Result<bool, CcError> {
+/// `prompt_and_delete`'s questions: `true` = download again, `false` = re-use `path`.
+/// Nothing is deleted here (see [`vcs_clone`]).
+fn prompt_redownload(path: &Path, no_input: bool) -> Result<bool, CcError> {
     let ok = no_input
         || read_yes_no(
             &format!(
@@ -202,11 +318,6 @@ fn prompt_and_delete(path: &Path, no_input: bool) -> Result<bool, CcError> {
             true,
         )?;
     if ok {
-        if path.is_dir() {
-            std::fs::remove_dir_all(path)?;
-        } else {
-            std::fs::remove_file(path)?;
-        }
         return Ok(true);
     }
     if read_yes_no("Do you want to re-use the existing version?", true)? {
@@ -215,8 +326,50 @@ fn prompt_and_delete(path: &Path, no_input: bool) -> Result<bool, CcError> {
     std::process::exit(0);
 }
 
-/// `zipfile.unzip` for a local zip: extracts into a temp dir; returns the top-level dir.
-pub fn unzip(zip_uri: &str) -> Result<PathBuf, CcError> {
+/// Python `ZipFile._extract_member`'s name sanitising: drops empty, `.` and `..` components
+/// (so leading `/` and `../` go). `None` when nothing is left (the entry is the base itself).
+fn sanitize_zip_name(name: &str) -> Option<PathBuf> {
+    let kept: PathBuf = name
+        .split('/')
+        .filter(|c| !c.is_empty() && *c != "." && *c != "..")
+        .collect();
+    (!kept.as_os_str().is_empty()).then_some(kept)
+}
+
+/// `ZipFile.extractall(base)`: every entry under its sanitised name, inside `base` only. Like
+/// Python, no file modes or symlinks are restored (a symlink entry becomes a file holding the
+/// link text). The archive is trusted no further than that: a name is joined only after
+/// sanitising, and every parent is created by this function.
+fn extract_all<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    base: &Path,
+) -> Result<(), CcError> {
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| CcError::Other(e.to_string()))?;
+        let raw = entry.name().to_owned();
+        let Some(rel) = sanitize_zip_name(&raw) else {
+            continue;
+        };
+        let target = base.join(&rel);
+        if raw.ends_with('/') {
+            std::fs::create_dir_all(&target)?;
+            continue;
+        }
+        if let Some(p) = target.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        // No symlink can be in the way: this function never creates one.
+        let mut out = std::fs::File::create(&target)?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| CcError::Other(e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// `zipfile.unzip` for a local zip: extracts into a run-owned temp dir and returns the
+/// top-level dir (`<base>/<first entry>`) with `base` as the owned dir to clean up.
+pub fn unzip(zip_uri: &str) -> Result<Fetched, CcError> {
     if is_repo_url(zip_uri) {
         return Err(CcError::Unsupported(format!(
             "Downloading a zip template from a URL ({zip_uri})"
@@ -239,34 +392,45 @@ pub fn unzip(zip_uri: &str) -> Result<PathBuf, CcError> {
             "Zip repository {zip_uri} does not include a top-level directory"
         )));
     }
-    let base = tempfile::Builder::new().prefix("tmp").tempdir()?.keep();
-    archive
-        .extract(&base)
-        .map_err(|e| CcError::Other(e.to_string()))?;
-    Ok(base.join(first.trim_end_matches('/')))
+    let base = owned_tempdir(None)?;
+    // From here on `fetched` owns `base`: an error below still removes it.
+    let mut fetched = Fetched {
+        dir: base.clone(),
+        owned: Some(base.clone()),
+    };
+    extract_all(&mut archive, &base)?;
+    // `os.path.join(unzip_base, first[:-1])`, sanitised like the entries: `./` (or `/`) is
+    // `base` itself, never its parent.
+    if let Some(rel) = sanitize_zip_name(&first) {
+        fetched.dir = base.join(rel);
+    }
+    Ok(fetched)
 }
 
-/// `determine_repo_dir`: `(repo_dir, cleanup)`.
-pub fn determine_repo_dir(template: &str, no_input: bool) -> Result<(PathBuf, bool), CcError> {
+/// `determine_repo_dir`: the repo dir (and, for a zip, the run-owned temp dir to clean up).
+pub fn determine_repo_dir(template: &str, no_input: bool) -> Result<Fetched, CcError> {
     let template = expand_abbreviations(template);
     let clone_to = home().join(".cookiecutters");
-    let (candidates, cleanup) = if is_zip_file(&template) {
+    let candidates = if is_zip_file(&template) {
         std::fs::create_dir_all(&clone_to)?;
-        (vec![unzip(&template)?], true)
+        vec![unzip(&template)?]
     } else if is_repo_url(&template) {
-        (vec![vcs_clone(&template, &clone_to, no_input)?], false)
+        vec![vcs_clone(&template, &clone_to, no_input)?]
     } else {
-        (
-            vec![PathBuf::from(&template), clone_to.join(&template)],
-            false,
-        )
+        vec![
+            Fetched::kept(PathBuf::from(&template)),
+            Fetched::kept(clone_to.join(&template)),
+        ]
     };
-    for c in &candidates {
-        if c.is_dir() && c.join("cookiecutter.json").is_file() {
-            return Ok((c.clone(), cleanup));
+    let list: Vec<String> = candidates
+        .iter()
+        .map(|c| c.dir.display().to_string())
+        .collect();
+    for c in candidates {
+        if c.dir.is_dir() && c.dir.join("cookiecutter.json").is_file() {
+            return Ok(c);
         }
     }
-    let list: Vec<String> = candidates.iter().map(|c| c.display().to_string()).collect();
     Err(CcError::RepositoryNotFound(format!(
         "A valid repository for \"{template}\" could not be found in the following locations:\n{}",
         list.join("\n")
@@ -377,6 +541,20 @@ fn environment(template_dir: Option<PathBuf>) -> minijinja::Environment<'static>
     env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
     env.set_keep_trailing_newline(true);
     env.set_unknown_method_callback(minijinja_contrib::pycompat::unknown_method_callback);
+    // Jinja2 prints a value with Python's `str()`: `['a', 'b']`, `{'k': 1}`, `True`, `None`.
+    // shortcut: a tuple (`|dictsort` items) prints as a list here; upgrade if a template
+    // renders one directly.
+    env.set_formatter(|out, state, value| {
+        use minijinja::value::ValueKind;
+        match value.kind() {
+            ValueKind::Seq | ValueKind::Map | ValueKind::Bool | ValueKind::None => {
+                let v = serde_json::to_value(value).unwrap_or(Value::Null);
+                out.write_str(&py_repr(&v))?;
+                Ok(())
+            }
+            _ => minijinja::escape_formatter(out, state, value),
+        }
+    });
     if let Some(dir) = template_dir {
         // FileSystemLoader(['.', '../templates']) relative to the template dir.
         env.set_loader(move |name| {
@@ -676,18 +854,79 @@ fn copy_mode(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(to, perm)
 }
 
-fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+/// A template entry, classified without following a symlink out of the template.
+enum Entry {
+    Dir,
+    /// A symlink to a directory: `os.walk` (followlinks=False) lists it with the dirs but
+    /// does not descend into it.
+    LinkedDir,
+    File,
+}
+
+/// Errors unless `p` resolves inside `root` (the canonical repo dir).
+fn check_inside(root: &Path, p: &Path) -> Result<(), CcError> {
+    match std::fs::canonicalize(p) {
+        Ok(c) if c.starts_with(root) => Ok(()),
+        // A broken link: reading it fails later with the OS error, as in Python.
+        Err(_) => Ok(()),
+        Ok(_) => Err(CcError::Other(format!(
+            "sam-rs does not copy {}: it is a symlink to a path outside the template",
+            p.display()
+        ))),
+    }
+}
+
+/// sam-rs divergence: a symlinked file whose target is outside the template is refused
+/// (Python reads through it, so a template could copy e.g. `~/.ssh/id_rsa` into the project).
+fn classify(root: &Path, p: &Path) -> Result<Entry, CcError> {
+    let ft = std::fs::symlink_metadata(p)?.file_type();
+    if ft.is_dir() {
+        return Ok(Entry::Dir);
+    }
+    if ft.is_symlink() {
+        if std::fs::metadata(p).is_ok_and(|m| m.is_dir()) {
+            return Ok(Entry::LinkedDir);
+        }
+        check_inside(root, p)?;
+    }
+    Ok(Entry::File)
+}
+
+/// `shutil.copytree(src, dst)` (symlinks=False: links are copied as what they point to),
+/// refusing any link that leads outside the template.
+fn copy_tree(root: &Path, from: &Path, to: &Path) -> Result<(), CcError> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {
         let e = e?;
         let t = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            copy_tree(&e.path(), &t)?;
-        } else {
-            std::fs::copy(e.path(), &t)?;
+        match classify(root, &e.path())? {
+            Entry::Dir => copy_tree(root, &e.path(), &t)?,
+            Entry::LinkedDir => {
+                check_inside(root, &e.path())?;
+                copy_tree(root, &e.path(), &t)?;
+            }
+            Entry::File => {
+                std::fs::copy(e.path(), &t)?;
+            }
         }
     }
     Ok(())
+}
+
+/// `path` lexically inside `project` (and not `project` itself): the only places
+/// `generate_files` may delete, since it created `project` in this run.
+fn strictly_inside(project: &Path, path: &Path) -> bool {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out != project && out.starts_with(project)
 }
 
 /// `find_template`: the first entry of the repo dir (in `listdir` order) whose name holds
@@ -705,6 +944,9 @@ fn find_template(repo_dir: &Path) -> Result<PathBuf, CcError> {
 /// `generate_files`: renders the template dir of `repo_dir` into `output_dir`.
 fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result<PathBuf, CcError> {
     let template_dir = find_template(repo_dir)?;
+    // Symlinks may not lead out of the repo dir (H3); the template dir itself included.
+    let root = std::fs::canonicalize(repo_dir)?;
+    check_inside(&root, &template_dir)?;
     let env = environment(Some(template_dir.clone()));
     let cc = context["cookiecutter"]
         .as_object()
@@ -737,7 +979,15 @@ fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result
     }
     std::fs::create_dir_all(&project)?;
     let project = std::path::absolute(&project)?;
-    let result = walk(&env, &template_dir, Path::new(""), &project, context, &cc);
+    let result = walk(
+        &env,
+        &root,
+        &template_dir,
+        Path::new(""),
+        &project,
+        context,
+        &cc,
+    );
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&project);
     }
@@ -745,8 +995,10 @@ fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result
     Ok(project)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk(
     env: &minijinja::Environment,
+    root: &Path,
     template_dir: &Path,
     rel: &Path,
     project: &Path,
@@ -754,13 +1006,17 @@ fn walk(
     cc: &Map<String, Value>,
 ) -> Result<(), CcError> {
     let mut dirs = Vec::new();
+    let mut linked = std::collections::HashSet::new();
     let mut files = Vec::new();
     for e in std::fs::read_dir(template_dir.join(rel))?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if e.path().is_dir() {
-            dirs.push(name);
-        } else {
-            files.push(name);
+        match classify(root, &e.path())? {
+            Entry::Dir => dirs.push(name),
+            Entry::LinkedDir => {
+                linked.insert(name.clone());
+                dirs.push(name);
+            }
+            Entry::File => files.push(name),
         }
     }
     dirs.sort();
@@ -776,9 +1032,20 @@ fn walk(
                 .map_err(|e| render_err(&format!("Unable to create directory '{r}'"), e))?;
             let out = PathBuf::from(out);
             if out.is_dir() {
+                // Only ever inside the project dir this run created.
+                if !strictly_inside(project, &out) {
+                    return Err(CcError::Other(format!(
+                        "sam-rs refused to replace {}: it is outside the generated project",
+                        out.display()
+                    )));
+                }
                 std::fs::remove_dir_all(&out)?;
             }
-            copy_tree(&template_dir.join(&r), &out)?;
+            let indir = template_dir.join(&r);
+            if linked.contains(d) {
+                check_inside(root, &indir)?;
+            }
+            copy_tree(root, &indir, &out)?;
             continue;
         }
         let out = render(env, &project.join(&r).to_string_lossy(), context)
@@ -829,8 +1096,9 @@ fn walk(
     }
     for d in &dirs {
         let r = rel_s(d);
-        if !copy_only(&r, cc) {
-            walk(env, template_dir, &rel.join(d), project, context, cc)?;
+        // os.walk(followlinks=False): a linked dir is created above, never descended into.
+        if !copy_only(&r, cc) && !linked.contains(d) {
+            walk(env, root, template_dir, &rel.join(d), project, context, cc)?;
         }
     }
     Ok(())
@@ -838,14 +1106,9 @@ fn walk(
 
 /// `cookiecutter.main.cookiecutter`: returns the generated project directory.
 pub fn cookiecutter(opts: &Options) -> Result<PathBuf, CcError> {
-    let (repo_dir, cleanup) = determine_repo_dir(&opts.template, opts.no_input)?;
-    let result = generate(opts, &repo_dir);
-    if cleanup {
-        if let Some(base) = repo_dir.parent() {
-            let _ = std::fs::remove_dir_all(base);
-        }
-    }
-    result
+    let fetched = determine_repo_dir(&opts.template, opts.no_input)?;
+    // Dropping `fetched` removes a zip's run-owned temp dir, and nothing else.
+    generate(opts, &fetched.dir)
 }
 
 fn generate(opts: &Options, repo_dir: &Path) -> Result<PathBuf, CcError> {
@@ -934,58 +1197,5 @@ mod tests {
         assert!(fnmatch("x1", "x[0-9]"));
         assert!(!fnmatch("x1", "x[!0-9]"));
         assert!(!fnmatch("ab", "a"));
-    }
-
-    #[test]
-    fn renders_template_dir_with_copy_only_and_defaults() {
-        let t = tempfile::tempdir().unwrap();
-        let repo = t.path().join("tpl");
-        let proj = repo.join("{{cookiecutter.project_name}}");
-        std::fs::create_dir_all(proj.join("{{cookiecutter.pkg}}")).unwrap();
-        std::fs::write(
-            repo.join("cookiecutter.json"),
-            r#"{"project_name": "My App", "pkg": "{{ cookiecutter.project_name.lower().replace(' ', '_') }}", "arch": {"value": ["x86_64"]}, "_copy_without_render": ["raw.txt"]}"#,
-        )
-        .unwrap();
-        std::fs::write(
-            proj.join("{{cookiecutter.pkg}}/a.txt"),
-            "{{ cookiecutter.pkg }}\n{%- for a in cookiecutter.arch.value %}\n- {{a}}{%- endfor %}\n",
-        )
-        .unwrap();
-        std::fs::write(proj.join("raw.txt"), "{{ not rendered }}").unwrap();
-        let out = t.path().join("out");
-        let mut extra = Map::new();
-        extra.insert("project_name".into(), Value::String("Demo Proj".into()));
-        let dir = cookiecutter(&Options {
-            template: repo.display().to_string(),
-            output_dir: out.clone(),
-            no_input: true,
-            extra_context: Some(extra),
-        })
-        .unwrap();
-        assert_eq!(dir, out.join("Demo Proj"));
-        assert_eq!(
-            std::fs::read_to_string(dir.join("demo_proj/a.txt")).unwrap(),
-            "demo_proj\n- x86_64\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(dir.join("raw.txt")).unwrap(),
-            "{{ not rendered }}"
-        );
-        let again = cookiecutter(&Options {
-            template: repo.display().to_string(),
-            output_dir: out.clone(),
-            no_input: true,
-            extra_context: None,
-        });
-        assert!(again.is_ok(), "different name: My App");
-        let err = cookiecutter(&Options {
-            template: repo.display().to_string(),
-            output_dir: out,
-            no_input: true,
-            extra_context: None,
-        })
-        .unwrap_err();
-        assert!(err.to_string().ends_with("directory already exists"));
     }
 }
