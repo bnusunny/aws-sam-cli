@@ -1,0 +1,18 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "workmail",
+  "email",
+  "--flow-direction",
+  "r7&<>'é-flow-direction",
+  "--mail-from",
+  "r7&<>'é-mail-from",
+  "--sender",
+  "r7&<>'é-sender"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

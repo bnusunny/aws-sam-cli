@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"RequestType\": \"Create\",\n  \"ResponseURL\": \"http://pre-signed-S3-url-for-response\",\n  \"StackId\": \"arn:r7&<>'\\u00e9-partition:cloudformation:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:stack/r7&<>'\\u00e9-stack/guid\",\n  \"RequestId\": \"unique id for this create request\",\n  \"ResourceType\": \"Custom::TestResource\",\n  \"LogicalResourceId\": \"MyTestResource\",\n  \"ResourceProperties\": {\n    \"StackName\": \"r7&<>'\\u00e9-stack\",\n    \"List\": [\n      \"1\",\n      \"2\",\n      \"3\"\n    ]\n  }\n}\n",
+  "stderr": ""
+}

@@ -1,0 +1,20 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "s3",
+  "delete",
+  "--region",
+  "r7&<>'é-region",
+  "--partition",
+  "r7&<>'é-partition",
+  "--bucket",
+  "r7&<>'é-bucket",
+  "--key",
+  "r7&<>'é-key"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

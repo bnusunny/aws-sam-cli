@@ -1,0 +1,131 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--static-dir",
+    "public"
+  ],
+  "docker": true,
+  "note": "Reviewer case (r7 review): --static-dir edge cases (space in name, %25 double decoding, MIME, conditional and range requests, traversal variants). stderr compared.",
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/my%20page.html"
+      },
+      {
+        "method": "GET",
+        "path": "/a%2541.txt"
+      },
+      {
+        "method": "GET",
+        "path": "/aA.txt"
+      },
+      {
+        "method": "GET",
+        "path": "/font.woff2"
+      },
+      {
+        "method": "GET",
+        "path": "/aA.txt",
+        "headers": {
+          "If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/aA.txt",
+        "headers": {
+          "Range": "bytes=0-0"
+        }
+      },
+      {
+        "method": "HEAD",
+        "path": "/aA.txt"
+      },
+      {
+        "method": "GET",
+        "path": "/%2e%2e/template.yaml"
+      },
+      {
+        "method": "GET",
+        "path": "//template.yaml"
+      },
+      {
+        "method": "GET",
+        "path": "/..%5ctemplate.yaml"
+      }
+    ],
+    "ignore_headers": [
+      "connection",
+      "etag",
+      "last-modified",
+      "expires",
+      "date"
+    ]
+  },
+  "normalize": [
+    [
+      "\\\\\"requestId\\\\\": \\\\\"[0-9a-f-]{36}\\\\\"",
+      "\\\"requestId\\\": \\\"<ID>\\\""
+    ],
+    [
+      "\"requestId\": \"[0-9a-f-]{36}\"",
+      "\"requestId\": \"<ID>\""
+    ],
+    [
+      "\"requestTimeEpoch\": \\d+",
+      "\"requestTimeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"timeEpoch\": \\d+",
+      "\"timeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"(requestTime|time)\": \"[^\"]+\"",
+      "\"$1\": \"<RTIME>\""
+    ],
+    [
+      "\"X-Forwarded-Port\": (\\[?)\"\\d+\"",
+      "\"X-Forwarded-Port\": $1\"<PORT>\""
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+Z)?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "[0-9a-f]{64}",
+      "<ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "127\\.0\\.0\\.1:\\d+",
+      "127.0.0.1:<PORT>"
+    ]
+  ],
+  "covers": [
+    "mode:static-dir"
+  ]
+}

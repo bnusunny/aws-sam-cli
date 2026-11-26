@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"messageVersion\": \"1.0\",\n  \"invocationSource\": \"DialogCodeHook\",\n  \"userId\": \"John\",\n  \"sessionAttributes\": {},\n  \"bot\": {\n    \"name\": \"BookTrip\",\n    \"alias\": \"$LATEST\",\n    \"version\": \"$LATEST\"\n  },\n  \"outputDialogMode\": \"Text\",\n  \"currentIntent\": {\n    \"name\": \"BookCar\",\n    \"slots\": {\n      \"PickUpCity\": \"Chicago\",\n      \"PickUpDate\": \"2030-11-08\",\n      \"ReturnDate\": \"2030-11-08\",\n      \"CarType\": \"economy\",\n      \"DriverAge\": 21\n    },\n    \"confirmationStatus\": \"None\"\n  }\n}\n",
+  "stderr": ""
+}
