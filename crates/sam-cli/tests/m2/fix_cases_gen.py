@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases")
 HELLO = os.path.join(CASES, "build", "python-hello", "input")
 DEPLOYED = os.path.join(CASES, "delete", "no-prompts", "input", "deployed.yaml")
-MARKERS = ("gap", "help", "divergence", "covers", "hand_recorded")
+MARKERS = ("gap", "help", "divergence", "sam_rs_expect", "covers", "hand_recorded")
 
 # Dummy, static, test-only profile (never real credentials).
 AWS_CONFIG = """[profile m2]

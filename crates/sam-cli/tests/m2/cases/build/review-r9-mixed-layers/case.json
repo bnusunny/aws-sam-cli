@@ -1,0 +1,21 @@
+{
+  "args": [
+    "build",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/Plain/main.py",
+    ".aws-sam/build/BetaFn/main.py",
+    ".aws-sam/build/AlphaLayer/python/main.py",
+    ".aws-sam/build/CommonLayer/python/main.py",
+    ".aws-sam/build/OneGlobalFn/main.py"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "note": "review r9/langext-build: extra case beyond upstream testdata"
+}

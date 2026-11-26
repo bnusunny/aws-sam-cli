@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Parameters:
+  Envs:
+    Type: CommaDelimitedList
+    Default: dev,prod
+Globals:
+  Function:
+    Runtime: python3.12
+    Handler: main.handler
+Resources:
+  Fn::ForEach::EnvLoop:
+    - Env
+    - !Ref Envs
+    - Fn::ForEach::Svcs:
+        - Svc
+        - [Users, Orders]
+        - ${Env}${Svc}Api:
+            Type: AWS::Serverless::Function
+            Properties:
+              CodeUri: src/${Env}/${Svc}
+          ${Env}${Svc}Worker:
+            Type: AWS::Serverless::Function
+            Properties:
+              CodeUri: svc/${Svc}
+          ${Env}${Svc}Shared:
+            Type: AWS::Serverless::Function
+            Properties:
+              CodeUri: shared/

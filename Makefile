@@ -35,10 +35,10 @@ run-help:
 m2:
 	cargo build -q --locked -p sam-cli --bins --examples
 	@if [ -n "$$SAM_RS_RIE_DIR" ] && docker info >/dev/null 2>&1; then \
-		target/debug/examples/m2 check --docker; \
+		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check --docker; \
 	else \
 		echo "m2: Docker or SAM_RS_RIE_DIR unavailable, Docker cases skipped"; \
-		target/debug/examples/m2 check; \
+		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check; \
 	fi
 
 # Re-record the cases' expected.json from Python sam 1.174.1 under `unshare -rn`

@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+cfn-language-extensions.workspace = true
 sam-translator.workspace = true
 lambda-builders.workspace = true
 sam-local.workspace = true

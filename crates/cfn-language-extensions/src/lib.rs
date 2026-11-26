@@ -8,6 +8,8 @@
 //!   resolution (PARTIAL keeps what needs the cloud: `Fn::GetAtt`, resource `Ref`s, ...).
 //! * [`packaging`]: `language_extensions_packaging` (artifact URIs merged back into the
 //!   `Fn::ForEach` form, `SAM<Prop><Loop>` mappings); the uploads stay in `sam-deploy`.
+//! * [`build`]: the same write-back for `sam build` (built artifact paths into the
+//!   `Fn::ForEach` form, `BuildContext._get_template_for_output`).
 //! * [`sam_integration`]: what SAM CLI commands call before the SAM transform
 //!   ([`expand_language_extensions`]) and the `--language-extensions` /
 //!   `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS` switch.
@@ -19,6 +21,7 @@
 //! `sam-deploy` and `sam-cli` call into it, never the reverse.
 
 pub mod api;
+pub mod build;
 pub mod error;
 pub mod models;
 pub mod packaging;

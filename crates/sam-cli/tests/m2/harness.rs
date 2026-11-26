@@ -63,6 +63,8 @@
 //!   the core-path reading and blocks the strict one.
 //! - `help`: a `--help` text case, tracked separately (clap renders help, not click).
 //! - `divergence`: an accepted difference (upstream crashes with a traceback); not counted.
+//!   It needs `sam_rs_expect` (e.g. `{"exit_code": 1, "stderr": ""}`): sam-rs's own result
+//!   must equal it key by key, so only the documented sam-rs behaviour is accepted.
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
 //! Docker cases run outside the netns. Both sides always start the AWS fake and point
@@ -428,8 +430,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Side::Python { upstream } => {
             let mut c = Command::new("python3");
             c.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m2/sam_oracle.py"));
-            if let Some(f) = &fake {
-                c.args(["--endpoint", &f.endpoint()]);
+            // Every AWS call goes to the fake; a case without one gets a closed loopback
+            // port. This matters for Docker cases, which oracle_docker.sh records outside
+            // the netns: a stray call (STS for AccountId) must never reach real AWS.
+            match &fake {
+                Some(f) => {
+                    c.args(["--endpoint", &f.endpoint()]);
+                }
+                None if case.docker() => {
+                    c.args(["--endpoint", "http://127.0.0.1:9"]);
+                }
+                None => {}
             }
             if let Some(cfg) = case.spec["aws_config"].as_str() {
                 c.arg("--aws-config").arg(cwd.join(cfg));
@@ -1163,6 +1174,11 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
             if std::env::var_os("M2_SHOW_ACTUAL").is_some() {
                 eprintln!("{}: {actual:#}", case.id);
             }
+            if case.divergence().is_some() {
+                if let Some(e) = divergence_broken(case, &actual) {
+                    return Outcome::Fail(vec![e]);
+                }
+            }
             // `containers_left` is not compared with Python's count (Python sam leaks on some
             // signals): sam-rs must leave none, whatever upstream does.
             let mut d = Vec::new();
@@ -1218,6 +1234,26 @@ pub struct Leaf {
     pub refused: Vec<String>,
 }
 
+/// Prefix of the failure a `divergence` case reports when sam-rs's own side is not what
+/// its `sam_rs_expect` pins ([`as_expected`] then rejects it).
+const DIVERGENCE_BROKEN: &str = "sam_rs_expect:";
+
+/// A `divergence` case is accepted only for the sam-rs behaviour it documents: every key
+/// of `sam_rs_expect` (`exit_code`, `stdout`, `stderr`, ...) must equal sam-rs's result.
+fn divergence_broken(case: &Case, actual: &Value) -> Option<String> {
+    let Some(want) = case.spec["sam_rs_expect"].as_object() else {
+        return Some(format!(
+            "{DIVERGENCE_BROKEN} missing: a divergence case must pin sam-rs's own result"
+        ));
+    };
+    let bad: Vec<String> = want
+        .iter()
+        .filter(|(k, v)| actual.get(k.as_str()) != Some(v))
+        .map(|(k, v)| format!("{k}: want {v}, sam-rs gave {}", actual[k.as_str()]))
+        .collect();
+    (!bad.is_empty()).then(|| format!("{DIVERGENCE_BROKEN} {}", bad.join("; ")))
+}
+
 /// Both M2 readings and the report text.
 pub struct Reading {
     pub text: String,
@@ -1232,6 +1268,9 @@ pub struct Reading {
 pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
     let marked = case.gap().is_some() || case.help() || case.divergence().is_some();
     match (outcome, marked) {
+        (Outcome::Fail(d), true) if d.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) => {
+            Err(format!("{}: {}", case.id, d[0]))
+        }
         (Outcome::Pass, false) | (Outcome::Fail(_), true) => Ok(()),
         (Outcome::Pass, true) => Err(format!(
             "{}: passes but is marked gap/help/divergence; remove the marker",
@@ -1349,6 +1388,11 @@ pub fn report(
                 (_, _, _, true) => {}
                 (Outcome::Fail(_), Some(g), ..) => {
                     text.push_str(&format!("      GAP  {id} ({g})\n"))
+                }
+                (Outcome::Fail(f), None, Some(_), _)
+                    if f.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) =>
+                {
+                    text.push_str(&format!("      FAIL {id} (divergence)\n        {}\n", f[0]))
                 }
                 (Outcome::Fail(_), None, Some(d), _) => {
                     text.push_str(&format!("      DIVERGES (accepted) {id}: {d}\n"))

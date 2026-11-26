@@ -1,0 +1,24 @@
+{
+  "args": [
+    "build",
+    "-t",
+    "tmpl/template.yaml",
+    "--base-dir",
+    "code",
+    "--build-dir",
+    "out/build"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    "out/build/template.yaml",
+    "out/build/AlphaFn/main.py",
+    "out/build/LibLayer/python/main.py"
+  ],
+  "covers": [
+    "mode:build-dir",
+    "mode:layer"
+  ],
+  "note": "fix r9/langext-build F2: --base-dir with a layer"
+}

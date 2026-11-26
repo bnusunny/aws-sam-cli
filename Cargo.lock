@@ -2818,6 +2818,7 @@ dependencies = [
  "aws-sdk-iam",
  "aws-sdk-secretsmanager",
  "aws-sdk-sts",
+ "cfn-language-extensions",
  "clap",
  "hex",
  "indexmap 2.14.2",

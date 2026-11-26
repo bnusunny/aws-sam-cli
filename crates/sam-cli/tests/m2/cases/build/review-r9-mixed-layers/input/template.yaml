@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Mappings:
+  Own:
+    k:
+      v: x
+Parameters:
+  Names:
+    Type: CommaDelimitedList
+    Default: Alpha,Beta
+Globals:
+  Function:
+    Runtime: python3.12
+    Handler: main.handler
+    CodeUri: globalsrc/
+Resources:
+  Plain:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: plain/
+      Layers: [!Ref CommonLayer]
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: layers/common
+      CompatibleRuntimes: [python3.12]
+    Metadata:
+      BuildMethod: python3.12
+  Fn::ForEach::Fns:
+    - Name
+    - !Ref Names
+    - ${Name}Fn:
+        Type: AWS::Serverless::Function
+        Properties:
+          CodeUri: fn/${Name}
+          Layers:
+            - !Ref CommonLayer
+            - !Ref ${Name}Layer
+      ${Name}Layer:
+        Type: AWS::Serverless::LayerVersion
+        Properties:
+          ContentUri: layers/${Name}
+          CompatibleRuntimes: [python3.12]
+        Metadata:
+          BuildMethod: python3.12
+      ${Name}StaticLayer:
+        Type: AWS::Serverless::LayerVersion
+        Properties:
+          ContentUri: layers/common
+        Metadata:
+          BuildMethod: python3.12
+  Fn::ForEach::G:
+    - G
+    - [One, Two]
+    - ${G}GlobalFn:
+        Type: AWS::Serverless::Function
+        Properties:
+          MemorySize: 256
