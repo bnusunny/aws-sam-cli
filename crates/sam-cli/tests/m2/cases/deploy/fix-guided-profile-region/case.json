@@ -1,0 +1,9 @@
+{
+  "args": ["deploy", "--guided", "--profile", "m2"],
+  "aws": true,
+  "aws_config": "aws-config",
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": ["samconfig.toml"],
+  "covers": ["mode:guided", "profile"],
+  "_note": "Review r8 L5: the AWS Region prompt's default is get_default_aws_region() (a fresh botocore session: the default profile, not --profile)."
+}

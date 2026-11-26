@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "m2-signed\n\n\n\n\n\nFnProfile\n\nLayerProfile\n123456789012\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided",
+    "mode:signing-profiles"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\nn\n['CAPABILITY_IAM']\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided"
+  ],
+  "_note": "Review r8 L9: an answer that spells the Capabilities default's text is split as typed, not taken as the default list."
+}

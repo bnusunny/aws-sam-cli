@@ -1,0 +1,23 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--stack-name",
+    "m2-cli",
+    "--parameter-overrides",
+    "Suffix=from-cli",
+    "--capabilities",
+    "CAPABILITY_NAMED_IAM",
+    "--confirm-changeset",
+    "--region",
+    "us-west-2"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\ny\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided"
+  ]
+}

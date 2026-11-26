@@ -1,0 +1,9 @@
+{
+  "args": ["deploy", "--guided"],
+  "aws": true,
+  "docker": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": ["samconfig.toml"],
+  "covers": ["mode:guided", "mode:image", "error"],
+  "_note": "Review r8 M9: verify_images_exist_locally fails before the companion stack and samconfig change. Recorded by oracle_docker.sh."
+}

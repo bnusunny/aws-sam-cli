@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBuild Failed\n",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2BadArgsFunction\nBuilding image for M2BadArgsFunction function\nError: DockerBuildArgs needs to be a dictionary!\n"
+}

@@ -1,0 +1,1 @@
+{"args": ["package", "--image-repository", "docker.io/library/m2"], "covers": ["mode:image", "error:image-repository"]}

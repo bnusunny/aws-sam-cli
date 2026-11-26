@@ -1,0 +1,12 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-img",
+    "--s3-bucket",
+    "m2-bucket",
+    "--resolve-image-repos",
+    "--no-progressbar"
+  ],
+  "aws": true
+}

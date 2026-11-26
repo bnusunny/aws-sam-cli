@@ -23,7 +23,7 @@ fn main() {
     match mode {
         "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
-        "show-rs" => show_rs(&cases),
+        "show-rs" => show_rs(&cases, docker),
         other => {
             eprintln!("unknown mode {other}: use check, record or show-rs");
             std::process::exit(2);
@@ -89,9 +89,10 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
 }
 
 /// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes
-/// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin.
-fn show_rs(cases: &[harness::Case]) {
-    for c in cases.iter().filter(|c| !c.docker()) {
+/// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin. Docker cases only
+/// with `--docker` (outside the netns; the harness isolates credentials in-process).
+fn show_rs(cases: &[harness::Case], docker: bool) {
+    for c in cases.iter().filter(|c| docker || !c.docker()) {
         match harness::run_case(c, &Side::Rust { bin: bin() }) {
             Ok(v) => println!(
                 "{}\n{}",

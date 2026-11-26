@@ -19,6 +19,7 @@
 //! credentials or calls AWS (containers get dummy credentials unless the caller passes some).
 
 pub mod apigw;
+pub mod auth;
 pub mod docker;
 pub mod durable;
 pub mod env_vars;

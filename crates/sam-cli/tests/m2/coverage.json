@@ -1,5 +1,5 @@
 {
-  "_doc": "M2 strict reading, criterion (c): per command, the coverage tags its case set must hit (review r6/cli-wave1 \u00a71.4). A case hits the tags in its case.json `covers` plus the derived ones: samconfig (samconfig file or --config-env/--config-file), profile (--profile), region (--region), success / error (recorded exit code). `mode:*` tags are the documented input modes, including the refused ones (REFUSED_MODES), so a command with an unported mode stays uncovered until the mode has a passing case. A command not listed here cannot be strict.",
+  "_doc": "M2 strict reading, criterion (c): per command, the coverage tags its case set must hit (review r6/cli-wave1 §1.4). A case hits the tags in its case.json `covers` plus the derived ones: samconfig (samconfig file or --config-env/--config-file), profile (--profile), region (--region), success / error (recorded exit code). `mode:*` tags are the documented input modes, including the refused ones (REFUSED_MODES), so a command with an unported mode stays uncovered until the mode has a passing case. A command not listed here cannot be strict.",
   "validate": [
     "success",
     "error",
@@ -40,7 +40,14 @@
     "error:unsupported-runtime",
     "error:resource-not-found",
     "error:bad-overrides",
-    "error:profile-missing"
+    "error:profile-missing",
+    "mode:image",
+    "mode:cached-hit",
+    "mode:build-image",
+    "mode:container-env-var",
+    "mode:mount-with",
+    "error:container-option-without-use-container",
+    "error:bad-build-image"
   ],
   "local invoke": [
     "success",
@@ -57,7 +64,8 @@
     "error:missing-event",
     "error:missing-template",
     "error:bad-overrides",
-    "error:profile-missing"
+    "error:profile-missing",
+    "mode:image"
   ],
   "package": [
     "success",

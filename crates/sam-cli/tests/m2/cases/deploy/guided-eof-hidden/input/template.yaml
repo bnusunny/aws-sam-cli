@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 guided deploy with parameters
+Parameters:
+  Suffix:
+    Type: String
+    Default: from-template
+  Secret:
+    Type: String
+    NoEcho: true
+  Stage:
+    Type: String
+    Default: dev
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Environment:
+      Variables:
+        GREETING: !Sub "hello from ${AWS::Region} ${Suffix} ${Stage}"
+        SECRET: !Ref Secret
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: hello/
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Architectures: [x86_64]
+Outputs:
+  HelloFunctionName:
+    Value: !Ref HelloFunction

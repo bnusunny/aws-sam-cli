@@ -1,0 +1,8 @@
+{
+  "args": ["deploy", "--guided"],
+  "aws": true,
+  "stdin": "",
+  "signal": {"after": "Stack Name [sam-app]:", "sig": "INT", "delay_ms": 500},
+  "files": ["samconfig.toml"],
+  "covers": ["mode:guided", "error"]
+}

@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam package [OPTIONS]\nTry 'sam package -h' for help.\n\nError: Invalid value for '--signing-profiles': Signer profile option has invalid format, it should look like this MyFunction=MySigningProfile or MyFunction=MySigningProfile:MySigningProfileOwner\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

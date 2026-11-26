@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Starting Build inside a container\nBuilding codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /tmp/samcli/source:rw,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\n Running PythonPipBuilder:ResolveDependencies\n\nAborted!\n",
+  "leftovers": {
+    "containers": 0,
+    "tmp_dirs": 0
+  }
+}

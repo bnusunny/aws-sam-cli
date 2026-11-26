@@ -1,0 +1,16 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\nsamconfig.yaml\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.yaml",
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided"
+  ],
+  "_note": "Review r8 L6: a new YAML samconfig gets version after default (SamConfig._write's document.update)."
+}

@@ -1,0 +1,12 @@
+{
+  "args": [
+    "build"
+  ],
+  "files": [
+    ".aws-sam/build/AFunction/which.txt",
+    ".aws-sam/build/BFunction/which.txt"
+  ],
+  "covers": [
+    "review:r8"
+  ]
+}

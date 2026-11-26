@@ -111,20 +111,34 @@ impl Console {
         self.err(&format!("{s}\n"));
     }
 
-    /// `click.confirm(question, default=False)`.
+    /// `click.confirm(question, default=False)`; end of input answers no.
     pub fn confirm(&self, question: &str) -> bool {
+        self.confirm_checked(question).unwrap_or(false)
+    }
+
+    /// `click.confirm(question, default=False)`: `None` at end of input (click's `Abort`).
+    /// Anything but `y`/`yes`/`n`/`no`/empty prints `Error: invalid input` and asks again.
+    pub fn confirm_checked(&self, question: &str) -> Option<bool> {
         let mut i = self.lock();
         if i.live {
-            stdout_write(&format!("{question} [y/N]: "));
             drop(i);
-            let mut line = String::new();
-            if std::io::stdin().read_line(&mut line).is_err() {
-                return false;
+            loop {
+                // EPIPE-safe (`sam ... | head`), as click's echo.
+                stdout_write(&format!("{question} [y/N]: "));
+                let mut line = String::new();
+                match std::io::stdin().read_line(&mut line) {
+                    Ok(0) | Err(_) => return None,
+                    Ok(_) => {}
+                }
+                match line.trim().to_lowercase().as_str() {
+                    "y" | "yes" => return Some(true),
+                    "n" | "no" | "" => return Some(false),
+                    _ => stdout_write("Error: invalid input\n"),
+                }
             }
-            matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
         } else {
             i.out.push_str(&format!("{question} [y/N]: \n"));
-            i.answers.pop_front().unwrap_or(false)
+            Some(i.answers.pop_front().unwrap_or(false))
         }
     }
 

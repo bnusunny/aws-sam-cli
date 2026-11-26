@@ -1,0 +1,15 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--output-template-file",
+    "packaged.yaml",
+    "--signing-profiles",
+    "HelloFunction"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:signing-profiles"
+  ]
+}

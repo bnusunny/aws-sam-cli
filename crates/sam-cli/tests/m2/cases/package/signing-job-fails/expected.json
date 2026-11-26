@@ -1,0 +1,17 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "\r\tUploading to dd1fc75a6dcfbb010465af805f2a01d1.zip  445 / 445  (100.00%)\nInitiated code signing job 00000001-MyProfile-self\nChecking status of code signing job failed 00000001-MyProfile-self\nError: Unable to upload artifact hello/ referenced by CodeUri parameter of HelloFunction resource.\nFailed to sign package: Signing job failed 00000001-MyProfile-self\n",
+  "files": {
+    "packaged.yaml": null
+  },
+  "aws_state": {
+    "objects": [
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip"
+    ],
+    "stacks": [],
+    "signing_jobs": [
+      "00000001-MyProfile-self Failed m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1.zip@v1 -> m2 fake: signing failed"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "file://nope.toml"
+  ],
+  "covers": [
+    "error:bad-overrides"
+  ]
+}

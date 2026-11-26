@@ -1,0 +1,6 @@
+{
+  "args": ["build", "--use-container", "--skip-pull-image"],
+  "stdin": "",
+  "covers": ["mode:use-container", "mode:mount-with", "error"],
+  "_note": "Review r8 M10: a dotnet build in a container needs a writable mount, so upstream asks first; end of input at that confirm is Abort, before any container runs."
+}

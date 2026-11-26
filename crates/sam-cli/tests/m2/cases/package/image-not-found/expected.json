@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Unable to upload artifact m2-nope-image:v9 referenced by ImageUri parameter of M2PkgFunction resource.\n404 Client Error for http+docker://localhost/v1.35/images/m2-nope-image:v9/json: Not Found (\"No such image: m2-nope-image:v9\")\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "registry": []
+}

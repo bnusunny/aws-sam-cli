@@ -1,0 +1,26 @@
+{
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image",
+    "--mount-with",
+    "WRITE",
+    "--container-env-var",
+    "PIP_RETRIES=7"
+  ],
+  "docker": true,
+  "signal": {
+    "after": "SAM_CONTAINER_ID:",
+    "sig": "INT",
+    "delay_ms": 3000
+  },
+  "check_leftovers": true,
+  "covers": [
+    "mode:use-container",
+    "mode:mount-with"
+  ],
+  "_note": "Ctrl-C while pip retries an index on the container's own loopback (connection refused, nothing leaves the host): the build container and tmp-<uuid> are removed, Aborted!, exit 1. Recorded by oracle_docker.sh.",
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "--cached"
+  ],
+  "requires": [
+    "python3.12",
+    "make"
+  ],
+  "files": [
+    ".aws-sam/build.toml"
+  ],
+  "covers": [
+    "mode:cached",
+    "mode:layer"
+  ],
+  "_note": "Review r8 L3: a layer without CompatibleRuntimes is stored with compatible_runtimes = [] (LayerVersion normalizes None)."
+}

@@ -1,0 +1,7 @@
+version = 0.1
+[default.deploy.parameters]
+stack_name = "m2-img"
+s3_bucket = "m2-bucket"
+s3_prefix = "m2-prefix"
+resolve_image_repos = true
+no_progressbar = true

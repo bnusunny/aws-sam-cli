@@ -16,6 +16,5 @@
     "mode:language-extensions"
   ],
   "note": "review r9/langext-build: extra case beyond upstream testdata",
-  "ignore_stderr": true,
-  "gap": "--cached is refused by sam-rs build (REFUSED_MODES)"
+  "ignore_stderr": true
 }

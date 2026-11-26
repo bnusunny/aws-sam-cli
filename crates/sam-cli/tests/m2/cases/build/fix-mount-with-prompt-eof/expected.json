@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": " ",
+  "stderr": "Starting Build inside a container\n\nBuilding functions with dotnet inside containers needs mounting with write permissions to the source code directory <CASE>/src. Some files in this directory may be changed or added by the build process. Pass `--mount-with WRITE` to `sam build` CLI to avoid this confirmation. \nWould you like to enable mounting with write permissions?  [y/N]:Aborted!\n"
+}

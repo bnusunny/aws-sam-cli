@@ -3,6 +3,7 @@
 //! package to a temporary template, then create, show, execute and follow a change set.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -16,7 +17,7 @@ use crate::console::Console;
 use crate::deployer::{Clock, Deployer, FailureMode, OutputMode, SystemClock};
 use crate::error::{DeployError, Result};
 use crate::package::{self, Clients, PackageOptions};
-use crate::uploaders::{S3Uploader, SigningProfile};
+use crate::uploaders::{S3Uploader, SigningProfiles};
 
 /// `sam deploy` options (upstream flag in parentheses).
 #[derive(Debug, Clone)]
@@ -48,7 +49,13 @@ pub struct DeployOptions {
     pub confirm_changeset: bool,
     /// The region the clients were built for (printed; `--region`).
     pub region: Option<String>,
-    pub signing_profiles: BTreeMap<String, SigningProfile>,
+    pub signing_profiles: SigningProfiles,
+    /// `signing_profiles` is `None` upstream (code signing declined at the `--guided`
+    /// prompt): printed `null`.
+    pub signing_profiles_none: bool,
+    /// `--region` as given (`ctx.region`). Upstream prints the S3 client's region only when
+    /// there is a bucket (`DeployContext.run`); otherwise this, `None` when not given.
+    pub region_flag: Option<String>,
     pub resolve_s3: bool,
     pub resolve_image_repos: bool,
     pub disable_rollback: bool,
@@ -94,7 +101,9 @@ impl Default for DeployOptions {
             guided: false,
             confirm_changeset: false,
             region: None,
-            signing_profiles: BTreeMap::new(),
+            signing_profiles: SigningProfiles::new(),
+            signing_profiles_none: false,
+            region_flag: None,
             resolve_s3: false,
             resolve_image_repos: false,
             disable_rollback: false,
@@ -191,7 +200,7 @@ pub fn print_deploy_args(
     capabilities: Option<&[String]>,
     parameter_overrides: &IndexMap<String, String>,
     confirm_changeset: bool,
-    signing_profiles: &BTreeMap<String, SigningProfile>,
+    signing_profiles: Option<&SigningProfiles>,
     disable_rollback: bool,
 ) {
     let py_bool = |b: bool| if b { "True" } else { "False" };
@@ -200,15 +209,17 @@ pub fn print_deploy_args(
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect();
-    let signing: Map<String, Value> = signing_profiles
-        .iter()
-        .map(|(k, p)| {
-            (
-                k.clone(),
-                json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner}),
-            )
-        })
-        .collect();
+    let signing: Option<Map<String, Value>> = signing_profiles.map(|profiles| {
+        profiles
+            .iter()
+            .map(|(k, p)| {
+                (
+                    k.clone(),
+                    json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner.as_deref().unwrap_or("")}),
+                )
+            })
+            .collect()
+    });
     console.echo("\n\tDeploying with following values\n\t===============================");
     console.echo(&format!("\tStack name                   : {stack_name}"));
     console.echo(&format!(
@@ -255,92 +266,9 @@ pub fn print_deploy_args(
     ));
     console.echo(&format!(
         "\tSigning Profiles             : {}",
-        py_json(&Value::Object(signing))
+        py_json(&signing.map(Value::Object).unwrap_or(Value::Null))
     ));
     console.echo("\nInitiating deployment\n=====================\n");
-}
-
-/// `auth_per_resource` over the packaged template's functions: `(name, has_auth)` for
-/// every Api/HttpApi event and Function URL. shortcut: looks at the template's own
-/// `AWS::Serverless::Function` resources (no `Globals`, nested stacks or OpenAPI files);
-/// upgrade when the stack provider lands in sam-common.
-pub fn auth_per_resource(template: &Map<String, Value>) -> Vec<(String, bool)> {
-    let mut out = Vec::new();
-    let Some(resources) = template.get("Resources").and_then(Value::as_object) else {
-        return out;
-    };
-    for (name, r) in resources {
-        if r.get("Type").and_then(Value::as_str) != Some("AWS::Serverless::Function") {
-            continue;
-        }
-        let props = r.get("Properties").and_then(Value::as_object);
-        if let Some(events) = props
-            .and_then(|p| p.get("Events"))
-            .and_then(Value::as_object)
-        {
-            for ev in events.values() {
-                for (ty, id) in [("Api", "RestApiId"), ("HttpApi", "ApiId")] {
-                    if ev.get("Type").and_then(Value::as_str) != Some(ty) {
-                        continue;
-                    }
-                    let ep = ev.get("Properties");
-                    let has = ep
-                        .and_then(|p| p.get("Auth"))
-                        .is_some_and(crate::exporter::truthy)
-                        || ep
-                            .and_then(|p| p.get(id))
-                            .is_some_and(|api| api_has_auth(resources, api));
-                    out.push((name.clone(), has));
-                }
-            }
-        }
-        if let Some(url) = props
-            .and_then(|p| p.get("FunctionUrlConfig"))
-            .and_then(Value::as_object)
-        {
-            let auth = url.get("AuthType").and_then(Value::as_str);
-            out.push((format!("{name} Function Url"), auth != Some("NONE")));
-        }
-    }
-    out
-}
-
-fn api_has_auth(resources: &Map<String, Value>, api: &Value) -> bool {
-    let name = match api {
-        Value::String(s) => s.as_str(),
-        Value::Object(m) => m.get("Ref").and_then(Value::as_str).unwrap_or(""),
-        _ => "",
-    };
-    let Some(r) = resources.get(name) else {
-        return false;
-    };
-    let ty = r.get("Type").and_then(Value::as_str).unwrap_or("");
-    if ty == "AWS::ApiGateway::RestApi" || ty == "AWS::ApiGatewayV2::Api" {
-        return true;
-    }
-    let props = r.get("Properties");
-    if props
-        .and_then(|p| p.get("Auth"))
-        .is_some_and(crate::exporter::truthy)
-    {
-        return true;
-    }
-    let body = props
-        .and_then(|p| p.get("DefinitionBody"))
-        .and_then(Value::as_object);
-    body.is_some_and(|b| {
-        b.get("security").is_some_and(crate::exporter::truthy)
-            || b.get("paths")
-                .and_then(Value::as_object)
-                .is_some_and(|paths| {
-                    paths.values().filter_map(Value::as_object).any(|verbs| {
-                        verbs
-                            .values()
-                            .filter_map(Value::as_object)
-                            .any(|op| op.get("security").is_some_and(crate::exporter::truthy))
-                    })
-                })
-    })
 }
 
 /// What `deploy` needs: the package clients plus CloudFormation, and a clock.
@@ -349,6 +277,8 @@ pub struct DeployClients {
     pub package: Clients,
     pub cloudformation: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
     pub clock: Arc<dyn Clock>,
+    /// `--resolve-image-repos` (the ECR companion stack); required only with that flag.
+    pub companion: Option<crate::companion_stack::CompanionClients>,
 }
 
 impl DeployClients {
@@ -360,6 +290,7 @@ impl DeployClients {
             package,
             cloudformation,
             clock: Arc::new(SystemClock),
+            companion: None,
         }
     }
 }
@@ -403,10 +334,22 @@ pub async fn deploy(
             s3_bucket = Some(b);
         }
     }
+    let mut image_repositories = opts.image_repositories.clone();
     if opts.resolve_image_repos {
-        return Err(DeployError::Usage(
-            "--resolve-image-repos (ECR companion stack) is not ported yet".into(),
-        ));
+        let companion = clients.companion.as_ref().ok_or_else(|| {
+            DeployError::Usage("--resolve-image-repos needs the companion stack clients".into())
+        })?;
+        image_repositories = crate::companion_stack::sync_ecr_stack(
+            &opts.template_file,
+            &opts.stack_name,
+            opts.region.as_deref().unwrap_or("us-east-1"),
+            s3_bucket.clone(),
+            opts.s3_prefix.clone(),
+            &image_repositories,
+            companion,
+            console,
+        )
+        .await?;
     }
 
     // Package into a temporary template.
@@ -416,7 +359,7 @@ pub async fn deploy(
         template_file: opts.template_file.clone(),
         s3_bucket: s3_bucket.clone(),
         image_repository: opts.image_repository.clone(),
-        image_repositories: opts.image_repositories.clone(),
+        image_repositories: image_repositories.clone(),
         s3_prefix: opts.s3_prefix.clone(),
         kms_key_id: opts.kms_key_id.clone(),
         output_template_file: Some(tmp_path.clone()),
@@ -465,6 +408,12 @@ pub async fn deploy(
     if template_str.len() > MAX_TEMPLATE_SIZE && s3_bucket.is_none() {
         return Err(DeployError::DeployBucketRequired);
     }
+    // `region = s3_client._client_config.region_name if s3_client else self.region`.
+    let shown_region = if s3_bucket.is_some() {
+        opts.region.clone()
+    } else {
+        opts.region_flag.clone()
+    };
     let s3_uploader = s3_bucket.as_ref().map(|b| {
         let mut u = S3Uploader::new(
             clients.package.s3.clone(),
@@ -483,8 +432,8 @@ pub async fn deploy(
     deployer.clock = clients.clock.clone();
     if !json_mode {
         let shown = hide_noecho_parameter_overrides(&template, &opts.parameter_overrides);
-        let repo = if !opts.image_repositories.is_empty() {
-            Some(json!(opts.image_repositories))
+        let repo = if !image_repositories.is_empty() {
+            Some(json!(image_repositories))
         } else {
             opts.image_repository.clone().map(Value::String)
         };
@@ -493,11 +442,11 @@ pub async fn deploy(
             &opts.stack_name,
             s3_bucket.as_deref(),
             repo,
-            opts.region.as_deref(),
+            shown_region.as_deref(),
             opts.capabilities.as_deref(),
             &shown,
             opts.confirm_changeset,
-            &opts.signing_profiles,
+            (!opts.signing_profiles_none).then_some(&opts.signing_profiles),
             opts.disable_rollback,
         );
     }
@@ -511,7 +460,27 @@ pub async fn deploy(
         .collect();
 
     // DeployContext.deploy
-    for (resource, has_auth) in auth_per_resource(&template) {
+    let stack_opts = sam_local::providers::StackOptions {
+        parameter_overrides: opts
+            .parameter_overrides
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .collect(),
+        global_parameter_overrides: opts
+            .region
+            .iter()
+            .map(|r| ("AWS::Region".to_owned(), Value::String(r.clone())))
+            .collect(),
+    };
+    let (stacks, _) = sam_local::providers::get_stacks_with_language_extensions(
+        Path::new(&tmp_path),
+        &stack_opts,
+        opts.language_extensions,
+    )
+    .map_err(|e| DeployError::User(e.to_string()))?;
+    let auth = sam_local::auth::auth_per_resource(&stacks)
+        .map_err(|e| DeployError::User(e.to_string()))?;
+    for (resource, has_auth) in auth {
         if !has_auth {
             if json_mode {
                 console.echo(&py_json(&json!({"type": "warning", "message": "no authentication", "resource": resource})));
@@ -559,7 +528,10 @@ pub async fn deploy(
             let header = "\nPreviewing CloudFormation changeset before deployment";
             console.echo(header);
             console.echo(&"=".repeat(header.len()));
-            if !console.confirm("Deploy this changeset?") {
+            if !console
+                .confirm_checked("Deploy this changeset?")
+                .ok_or(DeployError::Aborted)?
+            {
                 return Ok(DeployOutcome::Declined {
                     changeset_id: result.id,
                 });
@@ -579,7 +551,7 @@ pub async fn deploy(
                 opts.max_wait_duration,
             )
             .await?;
-        let region = opts.region.clone().unwrap_or_else(|| "None".into());
+        let region = shown_region.clone().unwrap_or_else(|| "None".into());
         if json_mode {
             console.echo(&py_json(&json!({
                 "type": "result", "status": "success", "stack_name": stack_name,
@@ -653,26 +625,5 @@ mod tests {
         let h = hide_noecho_parameter_overrides(t.as_object().unwrap(), &o);
         assert_eq!(h["Secret"], "*****");
         assert_eq!(h["P"], "p");
-    }
-
-    #[test]
-    fn auth_detection() {
-        let t = json!({"Resources": {
-            "F": {"Type": "AWS::Serverless::Function", "Properties": {"Events": {
-                "E": {"Type": "Api", "Properties": {"Path": "/", "Method": "get"}}
-            }, "FunctionUrlConfig": {"AuthType": "AWS_IAM"}}},
-            "G": {"Type": "AWS::Serverless::Function", "Properties": {"Events": {
-                "E": {"Type": "Api", "Properties": {"RestApiId": {"Ref": "Api"}}}
-            }}},
-            "Api": {"Type": "AWS::Serverless::Api", "Properties": {"Auth": {"DefaultAuthorizer": "X"}}}
-        }});
-        assert_eq!(
-            auth_per_resource(t.as_object().unwrap()),
-            [
-                ("F".to_string(), false),
-                ("F Function Url".to_string(), true),
-                ("G".to_string(), true)
-            ]
-        );
     }
 }

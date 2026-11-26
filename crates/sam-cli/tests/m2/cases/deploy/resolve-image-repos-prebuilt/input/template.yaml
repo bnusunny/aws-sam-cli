@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 image function with an already-pushed local-registry image
+Resources:
+  ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: 127.0.0.1:5000/m2repo:v1
+      Architectures: [x86_64]
+Outputs:
+  ImageFunctionName:
+    Value: !Ref ImageFunction

@@ -5,8 +5,9 @@
 //! resource without a `PhysicalResourceId` (one still being created).
 //!
 //! As in CloudFormation, a resource whose `Condition` is false under the stack's parameters
-//! does not exist, and an `AWS::IAM::OIDCProvider`'s physical id is its ARN (from its `Url`):
-//! `sam pipeline bootstrap` reads the stage stack's `OidcProvider` that way.
+//! does not exist, an `AWS::IAM::OIDCProvider`'s physical id is its ARN (from its `Url`;
+//! `sam pipeline bootstrap` reads the stage stack's `OidcProvider` that way) and an
+//! `AWS::ECR::Repository`'s is its `RepositoryName` (the `--resolve-image-repos` companion stack).
 
 use super::*;
 
@@ -68,6 +69,10 @@ impl Stack<'_> {
 
     fn default_physical(&self, lid: &str) -> String {
         let res = &self.doc["Resources"][lid];
+        // An ECR repository's physical id is its `RepositoryName` (the companion stack).
+        if res["Type"] == "AWS::ECR::Repository" && !res["Properties"]["RepositoryName"].is_null() {
+            return self.eval().value(&res["Properties"]["RepositoryName"]);
+        }
         if res["Type"] == "AWS::IAM::OIDCProvider" {
             let url = self.eval().value(&res["Properties"]["Url"]);
             return format!(

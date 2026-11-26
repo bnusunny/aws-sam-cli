@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBuild Succeeded\n\nBuilt Artifacts  : .aws-sam/build\nBuilt Template   : .aws-sam/build/template.yaml\n\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Invoke Function: sam local invoke\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2FixCtxFunction\nBuilding image for M2FixCtxFunction function\nSetting DockerBuildArgs for M2FixCtxFunction function\nStep 1/3 : FROM public.ecr.aws/lambda/python:3.13-x86_64\n ---> <ID>\nStep 2/3 : COPY . ./\n ---> <ID>\nStep 3/3 : CMD [\"app.handler\"]\n ---> Running in <ID>\n ---> Removed intermediate container <ID>\n ---> <ID>\nSuccessfully built <ID>\nSuccessfully tagged m2fixctxfunction:v1\n\n",
+  "files": {
+    ".aws-sam/build/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  M2FixCtxFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      Architectures:\n      - x86_64\n      ImageUri: m2fixctxfunction:v1\n    Metadata:\n      DockerContext: <CASE>/hello\n      DockerTag: v1\n      Dockerfile: Dockerfile\n      SamResourceId: M2FixCtxFunction\n"
+  },
+  "image_files": [
+    "var/task/ dir",
+    "var/task/.dockerignore 86af7e1c32a1ed12698f216588a8900802dc7fb5af112e96a87c748343ef1f67",
+    "var/task/Dockerfile f14bd0b85ed9afd4bb7292f745dc040d24b9be839e93b194d32ad183eaeea58e",
+    "var/task/KEEP.pem 19732980d68fbd00358a0a4d98246c960400b87e4fa2a2e155db98be2b42ed6c",
+    "var/task/app.py 2fdd8a4bfab4e93abc43ee9a23c17ce51d22ab26914a20e3cbf03f37925cce87",
+    "var/task/docs/ dir",
+    "var/task/docs/keep.md 8d74beec1be996322ad76813bafb92d40839895d6dd7ee808b17ca201eac98be",
+    "var/task/link-in -> app.py",
+    "var/task/link-out -> ../secret.txt",
+    "var/task/sub/ dir"
+  ]
+}

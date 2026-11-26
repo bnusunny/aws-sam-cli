@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 
 use sam_common::aws::cloudformation::{CloudFormationApi, Parameter};
 
-use crate::deploy::{auth_per_resource, hide_noecho_parameter_overrides, merge_parameters};
+use crate::deploy::{hide_noecho_parameter_overrides, merge_parameters};
 use crate::deployer::{Deployer, FailureMode};
 use crate::error::{client_error, DeployError, Result};
 use crate::paths::parse_s3_url;
@@ -243,7 +243,15 @@ pub async fn deploy_infra(
     deployer.client_sleep = opts.poll_delay;
     let shown = hide_noecho_parameter_overrides(&template, &opts.parameter_overrides);
     print_sync_deploy_args(console, opts, &shown);
-    for (resource, has_auth) in auth_per_resource(&template) {
+    // shortcut: the template's own resources (no Globals, nested stacks or intrinsics, unlike
+    // deploy's `sam_local::auth::auth_per_resource` over the resolved stacks); upgrade by
+    // building the stacks as deploy does.
+    let resources = template
+        .get("Resources")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for (resource, has_auth) in sam_local::auth::auth_per_resources(&resources) {
         if !has_auth {
             console.echo(&format!("{resource} has no authentication."));
         }
