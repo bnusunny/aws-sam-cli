@@ -386,9 +386,14 @@ fn read_text(path: &Path) -> Result<Option<String>> {
             return Ok(None);
         }
     };
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))
+    let text = String::from_utf8(bytes)
+        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))?;
+    // `read_text()` reads with universal newlines: `\r\n` and a lone `\r` become `\n`.
+    Ok(Some(if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text
+    }))
 }
 
 /// CPython's `UnicodeDecodeError` text for a UTF-8 decode error.

@@ -5,6 +5,5 @@
   "covers": [
     "review:r10"
   ],
-  "note": "CR-only line endings: Path.read_text() uses universal newlines",
-  "gap": "review-r10-w1 F5 (pre-existing): Path.read_text() turns CR line endings into LF before tomlkit; read_toml hands the raw text to toml_edit"
+  "note": "CR-only line endings: Path.read_text() uses universal newlines"
 }

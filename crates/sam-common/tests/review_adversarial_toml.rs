@@ -55,20 +55,21 @@ fn adversarial_samconfig_errors_match_tomlkit() {
                 "{short:?} (len {})\n  rust:    {got:?}\n  tomlkit: {want:?}",
                 text.len()
             );
-            // Only tomlkit's own ParseError text is what W1 ported. Rows tomlkit accepts
-            // (TOML 1.1 syntax, deep nesting, CR newlines) or rejects with a container
-            // error (duplicate keys / tables) are review-r10-w1 findings F2/F4/F5:
-            // reported, not asserted.
-            // tomlkit raises its container errors as ParseError too (with a position);
-            // those are F2.
-            let container = want
-                .as_deref()
-                .is_some_and(|w| w.contains("already exists.") || w.starts_with("Redefinition"));
-            let syntax = !container && c["tomlkit"].as_str().is_some_and(|w| !w.starts_with('<'));
-            if syntax {
-                failures.push(line);
+            // Asserted: syntax and container errors (F2), the TOML 1.1 inputs tomlkit
+            // accepts (F4: toml_edit 0.25) and CR newlines (F5). Not asserted: documents
+            // tomlkit accepts that the toml_edit value model cannot hold, i.e. nesting
+            // between toml_edit's recursion bound (about 80) and tomlkit's 100, integers
+            // past 64 bits, and floats past f64 (`1e400`).
+            // shortcut: these keep toml_edit's error; lifting them needs a value model with
+            // big numbers and toml_edit's `unbounded` (a stack-overflow risk for build.toml).
+            let value_model = want.is_none()
+                && got.as_deref().is_some_and(|g| {
+                    g.contains("max recursion depth met") || g.contains("number overflowed")
+                });
+            if value_model {
+                eprintln!("known (review-r10-w1 F4, value model): {line}");
             } else {
-                eprintln!("known (review-r10-w1 F2/F4/F5): {line}");
+                failures.push(line);
             }
         }
     }

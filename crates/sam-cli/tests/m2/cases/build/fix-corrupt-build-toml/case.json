@@ -14,6 +14,6 @@
   "sam_rs_expect": {
     "exit_code": 1,
     "stdout": "",
-    "stderr": "Error: <CASE>/.aws-sam/build.toml: TOML parse error at line 1, column 6\n  |\n1 | this is = = not toml [\n  |      ^\nexpected `.`, `=`\n"
+    "stderr": "Error: <CASE>/.aws-sam/build.toml: TOML parse error at line 1, column 6\n  |\n1 | this is = = not toml [\n  |      ^\nkey with no value, expected `=`\n"
   }
 }

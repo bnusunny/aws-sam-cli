@@ -5,6 +5,5 @@
   "covers": [
     "review:r10"
   ],
-  "note": "TOML 1.1 syntax tomlkit 0.15.1 accepts",
-  "gap": "review-r10-w1 F4 (pre-existing): tomlkit 0.15.1 accepts TOML 1.1 syntax (trailing comma / newlines in inline tables, \\e and \\xHH escapes) and out-of-range numbers that toml_edit rejects"
+  "note": "TOML 1.1 syntax tomlkit 0.15.1 accepts"
 }
