@@ -2,6 +2,7 @@
 //! (which the M2 harness reads); the rest exit 2 "not implemented".
 
 mod build;
+mod build_image;
 mod common;
 mod delete;
 mod deploy;
@@ -75,7 +76,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["build"], "--use-container"),
     (&["build"], "--cached"),
     (&["build"], "--hook-name"),
-    (&["build"], "PackageType: Image functions"),
     (
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",

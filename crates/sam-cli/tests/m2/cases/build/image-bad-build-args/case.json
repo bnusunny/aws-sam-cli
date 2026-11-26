@@ -1,0 +1,5 @@
+{
+  "args": ["build"],
+  "docker": true,
+  "covers": ["mode:image"]
+}

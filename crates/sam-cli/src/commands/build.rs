@@ -420,12 +420,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .collect(),
         ),
     };
-    if selected.iter().any(|f| f.packagetype == "Image") {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam build for PackageType: Image functions".into(),
-        )));
-    }
-
     // `_setup_build_dir(build_dir, clean=True)`.
     let build_dir = setup_build_dir(&build_dir_opt, &[template_dir.clone(), base_dir.clone()])?;
 
@@ -465,14 +459,21 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             return fail(json_output, msg);
         }
     }
+    // Image functions: the built image's tag (`_build_lambda_image`), see build_image.rs.
+    let mut images: BTreeMap<String, String> = BTreeMap::new();
     for d in &defs {
-        if let Err(msg) = build_definition(inv, d, &build_dir, &base_dir, &mut artifacts) {
+        let r = if d.functions[0].packagetype == providers::IMAGE {
+            build_image_definition(d, &base_dir, &mut images).await
+        } else {
+            build_definition(inv, d, &build_dir, &base_dir, &mut artifacts)
+        };
+        if let Err(msg) = r {
             return fail(json_output, msg);
         }
     }
 
     let out_template = build_dir.join("template.yaml");
-    write_template(&template, &out_template, &artifacts)?;
+    write_template(&template, &out_template, &artifacts, &images)?;
     write_build_toml(&build_dir, &defs, &selected_layers)?;
 
     if json_output {
@@ -600,6 +601,34 @@ fn setup_build_dir(build_dir: &str, project_dirs: &[PathBuf]) -> CmdResult<PathB
     }
     std::fs::create_dir_all(&abs).map_err(fail)?;
     Ok(abs)
+}
+
+/// An Image definition: build (or load the archive) once, every function gets the tag.
+async fn build_image_definition(
+    d: &Definition<'_>,
+    base_dir: &Path,
+    images: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
+    tracing::info!(
+        "Building codeuri: {} runtime: {} architecture: {} functions: {}",
+        d.codeuri.display(),
+        d.runtime.as_deref().unwrap_or("None"),
+        d.architecture,
+        names.join(", ")
+    );
+    let first = d.functions[0];
+    let tag = super::build_image::build_lambda_image(
+        &first.name,
+        d.metadata.as_ref(),
+        &d.architecture,
+        base_dir,
+    )
+    .await?;
+    for f in &d.functions {
+        images.insert(f.name.clone(), tag.clone());
+    }
+    Ok(())
 }
 
 /// Builds one definition into `build_dir/<first function>` and copies it to the others.
@@ -872,7 +901,12 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
 /// relative to the original template dir; then every local path in the template is rebased
 /// from the template dir to the output dir (`_update_relative_paths`).
-fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
+fn write_template(
+    template: &Path,
+    out: &Path,
+    artifacts: &BTreeMap<String, PathBuf>,
+    images: &BTreeMap<String, String>,
+) -> CmdResult {
     let mut doc = providers::load_template(template).map_err(|e| CmdError::Sam(e.into()))?;
     let original_dir = template
         .parent()
@@ -893,7 +927,12 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
     );
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (id, r) in resources.iter_mut() {
-            let Some(dir) = artifacts.get(id) else {
+            let image = images.get(id);
+            let Some(dir) = artifacts
+                .get(id)
+                .map(PathBuf::as_path)
+                .or(image.map(|_| Path::new("")))
+            else {
                 // Not built (or a nested stack): no path to update, metadata untouched.
                 continue;
             };
@@ -917,14 +956,43 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
             let Some(p) = props.as_object_mut() else {
                 continue;
             };
-            let dir = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+            if let Some(tag) = image {
+                // The provider's metadata carries `DockerContext` resolved against the
+                // template dir (`normalize_resource_path`), and that is what is written.
+                if let Some(Value::Object(m)) = r.get_mut("Metadata") {
+                    if let Some(Value::String(dc)) = m.get("DockerContext").cloned() {
+                        if !Path::new(&dc).is_absolute() {
+                            let abs = normpath(&original_dir.join(&dc));
+                            m.insert(
+                                "DockerContext".into(),
+                                Value::String(abs.display().to_string()),
+                            );
+                        }
+                    }
+                }
+                let Some(p) = r.get_mut("Properties").and_then(Value::as_object_mut) else {
+                    continue;
+                };
+                // `_update_built_resource` for Image functions.
+                match ty.as_str() {
+                    "AWS::Serverless::Function" => {
+                        p.insert("ImageUri".into(), Value::String(tag.clone()));
+                    }
+                    "AWS::Lambda::Function" => {
+                        p.insert("Code".into(), json!({"ImageUri": tag}));
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
             let store = Value::String(relpath_from(&dir, &original_dir));
             let zip = p
                 .get("PackageType")
                 .and_then(Value::as_str)
                 .unwrap_or("Zip")
                 == "Zip";
-            // `_update_built_resource` (Zip functions and layers; Image is refused earlier).
+            // `_update_built_resource` (Zip functions and layers).
             let key = match ty.as_str() {
                 "AWS::Serverless::Function" if zip => "CodeUri",
                 "AWS::Serverless::WebFunction" => "CodeUri",

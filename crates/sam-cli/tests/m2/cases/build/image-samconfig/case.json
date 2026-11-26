@@ -1,0 +1,7 @@
+{
+  "args": ["build", "--parallel"],
+  "docker": true,
+  "cleanup_images": ["m2imagefunction:v1"],
+  "files": ["out/template.yaml"],
+  "covers": ["mode:image"]
+}
