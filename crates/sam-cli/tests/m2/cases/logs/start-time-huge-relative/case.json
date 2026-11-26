@@ -1,0 +1,34 @@
+{
+  "args": [
+    "logs",
+    "--stack-name",
+    "m2-stack",
+    "-n",
+    "HelloFunction",
+    "-s",
+    "99999999999999 weeks ago",
+    "-e",
+    "2024-01-01 00:00:00"
+  ],
+  "aws": true,
+  "requests": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn"
+      }
+    },
+    "logs": {
+      "groups": {
+        "/aws/lambda/hello-fn": []
+      }
+    }
+  },
+  "covers": [
+    "error:bad-time"
+  ],
+  "note": "a relative time beyond the datetime range is refused, not a panic"
+}
