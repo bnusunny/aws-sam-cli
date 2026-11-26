@@ -82,6 +82,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         guided,
         confirm_changeset: inv.flag("confirm_changeset"),
         region: Some(aws.region.clone()),
+        region_flag: inv.str("region").map(str::to_owned),
         resolve_s3: inv.flag("resolve_s3"),
         resolve_image_repos: inv.flag("resolve_image_repos"),
         disable_rollback: inv.flag("disable_rollback"),

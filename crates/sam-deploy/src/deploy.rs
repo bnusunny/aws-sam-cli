@@ -48,6 +48,9 @@ pub struct DeployOptions {
     pub confirm_changeset: bool,
     /// The region the clients were built for (printed; `--region`).
     pub region: Option<String>,
+    /// `--region` as given (`ctx.region`). Upstream prints the S3 client's region only when
+    /// there is a bucket (`DeployContext.run`); otherwise this, `None` when not given.
+    pub region_flag: Option<String>,
     pub signing_profiles: BTreeMap<String, SigningProfile>,
     pub resolve_s3: bool,
     pub resolve_image_repos: bool,
@@ -87,6 +90,7 @@ impl Default for DeployOptions {
             guided: false,
             confirm_changeset: false,
             region: None,
+            region_flag: None,
             signing_profiles: BTreeMap::new(),
             resolve_s3: false,
             resolve_image_repos: false,
@@ -459,6 +463,12 @@ pub async fn deploy(
     if template_str.len() > MAX_TEMPLATE_SIZE && s3_bucket.is_none() {
         return Err(DeployError::DeployBucketRequired);
     }
+    // `region = s3_client._client_config.region_name if s3_client else self.region`.
+    let shown_region = if s3_bucket.is_some() {
+        opts.region.clone()
+    } else {
+        opts.region_flag.clone()
+    };
     let s3_uploader = s3_bucket.as_ref().map(|b| {
         let mut u = S3Uploader::new(
             clients.package.s3.clone(),
@@ -487,7 +497,7 @@ pub async fn deploy(
             &opts.stack_name,
             s3_bucket.as_deref(),
             repo,
-            opts.region.as_deref(),
+            shown_region.as_deref(),
             opts.capabilities.as_deref(),
             &shown,
             opts.confirm_changeset,
@@ -573,7 +583,7 @@ pub async fn deploy(
                 opts.max_wait_duration,
             )
             .await?;
-        let region = opts.region.clone().unwrap_or_else(|| "None".into());
+        let region = shown_region.clone().unwrap_or_else(|| "None".into());
         if json_mode {
             console.echo(&py_json(&json!({
                 "type": "result", "status": "success", "stack_name": stack_name,

@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam deploy [OPTIONS]\nTry 'sam deploy -h' for help.\n\nError: Missing option '--image-repositories', '--image-repository', '--resolve-image-repos'\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
