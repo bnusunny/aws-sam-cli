@@ -1,0 +1,5 @@
+OneLambdaLayerLinkingLimitationException
+AWS SAM CLI could not process a Terraform project that contains a source resource that is linked to more than one destination resource. Destination resource(s) defined by [LogicalIdReference(value='AwsLambdaLayerVersionL24F9DA9FB', resource_type='aws_lambda_layer_version'), LogicalIdReference(value='AwsLambdaLayerVersionL196C87955', resource_type='aws_lambda_layer_version')] could not be linked to source resource aws_lambda_function.f.
+Related issue: https://github.com/aws/aws-sam-cli/issues/4395.
+
+Run terraform apply to populate these values.

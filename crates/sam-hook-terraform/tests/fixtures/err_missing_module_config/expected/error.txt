@@ -1,0 +1,2 @@
+PrepareHookException
+Module module.ghost exists in terraform planned_value, but does not exist in terraform configuration

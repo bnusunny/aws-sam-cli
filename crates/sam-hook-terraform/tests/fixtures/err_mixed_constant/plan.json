@@ -1,0 +1,101 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "f",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "f.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_layer_version.l1",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l1",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "filename": "l1.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_layer_version.l2",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l2",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "filename": "l2.zip"
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "expressions": {
+            "filename": {
+              "constant_value": "f.zip"
+            },
+            "layers": {
+              "references": [
+                "var.v",
+                "aws_lambda_layer_version.l1.arn",
+                "aws_lambda_layer_version.l1"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_layer_version.l1",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l1",
+          "expressions": {
+            "filename": {
+              "constant_value": "l1.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_layer_version.l2",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l2",
+          "expressions": {
+            "filename": {
+              "constant_value": "l2.zip"
+            }
+          }
+        }
+      ],
+      "variables": {
+        "v": {
+          "default": "arn:aws:lambda:us-east-1:1:layer:v:1"
+        }
+      }
+    }
+  }
+}

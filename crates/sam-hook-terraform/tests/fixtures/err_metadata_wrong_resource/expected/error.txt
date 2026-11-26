@@ -1,0 +1,2 @@
+InvalidSamMetadataPropertiesException
+The sam metadata resource null_resource.sam_metadata_f is referring to a resource that does not match the resource type None.

@@ -1,0 +1,427 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.fn",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "fn",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "fn",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "fn.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_function.auth",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "auth",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "auth",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "auth.zip"
+          }
+        },
+        {
+          "address": "aws_api_gateway_rest_api.api",
+          "mode": "managed",
+          "type": "aws_api_gateway_rest_api",
+          "name": "api",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "name": "api",
+            "binary_media_types": [
+              "image/png"
+            ],
+            "parameters": null
+          }
+        },
+        {
+          "address": "aws_api_gateway_resource.res",
+          "mode": "managed",
+          "type": "aws_api_gateway_resource",
+          "name": "res",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "path_part": "hello"
+          }
+        },
+        {
+          "address": "aws_api_gateway_resource.child",
+          "mode": "managed",
+          "type": "aws_api_gateway_resource",
+          "name": "child",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "path_part": "child"
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "get",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "GET",
+            "authorization": "CUSTOM"
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.root_post",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "root_post",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "POST",
+            "authorization": "NONE"
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "get",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "GET",
+            "type": "AWS_PROXY",
+            "content_handling": null
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.root_post",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "root_post",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "POST",
+            "type": "MOCK"
+          }
+        },
+        {
+          "address": "aws_api_gateway_method_response.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_method_response",
+          "name": "get",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "GET",
+            "status_code": "200",
+            "response_parameters": {
+              "method.response.header.X-Test": true
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_authorizer.auth",
+          "mode": "managed",
+          "type": "aws_api_gateway_authorizer",
+          "name": "auth",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "name": "auth",
+            "type": "TOKEN",
+            "identity_source": "method.request.header.Auth"
+          }
+        },
+        {
+          "address": "aws_api_gateway_stage.prod",
+          "mode": "managed",
+          "type": "aws_api_gateway_stage",
+          "name": "prod",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "stage_name": "prod",
+            "variables": {
+              "v": "1"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.fn",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "fn",
+          "expressions": {
+            "filename": {
+              "constant_value": "fn.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.auth",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "auth",
+          "expressions": {
+            "filename": {
+              "constant_value": "auth.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_rest_api.api",
+          "mode": "managed",
+          "type": "aws_api_gateway_rest_api",
+          "name": "api",
+          "expressions": {
+            "name": {
+              "constant_value": "api"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_resource.res",
+          "mode": "managed",
+          "type": "aws_api_gateway_resource",
+          "name": "res",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "parent_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.root_resource_id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "path_part": {
+              "constant_value": "hello"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_resource.child",
+          "mode": "managed",
+          "type": "aws_api_gateway_resource",
+          "name": "child",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "parent_id": {
+              "references": [
+                "aws_api_gateway_resource.res.id",
+                "aws_api_gateway_resource.res"
+              ]
+            },
+            "path_part": {
+              "constant_value": "child"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "get",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "resource_id": {
+              "references": [
+                "aws_api_gateway_resource.res.id",
+                "aws_api_gateway_resource.res"
+              ]
+            },
+            "authorizer_id": {
+              "references": [
+                "aws_api_gateway_authorizer.auth.id",
+                "aws_api_gateway_authorizer.auth"
+              ]
+            },
+            "http_method": {
+              "constant_value": "GET"
+            },
+            "authorization": {
+              "constant_value": "CUSTOM"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.root_post",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "root_post",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "resource_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.root_resource_id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "http_method": {
+              "constant_value": "POST"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "get",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "resource_id": {
+              "references": [
+                "aws_api_gateway_resource.res.id",
+                "aws_api_gateway_resource.res"
+              ]
+            },
+            "http_method": {
+              "references": [
+                "aws_api_gateway_method.get.http_method",
+                "aws_api_gateway_method.get"
+              ]
+            },
+            "type": {
+              "constant_value": "AWS_PROXY"
+            },
+            "uri": {
+              "references": [
+                "aws_lambda_function.fn.invoke_arn",
+                "aws_lambda_function.fn"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.root_post",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "root_post",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "resource_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.root_resource_id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "http_method": {
+              "constant_value": "POST"
+            },
+            "type": {
+              "constant_value": "MOCK"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_method_response.get",
+          "mode": "managed",
+          "type": "aws_api_gateway_method_response",
+          "name": "get",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "resource_id": {
+              "references": [
+                "aws_api_gateway_resource.res.id",
+                "aws_api_gateway_resource.res"
+              ]
+            },
+            "http_method": {
+              "constant_value": "GET"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_authorizer.auth",
+          "mode": "managed",
+          "type": "aws_api_gateway_authorizer",
+          "name": "auth",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            },
+            "authorizer_uri": {
+              "references": [
+                "aws_lambda_function.auth.invoke_arn",
+                "aws_lambda_function.auth"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_stage.prod",
+          "mode": "managed",
+          "type": "aws_api_gateway_stage",
+          "name": "prod",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

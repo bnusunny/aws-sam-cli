@@ -1,0 +1,2 @@
+InvalidResourceLinkingException
+An error occurred when attempting to link two resources: The variable nope could not be found in module root module.

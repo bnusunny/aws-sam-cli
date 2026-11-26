@@ -9,6 +9,7 @@ members = [
     "crates/sam-local",
     "crates/sam-deploy",
     "crates/cfn-language-extensions",
+    "crates/sam-hook-terraform",
 ]
 
 [workspace.package]
@@ -26,6 +27,7 @@ lambda-builders = { path = "crates/lambda-builders" }
 sam-local = { path = "crates/sam-local" }
 sam-deploy = { path = "crates/sam-deploy" }
 cfn-language-extensions = { path = "crates/cfn-language-extensions" }
+sam-hook-terraform = { path = "crates/sam-hook-terraform" }
 
 # external (add a crate here first, then reference it with `{ workspace = true }`)
 anyhow = "1"
