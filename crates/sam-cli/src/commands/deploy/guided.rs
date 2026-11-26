@@ -166,13 +166,14 @@ pub async fn run(
     let mut input_capabilities: Option<Vec<String>> = None;
     if !capabilities_confirm {
         let shown = py_list_repr(&default_capabilities);
-        let answer = p.prompt(&bold("Capabilities"), Some(&shown), true)?;
-        // `_space_separated_list_func_type`: the default stays the list.
-        input_capabilities = Some(if answer == shown {
-            default_capabilities.clone()
-        } else {
-            answer.split(' ').map(str::to_owned).collect()
-        });
+        // `_space_separated_list_func_type` on a typed answer; an empty one keeps the list
+        // (even an answer that spells the default's text is split as typed).
+        input_capabilities = Some(
+            match p.prompt_typed(&bold("Capabilities"), Some(&shown), true)? {
+                None => default_capabilities.clone(),
+                Some(answer) => answer.split(' ').map(str::to_owned).collect(),
+            },
+        );
     }
     println!("\t#Preserves the state of previously provisioned resources when an operation fails");
     let disable_rollback = p.confirm(

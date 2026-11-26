@@ -35,6 +35,19 @@ impl Prompter {
         default: Option<&str>,
         show_default: bool,
     ) -> CmdResult<String> {
+        Ok(self
+            .prompt_typed(text, default, show_default)?
+            .unwrap_or_else(|| default.unwrap_or_default().to_owned()))
+    }
+
+    /// [`Self::prompt`] for a typed default: `None` when the answer was empty and the
+    /// default is taken as is (click returns a non-string default without converting it).
+    pub fn prompt_typed(
+        &mut self,
+        text: &str,
+        default: Option<&str>,
+        show_default: bool,
+    ) -> CmdResult<Option<String>> {
         let shown = build_prompt(text, default.filter(|_| show_default));
         loop {
             echo_prompt(&shown, true);
@@ -44,10 +57,10 @@ impl Prompter {
             }
             .ok_or_else(abort)?;
             if !value.is_empty() {
-                return Ok(value);
+                return Ok(Some(value));
             }
-            if let Some(d) = default {
-                return Ok(d.to_owned());
+            if default.is_some() {
+                return Ok(None);
             }
         }
     }
