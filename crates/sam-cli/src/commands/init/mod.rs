@@ -4,11 +4,15 @@
 //!
 //! The non-interactive flow is ported: `--location` (dir, zip, git), `--app-template` from the
 //! pinned `aws-sam-cli-app-templates` clone (Zip and Image), `--extra-context`, `--output json`
-//! and the default samconfig; the interactive flow is in [`interactive`]. The template toggles
-//! and the EventBridge schema template are refused loudly (see `commands::REFUSED_MODES`).
+//! and the default samconfig; the interactive flow is in [`interactive`]; the template toggles
+//! (`--tracing`, `--application-insights`, `--structured-logging`) are in [`modifiers`] over the
+//! ruamel.yaml emulation in [`ruamel`]. The EventBridge schema template, and toggles on a
+//! template outside the emulated YAML subset, are refused loudly (see `commands::REFUSED_MODES`).
 
 mod data;
 mod interactive;
+pub mod modifiers;
+pub mod ruamel;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -107,17 +111,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             return Err(CmdError::Usage(
                 "Missing parameter --dependency-manager".into(),
             ));
-        }
-    }
-    for (flag, key) in [
-        ("--tracing", "tracing"),
-        ("--application-insights", "application_insights"),
-        ("--structured-logging", "structured_logging"),
-    ] {
-        if inv.get(key).as_bool() == Some(true) {
-            return Err(user(format!(
-                "{flag} is not implemented yet in sam-rs: the template modifier rewrites template.yaml with ruamel.yaml round-trip formatting"
-            )));
         }
     }
 
@@ -220,9 +213,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             name: name.as_deref(),
             no_input,
             extra_context: extra,
-            tracing: false,
-            application_insights: false,
-            structured_logging: false,
+            tracing: inv.get("tracing").as_bool() == Some(true),
+            application_insights: inv.get("application_insights").as_bool() == Some(true),
+            structured_logging: inv.get("structured_logging").as_bool() == Some(true),
         })
     })();
 
@@ -645,9 +638,24 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
         }
         Err(e) => return Err(generate_failed(a.name.unwrap_or(""), e)),
     };
-    // _apply_tracing / _enable_application_insights / _enable_structured_logging: the template
-    // modifiers (modifiers.rs, another branch); no-ops here until it is merged.
-    let _ = (a.tracing, a.application_insights, a.structured_logging);
+    // _apply_tracing / _enable_application_insights / _enable_structured_logging
+    for (on, m) in [
+        (a.tracing, modifiers::Modifier::Tracing),
+        (
+            a.application_insights,
+            modifiers::Modifier::ApplicationInsights,
+        ),
+        (a.structured_logging, modifiers::Modifier::StructuredLogging),
+    ] {
+        if on {
+            let path = format!(
+                "{}/{}/template.yaml",
+                a.output_dir,
+                a.name.unwrap_or("None")
+            );
+            modifiers::apply(Path::new(&path), m).map_err(|(kind, msg)| Failure::new(kind, msg))?;
+        }
+    }
     if let Some(n) = a.name {
         create_default_samconfig(a.package_type, &Path::new(a.output_dir).join(n), n)
             .map_err(|e| generate_failed(n, e))?;
