@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Description: 'Test template for CloudFormation Language Extensions integration. Demonstrates
+  Fn::ForEach usage for generating multiple Lambda functions, and conditional DeletionPolicy/UpdateReplacePolicy
+  support.
+
+  '
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    Description: Python runtime version for Lambda functions
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+    - dev
+    - prod
+    Description: Deployment environment
+Conditions:
+  IsProd:
+    Fn::Equals:
+    - Ref: Environment
+    - prod
+Globals:
+  Function:
+    Timeout: 20
+    MemorySize: 512
+    Runtime:
+      Ref: Runtime
+Resources:
+  Fn::ForEach::Functions:
+  - FunctionName
+  - - Alpha
+    - Beta
+  - ${FunctionName}Function:
+      Type: AWS::Serverless::Function
+      DeletionPolicy:
+        Fn::If:
+        - IsProd
+        - Retain
+        - Delete
+      UpdateReplacePolicy:
+        Fn::If:
+        - IsProd
+        - Retain
+        - Delete
+      Properties:
+        Handler: main.handler
+        CodeUri: s3://sam-rs-bucket/prefix/35d74787238197a436c313293bf303e6
+        Environment:
+          Variables:
+            FUNCTION_NAME:
+              Fn::Sub: ${FunctionName}
+  ConfigFunction:
+    Type: AWS::Serverless::Function
+    DeletionPolicy:
+      Fn::If:
+      - IsProd
+      - Retain
+      - Delete
+    UpdateReplacePolicy:
+      Fn::If:
+      - IsProd
+      - Retain
+      - Delete
+    Properties:
+      Handler: main.handler
+      CodeUri: s3://sam-rs-bucket/prefix/35d74787238197a436c313293bf303e6
+      Environment:
+        Variables:
+          CONFIG_JSON:
+            Fn::ToJsonString:
+              setting1: value1
+              setting2: value2
+              nested:
+                key: nestedValue
+  ArrayLengthFunction:
+    Type: AWS::Serverless::Function
+    DeletionPolicy:
+      Fn::If:
+      - IsProd
+      - Retain
+      - Delete
+    UpdateReplacePolicy:
+      Fn::If:
+      - IsProd
+      - Retain
+      - Delete
+    Properties:
+      Handler: main.handler
+      CodeUri: s3://sam-rs-bucket/prefix/5ffce8bcef5c06b70b0d126cf3096a82
+      Environment:
+        Variables:
+          SERVICES_COUNT:
+            Fn::Length:
+            - Users
+            - Orders
+            - Products
+            - Inventory
+          ARRAY_INFO:
+            Fn::ToJsonString:
+              services:
+              - Users
+              - Orders
+              - Products
+              - Inventory
+              count:
+                Fn::Length:
+                - Users
+                - Orders
+                - Products
+                - Inventory
+  Fn::ForEach::Topics:
+  - TopicName
+  - - Success
+    - Failure
+    - Timeout
+    - Unknown
+  - SnsTopic${TopicName}:
+      Type: AWS::SNS::Topic

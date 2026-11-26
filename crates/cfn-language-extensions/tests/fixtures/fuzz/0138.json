@@ -1,0 +1,193 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop179": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop179R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop786": [
+    "X",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop786R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Ref": "SomeResource"
+       }
+      }
+     },
+     "Fn::ForEach::Loop490": [
+      "Item",
+      [
+       10
+      ],
+      {
+       "${Item}Loop490R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            "Prod",
+            14,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           ",",
+           [
+            "it's",
+            0.1,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "F": {
+      "Fn::FindInMap": [
+       {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "a",
+       "b"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta, a, b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

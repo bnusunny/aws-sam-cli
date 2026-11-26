@@ -1,0 +1,110 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop891": [
+    "X",
+    [
+     "b",
+     "d"
+    ],
+    {
+     "${X}Loop891R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": [
+         {
+          "k": -0.0,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "att": {
+           "Fn::GetAtt": [
+            "Res",
+            "Arn"
+           ]
+          }
+         },
+         "é",
+         3
+        ]
+       }
+      }
+     },
+     "${X}Loop891R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "a b"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": [
+      "Prod",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    },
+    "UpdateReplacePolicy": "Delete",
+    "Condition": "C0"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop634": [
+    "Name",
+    [
+     10
+    ],
+    {
+     "${Name}Loop634R0": {
+      "Value": {
+       "Ref": "Name"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": [
+     "b",
+     {
+      "Ref": "AWS::NoValue"
+     },
+     null
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  }
+ }
+}

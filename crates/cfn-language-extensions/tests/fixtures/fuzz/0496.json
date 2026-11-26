@@ -1,0 +1,89 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop169": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop169R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P1": {
+        "Ref": "P0"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+     },
+     "P1": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop6": [
+    "X",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${X}Loop6R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     },
+     "${X}Loop6R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P1": [
+   "a",
+   "Alpha",
+   "Beta"
+  ]
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

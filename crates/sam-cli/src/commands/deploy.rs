@@ -86,6 +86,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .unwrap_or(60),
         express: inv.flag("express"),
         output,
+        language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     };
     let package = sam_deploy::package::Clients {

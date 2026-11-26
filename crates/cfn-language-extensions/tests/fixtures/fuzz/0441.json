@@ -1,0 +1,234 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop769": {
+    "a": 1
+   },
+   "Fn::ForEach::Loop571": [
+    "X",
+    [
+     2,
+     false
+    ],
+    {
+     "${X}Loop571R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": "&{X}"
+      },
+      "DeletionPolicy": {
+       "Ref": "P4"
+      }
+     },
+     "${X}Loop571R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "Orders",
+       "P1": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": "true"
+         }
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop816": [
+      "Svc",
+      [
+       2,
+       10,
+       1
+      ],
+      {
+       "${Svc}Loop816R0${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "&{X}",
+         "P1": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "Fn::ForEach::PropItem": [
+          "Item",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Item}": "${X}-suffix"
+          }
+         ]
+        },
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop956": [
+    "Env",
+    [],
+    {
+     "${Env}Loop956R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "Ünï",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "AWS::Region"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Join": [
+      "",
+      [
+       "it's",
+       "x-y",
+       {
+        "Ref": "AWS::Region"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "a"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     true,
+     51
+    ]
+   },
+   "Fn::ForEach::Loop203": [
+    "Env",
+    [
+     true
+    ],
+    {
+     "${Env}Loop203R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     },
+     "${Env}Loop203R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

@@ -1,0 +1,134 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop795": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop795R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": false,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Name}"
+        }
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         true,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     },
+     "${Name}Loop795R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P2": true
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop247": [
+    "Svc",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Svc}Loop247R0": {
+      "Value": {
+       "Fn::Select": [
+        1,
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     },
+     "${Svc}Loop247R1": {
+      "Value": [
+       "q\"t",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": [
+     0.1,
+     {
+      "Ref": "AWS::NoValue"
+     },
+     null
+    ]
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "c"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "x-y",
+     "it's"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

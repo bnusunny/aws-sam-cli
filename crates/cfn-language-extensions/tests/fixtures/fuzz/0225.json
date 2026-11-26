@@ -1,0 +1,210 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop211": [
+    "X",
+    [
+     3
+    ],
+    {
+     "${X}Loop211R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": 67,
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": "a"
+         }
+        ]
+       },
+       "P2": "&{X}"
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop211R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P2": {
+        "Fn::If": [
+         "C1",
+         "a b",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": "a b"
+        }
+       ]
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop51": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop51R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": "Orders"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "hello"
+     },
+     "P1": false,
+     "P2": {
+      "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P2"
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "Fn::ForEach::Loop941": [
+    "Env",
+    [],
+    {
+     "${Env}Loop941R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "b",
+   "c"
+  ]
+ }
+}

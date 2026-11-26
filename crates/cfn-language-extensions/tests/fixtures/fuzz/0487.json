@@ -1,0 +1,92 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop653": [
+    "Item",
+    [
+     "b",
+     "a"
+    ],
+    {
+     "${Item}Loop653R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "P0"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${Item}Loop653R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": true,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Item}"
+        }
+       },
+       "P1": [
+        "é",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop202": [
+    "Name",
+    [
+     10,
+     3
+    ],
+    {
+     "${Name}Loop202R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "Number",
+    "Default": 5.5
+   }
+  }
+ }
+}

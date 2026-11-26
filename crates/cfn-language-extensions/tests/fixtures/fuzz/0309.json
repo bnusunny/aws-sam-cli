@@ -1,0 +1,116 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop3": [
+    "X",
+    [
+     "a",
+     "b"
+    ],
+    {
+     "Same": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C0",
+       true,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     },
+     "P2": [
+      true,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "a,c"
+   },
+   "P1": {
+    "Type": "List<String>"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "a"
+  ]
+ }
+}

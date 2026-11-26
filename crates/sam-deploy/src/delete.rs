@@ -346,6 +346,7 @@ pub async fn delete(
             code_signer: CodeSigner::default(),
             cwd: "/".into(),
             console: console.clone(),
+            language_extensions: false,
         },
     };
     if !opts.no_prompts

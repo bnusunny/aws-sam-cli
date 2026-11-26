@@ -1,0 +1,208 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop479": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop479R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": 3.25
+         }
+        ]
+       },
+       "P1": "&{Name}",
+       "P2": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop507": [
+    "X",
+    [],
+    {
+     "${X}Loop507R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P1": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       },
+       "P2": "${X}-suffix"
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop278": [
+      "Env",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Env}Loop278R0${X}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": [
+          "a b",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": "true",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "id": "${Env}"
+          }
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       },
+       "${Env}Loop278R1${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": "Ünï",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::AccountId"
+           },
+           "id": "${Env}"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": "b",
+     "P1": {
+      "Fn::Length": [
+       "b",
+       "Prod",
+       "é"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "Loop479": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "1",
+     "é"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

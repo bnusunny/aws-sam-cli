@@ -26,9 +26,7 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 aws-credential-types.workspace = true
-# Not in [workspace.dependencies] yet (the root manifest is the integrator's): aws-config
-# already pulls this crate, so the lockfile entry exists. Hoist on merge.
-aws-sdk-sts = "1"
+aws-sdk-sts.workspace = true
 # sam pipeline bootstrap: the stage stack (CloudFormation), OIDC provider lookup (IAM) and
 # the pipeline user's access key (Secrets Manager). Not in [workspace.dependencies] yet
 # (root manifest is the integrator's); hoist on merge.

@@ -1,0 +1,236 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop716": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop716R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": false,
+       "P1": 3.25
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop197": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Env}Loop197R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M1",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": "Orders"
+         }
+        ]
+       },
+       "P1": 1e+20,
+       "P2": {
+        "Ref": "Env"
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": 2
+        }
+       ]
+      },
+      "Condition": "C0"
+     },
+     "${Env}Loop197R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       1,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::FindInMap": [
+       "M2",
+       "Missing",
+       "Size",
+       {
+        "DefaultValue": false
+       }
+      ]
+     },
+     "P2": {
+      "Fn::Base64": "hello"
+     }
+    },
+    "DeletionPolicy": "Retain",
+    "UpdateReplacePolicy": "Delete",
+    "Condition": "C1"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Select": [
+       0,
+       "notalist"
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop128": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Env}Loop128R0": {
+      "Value": "Users"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Length": {
+      "Ref": "P1"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     1e+20,
+     "Orders"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

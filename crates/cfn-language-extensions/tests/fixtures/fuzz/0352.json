@@ -1,0 +1,266 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop594": [
+    "Item",
+    [
+     1.5
+    ],
+    {
+     "${Item}Loop594R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": false,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "P0"
+         },
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "id": "${Item}"
+        }
+       },
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": "Users",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Item}"
+        }
+       }
+      }
+     },
+     "${Item}Loop594R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         "my_item",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Base64": "hello"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop406": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop406R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": "a b"
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "${Name}Loop406R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C1",
+         "é",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C2",
+       "a",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": 3.25
+    },
+    "DeletionPolicy": {
+     "Ref": "P3"
+    },
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop43": [
+    "Item",
+    {
+     "Ref": "P5"
+    },
+    {
+     "${Item}Loop43R0": {
+      "Value": "${Item}-suffix"
+     },
+     "${Item}Loop43R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "q\"t",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "P4"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": "Prod",
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ],
+      "ref": {
+       "Ref": "AWS::Region"
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P5": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta,b"
+   },
+   "P6": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "Item": {
+    "Type": "String",
+    "Default": "z"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "q\"t",
+     2.0
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "Orders",
+     "it's"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ }
+}

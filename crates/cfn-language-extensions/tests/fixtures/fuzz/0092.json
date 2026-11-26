@@ -1,0 +1,160 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop965": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Name}Loop965R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Length": [
+         10,
+         3
+        ]
+       }
+      },
+      "Condition": "C0"
+     },
+     "${Name}Loop965R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P1": {
+        "Ref": "AWS::Partition"
+       },
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": "x-y"
+         }
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop678": [
+    "Name",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Name}Loop678R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "1",
+       "P1": "${Name}-suffix",
+       "P2": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop476": [
+    "Name",
+    [
+     3
+    ],
+    {
+     "${Name}Loop476R0": {
+      "Value": {
+       "Fn::If": [
+        "C1",
+        33,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": [
+     "Prod",
+     {
+      "Ref": "AWS::NoValue"
+     },
+     null
+    ]
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, c, Beta"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 3
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "Users",
+     76
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod commands;
 pub mod cookiecutter;
+mod log_redact;
 pub mod params;
 pub mod parity;
 pub mod spec;
@@ -189,16 +190,12 @@ fn init_logging(debug: bool) {
     // Upstream logs samcli and aws_lambda_builders at INFO as bare messages on stderr
     // (`Building codeuri: ...`, ` Running PythonPipBuilder:CopySource`); `--debug` adds
     // DEBUG with a timestamp.
-    let level = if debug {
-        "debug"
-    } else {
-        "warn,sam_cli=info,sam_local=info,lambda_builders=info"
-    };
-    let filter = tracing_subscriber::EnvFilter::try_from_env("SAM_LOG")
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(level));
+    // Never print AWS secrets, whatever `--debug` / `SAM_LOG` enable (see `log_redact`).
+    let sam_log = std::env::var("SAM_LOG").ok();
+    let filter = log_redact::filter(debug, sam_log.as_deref());
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(std::io::stderr)
+        .with_writer(log_redact::Redacting(std::io::stderr))
         .with_target(false)
         .with_level(false)
         .with_ansi(false);

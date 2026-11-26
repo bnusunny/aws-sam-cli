@@ -218,6 +218,9 @@ pub struct GoModulesWorkflow {
 
 impl GoModulesWorkflow {
     pub fn new(params: BuildParams) -> Result<Self, LambdaBuilderError> {
+        // `BaseWorkflow.__init__` resolves the build dir for every workflow, warning when
+        // the requested build-in-source value is unsupported (go, dotnet, rust: "False").
+        INFO.select_build_dir(&params, params.build_in_source);
         let handler_v = params.option("artifact_executable_name");
         let handler = handler_v.and_then(Value::as_str).map(str::to_string);
         // For `provided` (exactly; not provided.al2*) the binary must be named `bootstrap`.

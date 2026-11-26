@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Resources": {"T": {"Type": "AWS::SNS::Topic", "Properties": {"J": {"Fn::ToJsonString": [{"Fn::GetAtt": ["A", "Arn"]}, {"Ref": "A"}]}}}, "A": {"Type": "AWS::SNS::Topic"}}}, "expect": "ok"}

@@ -1,0 +1,128 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop405": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop405R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       },
+       "P1": "Prod",
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": 3.25
+         }
+        ]
+       }
+      }
+     },
+     "${Name}Loop405R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": 19,
+       "P1": {
+        "Fn::Sub": "${!Literal}"
+       },
+       "P2": {
+        "Ref": "Name"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop573": [
+    "Name",
+    [
+     "c",
+     "a"
+    ],
+    {
+     "${Name}Loop573R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": false
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": "Ünï"
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop329": [
+    "Svc",
+    [
+     1.5
+    ],
+    {
+     "${Svc}Loop329R0": {
+      "Value": {
+       "Ref": "AWS::Partition"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Length": {
+      "Ref": "P0"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, c"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 3
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,118 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop435": [
+    "Env",
+    [
+     true,
+     false
+    ],
+    {
+     "${Env}Loop435R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P2": "&{Env}"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C0",
+       "it's",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "N": {
+      "Fn::Length": 3
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   },
+   "Fn::ForEach::Loop720": [
+    "Name",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop720R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop720R1": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

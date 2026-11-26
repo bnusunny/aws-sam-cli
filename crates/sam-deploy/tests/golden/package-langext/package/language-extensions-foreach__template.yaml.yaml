@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Description: 'Test template for sam package with Fn::ForEach and static CodeUri. This
+  template generates multiple Lambda functions using Fn::ForEach with a shared static
+  CodeUri, which should result in the same S3 URI for all functions in the packaged
+  template.
+
+  '
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.12
+    Description: Python runtime version for Lambda functions
+Globals:
+  Function:
+    Timeout: 20
+    MemorySize: 512
+    Runtime:
+      Ref: Runtime
+Resources:
+  Fn::ForEach::Functions:
+  - FunctionName
+  - - Alpha
+    - Beta
+  - ${FunctionName}Function:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: main.handler
+        CodeUri: s3://sam-rs-bucket/prefix/e09376c574e88491871b5e4edc3e872f
+        Environment:
+          Variables:
+            FUNCTION_NAME:
+              Fn::Sub: ${FunctionName}
+Outputs:
+  AlphaFunctionArn:
+    Description: ARN of the Alpha function
+    Value:
+      Fn::GetAtt:
+      - AlphaFunction
+      - Arn
+  BetaFunctionArn:
+    Description: ARN of the Beta function
+    Value:
+      Fn::GetAtt:
+      - BetaFunction
+      - Arn

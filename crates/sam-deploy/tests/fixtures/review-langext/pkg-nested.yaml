@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Resources:
+  Fn::ForEach::Env:
+  - Env
+  - [dev, prod]
+  - Fn::ForEach::Svc:
+    - Svc
+    - [alpha, beta]
+    - ${Env}${Svc}Fn:
+        Type: AWS::Serverless::Function
+        Properties:
+          Handler: app.handler
+          Runtime: python3.12
+          CodeUri: src/${Svc}
+          Layers: [!Ref "${Env}Layer"]
+  Fn::ForEach::Layers:
+  - Env
+  - [dev, prod]
+  - ${Env}Layer:
+      Type: AWS::Serverless::LayerVersion
+      Properties:
+        ContentUri: layers/${Env}

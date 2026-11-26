@@ -1,0 +1,140 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop560": [
+    "Name",
+    [],
+    {
+     "${Name}Loop560R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": 91,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "Fn::ForEach::PropItem": [
+        "Item",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Item}": {
+          "Fn::Base64": "é"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop552": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${X}Loop552R0": {
+      "Value": "1"
+     },
+     "${X}Loop552R1": {
+      "Value": {
+       "Fn::Join": [
+        ",",
+        [
+         "q\"t",
+         "it's",
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::FindInMap": [
+      "M0",
+      "Missing",
+      "Other",
+      {
+       "DefaultValue": 1e+20
+      }
+     ]
+    }
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop228": [
+    "Svc",
+    [
+     true,
+     false
+    ],
+    {
+     "${Svc}Loop228R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     },
+     "${Svc}Loop228R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

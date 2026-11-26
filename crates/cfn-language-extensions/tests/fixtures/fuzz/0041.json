@@ -1,0 +1,112 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop685": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop685R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "P1": "Orders"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop279": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop279R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        "it's",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Length": {
+       "Fn::Split": [
+        "-",
+        "a-b-c"
+       ]
+      }
+     },
+     "P1": "x-y",
+     "P2": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    },
+    "Condition": "C0"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "a"
+ }
+}

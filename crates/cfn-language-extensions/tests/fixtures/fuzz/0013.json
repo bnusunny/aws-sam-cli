@@ -1,0 +1,233 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop416": [
+    "Env",
+    [
+     false,
+     2
+    ],
+    {
+     "${Env}Loop416R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "a b",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "P0"
+         },
+         "id": "${Env}"
+        }
+       }
+      }
+     },
+     "${Env}Loop416R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "&{Env}",
+       "P1": [
+        true,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop365": [
+    "Item",
+    [],
+    {
+     "${Item}Loop365R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "b"
+      }
+     },
+     "Fn::ForEach::Loop659": [
+      "X",
+      [
+       "1",
+       "b"
+      ],
+      {
+       "${X}Loop659R0${Item}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": 3.25,
+         "P1": {
+          "Fn::If": [
+           "C0",
+           "é",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P2": {
+          "Fn::ToJsonString": {
+           "k": true,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::AccountId"
+           }
+          }
+         }
+        }
+       },
+       "Fn::ForEach::Loop248": [
+        "XN",
+        [
+         "c",
+         "b"
+        ],
+        {
+         "${XN}Loop248R0${Item}${X}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           },
+           "P1": {
+            "Ref": "XN"
+           }
+          }
+         },
+         "${XN}Loop248R1${Item}${X}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Select": [
+             1,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           },
+           "P1": {
+            "Fn::Sub": "${!Literal}"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": 41
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop57": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Env}Loop57R0": {
+      "Value": -1
+     },
+     "${Env}Loop57R1": {
+      "Value": {
+       "Fn::Length": {
+        "Ref": "AWS::NotificationARNs"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "Size",
+      {
+       "DefaultValue": "it's"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     false,
+     18
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "Beta"
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

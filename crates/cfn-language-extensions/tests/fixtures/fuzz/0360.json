@@ -1,0 +1,88 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop200": [
+    "Env",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Env}Loop200R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     },
+     "Fn::ForEach::PropSvc": [
+      "Svc",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Svc}": [
+        2.0,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     ]
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "a"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop930": [
+    "Svc",
+    [
+     "b"
+    ],
+    {
+     "${Svc}Loop930R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

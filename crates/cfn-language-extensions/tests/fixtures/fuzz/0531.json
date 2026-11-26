@@ -1,0 +1,146 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop446": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Svc}Loop446R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        47,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "${Svc}-suffix",
+       "P2": [
+        37,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "${Svc}Loop446R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": "my_item"
+         }
+        ]
+       },
+       "P2": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop453": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Item}Loop453R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        "a b",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": 39
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Split": [
+       "",
+       "abc"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

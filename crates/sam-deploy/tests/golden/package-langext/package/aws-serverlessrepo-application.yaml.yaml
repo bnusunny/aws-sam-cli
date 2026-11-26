@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Sample ServerlessRepo Application
+Resources:
+  HelloWorldFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: main.handler
+      Runtime: python3.11
+      CodeUri: s3://sam-rs-bucket/prefix/7015fe2d0ef60019ec17fa7762ce748c
+      Timeout: 600
+    Metadata:
+      SamResourceId: HelloWorldFunction
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: my-app
+    Description: hello world
+    Author: user1
+    SpdxLicenseId: Apache-2.0
+    LicenseUrl: s3://sam-rs-bucket/prefix/476699d0df6e0d6d54d49fc7f5f3c00c
+    ReadmeUrl: s3://sam-rs-bucket/prefix/3e624503ee9924d80f1deb553ad36fad
+    Labels:
+    - tests
+    HomePageUrl: https://github.com/user1/my-app-project
+    SemanticVersion: 1.0.1
+    SourceCodeUrl: https://github.com/user1/my-app-project

@@ -1,0 +1,291 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop933": [
+    "Item",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop933R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "é",
+       "P1": 1.5,
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": "&{Item}"
+        }
+       ]
+      }
+     },
+     "${Item}Loop933R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         3.25,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop199": [
+      "ItemN",
+      [
+       false,
+       true
+      ],
+      {
+       "${ItemN}Loop199R0${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": "1",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::Region"
+           }
+          }
+         },
+         "Fn::ForEach::PropName": [
+          "Name",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Name}": {
+            "Fn::If": [
+             "C1",
+             "x-y",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop776": [
+    "Name",
+    [],
+    {
+     "${Name}Loop776R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P1": "b",
+       "P2": {
+        "Fn::Base64": "é"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "Fn::ForEach::Loop76": [
+      "Env",
+      [
+       3,
+       10
+      ],
+      {
+       "${Env}Loop76R0${Name}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": 1e+20,
+         "Fn::ForEach::PropSvc": [
+          "Svc",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Svc}": {
+            "Ref": "AWS::URLSuffix"
+           }
+          }
+         ]
+        }
+       },
+       "${Env}Loop76R1${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "${Name}-suffix",
+         "P1": {
+          "Ref": "AWS::Partition"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": [
+      "Ünï",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": {
+      "Fn::Length": {
+       "Ref": "AWS::NotificationARNs"
+      }
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P6"
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop358": [
+    "Env",
+    {
+     "Ref": "P5"
+    },
+    {
+     "${Env}Loop358R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "a b",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "AWS::Region"
+        },
+        "id": "${Env}"
+       }
+      }
+     },
+     "${Env}Loop358R1": {
+      "Value": {
+       "Fn::Base64": "é"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "SomeResource"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P3": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P5": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b",
+     "a"
+    ]
+   },
+   "P6": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P7": {
+    "Type": "String"
+   },
+   "P8": {
+    "Type": "List<String>",
+    "Default": "b,Beta"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P7": "prod"
+ }
+}

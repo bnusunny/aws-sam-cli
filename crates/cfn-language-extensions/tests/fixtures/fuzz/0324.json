@@ -1,0 +1,71 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop838": [
+    "X",
+    [],
+    {
+     "${X}Loop838R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "P1": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P2": false
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "-",
+       [
+        42,
+        false,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": {
+      "Ref": "AWS::Partition"
+     },
+     "P2": {
+      "Ref": "P3"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha,Beta,c"
+   }
+  }
+ },
+ "parameters": {
+  "P0": "c"
+ }
+}

@@ -1,0 +1,125 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": [
+   "x"
+  ],
+  "Outputs": {
+   "Fn::ForEach::Loop905": [
+    "Item",
+    [
+     1,
+     3
+    ],
+    {
+     "${Item}Loop905R0": {
+      "Value": {
+       "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+      }
+     },
+     "${Item}Loop905R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": true,
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "id": "${Item}"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": false
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b",
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

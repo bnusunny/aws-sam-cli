@@ -1,0 +1,77 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop72": [
+    "Env",
+    {
+     "Ref": "P1"
+    },
+    [
+     "l"
+    ]
+   ],
+   "Fn::ForEach::Loop520": [
+    "Svc",
+    [
+     "a",
+     "c"
+    ],
+    {
+     "${Svc}Loop520R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Svc}-suffix"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "",
+       [
+        "true",
+        "Users",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": [
+      "q\"t",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "c,Beta,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  }
+ }
+}

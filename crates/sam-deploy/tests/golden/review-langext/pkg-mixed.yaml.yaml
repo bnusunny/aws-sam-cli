@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: src/beta
+Resources:
+  Plain:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      CodeUri: s3://sam-rs-bucket/prefix/cc45c90eefa47f44f318bee529e53239
+  Fn::ForEach::Fns:
+  - Name
+  - - alpha
+    - beta
+  - ${Name}Fn:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+        CodeUri:
+          Fn::FindInMap:
+          - SAMCodeUriFns
+          - Ref: Name
+          - CodeUri
+  Fn::ForEach::Out:
+  - Name
+  - - alpha
+  - ${Name}NoCode:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+        CodeUri: s3://sam-rs-bucket/prefix/cc45c90eefa47f44f318bee529e53239
+Mappings:
+  SAMCodeUriFns:
+    alpha:
+      CodeUri: s3://sam-rs-bucket/prefix/ff43863c0adacf1ae223a203ba3a609c
+    beta:
+      CodeUri: s3://sam-rs-bucket/prefix/cc45c90eefa47f44f318bee529e53239

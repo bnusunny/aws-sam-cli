@@ -1,0 +1,122 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop819": [
+    "X",
+    [
+     true,
+     false
+    ],
+    {
+     "${X}Loop819R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::If": [
+         "C0",
+         "my_item",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "Condition": "C1"
+     },
+     "${X}Loop819R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop669": [
+      "Name",
+      [],
+      {
+       "${Name}Loop669R0${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "${X}-suffix",
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         }
+        }
+       },
+       "${Name}Loop669R1${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "${X}-suffix",
+         "P1": {
+          "Fn::Base64": "é"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop763": [
+    "Item",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Item}Loop763R0": {
+      "Fn::Equals": [
+       "${Item}",
+       "a"
+      ]
+     },
+     "${Item}Loop763R1": {
+      "Fn::Equals": [
+       "${Item}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

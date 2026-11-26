@@ -1,0 +1,229 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop923": [
+    "X",
+    [
+     1.5
+    ],
+    {
+     "${X}Loop923R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       }
+      }
+     },
+     "Fn::ForEach::Loop443": [
+      "Name",
+      [
+       "b"
+      ],
+      {
+       "${Name}Loop443R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "${!Literal}"
+         },
+         "P1": 0,
+         "Fn::ForEach::PropEnv": [
+          "Env",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Env}": "Prod"
+          }
+         ]
+        },
+        "Condition": "C0"
+       },
+       "Fn::ForEach::Loop398": [
+        "XN",
+        {
+         "Fn::Split": [
+          ",",
+          "p,q"
+         ]
+        },
+        {
+         "${XN}Loop398R0${X}${Name}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": "${Name}-suffix",
+           "P1": {
+            "Fn::ToJsonString": [
+             {
+              "k": "it's",
+              "n": [
+               1,
+               2.5,
+               null,
+               true
+              ],
+              "att": {
+               "Fn::GetAtt": [
+                "Res",
+                "Arn"
+               ]
+              }
+             },
+             "é",
+             3
+            ]
+           }
+          },
+          "Condition": "C1"
+         },
+         "${XN}Loop398R1${X}${Name}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M0",
+             "Missing",
+             "Other",
+             {
+              "DefaultValue": "a b"
+             }
+            ]
+           },
+           "P1": "${XN}-suffix",
+           "Fn::ForEach::PropSvc": [
+            "Svc",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${Svc}": "${XN}-suffix"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop819": [
+    "Item",
+    [
+     "d"
+    ],
+    {
+     "${Item}Loop819R0": {
+      "Value": {
+       "Fn::If": [
+        "C2",
+        1e+20,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     },
+     "${Item}Loop819R1": {
+      "Value": {
+       "Ref": "AWS::URLSuffix"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": true
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C2": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop528": [
+    "X",
+    [],
+    {
+     "${X}Loop528R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     },
+     "${X}Loop528R1": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "a,c"
+ }
+}

@@ -1,0 +1,267 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop614": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Svc}Loop614R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         "q\"t",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "Condition": "C1"
+     },
+     "${Svc}Loop614R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       },
+       "P1": false,
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": false
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop578": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop578R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": {
+        "Fn::Sub": "${!Literal}"
+       },
+       "P2": "Prod"
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "${Name}Loop578R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "é",
+       "P1": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": true
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P3"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     }
+    },
+    "DeletionPolicy": "Retain",
+    "Condition": "C2"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop350": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M2",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop350R0": {
+      "Value": [
+       "1",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${Name}Loop350R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "Orders",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "id": "${Name}"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Users"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P4": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     2.0,
+     "Prod"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod",
+  "P4": "prod"
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop454": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop454R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Length": []
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     },
+     "${Svc}Loop454R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "a b",
+       "P1": {
+        "Fn::Sub": "${!Literal}"
+       }
+      }
+     },
+     "Fn::ForEach::Loop262": [
+      "Item",
+      {
+       "Fn::Split": [
+        ",",
+        "p,q"
+       ]
+      },
+      {
+       "${Item}Loop262R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       },
+       "${Item}Loop262R1${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "Orders"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C0",
+       true,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": [
+      1.5,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P2": {
+      "Fn::Base64": "é"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

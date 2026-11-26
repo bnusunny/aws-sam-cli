@@ -1,0 +1,203 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop346": [
+    "Name",
+    [],
+    {
+     "${Name}Loop346R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "&{Name}",
+       "P1": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "${Name}Loop346R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "&{Name}",
+       "P1": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       },
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": 3.25,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       }
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop705": [
+      "NameN",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${NameN}Loop705R0${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+         }
+        },
+        "DeletionPolicy": "Retain"
+       },
+       "Fn::ForEach::Loop29": [
+        "Item",
+        [
+         "c"
+        ],
+        {
+         "${Item}Loop29R0${Name}${NameN}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": [
+            "Ünï",
+            {
+             "Ref": "AWS::NoValue"
+            },
+            null
+           ]
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop553": [
+    "Name",
+    [
+     1,
+     2
+    ],
+    {
+     "${Name}Loop553R0": {
+      "Value": {
+       "Fn::ToJsonString": [
+        {
+         "k": 2,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "P4"
+         },
+         "id": "${Name}"
+        },
+        "é",
+        3
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C2",
+      true,
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "c"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P4": {
+    "Type": "String"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "prod"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     92,
+     false
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P5"
+     },
+     "dev"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P4": "prod"
+ }
+}

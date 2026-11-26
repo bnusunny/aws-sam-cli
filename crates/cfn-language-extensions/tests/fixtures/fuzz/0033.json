@@ -1,0 +1,275 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop419": [
+    "Name",
+    [],
+    {
+     "${Name}Loop419R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop113": [
+      "X",
+      [],
+      {
+       "${X}Loop113R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Length": [
+           "a",
+           "d"
+          ]
+         },
+         "P1": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "P2": "${X}-suffix",
+         "Fn::ForEach::PropEnv": [
+          "Env",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Env}": "q\"t"
+          }
+         ]
+        }
+       },
+       "Fn::ForEach::Loop566": [
+        "NameN",
+        [
+         1
+        ],
+        {
+         "${NameN}Loop566R0${Name}${X}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": "Orders"
+          },
+          "UpdateReplacePolicy": "Delete"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop729": [
+    "X",
+    [],
+    {
+     "${X}Loop729R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "${X}Loop729R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "-",
+         [
+          3.25,
+          1.5,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       }
+      }
+     },
+     "Fn::ForEach::Loop82": [
+      "XN",
+      [
+       false
+      ],
+      {
+       "${XN}Loop82R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::Partition"
+         },
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         },
+         "P2": [
+          "é",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        },
+        "Condition": "C0"
+       },
+       "${XN}Loop82R1${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "P1": {
+          "Fn::If": [
+           "C1",
+           "a b",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        },
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C2",
+       false,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": {
+      "Fn::If": [
+       "C3",
+       3.25,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "F": {
+      "Fn::FindInMap": [
+       {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "a",
+       "b"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     false,
+     "1"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "dev"
+    ]
+   },
+   "C3": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "a"
+ }
+}

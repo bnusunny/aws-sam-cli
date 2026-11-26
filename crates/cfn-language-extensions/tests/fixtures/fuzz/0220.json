@@ -1,0 +1,68 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop615": [
+    "X",
+    [
+     false
+    ],
+    {
+     "${X}Loop615R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": 62,
+     "P1": "my_item",
+     "Fn::ForEach::PropEnv": [
+      "Env",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Env}": "a"
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

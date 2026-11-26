@@ -1,0 +1,65 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop500": [
+    "Name",
+    [
+     "c"
+    ],
+    {
+     "${Name}Loop500R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Ref": "Name"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop438": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Env}Loop438R0": {
+      "Value": "&{Env}"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Orders"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

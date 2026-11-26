@@ -1,0 +1,127 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop773": [
+    "Name",
+    [
+     false,
+     2
+    ],
+    "body"
+   ],
+   "Fn::ForEach::Loop307": [
+    "Env",
+    [
+     "a"
+    ],
+    {
+     "${Env}Loop307R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::ToJsonString": {
+           "k": 0.1,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P1"
+           },
+           "id": "${Env}"
+          }
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop978": [
+      "EnvN",
+      [
+       "true",
+       "Prod"
+      ],
+      {
+       "${EnvN}Loop978R0${Env}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "${EnvN}-suffix",
+         "P1": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "my_item",
+     "a b"
+    ]
+   },
+   "Fn::ForEach::Loop804": [
+    "Env",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Env}Loop804R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Alpha",
+   "c",
+   "b"
+  ]
+ }
+}

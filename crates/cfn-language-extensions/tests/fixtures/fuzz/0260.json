@@ -1,0 +1,196 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop916": [
+    "Name",
+    [
+     "b",
+     "d"
+    ],
+    {
+     "${Name}Loop916R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": [
+         {
+          "k": "Ünï",
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "id": "${Name}"
+         },
+         "é",
+         3
+        ]
+       },
+       "P1": "${Name}-suffix",
+       "P2": "${Name}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop864": [
+      "NameN",
+      {
+       "Fn::If": [
+        "C0",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${NameN}Loop864R0${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P0"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop19": [
+    "X",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop19R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        "Orders",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Ref": "X"
+       },
+       "P2": {
+        "Fn::Join": [
+         "-",
+         [
+          false,
+          "a b",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "${X}Loop19R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "P1": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       },
+       "P2": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop484": [
+    "X",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${X}Loop484R0": {
+      "Value": "${X}-suffix"
+     },
+     "${X}Loop484R1": {
+      "Value": [
+       true,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": 22
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P1": "b,c,Beta",
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ },
+ "api": "expand"
+}

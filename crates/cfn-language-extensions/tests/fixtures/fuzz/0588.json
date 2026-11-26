@@ -1,0 +1,90 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop734": [
+    "Svc",
+    [
+     "a",
+     "b"
+    ],
+    {
+     "Same": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Length": {
+       "Ref": "AWS::NotificationARNs"
+      }
+     },
+     "P1": {
+      "Fn::Join": [
+       "",
+       [
+        "q\"t",
+        2.0,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P2": {
+      "Fn::FindInMap": [
+       "M0",
+       "Orders",
+       "Other",
+       {
+        "DefaultValue": "my_item"
+       }
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c",
+     "Alpha"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

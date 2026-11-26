@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Parameters": {"Pol": {"Type": "String", "Default": "Retain", "AllowedValues": ["Retain", "Delete", "Snapshot"]}}, "Conditions": {"C": {"Fn::Equals": [1, 2]}}, "Resources": {"T": {"Type": "AWS::SNS::Topic", "DeletionPolicy": {"Ref": "Pol"}, "Condition": "C"}}}, "expect": "unknown"}

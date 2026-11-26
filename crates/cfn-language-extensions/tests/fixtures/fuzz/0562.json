@@ -1,0 +1,87 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop167": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop167R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "Users"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "x-${Res.Arn}"
+     },
+     "P1": {
+      "Ref": "AWS::URLSuffix"
+     },
+     "P2": 58
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop124": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop124R0": {
+      "Value": {
+       "Fn::Length": {
+        "Fn::Split": [
+         "-",
+         "a-b-c"
+        ]
+       }
+      }
+     },
+     "${X}Loop124R1": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Other",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      1,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "b"
+   }
+  }
+ }
+}
