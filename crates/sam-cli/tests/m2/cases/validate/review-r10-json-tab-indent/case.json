@@ -5,6 +5,5 @@
   "covers": [
     "review:r10"
   ],
-  "note": "tab-indented JSON that Python json accepts (NaN) but serde_json does not; PyYAML rejects the tabs",
-  "gap": "review-r10-w1 F1 (regression from W1): Python json.loads accepts this JSON (NaN), serde_json does not, and W1's PyYAML pre-check now rejects the tab indentation that saphyr accepted before"
+  "note": "tab-indented JSON that Python json accepts (NaN) but serde_json does not; PyYAML rejects the tabs"
 }
