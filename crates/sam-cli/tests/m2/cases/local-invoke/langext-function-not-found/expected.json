@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "CFunction not found. Possible options in your template: ['AFunction']\nError: Function CFunction not found in template\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

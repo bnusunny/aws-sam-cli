@@ -421,7 +421,10 @@ pub fn expand_language_extensions(
     }
     let dynamic = detect_dynamic_artifact_properties(template, parameter_values);
     let pseudo = parameter_values.and_then(build_pseudo_parameters);
-    let expanded = process_template_for_sam_cli(template, parameter_values, pseudo)?;
+    let expanded =
+        process_template_for_sam_cli(template, parameter_values, pseudo).inspect_err(|e| {
+            tracing::error!("Failed to expand CloudFormation Language Extensions: {e}")
+        })?;
     Ok(LanguageExtensionResult {
         expanded_template: expanded,
         original_template: template.clone(),

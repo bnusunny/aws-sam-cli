@@ -1,0 +1,11 @@
+{
+  "args": [
+    "validate"
+  ],
+  "env": {
+    "SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS": "1"
+  },
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

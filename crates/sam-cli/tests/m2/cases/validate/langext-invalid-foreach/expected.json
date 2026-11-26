@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+  "stderr": "Failed to expand CloudFormation Language Extensions: Fn::ForEach::Fns layout is incorrect\nError: Fn::ForEach::Fns layout is incorrect\n"
+}

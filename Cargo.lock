@@ -930,6 +930,7 @@ dependencies = [
  "sam-template",
  "serde_json",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]

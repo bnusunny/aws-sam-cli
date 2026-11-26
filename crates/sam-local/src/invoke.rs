@@ -97,6 +97,9 @@ pub struct LocalInvokeOptions {
     pub rie_dir: Option<PathBuf>,
     /// Warm containers for [`LocalLambdaRunner`] (`local_invoke` always runs cold).
     pub warm_containers: Option<WarmContainers>,
+    /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
+    /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
+    pub language_extensions: bool,
 }
 
 impl Default for LocalInvokeOptions {
@@ -128,6 +131,7 @@ impl Default for LocalInvokeOptions {
             shell_env: None,
             rie_dir: None,
             warm_containers: None,
+            language_extensions: false,
         }
     }
 }
@@ -220,12 +224,13 @@ impl LocalLambdaRunner {
         if let Some(a) = &opts.account_id {
             global.insert("AWS::AccountId".into(), Value::String(a.clone()));
         }
-        let (stacks, _remote) = providers::get_stacks(
+        let (stacks, _remote) = providers::get_stacks_with_language_extensions(
             &opts.template_file,
             &StackOptions {
                 parameter_overrides: opts.parameter_overrides.clone(),
                 global_parameter_overrides: global,
             },
+            opts.language_extensions,
         )?;
         let provider = FunctionProvider::new(stacks)?;
         let env_vars_file = match &opts.env_vars_file {
