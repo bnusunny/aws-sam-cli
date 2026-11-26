@@ -23,8 +23,9 @@ fn main() {
     match mode {
         "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
+        "show-rs" => show_rs(&cases),
         other => {
-            eprintln!("unknown mode {other}: use check or record");
+            eprintln!("unknown mode {other}: use check, record or show-rs");
             std::process::exit(2);
         }
     }
@@ -85,6 +86,21 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
         .filter(|r| !matches!(r.1, Outcome::Skip(_)))
         .any(|r| harness::as_expected(&r.0, &r.1).is_err());
     i32::from(unexpected)
+}
+
+/// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes
+/// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin.
+fn show_rs(cases: &[harness::Case]) {
+    for c in cases.iter().filter(|c| !c.docker()) {
+        match harness::run_case(c, &Side::Rust { bin: bin() }) {
+            Ok(v) => println!(
+                "{}\n{}",
+                c.id,
+                serde_json::to_string_pretty(&v).expect("json")
+            ),
+            Err(e) => println!("ERROR {}: {e}", c.id),
+        }
+    }
 }
 
 /// `record` (netns oracle, `oracle.sh`) records every case except the Docker ones; `record

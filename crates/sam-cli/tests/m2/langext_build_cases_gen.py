@@ -15,6 +15,12 @@ NO_NET = ("Python/requirements.txt is emptied: upstream pins numpy and cryptogra
 
 def case(name, test, template, dirs, args, files, covers, note=None, samconfig=None, divergence=None):
     c = os.path.join(cases, name)
+    # Keep a divergence case's reviewed sam-rs pin (sam_rs_expect, from `m2 show-rs`) on a re-run.
+    try:
+        with open(os.path.join(c, "case.json")) as f:
+            pin = json.load(f).get("sam_rs_expect")
+    except FileNotFoundError:
+        pin = None
     shutil.rmtree(c, ignore_errors=True)
     inp = os.path.join(c, "input")
     os.makedirs(inp)
@@ -33,6 +39,8 @@ def case(name, test, template, dirs, args, files, covers, note=None, samconfig=N
         spec["note"] = note
     if divergence:
         spec["divergence"] = divergence
+    if divergence and pin is not None:
+        spec["sam_rs_expect"] = pin
     with open(os.path.join(c, "case.json"), "w") as f:
         json.dump(spec, f, indent=2)
         f.write("\n")
