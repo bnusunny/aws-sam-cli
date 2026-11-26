@@ -117,6 +117,9 @@ pub struct LocalInvokeOptions {
     /// `--layer-cache-basedir`: where layers referenced by ARN are cached (default
     /// `~/.aws-sam/layers-pkg`).
     pub layer_cache_basedir: Option<PathBuf>,
+    /// `GetLayerVersion` for layers referenced by ARN, from the caller's session; `None`
+    /// fails them with upstream's `Layers require credentials ...`.
+    pub layer_fetcher: Option<crate::layers::LayerFetcher>,
     /// `--durable-execution-name`: only read for `DurableConfig` functions (upstream passes it
     /// to `DurableLambdaContainer` alone), which sam-rs refuses ([`refuse_durable`]).
     pub durable_execution_name: Option<String>,
@@ -158,6 +161,7 @@ impl Default for LocalInvokeOptions {
             shutdown: false,
             mount_symlinks: false,
             layer_cache_basedir: None,
+            layer_fetcher: None,
             durable_execution_name: None,
             no_watch: false,
         }
@@ -587,6 +591,11 @@ impl LocalLambdaRunner {
         let mut env = envs.resolve();
 
         let invoke_image = self.invoke_image_for(f);
+        let layer_cache = self
+            .opts
+            .layer_cache_basedir
+            .clone()
+            .unwrap_or_else(crate::layers::default_cache_dir);
         let image = docker::ensure_image(
             &self.docker,
             &ImageRequest {
@@ -599,6 +608,9 @@ impl LocalLambdaRunner {
                 skip_pull_image: self.opts.skip_pull_image,
                 force_image_build: self.opts.force_image_build,
                 rie_dir: self.opts.rie_dir.as_deref(),
+                layer_cache: &layer_cache,
+                layer_fetcher: self.opts.layer_fetcher.as_ref(),
+                mount_symlinks: self.opts.mount_symlinks,
             },
         )
         .await?;

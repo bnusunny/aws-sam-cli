@@ -68,7 +68,8 @@
     "mode:image",
     "mode:shutdown",
     "mode:mount-symlinks",
-    "mode:hook-terraform"
+    "mode:hook-terraform",
+    "mode:layer-arn"
   ],
   "package": [
     "success",

@@ -3207,6 +3207,7 @@ dependencies = [
  "aws-credential-types",
  "aws-sdk-cloudformation",
  "aws-sdk-iam",
+ "aws-sdk-lambda",
  "aws-sdk-secretsmanager",
  "aws-sdk-sts",
  "base64 0.22.1",
@@ -3303,6 +3304,7 @@ dependencies = [
  "bollard",
  "cfn-language-extensions",
  "futures-util",
+ "hex",
  "http-body-util",
  "hyper 1.13.0",
  "hyper-util",
@@ -3311,6 +3313,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rustls 0.23.46",
+ "rustls-native-certs",
  "rustls-pki-types",
  "sam-common",
  "sam-template",
@@ -3324,6 +3327,7 @@ dependencies = [
  "tokio",
  "tokio-rustls 0.26.6",
  "tracing",
+ "zip",
 ]
 
 [[package]]

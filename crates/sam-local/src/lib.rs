@@ -29,6 +29,7 @@ pub mod http_server;
 pub mod intrinsics;
 pub mod invoke;
 pub mod lambda_service;
+pub mod layers;
 pub mod providers;
 mod pyjson_redump;
 pub mod runtime;

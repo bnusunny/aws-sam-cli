@@ -561,6 +561,10 @@ fn target_op(req: &Request) -> String {
 }
 
 fn handle(req: &Request, state: &Mutex<State>) -> Response {
+    let layers = state.lock().unwrap().ext.get("lambda").cloned();
+    if let Some(r) = lambda::lambda_layers::download(req, layers.as_ref().unwrap_or(&Value::Null)) {
+        return r;
+    }
     if let Some(svc) = signing_service(req).filter(|s| {
         matches!(
             s.as_str(),

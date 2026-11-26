@@ -123,14 +123,62 @@ pub(crate) async fn invoke_options(inv: &Invocation) -> CmdResult<LocalInvokeOpt
         runtime: inv.str("runtime").map(str::to_owned),
         tenant_id: inv.str("tenant_id").map(str::to_owned),
         account_id: caller_account(region.clone(), profile.clone()).await,
-        aws_creds: session_credentials(region, profile).await,
+        aws_creds: session_credentials(region.clone(), profile.clone()).await,
         language_extensions: super::language_extensions_enabled(inv),
         shutdown: inv.flag("shutdown"),
         mount_symlinks: inv.flag("mount_symlinks"),
         layer_cache_basedir: inv.str("layer_cache_basedir").map(PathBuf::from),
         durable_execution_name: inv.str("durable_execution_name").map(str::to_owned),
+        layer_fetcher: Some(layer_fetcher(region, profile)),
         ..Default::default()
     })
+}
+
+/// `LayerDownloader._fetch_layer_uri`: `GetLayerVersion` through the session (honouring
+/// `AWS_ENDPOINT_URL`), with upstream's messages for the errors it names.
+fn layer_fetcher(
+    region: Option<String>,
+    profile: Option<String>,
+) -> sam_local::layers::LayerFetcher {
+    sam_local::layers::LayerFetcher(std::sync::Arc::new(
+        move |layer_arn: String, version: i64| {
+            let (region, profile) = (region.clone(), profile.clone());
+            Box::pin(async move {
+                use aws_sdk_lambda::error::ProvideErrorMetadata;
+                let cfg = sam_deploy::sdk::load_config(region, profile).await;
+                if cfg.credentials_provider().is_none() {
+                    return Err(LocalError::User(
+                        "Layers require credentials to download the layers locally.".into(),
+                    ));
+                }
+                let out = aws_sdk_lambda::Client::new(&cfg)
+                    .get_layer_version()
+                    .layer_name(&layer_arn)
+                    .version_number(version)
+                    .send()
+                    .await;
+                match out {
+                Ok(o) => Ok(o
+                    .content()
+                    .and_then(|c| c.location())
+                    .unwrap_or_default()
+                    .to_owned()),
+                Err(e) => Err(LocalError::User(match e.code() {
+                    Some("AccessDeniedException") => "Credentials provided are missing lambda:Getlayerversion policy that is needed to download the layer or you do not have permission to download the layer".into(),
+                    Some("ResourceNotFoundException") => format!("{layer_arn}:{version} was not found."),
+                    Some(code) => format!(
+                        "An error occurred ({code}) when calling the GetLayerVersion operation: {}",
+                        e.message().unwrap_or_default()
+                    ),
+                    None if matches!(e, aws_sdk_lambda::error::SdkError::DispatchFailure(_)) => {
+                        "Layers require credentials to download the layers locally.".into()
+                    }
+                    None => format!("GetLayerVersion failed: {e}"),
+                })),
+            }
+            })
+        },
+    ))
 }
 
 /// The Terraform hook options of `local invoke` (`hook_name_click_option`,
