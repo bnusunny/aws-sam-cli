@@ -1,0 +1,5 @@
+{
+  "project_name": "proj",
+  "greeting": "hi {{ cookiecutter.project_name }}",
+  "_copy_without_render": ["raw.txt"]
+}

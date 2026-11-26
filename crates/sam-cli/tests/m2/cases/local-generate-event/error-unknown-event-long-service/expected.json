@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam local generate-event alexa-skills-kit [OPTIONS] COMMAND\n                                                 [ARGS]...\nTry 'sam local generate-event alexa-skills-kit -h' for help.\n\nError: No such command 'nope'.\n"
+}

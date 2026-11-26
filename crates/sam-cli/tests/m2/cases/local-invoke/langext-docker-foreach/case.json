@@ -1,0 +1,17 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "BetaFunction",
+    "--language-extensions",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "note": "Invokes the second function Fn::ForEach expands (BetaFunction), with loop-variable Fn::Sub and Fn::Length in its environment. Recorded by oracle_docker.sh. stderr holds container logs with timings and is not compared."
+}

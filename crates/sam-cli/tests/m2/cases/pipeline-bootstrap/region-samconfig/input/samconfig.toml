@@ -1,0 +1,6 @@
+version = 0.1
+[default.pipeline_bootstrap.parameters]
+interactive = false
+stage = "s"
+confirm_changeset = false
+region = "ap-south-1"

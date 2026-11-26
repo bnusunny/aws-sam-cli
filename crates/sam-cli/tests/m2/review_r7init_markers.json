@@ -1,0 +1,62 @@
+{
+  "docs/sub-help": {
+    "help": true
+  },
+  "init/loc-cc-bad-json": {
+    "gap": "known difference: Python json's JSONDecodeError text for a malformed cookiecutter.json (sam-rs prints serde_json's)"
+  },
+  "init/loc-hook-post-gen-sh": {
+    "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
+  },
+  "init/loc-hook-pre-gen": {
+    "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
+  },
+  "init/ni-extra-context-0": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/ni-extra-context-1": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/ni-extra-context-4": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-empty": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-globals-list": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-invalid": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-list-top": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-no-resources": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-scalar-top": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg-tabs": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg1-globals-function-empty--structured-logging": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "init/tg1-no-resources--application-insights": {
+    "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  },
+  "pipeline-bootstrap/debug-create": {
+    "gap": "known difference: --debug log line format (not gated)"
+  },
+  "pipeline-bootstrap/oidc-bad-url": {
+    "gap": "refused mode: --permissions-provider oidc creating a new IAM OIDC identity provider (upstream crashes on this input)"
+  },
+  "pipeline-bootstrap/oidc-http-url": {
+    "gap": "refused mode: --permissions-provider oidc creating a new IAM OIDC identity provider (upstream crashes on this input)"
+  },
+  "pipeline-init/custom-bad-questions": {
+    "gap": "known difference: PyYAML's parse-error text for a malformed questions.json"
+  }
+}

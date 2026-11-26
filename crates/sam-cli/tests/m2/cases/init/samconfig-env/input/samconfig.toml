@@ -1,0 +1,6 @@
+version = 0.1
+[dev.init.parameters]
+runtime = "nodejs22.x"
+dependency_manager = "npm"
+app_template = "hello-world"
+name = "dev-app"

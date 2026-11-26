@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "# head comment\nAWSTemplateFormatVersion: '2010-09-09'  # inline\nTransform: AWS::Serverless-2016-10-31\n# before resources\nResources:\n  # before fn\n  Fn:  # fn comment\n    Type: AWS::Serverless::Function\n    Properties:\n      # props\n      Runtime: python3.12  # rt\n      Handler: app.handler\n      CodeUri: src/\n# trailing comment\n  ApplicationResourceGroup:\n    Type: AWS::ResourceGroups::Group\n    Properties:\n      Name:\n        Fn::Sub: ApplicationInsights-SAM-${AWS::StackName}\n      ResourceQuery:\n        Type: CLOUDFORMATION_STACK_1_0\n  ApplicationInsightsMonitoring:\n    Type: AWS::ApplicationInsights::Application\n    Properties:\n      ResourceGroupName:\n        Ref: ApplicationResourceGroup\n      AutoConfigurationEnabled: 'true'\n"
+  }
+}

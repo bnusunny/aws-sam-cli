@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "alexa-smart-home",
+    "smart-home-control-turn-on-request"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

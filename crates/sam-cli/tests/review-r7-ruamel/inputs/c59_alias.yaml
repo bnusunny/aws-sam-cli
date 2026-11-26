@@ -1,0 +1,4 @@
+Resources:
+  A: &x
+    Type: AWS::SNS::Topic
+  B: *x

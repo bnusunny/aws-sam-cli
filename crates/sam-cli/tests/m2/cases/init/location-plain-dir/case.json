@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "plain",
+    "--no-input",
+    "-n",
+    "copy"
+  ],
+  "tree": [
+    "copy"
+  ],
+  "covers": [
+    "error:plain-dir"
+  ]
+}

@@ -41,5 +41,84 @@
     "mode:no-prompts", "mode:prompt", "mode:deploy-section", "mode:profile-credentials",
     "error:missing-stack", "error:no-name-no-prompts", "error:prompt-eof",
     "error:profile-missing"
+  ],
+  "local generate-event": [
+    "success", "error", "samconfig", "mode:all-events", "mode:flags",
+    "error:unknown-service", "error:unknown-event", "error:unknown-option"
+  ],
+  "local callback fail": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local callback heartbeat": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument"
+  ],
+  "local callback succeed": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:result"
+  ],
+  "local execution get": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution history": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution stop": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local start-api": [
+    "success", "error", "samconfig", "profile", "region", "mode:rest",
+    "mode:proxy-path", "mode:http-api", "mode:cors", "mode:binary",
+    "mode:authorizer", "mode:static-dir", "mode:warm-containers", "mode:ssl",
+    "mode:debug-function", "mode:hook-terraform", "error:no-apis",
+    "error:bad-lambda-output", "error:profile-missing", "error:unknown-option"
+  ],
+  "local start-lambda": [
+    "success", "error", "samconfig", "profile", "region", "mode:request-response",
+    "mode:event", "mode:function-error", "mode:warm-lazy", "mode:warm-eager",
+    "mode:debug-function", "mode:durable-endpoints", "mode:hook-terraform",
+    "error:function-not-found", "error:invocation-type", "error:profile-missing",
+    "error:unknown-option"
+  ],
+  "docs": [
+    "success", "error", "samconfig",
+    "mode:landing", "mode:browser", "mode:sub-command", "mode:nested-sub-command",
+    "mode:no-browser", "mode:browser-%s", "mode:browser-exit-nonzero",
+    "mode:browser-missing", "mode:browser-list",
+    "error:unknown-command", "error:unknown-option"
+  ],
+  "pipeline bootstrap": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:non-interactive", "mode:interactive", "mode:iam-create-user", "mode:user-provided",
+    "mode:all-provided", "mode:image-repository", "mode:confirm-changeset", "mode:update-stack",
+    "mode:pipelineconfig-reuse", "mode:cicd-provider", "mode:oidc-github", "mode:oidc-gitlab",
+    "mode:oidc-bitbucket", "mode:oidc-new-provider",
+    "error:missing-stage", "error:bad-choice", "error:profile-missing", "error:prompt-eof",
+    "error:confirm-declined", "error:no-updates", "error:unmanaged-stack",
+    "error:oidc-missing-parameter", "error:oidc-missing-provider", "error:mutex", "error:sts-failed"
+  ],
+  "pipeline init": [
+    "success", "error", "samconfig",
+    "mode:quick-start", "mode:jenkins", "mode:gitlab", "mode:github-actions", "mode:bitbucket",
+    "mode:codepipeline", "mode:custom-location", "mode:custom-local", "mode:custom-git",
+    "mode:clone-fallback", "mode:existing-files", "mode:no-stages", "mode:bootstrap",
+    "error:clone-failed", "error:prompt-eof"
+  ],
+  "init": [
+    "success", "error", "samconfig",
+    "mode:zip", "mode:app-template", "mode:image", "mode:architecture", "mode:clone", "mode:output-dir",
+    "mode:output-json", "mode:extra-context", "mode:location-dir", "mode:location-zip", "mode:location-git",
+    "mode:location-prompts", "mode:samconfig-values",
+    "mode:interactive", "mode:interactive-runtime", "mode:interactive-image", "mode:interactive-partial",
+    "mode:interactive-location", "mode:interactive-reprompt", "mode:interactive-toggles",
+    "mode:interactive-eventbridge-schema", "mode:tracing", "mode:application-insights", "mode:structured-logging",
+    "error:missing-dependency-manager", "error:missing-params", "error:incompatible",
+    "error:unknown-app-template", "error:bad-extra-context", "error:output-exists", "error:invalid-location",
+    "error:plain-dir", "error:bad-runtime", "error:multiple-image-templates",
+    "error:interactive-eof", "error:interactive-output-json"
   ]
 }

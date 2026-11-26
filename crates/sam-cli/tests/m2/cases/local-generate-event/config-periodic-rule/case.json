@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "config",
+    "periodic-rule"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

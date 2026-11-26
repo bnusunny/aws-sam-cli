@@ -1,0 +1,1 @@
+{"args": ["docs", "list", "endpoints"], "env": {"BROWSER": "<CASE>/absent:<CASE>/browser.sh"}, "covers": ["mode:browser-list"]}

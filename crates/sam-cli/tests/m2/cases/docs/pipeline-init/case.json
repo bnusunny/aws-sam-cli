@@ -1,0 +1,10 @@
+{
+  "args": [
+    "docs",
+    "pipeline",
+    "init"
+  ],
+  "env": {
+    "BROWSER": "<CASE>/browser.sh"
+  }
+}

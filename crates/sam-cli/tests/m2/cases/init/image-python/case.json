@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--package-type",
+    "Image",
+    "--base-image",
+    "amazon/python3.12-base",
+    "-n",
+    "img-app"
+  ],
+  "covers": [
+    "error:multiple-image-templates"
+  ],
+  "app_templates_cache": true
+}

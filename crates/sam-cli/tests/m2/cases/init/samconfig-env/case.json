@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--config-env",
+    "dev"
+  ],
+  "tree": [
+    "dev-app"
+  ],
+  "app_templates_cache": true
+}

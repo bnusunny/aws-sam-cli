@@ -1,0 +1,19 @@
+{
+  "args": [
+    "init",
+    "-r",
+    "python3.12",
+    "--app-template",
+    "eventBridge-schema-app",
+    "-n",
+    "eb",
+    "--no-tracing",
+    "--no-application-insights",
+    "--no-structured-logging"
+  ],
+  "covers": [
+    "mode:interactive-eventbridge-schema"
+  ],
+  "gap": "EventBridge schema template refused (AWS profile/region prompt and EventBridge Schemas API)",
+  "app_templates_cache": true
+}

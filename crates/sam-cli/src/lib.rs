@@ -3,6 +3,7 @@
 
 pub mod cli;
 pub mod commands;
+pub mod cookiecutter;
 mod log_redact;
 pub mod params;
 pub mod parity;
@@ -75,6 +76,10 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
 
 /// Runs the CLI and returns the process exit code.
 pub async fn run(argv: Vec<OsString>) -> i32 {
+    // `sam docs` builds its click command from argv (`DocsSubCommand`), not a fixed tree.
+    if argv.get(1).is_some_and(|a| a == "docs") {
+        return commands::docs::run_argv(&argv);
+    }
     let selected = cli::command_path(&argv);
     let (parsed, root_matches) = match parse(argv) {
         Ok(p) => p,
@@ -146,7 +151,11 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
             return 2;
         }
     };
-    init_logging(root_matches.get_flag("debug") || inv.flag("debug"));
+    // shortcut: generate-event parses its own words, so its `--debug` is found by spelling
+    // (a `--debug` given as another option's value also turns logging on).
+    let event_debug =
+        inv.spec.path == ["local", "generate-event"] && inv.external.iter().any(|w| w == "--debug");
+    init_logging(root_matches.get_flag("debug") || inv.flag("debug") || event_debug);
 
     // The `--profile` callback (`Context._refresh_session`): botocore raises
     // `ProfileNotFound` for an explicit profile that no config or credentials file defines,

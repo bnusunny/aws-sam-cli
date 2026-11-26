@@ -1,0 +1,16 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--host",
+    "0.0.0.0",
+    "--port",
+    "<PORT>"
+  ],
+  "server": {
+    "requests": [],
+    "ready_timeout": 30
+  },
+  "note": "Hand-recorded: sam-rs deviation. Upstream binds any --host (0.0.0.0 would expose the emulated functions, which run with the developer's credentials, to the network); sam-rs refuses non-loopback hosts before starting anything (sam_local::http_server::check_host).",
+  "hand_recorded": "sam-rs deviation by policy (loopback-only listeners): Python sam would start the server; this case pins the refusal and is never re-recorded from Python."
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Command not found. Try using one of the following available commands:\nsam docs config\nsam docs build\nsam docs local\nsam docs local invoke\nsam docs local start-api\nsam docs local start-lambda\nsam docs list\nsam docs list stack-outputs\nsam docs list endpoints\nsam docs list resources\nsam docs deploy\nsam docs remote invoke\nsam docs remote test-event delete\nsam docs remote test-event get\nsam docs remote test-event list\nsam docs remote test-event put\nsam docs package\nsam docs delete\nsam docs sync\nsam docs publish\nsam docs validate\nsam docs init\nsam docs logs\nsam docs traces\n"
+}

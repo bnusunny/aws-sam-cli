@@ -4,7 +4,7 @@
 //! `Aborted!` (exit 1); a `KeyboardInterrupt` at a prompt is click's `Abort` (`Aborted!`,
 //! exit 1, after a newline on stdout for a hidden prompt).
 //!
-//! The first container build or [`super::prompt::Prompter`] starts one watcher thread for
+//! The first container build or prompt in [`super::prompt`] starts one watcher thread for
 //! the rest of the process. Every
 //! live build container and its `--mount-with WRITE` `tmp-<uuid>` dir is registered here
 //! while it exists; on a signal the watcher removes all of them, then exits: SIGINT as

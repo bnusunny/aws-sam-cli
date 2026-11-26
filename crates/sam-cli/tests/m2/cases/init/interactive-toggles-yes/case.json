@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\ny\ny\ny\ny\ntr-app\n",
+  "tree": [
+    "tr-app"
+  ],
+  "files": [
+    "tr-app/template.yaml"
+  ],
+  "covers": [
+    "mode:interactive-toggles"
+  ],
+  "app_templates_cache": true
+}

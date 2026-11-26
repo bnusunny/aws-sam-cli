@@ -1,0 +1,24 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--package-type",
+    "Image",
+    "--base-image",
+    "amazon/python3.12-base",
+    "--app-template",
+    "hello-world-lambda-image",
+    "-n",
+    "img-app"
+  ],
+  "tree": [
+    "img-app"
+  ],
+  "files": [
+    "img-app/samconfig.toml"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "app_templates_cache": true
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "my_dev.stage",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:non-interactive"
+  ]
+}

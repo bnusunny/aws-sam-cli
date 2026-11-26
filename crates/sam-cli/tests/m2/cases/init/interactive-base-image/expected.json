@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - Machine Learning\nTemplate: \nBased on your selections, the only Package type available is Image.\nWe will proceed to selecting the Package type as Image.\n\nBased on your selections, the only dependency manager available is pip.\nWe will proceed copying the template using pip.\n\nWould you like to enable X-Ray tracing on the function(s) in your application?  [y/N]: \nWould you like to enable monitoring using CloudWatch Application Insights?\nFor more info, please view https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-application-insights.html [y/N]: \nWould you like to set Structured Logging in JSON format on your Lambda functions?  [y/N]: \nProject name [sam-app]: \n    -----------------------\n    Generating application:\n    -----------------------\n    Name: bi-app\n    Base Image: amazon/python3.12-base\n    Architectures: x86_64\n    Dependency Manager: pip\n    Output Directory: .\n    Configuration file: bi-app/samconfig.toml\n\n    Next steps can be found in the README file at bi-app/README.md\n    \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd bi-app && sam pipeline init --bootstrap\n[*] Validate SAM template: cd bi-app && sam validate\n[*] Test Function in the Cloud: cd bi-app && sam sync --stack-name {stack-name} --watch\n\n",
+  "stderr": "",
+  "tree": {
+    "bi-app": {
+      ".gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "README.md": "- a995a2dade16b8f1b038be8439f40fa589da268e30e41d7e360a5908767456ef",
+      "__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "events/event.json": "- 9df8c54d4df1f03f0b0a59794a46248ce83a9ec82fcea5e43684c4c23062af7d",
+      "hello_world/Dockerfile": "- 7716efe8e2cf44d2c72b9e7c2138882b34fe6c246ef235185b635a117a37cb42",
+      "hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hello_world/app.py": "- 3fc8f1f207163586264d17764c45c3b6d5bbd87fb17614dfe0a32e577fd8d25e",
+      "hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "samconfig.toml": "- 45b91afd2dd6a942fdd74ad4edf86a19c803294555f3be0e72c3561ef11657c9",
+      "template.yaml": "- a745bbb23811d03bbb372cd0adfac20cddd718610e4614bc088f1298d9cdb10b",
+      "tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/test_handler.py": "- 23dd943b3e678ac4fa64040204fe6d0a087e0334f5b31994dcf03e7367d7ecf4"
+    }
+  }
+}

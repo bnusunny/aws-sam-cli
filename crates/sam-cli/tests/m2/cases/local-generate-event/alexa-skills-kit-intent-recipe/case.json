@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "alexa-skills-kit",
+    "intent-recipe"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

@@ -1,0 +1,5 @@
+Resources:
+  P:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      R: !Join [ "", [ "arn:aws:cloudfront::", ":distribution/", !Ref D ] ]

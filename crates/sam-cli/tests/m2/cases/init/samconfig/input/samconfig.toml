@@ -1,0 +1,6 @@
+version = 0.1
+[default.init.parameters]
+runtime = "python3.12"
+dependency_manager = "pip"
+app_template = "hello-world"
+name = "cfg-app"

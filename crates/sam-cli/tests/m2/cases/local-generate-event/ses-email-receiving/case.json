@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "ses",
+    "email-receiving"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"id\": \"cdc73f9d-aea9-11e3-9d5a-835b769c0d9c\",\n  \"detail-type\": \"Scheduled Event\",\n  \"source\": \"aws.events\",\n  \"account\": \"r7&<>'\\u00e9-account-id\",\n  \"time\": \"<TIME>\",\n  \"region\": \"r7&<>'\\u00e9-region\",\n  \"resources\": [\n    \"arn:r7&<>'\\u00e9-partition:events:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:rule/r7&<>'\\u00e9-rule\"\n  ],\n  \"detail\": {}\n}\n",
+  "stderr": ""
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\nhttps://example.invalid/none.git\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:custom-location",
+    "error:clone-failed"
+  ]
+}

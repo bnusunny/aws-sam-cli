@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"type\": \"TOKEN\",\n  \"authorizationToken\": \"incoming-client-token\",\n  \"methodArn\": \"arn:aws:execute-api:us-east-1:123456789012:example/prod/POST/{proxy+}\"\n}\n",
+  "stderr": ""
+}

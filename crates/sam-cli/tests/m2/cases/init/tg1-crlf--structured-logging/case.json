@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ]
+}

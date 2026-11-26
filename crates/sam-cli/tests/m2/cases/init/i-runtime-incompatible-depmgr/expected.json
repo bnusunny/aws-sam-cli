@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: ",
+  "stderr": "Error: There are no Template options available to be selected.\n"
+}

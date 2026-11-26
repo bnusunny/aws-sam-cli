@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - Data processing\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Scheduled task\n\t6 - Standalone function\n\t7 - Serverless API\nTemplate: ",
+  "stderr": "Aborted!\n"
+}

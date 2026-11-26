@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "put"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

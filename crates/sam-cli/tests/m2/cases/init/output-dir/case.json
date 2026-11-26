@@ -1,0 +1,23 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "app",
+    "-o",
+    "out/dir"
+  ],
+  "tree": [
+    "out"
+  ],
+  "covers": [
+    "mode:output-dir"
+  ],
+  "app_templates_cache": true
+}

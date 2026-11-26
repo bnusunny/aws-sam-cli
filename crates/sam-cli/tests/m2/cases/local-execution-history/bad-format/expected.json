@@ -1,0 +1,6 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local execution history [OPTIONS] DURABLE_EX\n                                   ECUTION_ARN\nTry 'sam local execution history -h' for help.\n\nError: Invalid value for '--format': 'summary' is not one of 'table', 'json'.\n",
+  "durable_requests": []
+}

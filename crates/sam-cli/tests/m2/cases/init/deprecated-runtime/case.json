@@ -1,0 +1,18 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "nodejs14.x",
+    "-d",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x"
+  ],
+  "covers": [
+    "error:deprecated-runtime"
+  ],
+  "app_templates_cache": true
+}

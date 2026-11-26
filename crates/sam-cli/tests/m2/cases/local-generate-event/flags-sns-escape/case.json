@@ -1,0 +1,17 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sns",
+    "notification",
+    "--message",
+    "hi \ud83d\ude00",
+    "--subject",
+    "tab\\there",
+    "--topic",
+    "t"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

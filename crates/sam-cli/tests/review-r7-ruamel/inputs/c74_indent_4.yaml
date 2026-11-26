@@ -1,0 +1,8 @@
+Resources:
+    HelloFn:
+        Type: AWS::Serverless::Function
+        Properties:
+            Runtime: python3.12
+            Events:
+                - a
+                - b

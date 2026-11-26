@@ -1,0 +1,33 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--tracing",
+    "--application-insights",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "tree": [
+    "app"
+  ],
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: ParserError: while parsing a flow sequence: expected ',' or ']', but got \":\" (line 3, column 9)\n",
+    "files": {
+      "app/template.yaml": "Resources:\n  Fn: [unclosed\n    Type: x\n"
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- ab6f845ce5b22b6119b147fc73c4a8deb117a66b790b3fa37a33d7ab11c28de7"
+      }
+    }
+  }
+}

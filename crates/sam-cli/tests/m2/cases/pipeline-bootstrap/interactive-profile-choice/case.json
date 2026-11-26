@@ -1,0 +1,16 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive"
+  ],
+  "stdin": "dev\n2\n\n1\n\n\n\n\nn\n\ny\n",
+  "aws_config": "aws-config",
+  "aws_access_keys": true
+}

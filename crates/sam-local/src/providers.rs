@@ -125,6 +125,9 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
+    /// `DurableConfig` (a durable function). sam-rs refuses to invoke these
+    /// ([`crate::invoke::refuse_durable`]): upstream runs them through the durable emulator.
+    pub durable_config: Option<Value>,
     /// `CodeSigningConfigArn` (`codesign_config_arn`; `sam deploy --guided` asks for
     /// signing profiles of functions that have one).
     pub codesign_config_arn: Option<Value>,
@@ -469,11 +472,19 @@ pub struct FunctionProvider {
 
 impl FunctionProvider {
     pub fn new(stacks: Vec<Stack>) -> Result<Self, LocalError> {
+        Self::with_raw_codeuri(stacks, false)
+    }
+
+    /// `SamFunctionProvider(stacks, use_raw_codeuri)`: with `use_raw_codeuri` (upstream sets it
+    /// when `sam build --base-dir` is given) `CodeUri`, layer `ContentUri` and
+    /// `Metadata.DockerContext` stay as written, so the caller resolves them against its base
+    /// dir instead of the template's directory.
+    pub fn with_raw_codeuri(stacks: Vec<Stack>, use_raw_codeuri: bool) -> Result<Self, LocalError> {
         let mut functions: Vec<Function> = Vec::new();
         for stack in &stacks {
             let resources = stack.resources();
             for (name, res) in &resources {
-                if let Some(f) = extract_function(stack, &resources, name, res)? {
+                if let Some(f) = extract_function(stack, &resources, name, res, use_raw_codeuri)? {
                     if let Some(i) = functions
                         .iter()
                         .position(|g| g.full_path() == f.full_path())
@@ -519,6 +530,7 @@ fn extract_function(
     resources: &Map<String, Value>,
     name: &str,
     res: &Value,
+    use_raw_codeuri: bool,
 ) -> Result<Option<Function>, LocalError> {
     let ty = res.get("Type").and_then(Value::as_str).unwrap_or("");
     if ty != AWS_SERVERLESS_FUNCTION && ty != AWS_LAMBDA_FUNCTION {
@@ -588,7 +600,7 @@ fn extract_function(
     }
 
     let mut metadata = metadata;
-    if let Some(Value::Object(m)) = metadata.as_mut() {
+    if let Some(Value::Object(m)) = metadata.as_mut().filter(|_| !use_raw_codeuri) {
         if let Some(Value::String(dc)) = m.get("DockerContext").cloned() {
             m.insert(
                 "DockerContext".into(),
@@ -596,7 +608,7 @@ fn extract_function(
             );
         }
     }
-    if let Some(c) = codeuri.as_mut() {
+    if let Some(c) = codeuri.as_mut().filter(|_| !use_raw_codeuri) {
         *c = normalize_resource_path(&stack.location, c);
     }
     if let Some(i) = imageuri.as_ref() {
@@ -611,7 +623,7 @@ fn extract_function(
             "Could not find handler for function: {name}"
         )));
     }
-    let layers = parse_layers(stack, resources, props.get("Layers"))?;
+    let layers = parse_layers(stack, resources, props.get("Layers"), use_raw_codeuri)?;
     let architectures = match props.get("Architectures") {
         Some(Value::Array(a)) => Some(
             a.iter()
@@ -642,6 +654,7 @@ fn extract_function(
         logging_config: props.get("LoggingConfig").cloned(),
         capacity_provider_config: props.get("CapacityProviderConfig").cloned(),
         tenancy_config: props.get("TenancyConfig").cloned(),
+        durable_config: props.get("DurableConfig").cloned(),
         codesign_config_arn: props
             .get("CodeSigningConfigArn")
             .filter(|v| !v.is_null())
@@ -654,6 +667,7 @@ fn parse_layers(
     stack: &Stack,
     resources: &Map<String, Value>,
     layers: Option<&Value>,
+    use_raw_codeuri: bool,
 ) -> Result<Vec<LayerVersion>, LocalError> {
     let Some(Value::Array(list)) = layers else {
         return Ok(Vec::new());
@@ -700,7 +714,10 @@ fn parse_layers(
                     tracing::warn!("The resource {ty} '{id}' has specified S3 location for {key}. It will not be built and SAM CLI does not support invoking it locally.");
                     continue;
                 }
-                let codeuri = normalize_resource_path(&stack.location, &extract_codeuri(&lp, key));
+                let mut codeuri = extract_codeuri(&lp, key);
+                if !use_raw_codeuri {
+                    codeuri = normalize_resource_path(&stack.location, &codeuri);
+                }
                 out.push(LayerVersion {
                     arn: id,
                     codeuri: Some(codeuri),
@@ -912,5 +929,37 @@ Resources:
         let (stacks, _) = get_stacks(&t, &StackOptions::default()).unwrap();
         let e = FunctionProvider::new(stacks).unwrap_err();
         assert_eq!(e.to_string(), "Could not find handler for function: F");
+    }
+
+    #[test]
+    fn raw_codeuri_keeps_codeuri_contenturi_and_docker_context_as_written() {
+        let d = tempfile::tempdir().unwrap();
+        let t = write(
+            d.path(),
+            "tmpl/t.yaml",
+            r#"
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties: {CodeUri: Alpha/, Handler: m.h, Runtime: python3.12, Layers: [!Ref L]}
+    Metadata: {DockerContext: ctx}
+  L:
+    Type: AWS::Serverless::LayerVersion
+    Properties: {ContentUri: lib/}
+"#,
+        );
+        let tmpl_dir = d.path().join("tmpl");
+        let get = |raw| {
+            let (stacks, _) = get_stacks(&t, &StackOptions::default()).unwrap();
+            let p = FunctionProvider::with_raw_codeuri(stacks, raw).unwrap();
+            let f = p.get("F").unwrap().clone();
+            let dc = f.metadata.as_ref().unwrap()["DockerContext"].clone();
+            (f.codeuri.unwrap(), f.layers[0].codeuri.clone().unwrap(), dc)
+        };
+        assert_eq!(get(true), ("Alpha/".into(), "lib/".into(), json!("ctx")));
+        let (code, layer, dc) = get(false);
+        assert!(Path::new(&code).starts_with(&tmpl_dir), "{code}");
+        assert!(Path::new(&layer).starts_with(&tmpl_dir), "{layer}");
+        assert!(Path::new(dc.as_str().unwrap()).starts_with(&tmpl_dir));
     }
 }

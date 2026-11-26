@@ -1,0 +1,22 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "kinesis",
+  "streams-as-source",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--partition-key",
+  "r7&<>'é-partition-key",
+  "--data",
+  "r7&<>'é-data",
+  "--sequence",
+  "r7&<>'é-sequence"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

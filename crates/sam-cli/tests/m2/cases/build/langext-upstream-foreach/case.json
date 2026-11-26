@@ -1,0 +1,28 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "Runtime=python3.12",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/AlphaFunction/__init__.py",
+    ".aws-sam/build/AlphaFunction/main.py",
+    ".aws-sam/build/BetaFunction/__init__.py",
+    ".aws-sam/build/BetaFunction/main.py",
+    ".aws-sam/build/ConfigFunction/__init__.py",
+    ".aws-sam/build/ConfigFunction/main.py",
+    ".aws-sam/build/ArrayLengthFunction/__init__.py",
+    ".aws-sam/build/ArrayLengthFunction/main.py",
+    ".aws-sam/build/ArrayLengthFunction/requirements.txt"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "upstream": "tests/integration/buildcmd/test_build_cmd_language_extensions.py::test_build_with_foreach_template",
+  "note": "Python/requirements.txt is emptied: upstream pins numpy and cryptography, which need network (the oracle runs under unshare -rn); the template write-back is unchanged."
+}

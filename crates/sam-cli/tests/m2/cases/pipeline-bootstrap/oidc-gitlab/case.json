@@ -1,0 +1,34 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "gitlab",
+    "--oidc-provider-url",
+    "https://gitlab.com",
+    "--oidc-client-id",
+    "https://gitlab.com",
+    "--gitlab-group",
+    "grp",
+    "--gitlab-project",
+    "proj",
+    "--deployment-branch",
+    "release"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:oidc-gitlab"
+  ],
+  "oidc_providers": [
+    "arn:aws:iam::123456789012:oidc-provider/gitlab.com"
+  ]
+}

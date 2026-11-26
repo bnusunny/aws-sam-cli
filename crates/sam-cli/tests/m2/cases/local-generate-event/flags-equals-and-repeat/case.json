@@ -1,0 +1,15 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "delete",
+    "--bucket=one",
+    "--bucket",
+    "two",
+    "--key=k"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

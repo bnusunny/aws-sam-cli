@@ -1,0 +1,19 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "1\n1\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "covers": [
+    "mode:clone-fallback",
+    "mode:jenkins"
+  ],
+  "env": {
+    "__SAM_CLI_APP_DIR": "<CASE>/samdir",
+    "GIT_CONFIG_VALUE_1": "https://m2.invalid/no-rewrite"
+  },
+  "note": "no tree: Python also writes samdir/metadata.json (telemetry installation id)",
+  "files": [
+    "Jenkinsfile"
+  ]
+}

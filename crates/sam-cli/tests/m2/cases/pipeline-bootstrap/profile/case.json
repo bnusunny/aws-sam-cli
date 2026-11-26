@@ -1,0 +1,19 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--profile",
+    "m2",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [],
+  "aws_config": "aws-config",
+  "aws_access_keys": true
+}

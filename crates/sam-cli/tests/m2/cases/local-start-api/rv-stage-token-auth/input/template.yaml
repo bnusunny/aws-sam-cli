@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+Resources:
+  MyApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Dev
+      Variables:
+        color: blue
+        size: "3"
+      Auth:
+        DefaultAuthorizer: TokAuth
+        Authorizers:
+          TokAuth:
+            FunctionArn: !GetAtt AuthFunction.Arn
+            Identity:
+              Header: Authorization
+              ValidationExpression: "^(allow|deny)$"
+  EchoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.echo
+      Events:
+        Echo:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MyApi
+            Path: /echo/{id}
+            Method: get
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.token_auth

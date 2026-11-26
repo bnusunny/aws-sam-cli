@@ -1,0 +1,21 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "beta",
+    "--pipeline-user",
+    "arn:aws:iam::123456789012:user/my-user",
+    "--bucket",
+    "arn:aws:s3:::my-artifacts",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:user-provided"
+  ]
+}

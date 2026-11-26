@@ -34,11 +34,19 @@ if args[:1] == ["--aws-config"]:
     args = args[2:]
 if args[:1] == ["--"]:
     args = args[1:]
+# As the real `sam` entry point sees it (`sam docs` reads its sub-commands from sys.argv[2:]).
+sys.argv = ["sam"] + args
 
 import samcli  # noqa: E402
 
 assert samcli.__version__ == "1.174.1", f"samcli {samcli.__version__} from {samcli.__file__}"
 
 from samcli.cli.main import cli  # noqa: E402
+import samcli.lib.utils.version_checker as _version_checker  # noqa: E402
+
+# Upstream's check_newer_version runs after each command and GETs pypi.org (the per-case
+# HOME has no ~/.aws-sam/metadata.json, so the check is always due). Turn it off so the
+# oracle makes no non-loopback request, also outside the netns (oracle_docker.sh).
+_version_checker._inform_newer_version = lambda *a, **k: None
 
 cli(args=args, prog_name="sam")

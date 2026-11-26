@@ -1,0 +1,24 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    "x": {
+      ".gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "README.md": "- 479262a4c53f07217802b60002494758784bbe8ab55b1d7ea8cde5a7096d1c06",
+      "__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "events/event.json": "- d8d8de8db39d176d1bd68ab3f9210e5bb082c17a4b688636c99363a7ff240a14",
+      "hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hello_world/app.py": "- a7aba51a902d207057807d58930f38d52e8ed5349c68a1245f75c72f4ff57808",
+      "hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "samconfig.toml": "- e94895089f55cc3ad88271c5953b93709944b380e6ecfcd78e2f22158bd461a7",
+      "template.yaml": "- 6fa1e0fa534d673b1002630b57c0a7b6812d0feb373eb073c2dfdc893050726b",
+      "tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/test_api_gateway.py": "- 09608304878f62b2830478c833e0eb5ff423d997d11e8aa3a918539a63776c6b",
+      "tests/requirements.txt": "- ba12e780efa37e39494977eecfbca2d9dcfb9f54fac34fd97bdac58314c9b69d",
+      "tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/test_handler.py": "- 7cd405da7d2fbd6ed9aed6ce27b59374ee2630dc98d591d3deabccba8756fc93"
+    }
+  }
+}

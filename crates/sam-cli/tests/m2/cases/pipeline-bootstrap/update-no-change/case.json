@@ -1,0 +1,37 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:update-stack",
+    "error:no-updates"
+  ],
+  "managed_stacks": {
+    "aws-sam-cli-managed-dev-pipeline-resources": {
+      "template": "stage_resources.yaml",
+      "parameters": {
+        "PipelineUserArn": "",
+        "PipelineExecutionRoleArn": "",
+        "CloudFormationExecutionRoleArn": "",
+        "ArtifactsBucketArn": "",
+        "CreateImageRepository": "false",
+        "ImageRepositoryArn": "",
+        "IdentityProviderThumbprint": "",
+        "OidcClientId": "",
+        "OidcProviderUrl": "",
+        "UseOidcProvider": "false",
+        "SubjectClaim": "",
+        "CreateNewOidcProvider": "false"
+      }
+    }
+  }
+}

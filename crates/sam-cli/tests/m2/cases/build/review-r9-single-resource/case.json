@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "BetaFn",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/BetaFn/main.py"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "note": "review r9/langext-build: extra case beyond upstream testdata"
+}

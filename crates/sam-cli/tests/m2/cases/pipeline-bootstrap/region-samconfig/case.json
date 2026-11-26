@@ -1,0 +1,10 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ]
+}

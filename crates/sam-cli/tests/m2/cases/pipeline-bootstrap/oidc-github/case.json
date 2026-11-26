@@ -1,0 +1,34 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "github-actions",
+    "--oidc-provider-url",
+    "https://token.actions.githubusercontent.com",
+    "--oidc-client-id",
+    "sts.amazonaws.com",
+    "--github-org",
+    "my-org",
+    "--github-repo",
+    "my-repo",
+    "--deployment-branch",
+    "main"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:oidc-github"
+  ],
+  "oidc_providers": [
+    "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+  ]
+}

@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 
 use bollard::models::{ContainerCreateBody, HostConfig, PortBinding};
 use bollard::query_parameters::{
-    AttachContainerOptions, BuildImageOptions, CreateContainerOptions, RemoveContainerOptions,
-    StopContainerOptions,
+    AttachContainerOptions, BuildImageOptions, RemoveContainerOptions, StopContainerOptions,
 };
 use bollard::Docker;
 use futures_util::StreamExt;
@@ -23,6 +22,21 @@ use sha2::{Digest, Sha256};
 use crate::providers::LayerVersion;
 use crate::runtime;
 use crate::LocalError;
+
+/// Refuse `--docker-network` values that leave the loopback-only publishing: `host` (the
+/// emulator on every host interface) and `container:<id>` (another container's network
+/// namespace and its published ports, review L4).
+pub fn check_network(network: Option<&str>) -> Result<(), LocalError> {
+    match network {
+        Some("host") => Err(LocalError::User(
+            "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface".into(),
+        )),
+        Some(n) if n.starts_with("container:") => Err(LocalError::User(format!(
+            "--docker-network {n} is not supported by sam-rs: joining another container's network namespace can expose the emulator through that container's published ports"
+        ))),
+        _ => Ok(()),
+    }
+}
 
 /// Container port RIE listens on.
 pub const RAPID_PORT_CONTAINER: u16 = 8080;
@@ -321,6 +335,9 @@ pub struct LambdaContainer {
     /// `container_host` resolved with [`container_addr`]; every connection goes here.
     pub addr: SocketAddr,
     logs: Option<tokio::task::JoinHandle<()>>,
+    /// Signalled when the log stream shows a `REPORT RequestId:` line (upstream's
+    /// `wait_for_result` waits for it before returning).
+    report: Arc<tokio::sync::Notify>,
 }
 
 /// A free TCP port on the loopback interface.
@@ -336,11 +353,7 @@ impl LambdaContainer {
     /// `Container.create` (+ network connect).
     pub async fn create(docker: &Docker, spec: &ContainerSpec) -> Result<Self, LocalError> {
         check_loopback(&spec.container_host_interface)?;
-        if spec.network.as_deref() == Some("host") {
-            return Err(LocalError::User(
-                "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface".into(),
-            ));
-        }
+        check_network(spec.network.as_deref())?;
         let host_port = free_port(&spec.container_host_interface)?;
         let host = spec.container_host.as_str();
         let addr = tokio::net::lookup_host((host, host_port))
@@ -400,19 +413,11 @@ impl LambdaContainer {
             host_config: Some(host_config),
             ..Default::default()
         };
-        let created = docker
-            .create_container(None::<CreateContainerOptions>, body)
-            .await
-            .map_err(|e| {
-                LocalError::Docker(format!(
-                    "Container creation failed: {e}, check template for potential issue"
-                ))
-            })?;
-        let id = created.id;
+        // Registered under its name before the create request goes out, and created on a
+        // task of its own: dropping this future (Ctrl-C, SIGTERM) cannot lose the container,
+        // and [`cleanup_all`] waits for the task before removing it.
+        let id = registry::create(docker, body).await?;
         tracing::info!("SAM_CONTAINER_ID: {id}");
-        // shortcut: an interrupt during this await drops the future before the caller tracks
-        // the id, so the container can leak; only with --docker-network. Upgrade by passing
-        // the caller's tracking list in if that matters.
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
                 container: Some(id.clone()),
@@ -431,6 +436,7 @@ impl LambdaContainer {
             container_host: spec.container_host.clone(),
             addr,
             logs: None,
+            report: Arc::new(tokio::sync::Notify::new()),
         })
     }
 
@@ -458,12 +464,22 @@ impl LambdaContainer {
             .await
             .map_err(|e| LocalError::Docker(e.to_string()))?;
         let mut out = attach.output;
+        let report = self.report.clone();
         self.logs = Some(tokio::spawn(async move {
             while let Some(Ok(chunk)) = out.next().await {
-                let bytes = chunk.into_bytes();
+                // `_handle_data_writing`: RIE stack traces use `\r` between lines; upstream
+                // prints them as line breaks.
+                let bytes: Vec<u8> = chunk
+                    .into_bytes()
+                    .iter()
+                    .map(|&b| if b == b'\r' { b'\n' } else { b })
+                    .collect();
                 if let Ok(mut w) = sink.lock() {
                     let _ = w.write_all(&bytes);
                     let _ = w.flush();
+                }
+                if bytes.windows(17).any(|w| w == b"REPORT RequestId:") {
+                    report.notify_one();
                 }
             }
         }));
@@ -556,6 +572,12 @@ impl LambdaContainer {
         remove(docker, &self.id).await
     }
 
+    /// Wait (at most `limit`) until the invoke's `REPORT` log line has been written, so the
+    /// logs of a warm container's invoke come out before what follows it.
+    pub async fn wait_for_report(&self, limit: Duration) {
+        let _ = tokio::time::timeout(limit, self.report.notified()).await;
+    }
+
     /// `ContainerAnalyzer.inspect().out_of_memory`.
     pub async fn oom_killed(&self, docker: &Docker) -> bool {
         docker
@@ -572,6 +594,14 @@ impl LambdaContainer {
 }
 
 pub async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
+    let r = remove_unregistered(docker, id).await;
+    if r.is_ok() {
+        registry::forget(id);
+    }
+    r
+}
+
+async fn remove_unregistered(docker: &Docker, id: &str) -> Result<(), LocalError> {
     match docker
         .remove_container(
             id,
@@ -603,6 +633,14 @@ pub async fn image_config(docker: &Docker, image: &str) -> Option<bollard::model
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_and_container_networks_are_refused() {
+        assert!(check_network(None).is_ok());
+        assert!(check_network(Some("my-net")).is_ok());
+        assert!(check_network(Some("host")).is_err());
+        assert!(check_network(Some("container:abc123")).is_err());
+    }
 
     #[test]
     fn dockerfile_matches_upstream() {
@@ -654,5 +692,148 @@ mod tests {
         std::fs::write(d.path().join("aws-lambda-rie-x86_64"), b"not rie").unwrap();
         let e = find_rie(Some(d.path()), "x86_64").unwrap_err();
         assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
+    }
+}
+
+/// Remove every Lambda container this process created and has not removed yet, all at once
+/// (`force`, no graceful stop). Creates still in flight are waited for first (at most 120 s),
+/// so a container whose create raced a signal is removed too. Call on every exit path: signal,
+/// error and normal exit (see [`shutdown_all`]). No Docker connection is made when nothing
+/// is registered.
+pub async fn cleanup_all() {
+    if registry::is_empty() {
+        return;
+    }
+    let Ok(docker) = connect() else { return };
+    registry::wait_for_creates(Duration::from_secs(120)).await;
+    let names = registry::names();
+    let removals = names.iter().map(|n| remove(&docker, n));
+    for (n, r) in names
+        .iter()
+        .zip(futures_util::future::join_all(removals).await)
+    {
+        if let Err(e) = r {
+            tracing::warn!("Could not remove container {n}: {e}");
+        }
+    }
+}
+
+/// [`cleanup_all`] for a process that is exiting: afterwards no new container is created, so
+/// an invoke still running cannot start one behind the cleanup.
+pub async fn shutdown_all() {
+    registry::close();
+    cleanup_all().await;
+}
+
+/// Every container [`LambdaContainer::create`] makes: its name (chosen before the create
+/// request, so an interrupted create can still be found) and, once known, its id.
+pub mod registry {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::{LazyLock, Mutex};
+    use std::time::Duration;
+
+    use bollard::models::ContainerCreateBody;
+    use bollard::query_parameters::CreateContainerOptions;
+    use bollard::Docker;
+
+    use crate::LocalError;
+
+    /// name -> id (`None` while the create request is in flight).
+    static LIVE: LazyLock<Mutex<HashMap<String, Option<String>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    /// Set by [`super::cleanup_all`]: the process is exiting, no new container may start.
+    static CLOSED: AtomicBool = AtomicBool::new(false);
+
+    pub fn close() {
+        CLOSED.store(true, Ordering::SeqCst);
+    }
+
+    fn live() -> std::sync::MutexGuard<'static, HashMap<String, Option<String>>> {
+        LIVE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A name unique to this process and call: `sam-rs-<pid>-<seq>-<nanos>`.
+    pub fn next_name() -> String {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        format!(
+            "sam-rs-{}-{}-{nanos:08x}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    /// Create the container on its own task, registered before the request goes out.
+    pub async fn create(docker: &Docker, body: ContainerCreateBody) -> Result<String, LocalError> {
+        let name = next_name();
+        {
+            let mut m = live();
+            if CLOSED.load(Ordering::SeqCst) {
+                return Err(LocalError::Docker(
+                    "Container creation skipped: sam is shutting down".into(),
+                ));
+            }
+            m.insert(name.clone(), None);
+        }
+        let d = docker.clone();
+        let n = name.clone();
+        let task = tokio::spawn(async move {
+            let opts = CreateContainerOptions {
+                name: Some(n.clone()),
+                ..Default::default()
+            };
+            let r = d.create_container(Some(opts), body).await;
+            let mut m = live();
+            match &r {
+                Ok(c) => {
+                    if let Some(slot) = m.get_mut(&n) {
+                        *slot = Some(c.id.clone());
+                    }
+                }
+                // Not created: nothing to remove.
+                Err(_) => {
+                    m.remove(&n);
+                }
+            }
+            r
+        });
+        match task.await {
+            Ok(Ok(c)) => Ok(c.id),
+            Ok(Err(e)) => Err(LocalError::Docker(format!(
+                "Container creation failed: {e}, check template for potential issue"
+            ))),
+            Err(e) => {
+                live().remove(&name);
+                Err(LocalError::Docker(format!(
+                    "Container creation failed: {e}"
+                )))
+            }
+        }
+    }
+
+    /// Drop a removed container (by id or name).
+    pub fn forget(id_or_name: &str) {
+        live().retain(|n, id| n != id_or_name && id.as_deref() != Some(id_or_name));
+    }
+
+    pub fn is_empty() -> bool {
+        live().is_empty()
+    }
+
+    /// Names of every registered container.
+    pub fn names() -> Vec<String> {
+        live().keys().cloned().collect()
+    }
+
+    /// Wait until no create request is in flight (or `limit` passes).
+    pub async fn wait_for_creates(limit: Duration) {
+        let start = std::time::Instant::now();
+        while live().values().any(Option::is_none) && start.elapsed() < limit {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 }

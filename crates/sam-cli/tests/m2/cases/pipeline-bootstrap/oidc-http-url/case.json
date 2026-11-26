@@ -1,0 +1,29 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "github-actions",
+    "--oidc-provider-url",
+    "http://127.0.0.1:9/x",
+    "--oidc-client-id",
+    "c",
+    "--github-org",
+    "o",
+    "--github-repo",
+    "r",
+    "--deployment-branch",
+    "main",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "gap": "refused mode: --permissions-provider oidc creating a new IAM OIDC identity provider (upstream crashes on this input)"
+}

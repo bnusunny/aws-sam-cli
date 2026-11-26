@@ -1,0 +1,13 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\n9\n1\n2\nN\nN\nN\njava-app\n",
+  "tree": [
+    "java-app"
+  ],
+  "covers": [
+    "mode:interactive-runtime"
+  ],
+  "app_templates_cache": true
+}

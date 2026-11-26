@@ -23,8 +23,9 @@ fn main() {
     match mode {
         "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
+        "show-rs" => show_rs(&cases),
         other => {
-            eprintln!("unknown mode {other}: use check or record");
+            eprintln!("unknown mode {other}: use check, record or show-rs");
             std::process::exit(2);
         }
     }
@@ -87,9 +88,25 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
     i32::from(unexpected)
 }
 
+/// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes
+/// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin.
+fn show_rs(cases: &[harness::Case]) {
+    for c in cases.iter().filter(|c| !c.docker()) {
+        match harness::run_case(c, &Side::Rust { bin: bin() }) {
+            Ok(v) => println!(
+                "{}\n{}",
+                c.id,
+                serde_json::to_string_pretty(&v).expect("json")
+            ),
+            Err(e) => println!("ERROR {}: {e}", c.id),
+        }
+    }
+}
+
 /// `record` (netns oracle, `oracle.sh`) records every case except the Docker ones; `record
 /// --docker` (`oracle_docker.sh`, outside the netns, so Python sam can reach the Docker
-/// daemon) records only the Docker cases. A netns run never drives Docker from Python sam.
+/// daemon) records only the Docker cases; Python sam's AWS calls go to the fake (see
+/// harness.rs). A netns run never drives Docker from Python sam.
 fn record(cases: &[harness::Case], docker: bool) {
     let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
         .map(PathBuf::from)
@@ -99,8 +116,16 @@ fn record(cases: &[harness::Case], docker: bool) {
         std::process::exit(2);
     }
     for c in cases {
-        if c.docker() != docker {
-            if c.docker() {
+        let hand = c.spec["note"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("Hand-recorded"));
+        if c.docker() != docker || hand {
+            if hand {
+                println!(
+                    "SKIP {} (expected.json is hand-recorded, see its case.json note)",
+                    c.id
+                );
+            } else if c.docker() {
                 println!("SKIP {} (Docker case: recorded by oracle_docker.sh)", c.id);
             }
             continue;

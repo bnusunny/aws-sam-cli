@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\n\nBased on your selections, the only Template available is Hello World Example.\nWe will proceed to selecting the Template as Hello World Example.\n\nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: Error: invalid input\n\nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: \nWould you like to enable X-Ray tracing on the function(s) in your application?  [y/N]: \nWould you like to enable monitoring using CloudWatch Application Insights?\nFor more info, please view https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-application-insights.html [y/N]: \nWould you like to set Structured Logging in JSON format on your Lambda functions?  [y/N]: \nProject name [sam-app]: \n    -----------------------\n    Generating application:\n    -----------------------\n    Name: hw\n    Runtime: python3.15\n    Architectures: x86_64\n    Dependency Manager: pip\n    Application Template: hello-world\n    Output Directory: .\n    Configuration file: hw/samconfig.toml\n    \n    Next steps can be found in the README file at hw/README.md\n        \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd hw && sam pipeline init --bootstrap\n[*] Validate SAM template: cd hw && sam validate\n[*] Test Function in the Cloud: cd hw && sam sync --stack-name {stack-name} --watch\n\n",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/.gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "hw/README.md": "- 27e7abae120f36c8ebc54355d938a5655c4f9660fb9d6ce2f22fe83b76c3c129",
+      "hw/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/events/event.json": "- d8d8de8db39d176d1bd68ab3f9210e5bb082c17a4b688636c99363a7ff240a14",
+      "hw/hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/hello_world/app.py": "- a7aba51a902d207057807d58930f38d52e8ed5349c68a1245f75c72f4ff57808",
+      "hw/hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "hw/samconfig.toml": "- d852377169b925d01899a661c3c1fc0847573c76177ffc6e6e590b825f7ea43f",
+      "hw/template.yaml": "- e0f6bbdce1684ba42e6ad8e0d27089366a4e73364bcf9f3f7f4870e0796ad120",
+      "hw/tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/tests/integration/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/tests/integration/test_api_gateway.py": "- 09608304878f62b2830478c833e0eb5ff423d997d11e8aa3a918539a63776c6b",
+      "hw/tests/requirements.txt": "- ba12e780efa37e39494977eecfbca2d9dcfb9f54fac34fd97bdac58314c9b69d",
+      "hw/tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hw/tests/unit/test_handler.py": "- 7cd405da7d2fbd6ed9aed6ce27b59374ee2630dc98d591d3deabccba8756fc93"
+    }
+  }
+}

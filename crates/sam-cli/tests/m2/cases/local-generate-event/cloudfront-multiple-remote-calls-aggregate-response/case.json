@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudfront",
+    "multiple-remote-calls-aggregate-response"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

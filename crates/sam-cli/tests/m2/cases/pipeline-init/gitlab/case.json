@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "1\n2\n\n\n\n\n1\n\n2\n\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:quick-start",
+    "mode:gitlab"
+  ]
+}

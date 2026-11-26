@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\nError: Durable execution not found: arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/missing/0\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ahello%3A%24LATEST%2Fdurable-execution%2Fmissing%2F0",
+      "body": ""
+    }
+  ]
+}

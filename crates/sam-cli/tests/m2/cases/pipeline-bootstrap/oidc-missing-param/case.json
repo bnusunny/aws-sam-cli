@@ -1,0 +1,24 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "github-actions",
+    "--github-org",
+    "o",
+    "--github-repo",
+    "r"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "error:oidc-missing-parameter"
+  ]
+}

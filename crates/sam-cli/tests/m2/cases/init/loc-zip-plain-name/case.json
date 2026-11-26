@@ -1,0 +1,13 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "plain.zip",
+    "--no-input",
+    "-n",
+    "pz"
+  ],
+  "tree": [
+    "."
+  ]
+}

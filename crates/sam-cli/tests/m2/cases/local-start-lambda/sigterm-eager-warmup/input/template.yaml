@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 signal cleanup (python3.13)
+Globals:
+  Function:
+    Timeout: 30
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+Resources:
+  AFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.hello
+  BFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.hello
+  CFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.hello
+  DFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.hello

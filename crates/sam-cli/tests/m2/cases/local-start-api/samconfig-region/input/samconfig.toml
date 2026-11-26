@@ -1,0 +1,5 @@
+version = 0.1
+
+[default.local_start_api.parameters]
+static_dir = "web"
+region = "eu-west-2"

@@ -6,11 +6,20 @@ mod build_image;
 mod common;
 mod delete;
 mod deploy;
+pub mod docs;
 mod image_push;
 mod image_repos;
+pub mod init;
 mod interrupt;
+mod local_callback;
+mod local_execution;
+mod local_generate_event;
 mod local_invoke;
+mod local_start_api;
+mod local_start_lambda;
 mod package;
+mod pipeline_bootstrap;
+mod pipeline_init;
 mod prompt;
 mod validate;
 
@@ -25,9 +34,22 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["validate"],
     &["build"],
     &["local", "invoke"],
+    &["local", "start-api"],
+    &["local", "start-lambda"],
     &["package"],
     &["deploy"],
     &["delete"],
+    &["local", "generate-event"],
+    &["local", "callback", "fail"],
+    &["local", "callback", "heartbeat"],
+    &["local", "callback", "succeed"],
+    &["local", "execution", "get"],
+    &["local", "execution", "history"],
+    &["local", "execution", "stop"],
+    &["docs"],
+    &["pipeline", "bootstrap"],
+    &["pipeline", "init"],
+    &["init"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -69,17 +91,81 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    (
-        &["build"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (&["build"], "--hook-name"),
     (&["build"], "--use-buildkit (PackageType: Image functions)"),
     (
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
     ),
+    (
+        &["local", "start-api"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (
+        &["local", "start-api"],
+        "--ssl-cert-file / --ssl-key-file (HTTPS)",
+    ),
+    (
+        &["local", "start-api"],
+        "--hook-name / --terraform-plan-file",
+    ),
+    (&["local", "start-api"], "--skip-prepare-infra"),
+    (&["local", "start-api"], "--debug-function"),
+    (&["local", "start-api"], "--shutdown"),
+    (
+        &["local", "start-api"],
+        "warm-container code watching (only the --no-watch behaviour exists)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--hook-name / --terraform-plan-file",
+    ),
+    (&["local", "start-lambda"], "--skip-prepare-infra"),
+    (
+        &["local", "start-lambda"],
+        "warm-container code watching (only the --no-watch behaviour exists)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "durable-function endpoints (answer 500 ServiceException)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--shutdown (the shutdown event always fires)",
+    ),
+    (&["local", "invoke"], DURABLE_REFUSED),
+    (&["local", "start-api"], DURABLE_REFUSED),
+    (&["local", "start-lambda"], DURABLE_REFUSED),
+    (
+        &["pipeline", "bootstrap"],
+        "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
+    ),
+    (&["init"], "interactive EventBridge schema template (eventBridge-schema-app: AWS profile/region prompt and EventBridge Schemas API calls)"),
+    (&["init"], "--tracing / --application-insights / --structured-logging on a template using YAML constructs outside the ruamel round-trip emulation (%YAML/%TAG directives, anchors/aliases, collection/bool/float/null mapping keys, explicit !! tags, verbatim/named tag handles or %-escapes in tags, hex/octal/binary/underscored ints, exponent/inf/nan floats, timestamps with a time, a comment after a block scalar indicator)"),
+    (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
+    (&["init"], "--location http(s) zip URL"),
+    // Shared cookiecutter port (`crate::cookiecutter`), for both init and pipeline init.
+    (&["init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
+    (&["init"], "Mercurial (hg+) template locations"),
+    (&["init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
+    (&["init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
+    (&["pipeline", "init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
+    (&["pipeline", "init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
+    (&["pipeline", "init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
+    (
+        &["pipeline", "init"],
+        "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
+    ),
 ];
+
+/// Review H2: upstream invokes `DurableConfig` functions through the durable emulator; sam-rs
+/// refuses them by name (`sam_local::invoke::refuse_durable`) instead of running them as
+/// plain Lambdas.
+const DURABLE_REFUSED: &str = "DurableConfig functions (durable invoke through the emulator)";
 
 /// The refused modes of one command.
 pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {
@@ -102,23 +188,38 @@ pub(crate) fn language_extensions_enabled(inv: &Invocation) -> bool {
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!(path = ?inv.spec.path, "dispatching");
-    // language-extensions hook: validate, local invoke, package and deploy pass the
-    // resolved flag into `cfn-language-extensions` (through sam-translator, sam-local and
-    // sam-deploy). `sam build` still refuses it: upstream writes the built artifact paths
-    // back into the `Fn::ForEach` form (`build_context.py` / `_update_foreach_*`), which is
-    // not ported yet (review F2).
-    if inv.spec.path == ["build"] && language_extensions_enabled(inv) {
-        return Err(user(
-            "sam build --language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: writing built artifacts back into Fn::ForEach templates is not ported",
-        ));
-    }
+    // language-extensions hook: build, validate, local invoke, package and deploy pass the
+    // resolved flag into `cfn-language-extensions` (through sam-local, sam-translator and
+    // sam-deploy; `sam build` writes the `Fn::ForEach` form back with
+    // `cfn_language_extensions::build`).
+    let r = dispatch(inv).await;
+    // Every exit path (normal, error, signal) removes the Lambda containers this process
+    // created and still has (none registered: no Docker call).
+    sam_local::docker::shutdown_all().await;
+    r
+}
+
+async fn dispatch(inv: &Invocation) -> CmdResult {
     match inv.spec.path {
         ["validate"] => validate::run(inv).await,
         ["build"] => build::run(inv).await,
         ["local", "invoke"] => local_invoke::run(inv).await,
+        ["local", "start-api"] => local_start_api::run(inv).await,
+        ["local", "start-lambda"] => local_start_lambda::run(inv).await,
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
+        ["local", "generate-event"] => local_generate_event::run(inv).await,
+        ["local", "callback", "fail"] => local_callback::fail(inv).await,
+        ["local", "callback", "heartbeat"] => local_callback::heartbeat(inv).await,
+        ["local", "callback", "succeed"] => local_callback::succeed(inv).await,
+        ["local", "execution", "get"] => local_execution::get(inv).await,
+        ["local", "execution", "history"] => local_execution::history(inv).await,
+        ["local", "execution", "stop"] => local_execution::stop(inv).await,
+        ["init"] => init::run(inv).await,
+        ["docs"] => docs::run(inv).await,
+        ["pipeline", "bootstrap"] => pipeline_bootstrap::run(inv).await,
+        ["pipeline", "init"] => pipeline_init::run(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")

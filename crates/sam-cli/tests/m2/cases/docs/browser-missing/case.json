@@ -1,0 +1,1 @@
+{"args": ["docs", "sync"], "env": {"BROWSER": "<CASE>/absent-browser"}, "covers": ["mode:browser-missing"]}

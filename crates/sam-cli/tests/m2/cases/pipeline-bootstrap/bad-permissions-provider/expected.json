@@ -1,0 +1,12 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam pipeline bootstrap [OPTIONS]\nTry 'sam pipeline bootstrap -h' for help.\n\nError: Invalid value for '--permissions-provider': 'ldap' is not one of 'oidc', 'iam'.\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

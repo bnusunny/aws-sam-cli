@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - GraphQLApi Hello World Example\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Standalone function\n\t6 - Scheduled task\n\t7 - Data processing\n\t8 - Serverless API\n\t9 - Full Stack\n\t10 - Lambda Response Streaming\n\t11 - Durable Functions\nTemplate: \nWhich runtime would you like to use?\n\t1 - nodejs26.x\n\t2 - nodejs24.x\n\t3 - nodejs22.x\n\t4 - nodejs20.x\nRuntime: \nWhat package type would you like to use?\n\t1 - Zip\n\t2 - Image\nPackage type: Error: 'N' is not one of '1', '2'.\nPackage type: Error: 'N' is not one of '1', '2'.\nPackage type: Error: 'N' is not one of '1', '2'.\nPackage type: Error: 'nd' is not one of '1', '2'.\nPackage type: ",
+  "stderr": "Aborted!\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"messageVersion\": \"1.0\",\n  \"invocationSource\": \"DialogCodeHook\",\n  \"userId\": \"John\",\n  \"sessionAttributes\": {},\n  \"bot\": {\n    \"name\": \"MakeAppointment\",\n    \"alias\": \"$LATEST\",\n    \"version\": \"$LATEST\"\n  },\n  \"outputDialogMode\": \"Text\",\n  \"currentIntent\": {\n    \"name\": \"MakeAppointment\",\n    \"slots\": {\n      \"AppointmentType\": \"whitening\",\n      \"Date\": \"2030-11-08\",\n      \"Time\": \"10:00\"\n    },\n    \"confirmationStatus\": \"None\"\n  }\n}\n",
+  "stderr": ""
+}

@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use sam_common::samconfig::{SamConfig, DEFAULT_CONFIG_FILE_NAME, DEFAULT_ENV, PARAMETERS_SECTION};
 use sam_deploy::uploaders::{SigningProfile, SigningProfiles};
 
-use super::super::prompt::Prompter;
+use super::super::prompt::{confirm, Prompt};
 use super::super::{common, types, user, CmdResult};
 use crate::params::Invocation;
 
@@ -79,7 +79,6 @@ pub async fn run(
         config_file_opt.unwrap_or(DEFAULT_CONFIG_FILE_NAME),
     )?;
 
-    let mut p = Prompter::new();
     let bold = |s: &str| format!("\t{s}");
 
     // guided_prompts
@@ -106,15 +105,19 @@ pub async fn run(
 
     println!("\n\tSetting default arguments for 'sam deploy'\n\t=========================================");
 
-    let stack_name = p.prompt(&bold("Stack Name"), Some(&default_stack_name), true)?;
-    let region = p.prompt(&bold("AWS Region"), Some(&default_region), true)?;
+    let stack_name = Prompt::new(&bold("Stack Name"))
+        .default(Some(&default_stack_name))
+        .ask()?;
+    let region = Prompt::new(&bold("AWS Region"))
+        .default(Some(&default_region))
+        .ask()?;
 
     let mut prompted: IndexMap<String, PromptedParam> = IndexMap::new();
     for (key, props) in &template_params {
         let no_echo = props.get("NoEcho").is_some_and(py_truthy);
         let text = bold(&format!("Parameter {key}"));
         if no_echo {
-            let value = p.prompt_hidden(&text)?;
+            let value = Prompt::new(&text).ask_hidden()?;
             prompted.insert(
                 key.clone(),
                 PromptedParam {
@@ -127,7 +130,7 @@ pub async fn run(
                 Some(v) => v.clone(),
                 None => props.get("Default").map(py_str).unwrap_or_default(),
             };
-            let value = p.prompt(&text, Some(&default), true)?;
+            let value = Prompt::new(&text).default(Some(&default)).ask()?;
             prompted.insert(
                 key.clone(),
                 PromptedParam {
@@ -155,49 +158,48 @@ pub async fn run(
     .map_err(|e| failed(e.to_string()))?;
 
     println!("\t#Shows you resources changes to be deployed and require a 'Y' to initiate deploy");
-    let confirm_changeset = p.confirm(
+    let confirm_changeset = confirm(
         &bold("Confirm changes before deploy"),
-        Some(inv.flag("confirm_changeset")),
+        inv.flag("confirm_changeset"),
     )?;
     println!(
         "\t#SAM needs permission to be able to create roles to connect to the resources in your template"
     );
-    let capabilities_confirm = p.confirm(&bold("Allow SAM CLI IAM role creation"), Some(true))?;
+    let capabilities_confirm = confirm(&bold("Allow SAM CLI IAM role creation"), true)?;
     let mut input_capabilities: Option<Vec<String>> = None;
     if !capabilities_confirm {
         let shown = py_list_repr(&default_capabilities);
         // `_space_separated_list_func_type` on a typed answer; an empty one keeps the list
         // (even an answer that spells the default's text is split as typed).
         input_capabilities = Some(
-            match p.prompt_typed(&bold("Capabilities"), Some(&shown), true)? {
+            match Prompt::new(&bold("Capabilities"))
+                .default(Some(&shown))
+                .ask_typed()?
+            {
                 None => default_capabilities.clone(),
                 Some(answer) => answer.split(' ').map(str::to_owned).collect(),
             },
         );
     }
     println!("\t#Preserves the state of previously provisioned resources when an operation fails");
-    let disable_rollback = p.confirm(
-        &bold("Disable rollback"),
-        Some(inv.flag("disable_rollback")),
-    )?;
+    let disable_rollback = confirm(&bold("Disable rollback"), inv.flag("disable_rollback"))?;
 
-    prompt_authorization(&mut p, &stacks)?;
-    let (signing_profiles, signing_declined) =
-        prompt_code_signing_settings(&mut p, stacks, cli_signing)?;
+    prompt_authorization(&stacks)?;
+    let (signing_profiles, signing_declined) = prompt_code_signing_settings(stacks, cli_signing)?;
 
-    let save_to_config = p.confirm(&bold("Save arguments to configuration file"), Some(true))?;
+    let save_to_config = confirm(&bold("Save arguments to configuration file"), true)?;
     let (mut config_file, mut config_env) = (None, None);
     if save_to_config {
-        config_file = Some(p.prompt(
-            &bold("SAM configuration file"),
-            Some(&default_config_file),
-            true,
-        )?);
-        config_env = Some(p.prompt(
-            &bold("SAM configuration environment"),
-            Some(&default_config_env),
-            true,
-        )?);
+        config_file = Some(
+            Prompt::new(&bold("SAM configuration file"))
+                .default(Some(&default_config_file))
+                .ask()?,
+        );
+        config_env = Some(
+            Prompt::new(&bold("SAM configuration environment"))
+                .default(Some(&default_config_env))
+                .ask()?,
+        );
     }
 
     println!("\n\tLooking for resources needed for deployment:");
@@ -236,7 +238,6 @@ pub async fn run(
         .map_err(common::deploy_error)?
     } else {
         prompt_image_repository(
-            &mut p,
             ImageRepoContext {
                 template: &template_str,
                 template_dict: &template_dict,
@@ -370,13 +371,13 @@ fn read_config_showcase(config_dir: &Path, config_file: &str) -> CmdResult {
 }
 
 /// `GuidedContext.prompt_authorization`.
-fn prompt_authorization(p: &mut Prompter, stacks: &[sam_local::providers::Stack]) -> CmdResult {
+fn prompt_authorization(stacks: &[sam_local::providers::Stack]) -> CmdResult {
     let auth = sam_local::auth::auth_per_resource(stacks).map_err(|e| failed(e.to_string()))?;
     for (resource, has_auth) in auth {
         if !has_auth {
-            let ok = p.confirm(
+            let ok = confirm(
                 &format!("\t{resource} has no authentication. Is this okay?"),
-                Some(false),
+                false,
             )?;
             if !ok {
                 return Err(failed("Security Constraints Not Satisfied!"));
@@ -390,7 +391,6 @@ fn prompt_authorization(p: &mut Prompter, stacks: &[sam_local::providers::Stack]
 /// stacks (`SamLocalStackProvider.get_stacks` with the prompted parameters and region).
 /// Functions come sorted (upstream iterates a set, in hash order).
 fn prompt_code_signing_settings(
-    p: &mut Prompter,
     stacks: Vec<sam_local::providers::Stack>,
     cli_signing: &SigningProfiles,
 ) -> CmdResult<(Option<SigningProfiles>, bool)> {
@@ -407,24 +407,27 @@ fn prompt_code_signing_settings(
         return Ok((existing, false));
     }
     println!("\n\t#Found code signing configurations in your function definitions");
-    if !p.confirm("\tDo you want to sign your code?", Some(true))? {
+    if !confirm("\tDo you want to sign your code?", true)? {
         tracing::debug!("User skipped code signing, continuing rest of the process");
         return Ok((None, true));
     }
     let profiles = existing.get_or_insert_with(IndexMap::new);
     println!("\t#Please provide signing profile details for the following functions & layers");
-    let ask = |p: &mut Prompter, name: &str, profiles: &mut SigningProfiles| {
+    let ask = |name: &str, profiles: &mut SigningProfiles| {
         let (old_name, old_owner) = profiles
             .get(name)
             .map(|s| (Some(s.profile_name.clone()), s.profile_owner.clone()))
             .unwrap_or((None, None));
-        let profile_name = p.prompt("\tSigning Profile Name", old_name.as_deref(), true)?;
+        let profile_name = Prompt::new("\tSigning Profile Name")
+            .default(old_name.as_deref())
+            .ask()?;
         let owner_default = old_owner.unwrap_or_default();
-        let profile_owner = p.prompt(
-            "\tSigning Profile Owner Account ID (optional)",
-            Some(&owner_default),
-            !owner_default.is_empty(),
-        )?;
+        let profile_owner = Prompt {
+            show_default: !owner_default.is_empty(),
+            ..Prompt::new("\tSigning Profile Owner Account ID (optional)")
+                .default(Some(&owner_default))
+        }
+        .ask()?;
         profiles.insert(
             name.to_owned(),
             SigningProfile {
@@ -436,14 +439,14 @@ fn prompt_code_signing_settings(
     };
     for f in &funcs {
         println!("\t#Signing profile details for function '{f}'");
-        ask(p, f, profiles)?;
+        ask(f, profiles)?;
     }
     for (layer, users) in &layers {
         println!(
             "\t#Signing profile details for layer '{layer}', which is used by functions {}",
             py_set_repr(users)
         );
-        ask(p, layer, profiles)?;
+        ask(layer, profiles)?;
     }
     tracing::debug!("Signing profile names and owners {profiles:?}");
     Ok((existing, false))
@@ -465,7 +468,6 @@ struct ImageRepoContext<'a> {
 /// managed (companion stack) repositories or ask for ECR URIs, confirm deleting
 /// unreferenced managed repositories, and sync the companion stack.
 async fn prompt_image_repository(
-    p: &mut Prompter,
     ctx: ImageRepoContext<'_>,
     image_repositories: &BTreeMap<String, String>,
     resolve_image_repos: &mut bool,
@@ -498,11 +500,13 @@ async fn prompt_image_repository(
         .cloned()
         .collect();
     manager.set_functions(&functions, &updated);
-    if prompt_create_all_repos(p, &functions, &without_repo, &updated)? {
+    if prompt_create_all_repos(&functions, &without_repo, &updated)? {
         updated.extend(manager.get_repository_mapping());
     } else {
         for f in &without_repo {
-            let uri = p.prompt(&format!("\t ECR repository for {f}"), None, true)?;
+            let uri = Prompt::new(&format!("\t ECR repository for {f}"))
+                .default(None)
+                .ask()?;
             if !sam_deploy::paths::is_ecr_url(&uri) {
                 return Err(failed(format!("Invalid Image Repository ECR URI: {uri}")));
             }
@@ -526,9 +530,9 @@ async fn prompt_image_repository(
         for uri in &unreferenced {
             println!("\t  {uri}");
         }
-        if !p.confirm(
+        if !confirm(
             "\t Delete the unreferenced repositories listed above when deploying?",
-            Some(false),
+            false,
         )? {
             println!("\t Deployment aborted!");
             println!(
@@ -593,7 +597,6 @@ fn verify_images_exist_locally(template: &Map<String, Value>) -> CmdResult {
 
 /// `GuidedContext.prompt_create_all_repos`.
 fn prompt_create_all_repos(
-    p: &mut Prompter,
     functions: &[String],
     without_repo: &[String],
     existing: &BTreeMap<String, String>,
@@ -606,9 +609,9 @@ fn prompt_create_all_repos(
         println!(
             "\t #Managed repositories will be deleted when their functions are removed from the template and deployed"
         );
-        return p.confirm(
+        return confirm(
             "\t Create managed ECR repositories for all functions?",
-            Some(true),
+            true,
         );
     }
     println!(
@@ -625,12 +628,12 @@ fn prompt_create_all_repos(
     println!(
         "\t #Managed repositories will be deleted when their functions are removed from the template and deployed"
     );
-    p.confirm(
+    confirm(
         &format!(
             "\t Create managed ECR repositories for the {} functions without?",
             without_repo.len()
         ),
-        Some(true),
+        true,
     )
 }
 

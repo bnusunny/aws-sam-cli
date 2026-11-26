@@ -1,0 +1,22 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "kinesis",
+  "analytics-kpl",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--application",
+  "r7&<>'é-application",
+  "--stream",
+  "r7&<>'é-stream"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"jobName\": \"hello_world\",\n  \"jobQueue\": \"default\",\n  \"jobDefinition\": \"hello_world\"\n}\n",
+  "stderr": ""
+}

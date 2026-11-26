@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "streams-as-source"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

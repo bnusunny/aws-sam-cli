@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "execution",
+    "history"
+  ],
+  "covers": [
+    "error:missing-argument",
+    "mode:external-emulator"
+  ]
+}

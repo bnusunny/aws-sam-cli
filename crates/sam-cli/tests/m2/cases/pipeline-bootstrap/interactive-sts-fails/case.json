@@ -1,0 +1,18 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--stage",
+    "dev"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive",
+    "error:sts-failed"
+  ],
+  "stdin": "1\n",
+  "sts_fails": true
+}

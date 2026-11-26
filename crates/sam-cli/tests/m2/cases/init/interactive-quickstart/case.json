@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\ny\nN\nN\nN\nint-app\n",
+  "tree": [
+    "int-app"
+  ],
+  "files": [
+    "int-app/samconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive"
+  ],
+  "app_templates_cache": true
+}

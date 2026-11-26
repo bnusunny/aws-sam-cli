@@ -1,0 +1,29 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x",
+    "--extra-context",
+    "null"
+  ],
+  "tree": [
+    "x"
+  ],
+  "app_templates_cache": true,
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: 'NoneType' object is not a mapping\n",
+    "tree": {
+      "x": null
+    }
+  }
+}

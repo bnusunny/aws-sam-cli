@@ -1,0 +1,24 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "codecommit",
+  "repository",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--repository",
+  "r7&<>'é-repository",
+  "--trigger",
+  "r7&<>'é-trigger",
+  "--custom-data",
+  "r7&<>'é-custom-data"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}
