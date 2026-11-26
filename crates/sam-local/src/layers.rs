@@ -54,6 +54,16 @@ pub fn parse_arn(arn: &str) -> Result<(String, i64, String), LocalError> {
     let (Some(version), Some(name), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(invalid());
     };
+    // The name becomes a directory under the cache: allow only Lambda's layer-name
+    // characters, so an ARN from a template parameter (`layer:../../x:1`) cannot leave it.
+    // Upstream joins it unchecked; such a name is not a valid layer anyway.
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(invalid());
+    }
     let v: i64 = version.parse().map_err(|_| invalid())?;
     let layer_arn = arn.rsplit_once(':').map(|(a, _)| a).unwrap_or(arn);
     let hash = hex::encode(Sha256::digest(arn.as_bytes()));
@@ -451,6 +461,13 @@ mod tests {
         assert_eq!(name, "shared-1-ac12adb7cb");
         assert!(parse_arn("nope").is_err());
         assert!(parse_arn("arn:aws:lambda:us-east-1:1:layer:x:latest").is_err());
+        // Review r10/w5 F7: the name must not walk out of the cache dir.
+        for bad in ["../../x", "..", "a/b", "", "a.b"] {
+            let arn = format!("arn:aws:lambda:us-east-1:1:layer:{bad}:1");
+            let e = parse_arn(&arn).unwrap_err().to_string();
+            assert_eq!(e, format!("{arn} is an Invalid Layer Arn."));
+        }
+        assert!(parse_arn("arn:aws:lambda:us-east-1:1:layer:My_layer-2:3").is_ok());
         assert_eq!(
             safe_name("a:b/c d"),
             "a_b_c_d",
