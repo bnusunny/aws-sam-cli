@@ -287,20 +287,20 @@ fn cookiecutter_context(
         Some(text) => match serde_json::from_str::<Value>(text) {
             Ok(Value::Object(m)) => m,
             // Valid JSON that is not an object: upstream's `{**extra_context_dict, ...}` raises
-            // TypeError (exit 1, with a traceback); sam-rs exits 1 with the same message, no
-            // traceback.
+            // TypeError (exit 1, with a traceback); sam-rs exits 1 with one clean error line.
             Ok(other) => {
-                let ty = match other {
-                    Value::Array(_) => "list",
-                    Value::String(_) => "str",
-                    Value::Null => "NoneType",
-                    Value::Bool(_) => "bool",
-                    Value::Number(n) if n.is_f64() => "float",
-                    _ => "int",
+                let got = match other {
+                    Value::Array(_) => "an array",
+                    Value::String(_) => "a string",
+                    Value::Null => "null",
+                    Value::Bool(_) => "a boolean",
+                    _ => "a number",
                 };
                 return Err(Failure::new(
                     "TypeError",
-                    format!("'{ty}' object is not a mapping"),
+                    format!(
+                        "The value of the --extra-context parameter must be a JSON object (mapping), got {got}."
+                    ),
                 ));
             }
             Err(_) => {
@@ -752,19 +752,19 @@ mod tests {
 
     #[test]
     fn extra_context_non_mapping_is_a_type_error_not_a_usage_error() {
-        for (text, ty) in [
-            ("[]", "list"),
-            ("\"str\"", "str"),
-            ("null", "NoneType"),
-            ("1", "int"),
-            ("1.5", "float"),
-            ("true", "bool"),
+        for (text, got) in [
+            ("[]", "an array"),
+            ("\"str\"", "a string"),
+            ("null", "null"),
+            ("1", "a number"),
+            ("1.5", "a number"),
+            ("true", "a boolean"),
         ] {
             let f = cookiecutter_context(None, None, None, Some(text)).unwrap_err();
             assert_eq!(f.kind, "TypeError", "{text}");
             assert_eq!(
                 f.message,
-                format!("'{ty}' object is not a mapping"),
+                format!("The value of the --extra-context parameter must be a JSON object (mapping), got {got}."),
                 "{text}"
             );
         }

@@ -21,7 +21,7 @@
   "sam_rs_expect": {
     "exit_code": 1,
     "stdout": "",
-    "stderr": "Error: 'str' object is not a mapping\n",
+    "stderr": "Error: The value of the --extra-context parameter must be a JSON object (mapping), got a string.\n",
     "tree": {
       "x": null
     }
