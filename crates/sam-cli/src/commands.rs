@@ -72,8 +72,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["build"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["build"], "--use-container"),
-    (&["build"], "--cached"),
     (&["build"], "--hook-name"),
     (&["build"], "PackageType: Image functions"),
     (
