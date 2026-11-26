@@ -1,0 +1,8 @@
+version = 0.1
+[default.deploy.parameters]
+stack_name = "m2-stack"
+s3_bucket = "m2-bucket"
+s3_prefix = "cfg"
+capabilities = "CAPABILITY_IAM"
+no_progressbar = true
+signing_profiles = "HelloFunction=CfgProfile HelloLayer=LayerProfile:111122223333"

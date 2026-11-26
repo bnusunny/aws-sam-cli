@@ -89,13 +89,11 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["package"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["package"], "--signing-profiles"),
     (&["package"], "PackageType: Image functions"),
     (
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
 ];
 

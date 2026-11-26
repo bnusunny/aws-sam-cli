@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use sam_common::samconfig::{SamConfig, DEFAULT_CONFIG_FILE_NAME, DEFAULT_ENV, PARAMETERS_SECTION};
-use sam_deploy::uploaders::SigningProfile;
+use sam_deploy::uploaders::{SigningProfile, SigningProfiles};
 
 use super::super::prompt::Prompter;
 use super::super::{common, types, user, CmdResult};
@@ -32,7 +32,7 @@ pub struct Guided {
     pub parameter_overrides: IndexMap<String, String>,
     pub confirm_changeset: bool,
     pub disable_rollback: bool,
-    pub signing_profiles: Option<IndexMap<String, SigningProfile>>,
+    pub signing_profiles: Option<SigningProfiles>,
     /// Code signing was declined at the prompt (upstream's `signing_profiles = None`).
     pub signing_declined: bool,
     /// The clients for the chosen region.
@@ -52,7 +52,11 @@ fn failed(msg: impl Into<String>) -> super::super::CmdError {
 }
 
 /// `GuidedContext.run` (the prompts, the managed stack, and the samconfig write).
-pub async fn run(inv: &Invocation, template: &Path) -> CmdResult<Guided> {
+pub async fn run(
+    inv: &Invocation,
+    template: &Path,
+    cli_signing: &SigningProfiles,
+) -> CmdResult<Guided> {
     // `get_template_parameters` (a template that does not parse fails the guided deploy).
     let template_dict = load_template(template)?;
     refuse_unported(inv, &template_dict)?;
@@ -156,8 +160,17 @@ pub async fn run(inv: &Invocation, template: &Path) -> CmdResult<Guided> {
     )?;
 
     prompt_authorization(&mut p, &template_dict)?;
+    let stack_opts = sam_local::providers::StackOptions {
+        parameter_overrides: prompted
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.value.clone())))
+            .collect(),
+        global_parameter_overrides: [("AWS::Region".to_owned(), Value::String(region.clone()))]
+            .into_iter()
+            .collect(),
+    };
     let (signing_profiles, signing_declined) =
-        prompt_code_signing_settings(&mut p, &template_dict, inv)?;
+        prompt_code_signing_settings(&mut p, template, &stack_opts, cli_signing)?;
 
     let save_to_config = p.confirm(&bold("Save arguments to configuration file"), Some(true))?;
     let (mut config_file, mut config_env) = (None, None);
@@ -374,39 +387,25 @@ fn prompt_authorization(p: &mut Prompter, template: &Map<String, Value>) -> CmdR
     Ok(())
 }
 
-/// `GuidedContext.prompt_code_signing_settings` over `signer_config_per_function`.
-/// shortcut: layers are the function's `!Ref`s to template layers (upstream also lists
-/// layer ARNs), functions in template order (upstream iterates a set).
+/// `GuidedContext.prompt_code_signing_settings` over `signer_config_per_function` of the
+/// stacks (`SamLocalStackProvider.get_stacks` with the prompted parameters and region).
+/// Functions come sorted (upstream iterates a set, in hash order).
 fn prompt_code_signing_settings(
     p: &mut Prompter,
-    template: &Map<String, Value>,
-    inv: &Invocation,
-) -> CmdResult<(Option<IndexMap<String, SigningProfile>>, bool)> {
-    let mut existing = cmdline_signing_profiles(inv);
-    let mut funcs: Vec<String> = Vec::new();
-    let mut layers: IndexMap<String, Vec<String>> = IndexMap::new();
-    let resources = template.get("Resources").and_then(Value::as_object);
-    for (name, props) in functions(template) {
-        if !prop(template, &props, "CodeSigningConfigArn").is_some_and(py_truthy) {
-            continue;
-        }
-        funcs.push(name.clone());
-        for layer in prop(template, &props, "Layers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let Some(id) = layer.get("Ref").and_then(Value::as_str) else {
-                continue;
-            };
-            if resources.is_some_and(|r| r.contains_key(id)) {
-                let users = layers.entry(id.to_owned()).or_default();
-                if !users.contains(&name) {
-                    users.push(name.clone());
-                }
-            }
-        }
-    }
+    template: &Path,
+    stack_opts: &sam_local::providers::StackOptions,
+    cli_signing: &SigningProfiles,
+) -> CmdResult<(Option<SigningProfiles>, bool)> {
+    let mut existing = Some(cli_signing.clone()).filter(|s| !s.is_empty());
+    let (stacks, _) = sam_local::providers::get_stacks(template, stack_opts)
+        .map_err(|e| failed(e.to_string()))?;
+    let targets = super::signer_config_per_function(stacks).map_err(|e| failed(e.to_string()))?;
+    let funcs: Vec<String> = targets.functions.into_iter().collect();
+    let layers: IndexMap<String, Vec<String>> = targets
+        .layers
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect();
     if funcs.is_empty() && layers.is_empty() {
         tracing::debug!("No function or layer definition found with code sign config, skipping");
         return Ok((existing, false));
@@ -418,7 +417,7 @@ fn prompt_code_signing_settings(
     }
     let profiles = existing.get_or_insert_with(IndexMap::new);
     println!("\t#Please provide signing profile details for the following functions & layers");
-    let ask = |p: &mut Prompter, name: &str, profiles: &mut IndexMap<String, SigningProfile>| {
+    let ask = |p: &mut Prompter, name: &str, profiles: &mut SigningProfiles| {
         let (old_name, old_owner) = profiles
             .get(name)
             .map(|s| (Some(s.profile_name.clone()), s.profile_owner.clone()))
@@ -454,37 +453,6 @@ fn prompt_code_signing_settings(
     Ok((existing, false))
 }
 
-/// `--signing-profiles` as given (`{name: {profile_name, profile_owner}}`), if any.
-fn cmdline_signing_profiles(inv: &Invocation) -> Option<IndexMap<String, SigningProfile>> {
-    let m = inv.get("signing_profiles").as_object()?;
-    if m.is_empty() {
-        return None;
-    }
-    Some(
-        m.iter()
-            .map(|(k, v)| {
-                let name = v
-                    .get("profile_name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let owner = v
-                    .get("profile_owner")
-                    .and_then(Value::as_str)
-                    .filter(|o| !o.is_empty())
-                    .map(str::to_owned);
-                (
-                    k.clone(),
-                    SigningProfile {
-                        profile_name: name,
-                        profile_owner: owner,
-                    },
-                )
-            })
-            .collect(),
-    )
-}
-
 /// `GuidedConfig.save_config`.
 fn save_config(
     config_dir: &Path,
@@ -493,7 +461,7 @@ fn save_config(
     kwargs: &[(&str, Value)],
     parameter_overrides: &IndexMap<String, PromptedParam>,
     image_repositories: &[String],
-    signing_profiles: Option<&IndexMap<String, SigningProfile>>,
+    signing_profiles: Option<&SigningProfiles>,
 ) -> CmdResult {
     let mut samconfig = SamConfig::new(config_dir, Some(config_file))?;
     let cmd: &[&str] = &["deploy"];

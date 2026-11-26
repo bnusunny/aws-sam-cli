@@ -8,6 +8,9 @@ use super::{common, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    // `SigningProfilesOptionType` converts while click parses: before the command body.
+    let signing_profiles = types::signing_profiles(inv.get("signing_profiles"))
+        .map_err(|m| common::bad_parameter(inv, "signing_profiles", &m))?;
     let template = common::template_file(inv, true);
     let s3_bucket = inv.str("s3_bucket").map(str::to_owned);
     let resolve_s3 = inv.flag("resolve_s3");
@@ -38,22 +41,16 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .map_err(|m| common::bad_parameter(inv, "metadata", &m))?,
         resolve_s3,
         region: inv.str("region").map(str::to_owned),
+        signing_profiles,
         ..Default::default()
     };
-    if !matches!(inv.get("signing_profiles"), Value::Null)
-        && inv.get("signing_profiles") != &Value::Object(Default::default())
-    {
-        return Err(user(
-            "--signing-profiles is not supported by sam-rs yet (no AWS Signer client)",
-        ));
-    }
     let aws = common::aws(inv).await;
     let clients = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
         docker: None,
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
-        signer: None,
+        signer: Some(aws.signer.clone() as Arc<_>),
     };
     let console = sam_deploy::Console::live();
     sam_deploy::package(&opts, &clients, &console)

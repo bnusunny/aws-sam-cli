@@ -18,6 +18,9 @@
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
+//! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
+//!   exc_info=e)` from stderr (both sides; sam-rs prints the log line and the error only).
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -241,6 +244,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         if case.flag("sts_fails") {
             f.fail_sts();
         }
+        if case.flag("signer_fails") {
+            f.fail_signer();
+        }
         Some(f)
     } else {
         None
@@ -342,13 +348,21 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         "stdout": norm(&String::from_utf8_lossy(&out.stdout)),
     });
     if !case.flag("ignore_stderr") {
-        result["stderr"] = Value::String(norm(&String::from_utf8_lossy(&out.stderr)));
+        let mut err = norm(&String::from_utf8_lossy(&out.stderr));
+        if case.flag("strip_tracebacks") {
+            err = strip_tracebacks(&err);
+        }
+        result["stderr"] = Value::String(err);
     }
     if !files.is_empty() {
         result["files"] = Value::Object(files);
     }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        let jobs = f.signing_jobs();
+        if !jobs.is_empty() {
+            result["aws_state"]["signing_jobs"] = json!(jobs);
+        }
         if case.flag("aws_access_keys") {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
@@ -380,6 +394,24 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
             .into_owned();
     }
     s
+}
+
+/// Removes each `Traceback (most recent call last):` block: the header, the indented frame
+/// lines and the final `<module>.<Exception>: <message>` line.
+pub fn strip_tracebacks(s: &str) -> String {
+    let mut out = String::new();
+    let mut lines = s.split_inclusive('\n').peekable();
+    while let Some(l) = lines.next() {
+        if l.trim_end() != "Traceback (most recent call last):" {
+            out.push_str(l);
+            continue;
+        }
+        while lines.peek().is_some_and(|n| n.starts_with(' ')) {
+            lines.next();
+        }
+        lines.next();
+    }
+    out
 }
 
 pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {

@@ -1,0 +1,12 @@
+{
+  "args": [
+    "package"
+  ],
+  "aws": true,
+  "files": [
+    "packaged.yaml"
+  ],
+  "covers": [
+    "mode:signing-profiles"
+  ]
+}

@@ -708,7 +708,7 @@ impl ExportContext {
             let version = self.uploaders.s3.get_version_of_artifact(&url).await?;
             url = self
                 .code_signer
-                .sign_package(resource_id, &url, &version)
+                .sign_package(resource_id, &url, &version, &self.console)
                 .await?;
         }
         set_value(resource, property_path, Value::String(url));
