@@ -53,4 +53,12 @@ import samcli.lib.utils.version_checker as _version_checker  # noqa: E402
 # oracle makes no non-loopback request, also outside the netns (oracle_docker.sh).
 _version_checker._inform_newer_version = lambda *a, **k: None
 
+import samcli.local.docker.durable_functions_emulator_container as _durable_emulator  # noqa: E402
+
+# The durable emulator's `_pull_image_if_needed` asks the registry for the image digest
+# (`is_image_current`, a Docker daemon call to public.ecr.aws) and pulls when it differs, even
+# with --skip-pull-image. Tests never pull: treat the local image as current (sam-rs keeps an
+# existing local image too). Cases list the image in `images`, so the harness checks it exists.
+_durable_emulator.is_image_current = lambda *a, **k: True
+
 cli(args=args, prog_name="sam")

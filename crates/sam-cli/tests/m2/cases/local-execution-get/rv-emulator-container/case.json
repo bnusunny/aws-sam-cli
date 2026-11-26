@@ -1,8 +1,30 @@
 {
-  "args": ["local", "execution", "get", "arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/missing/0"],
+  "args": [
+    "local",
+    "execution",
+    "get",
+    "arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/missing/0"
+  ],
   "docker": true,
-  "env": {"DURABLE_EXECUTIONS_EMULATOR_IMAGE_TAG": "latest"},
+  "env": {
+    "DURABLE_EXECUTIONS_EMULATOR_IMAGE_TAG": "latest"
+  },
   "note": "Reviewer case (r7 review), DOCKER ONLY: no external emulator port, so each side starts (or reuses) the durable emulator container itself, publishes it on 127.0.0.1 and queries a missing execution. Exercises mode:emulator-container end to end.",
-  "normalize": [["\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z?", "<TS>"], ["[0-9a-f]{64}", "<ID>"]],
-  "covers": ["mode:emulator-container", "error:not-found"]
+  "normalize": [
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z?",
+      "<TS>"
+    ],
+    [
+      "[0-9a-f]{64}",
+      "<ID>"
+    ]
+  ],
+  "covers": [
+    "mode:emulator-container",
+    "error:not-found"
+  ],
+  "images": [
+    "public.ecr.aws/durable-functions/aws-durable-execution-emulator:latest"
+  ]
 }

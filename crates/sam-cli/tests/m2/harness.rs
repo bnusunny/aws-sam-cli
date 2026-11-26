@@ -557,6 +557,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
     };
+    let emulator = CaseEmulator::for_case(case)?;
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
@@ -631,6 +632,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .as_str()
                 .map_or_else(|| d.port().to_string(), str::to_owned);
             cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
+        }
+        if let Some(e) = &emulator {
+            e.apply(&mut cmd);
         }
         cmd.current_dir(&cwd);
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
@@ -815,6 +819,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if let Some(p) = &durable_port {
             s = s.replace(p.as_str(), "localhost:<DURABLE>");
+        }
+        if let Some(e) = &emulator {
+            s = e.normalize(&s);
         }
         if let Some(re) = &sort_lines {
             s = sort_line_runs(&s, re);
@@ -1510,6 +1517,66 @@ fn remove_case_containers(root: &Path) -> usize {
             .status();
     }
     left.len()
+}
+
+/// A Docker case's own durable emulator: a container name (`sam-m2-emu-<pid>-<case hash>`) and
+/// a free loopback port, given to both sides as `DURABLE_EXECUTIONS_CONTAINER_NAME` /
+/// `DURABLE_EXECUTIONS_EMULATOR_PORT` (both honour them: upstream
+/// `durable_functions_emulator_container.py:78,84`, `sam-local/src/durable/emulator.rs`), so no
+/// case reuses another's (or another session's) `sam-durable-execution-emulator`. Dropping it
+/// removes that one container, by its name only. Not used with a `durable` fake (external
+/// emulator: no container). The shared `sam-durable-execution` network stays as it is.
+struct CaseEmulator {
+    name: String,
+    port: u16,
+}
+
+impl CaseEmulator {
+    fn for_case(case: &Case) -> Result<Option<Self>, String> {
+        if !case.docker() || case.spec.get("durable").is_some() {
+            return Ok(None);
+        }
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        case.id.hash(&mut h);
+        let emu = CaseEmulator {
+            name: format!("sam-m2-emu-{}-{:016x}", std::process::id(), h.finish()),
+            port: free_port().map_err(|e| format!("free port: {e}"))?,
+        };
+        emu.remove();
+        Ok(Some(emu))
+    }
+
+    fn apply(&self, cmd: &mut Command) {
+        cmd.env("DURABLE_EXECUTIONS_CONTAINER_NAME", &self.name);
+        cmd.env("DURABLE_EXECUTIONS_EMULATOR_PORT", self.port.to_string());
+    }
+
+    /// The per-run port and name read the same on every run.
+    fn normalize(&self, s: &str) -> String {
+        let mut s = s.to_owned();
+        for host in ["localhost", "127.0.0.1"] {
+            s = s.replace(
+                &format!("{host}:{}", self.port),
+                &format!("{host}:<EMULATOR>"),
+            );
+        }
+        s.replace(&self.name, "<EMULATOR_NAME>")
+    }
+
+    fn remove(&self) {
+        let _ = Command::new("docker")
+            .args(["rm", "-f", "-v", &self.name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+impl Drop for CaseEmulator {
+    fn drop(&mut self) {
+        self.remove();
+    }
 }
 
 fn free_port() -> std::io::Result<u16> {
