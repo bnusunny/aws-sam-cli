@@ -40,12 +40,85 @@ where
     }
 }
 
-fn dumps(v: &Value) -> String {
-    pyjson::dumps(v, &DumpOptions::default())
+/// `json.dumps(v)`, with the integers [`loads_exact`] kept as text written back exactly.
+pub fn dumps(v: &Value) -> String {
+    let text = pyjson::dumps(v, &DumpOptions::default());
+    if !text.contains(BIG_INT_ESCAPED) {
+        return text;
+    }
+    let re = regex::Regex::new(&format!(
+        r#""{}(-?[0-9]+)""#,
+        regex::escape(BIG_INT_ESCAPED)
+    ))
+    .expect("static regex");
+    re.replace_all(&text, "$1").into_owned()
 }
 
+/// `json.loads(s)`. Python's `int` has no size limit, while `serde_json` reads an integer
+/// beyond 64 bits as a float, so such integers are carried through as tagged strings
+/// (see [`protect_big_ints`]) and [`dumps`] writes their digits back: re-saving a schema
+/// never rewrites another saved event's numbers.
 fn parse(s: &str) -> Result<Value> {
-    serde_json::from_str(s).map_err(|_| RemoteError(PARSE_ERROR.into()))
+    loads_exact(s).map_err(|_| RemoteError(PARSE_ERROR.into()))
+}
+
+/// `json.loads(s)` keeping integers beyond 64 bits for [`dumps`].
+pub fn loads_exact(s: &str) -> serde_json::Result<Value> {
+    serde_json::from_str(&protect_big_ints(s))
+}
+
+/// The tag of an integer too big for 64 bits (a noncharacter, then a marker).
+const BIG_INT_TAG: &str = "\u{10FFFF}sam-rs-bigint:";
+/// [`BIG_INT_TAG`] as `json.dumps` (ensure_ascii) writes it.
+const BIG_INT_ESCAPED: &str = "\\udbff\\udfffsam-rs-bigint:";
+
+/// JSON text with every integer literal that fits neither `i64` nor `u64` replaced by the
+/// string `BIG_INT_TAG + digits`. Text inside strings is left alone; invalid JSON is
+/// returned for `serde_json` to refuse.
+fn protect_big_ints(s: &str) -> std::borrow::Cow<'_, str> {
+    let b = s.as_bytes();
+    let mut out: Option<String> = None;
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                i += 1;
+                while i < b.len() && matches!(b[i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+                {
+                    i += 1;
+                }
+                let tok = &s[start..i];
+                let integer = tok.bytes().skip(1).all(|c| c.is_ascii_digit())
+                    && tok.bytes().any(|c| c.is_ascii_digit());
+                if integer && tok.parse::<i64>().is_err() && tok.parse::<u64>().is_err() {
+                    let o = out.get_or_insert_with(String::new);
+                    o.push_str(&s[last..start]);
+                    o.push('"');
+                    o.push_str(BIG_INT_TAG);
+                    o.push_str(tok);
+                    o.push('"');
+                    last = i;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    match out {
+        None => std::borrow::Cow::Borrowed(s),
+        Some(mut o) => {
+            o.push_str(&s[last..]);
+            std::borrow::Cow::Owned(o)
+        }
+    }
 }
 
 fn validate_schema(schema: &Value) -> Result<()> {
@@ -189,6 +262,8 @@ impl SharedTestEvents<'_> {
                 break;
             }
         }
+        // `list_schema_versions` sorts by `int` whatever the API order (the
+        // `version-order` case lists them out of order).
         versions.sort_by_key(|v| v.parse::<i64>().unwrap_or(0));
         if versions.len() >= MAX_SCHEMA_VERSIONS {
             let oldest = &versions[0];
@@ -375,12 +450,19 @@ fn add_event(
     let mut dict = parse(schema)?;
     validate_schema(&dict)?;
     let event_value = parse(event)?;
-    let components = &mut dict["components"];
-    if components.get("examples").is_none() {
-        components["examples"] = Value::Object(Map::new());
-    }
-    let examples = &mut components["examples"];
-    if examples.get(event_name).is_some() && !replace_if_exists {
+    // Upstream assigns into `components` / `examples` and dies with a `TypeError` when one
+    // is not a dict; here that is a "not valid" error.
+    let invalid = |dict: &Value| format!("Schema {} is not valid", dumps(dict));
+    let Some(components) = dict["components"].as_object_mut() else {
+        return err(invalid(&dict));
+    };
+    let examples = components
+        .entry("examples")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(examples) = examples.as_object_mut() else {
+        return err(invalid(&dict));
+    };
+    if examples.contains_key(event_name) && !replace_if_exists {
         return err(format!(
             "Event {event_name} already exists. You can replace it with `--force`."
         ));
@@ -389,7 +471,7 @@ fn add_event(
     if metadata.as_object().is_some_and(|m| !m.is_empty()) {
         entry["x-metadata"] = metadata.clone();
     }
-    examples[event_name] = entry;
+    examples.insert(event_name.to_owned(), entry);
     Ok(dumps(&dict))
 }
 
@@ -434,6 +516,39 @@ mod tests {
         assert_eq!(
             remove_event(&s, "nope").unwrap_err().0,
             "Event nope not found"
+        );
+    }
+
+    #[test]
+    fn components_or_examples_not_an_object_is_an_error() {
+        for schema in [
+            r#"{"components": []}"#,
+            r#"{"components": "x"}"#,
+            r#"{"components": {"examples": [1]}}"#,
+        ] {
+            let e = add_event(schema, "{}", "e1", &json!({}), false).unwrap_err();
+            assert!(e.0.starts_with("Schema {"), "{schema}: {}", e.0);
+        }
+    }
+
+    #[test]
+    fn integers_beyond_64_bits_stay_exact() {
+        let schema = r#"{"components": {"examples": {"old": {"value": {"id": 123456789012345678901234567890, "n": [-99999999999999999999, 18446744073709551615, 1.5, 1e+30, -1]}}}}}"#;
+        let s = add_event(
+            schema,
+            r#"{"s": "123456789012345678901234567890", "big": 340282366920938463463374607431768211456}"#,
+            "new",
+            &json!({}),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            s,
+            r#"{"components": {"examples": {"old": {"value": {"id": 123456789012345678901234567890, "n": [-99999999999999999999, 18446744073709551615, 1.5, 1e+30, -1]}}, "new": {"value": {"s": "123456789012345678901234567890", "big": 340282366920938463463374607431768211456}}}}}"#
+        );
+        assert_eq!(
+            dumps(&parse(&remove_event(&s, "new").unwrap()).unwrap()),
+            schema
         );
     }
 }
