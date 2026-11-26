@@ -23,7 +23,7 @@
   "covers": [
     "mode:shutdown"
   ],
-  "note": "--shutdown: each cold container gets docker stop before removal. Recorded from Python sam 1.174.1 with make m2-oracle-docker (r10 W5).",
+  "note": "--shutdown: each cold container gets docker stop before removal. Recorded from Python sam 1.174.1 with make m2-oracle-docker (r10 W5). Upstream prints nothing on stop, so this case only checks that the run succeeds; the SHUTDOWN event itself (docker stop, kill signal=15, vs force-remove without the flag) is asserted on Docker events by tests/shutdown_events.rs (review r10/w5 F3).",
   "normalize": [
     [
       "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
