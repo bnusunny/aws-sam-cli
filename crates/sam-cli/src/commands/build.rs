@@ -226,7 +226,7 @@ fn str_list(v: Option<&Value>) -> Option<Vec<String>> {
     })
 }
 
-fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
+fn root_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer> {
     let Some(stack) = provider.stacks.iter().find(|s| s.is_root()) else {
         return Vec::new();
     };
@@ -254,7 +254,12 @@ fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
         let meta = |k: &str| metadata.as_ref().and_then(|m| m.get(k));
         out.push(Layer {
             name: name.clone(),
-            codeuri: providers::normalize_resource_path(&stack.location, raw),
+            // `SamLayerProvider._convert_lambda_layer_resource`: raw with --base-dir.
+            codeuri: if use_raw_codeuri {
+                raw.to_owned()
+            } else {
+                providers::normalize_resource_path(&stack.location, raw)
+            },
             build_method: meta("BuildMethod")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
@@ -288,6 +293,9 @@ fn truthy(v: &Value) -> bool {
 /// One `FunctionBuildDefinition`: functions that share a build.
 struct Definition<'a> {
     codeuri: PathBuf,
+    /// The provider's `CodeUri` as upstream logs it and writes it to build.toml: absolute
+    /// without --base-dir, raw (as written) with it.
+    shown_codeuri: String,
     runtime: Option<String>,
     architecture: String,
     handler: Option<String>,
@@ -334,7 +342,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         super::language_extensions_enabled(inv),
     )
     .map_err(|e| CmdError::Sam(e.into()))?;
-    let provider = FunctionProvider::new(stacks).map_err(|e| CmdError::Sam(e.into()))?;
+    // `BuildContext._use_raw_codeuri = bool(base_dir)`: with --base-dir, every CodeUri /
+    // ContentUri / DockerContext is resolved against it, not against the template's directory.
+    let use_raw_codeuri = inv.str("base_dir").is_some();
+    let provider = FunctionProvider::with_raw_codeuri(stacks, use_raw_codeuri)
+        .map_err(|e| CmdError::Sam(e.into()))?;
     // shortcut: local child stacks are not built yet (upstream builds them and rewrites
     // Location/TemplateURL); refuse rather than write a half-built template. Remote ones
     // (s3/https) are not built upstream either and stay untouched.
@@ -362,7 +374,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .iter()
         .filter(|f| f.stack_path.is_empty())
         .collect();
-    let all_layers = root_layers(&provider);
+    let all_layers = root_layers(&provider, use_raw_codeuri);
     let (selected, selected_layers): (Vec<&Function>, Vec<&Layer>) = match &resource {
         Some(id) => {
             let f: Vec<&Function> = root_functions
@@ -450,6 +462,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             Some(d) => d.functions.push(f),
             None => defs.push(Definition {
                 codeuri,
+                shown_codeuri: f.codeuri.clone().unwrap_or_else(|| ".".into()),
                 runtime: f.runtime.clone(),
                 architecture,
                 handler: f.handler.clone(),
@@ -619,7 +632,7 @@ fn build_definition(
     let names: Vec<&str> = d.functions.iter().map(|f| f.function_id.as_str()).collect();
     tracing::info!(
         "Building codeuri: {} runtime: {} architecture: {} functions: {}",
-        d.codeuri.display(),
+        d.shown_codeuri,
         d.runtime.as_deref().unwrap_or("None"),
         d.architecture,
         names.join(", ")
@@ -1304,10 +1317,7 @@ fn write_build_toml(build_dir: &Path, defs: &[Definition], layers: &[&Layer]) ->
             "[function_build_definitions.{}]\n",
             pseudo_uuid(i, &d.codeuri)
         ));
-        text.push_str(&format!(
-            "codeuri = {}\n",
-            toml_str(&d.codeuri.display().to_string())
-        ));
+        text.push_str(&format!("codeuri = {}\n", toml_str(&d.shown_codeuri)));
         if let Some(rt) = &d.runtime {
             text.push_str(&format!("runtime = {}\n", toml_str(rt)));
         }

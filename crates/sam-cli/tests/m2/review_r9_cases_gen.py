@@ -181,7 +181,7 @@ case("review-r9-build-dir-base-dir", """Resources:
      ["-t", "tmpl/template.yaml", "--base-dir", "code", "--build-dir", "out/build",
       "--language-extensions"],
      ["out/build/template.yaml", "out/build/AlphaFn/main.py", "out/build/BetaStatic/main.py"],
-     {"gap": "review r9 finding: --base-dir is ignored for function CodeUri (sam-local providers resolve it against the template dir; upstream build uses raw CodeUri + base_dir)"}, tmpl_path="tmpl/template.yaml")
+     {"covers": ["mode:language-extensions", "mode:build-dir"]}, tmpl_path="tmpl/template.yaml")
 
 PARALLEL_T = """Resources:
   Fn::ForEach::Fns:
@@ -215,9 +215,32 @@ case("review-r9-build-dir-base-dir-nole", """Resources:
 """, ["code/Alpha"],
      ["-t", "tmpl/template.yaml", "--base-dir", "code", "--build-dir", "out/build"],
      ["out/build/template.yaml", "out/build/AlphaFn/main.py"],
-     {"covers": [], "gap": "review r9 finding: --base-dir is ignored for function CodeUri (sam-local providers resolve it against the template dir; upstream build uses raw CodeUri + base_dir)"}, tmpl_path="tmpl/template.yaml")
+     {"covers": ["mode:build-dir"]}, tmpl_path="tmpl/template.yaml")
 
 # 8. Building one expanded function by its logical id: only its mapping entry is written.
 case("review-r9-single-resource", PARALLEL_T, ["fn/Alpha", "fn/Beta", "fn/Gamma"],
      ["BetaFn", "--language-extensions"],
      [".aws-sam/build/template.yaml", ".aws-sam/build/BetaFn/main.py"])
+
+# 9. Fix for F2 (--base-dir): a layer ContentUri and a function Layers reference resolve against
+#    --base-dir too (SamLayerProvider / _locate_layer_from_ref with use_raw_codeuri).
+case("fix-r9-base-dir-layer", """Resources:
+  LibLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: lib/
+    Metadata:
+      BuildMethod: python3.12
+  AlphaFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: main.handler
+      CodeUri: Alpha/
+      Layers:
+        - !Ref LibLayer
+""", ["code/Alpha", "code/lib"],
+     ["-t", "tmpl/template.yaml", "--base-dir", "code", "--build-dir", "out/build"],
+     ["out/build/template.yaml", "out/build/AlphaFn/main.py", "out/build/LibLayer/python/main.py"],
+     {"covers": ["mode:build-dir", "mode:layer"],
+      "note": "fix r9/langext-build F2: --base-dir with a layer"}, tmpl_path="tmpl/template.yaml")

@@ -18,8 +18,8 @@
     "out/build/BetaStatic/main.py"
   ],
   "covers": [
-    "mode:language-extensions"
+    "mode:language-extensions",
+    "mode:build-dir"
   ],
-  "note": "review r9/langext-build: extra case beyond upstream testdata",
-  "gap": "review r9 finding: --base-dir is ignored for function CodeUri (sam-local providers resolve it against the template dir; upstream build uses raw CodeUri + base_dir)"
+  "note": "review r9/langext-build: extra case beyond upstream testdata"
 }
