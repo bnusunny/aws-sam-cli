@@ -49,6 +49,9 @@ pub struct DeployOptions {
     /// The region the clients were built for (printed; `--region`).
     pub region: Option<String>,
     pub signing_profiles: SigningProfiles,
+    /// `signing_profiles` is `None` upstream (code signing declined at the `--guided`
+    /// prompt): printed `null`.
+    pub signing_profiles_none: bool,
     pub resolve_s3: bool,
     pub resolve_image_repos: bool,
     pub disable_rollback: bool,
@@ -88,6 +91,7 @@ impl Default for DeployOptions {
             confirm_changeset: false,
             region: None,
             signing_profiles: SigningProfiles::new(),
+            signing_profiles_none: false,
             resolve_s3: false,
             resolve_image_repos: false,
             disable_rollback: false,
@@ -183,7 +187,7 @@ pub fn print_deploy_args(
     capabilities: Option<&[String]>,
     parameter_overrides: &IndexMap<String, String>,
     confirm_changeset: bool,
-    signing_profiles: &SigningProfiles,
+    signing_profiles: Option<&SigningProfiles>,
     disable_rollback: bool,
 ) {
     let py_bool = |b: bool| if b { "True" } else { "False" };
@@ -192,15 +196,17 @@ pub fn print_deploy_args(
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect();
-    let signing: Map<String, Value> = signing_profiles
-        .iter()
-        .map(|(k, p)| {
-            (
-                k.clone(),
-                json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner.as_deref().unwrap_or("")}),
-            )
-        })
-        .collect();
+    let signing: Option<Map<String, Value>> = signing_profiles.map(|profiles| {
+        profiles
+            .iter()
+            .map(|(k, p)| {
+                (
+                    k.clone(),
+                    json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner.as_deref().unwrap_or("")}),
+                )
+            })
+            .collect()
+    });
     console.echo("\n\tDeploying with following values\n\t===============================");
     console.echo(&format!("\tStack name                   : {stack_name}"));
     console.echo(&format!(
@@ -247,7 +253,7 @@ pub fn print_deploy_args(
     ));
     console.echo(&format!(
         "\tSigning Profiles             : {}",
-        py_json(&Value::Object(signing))
+        py_json(&signing.map(Value::Object).unwrap_or(Value::Null))
     ));
     console.echo("\nInitiating deployment\n=====================\n");
 }
@@ -476,7 +482,7 @@ pub async fn deploy(
             opts.capabilities.as_deref(),
             &shown,
             opts.confirm_changeset,
-            &opts.signing_profiles,
+            (!opts.signing_profiles_none).then_some(&opts.signing_profiles),
             opts.disable_rollback,
         );
     }
@@ -538,7 +544,10 @@ pub async fn deploy(
             let header = "\nPreviewing CloudFormation changeset before deployment";
             console.echo(header);
             console.echo(&"=".repeat(header.len()));
-            if !console.confirm("Deploy this changeset?") {
+            if !console
+                .confirm_checked("Deploy this changeset?")
+                .ok_or(DeployError::Aborted)?
+            {
                 return Ok(DeployOutcome::Declined {
                     changeset_id: result.id,
                 });

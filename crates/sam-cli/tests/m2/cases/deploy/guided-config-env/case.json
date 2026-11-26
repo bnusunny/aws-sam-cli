@@ -1,0 +1,16 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--config-env",
+    "dev"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided"
+  ]
+}

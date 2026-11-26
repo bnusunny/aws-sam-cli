@@ -1,0 +1,12 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n",
+  "covers": [
+    "mode:guided",
+    "error"
+  ]
+}

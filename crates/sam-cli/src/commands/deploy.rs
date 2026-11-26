@@ -1,4 +1,7 @@
-//! `sam deploy`, non-guided (`samcli/commands/deploy/command.py`) over `sam_deploy::deploy`.
+//! `sam deploy` (`samcli/commands/deploy/command.py`) over `sam_deploy::deploy`; `--guided`
+//! runs the prompts of [`guided`] first.
+
+mod guided;
 
 use std::sync::Arc;
 
@@ -34,17 +37,24 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "--guided is not compatible with --output json".into(),
         ));
     }
-    if guided {
-        // shortcut: the guided prompts and samconfig write (GuidedContext) are not ported.
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam deploy --guided".into(),
-        )));
-    }
     let template = common::template_file(inv, true);
+    let guided_ctx = if guided {
+        Some(guided::run(inv, &template, &signing_profiles).await?)
+    } else {
+        None
+    };
     let parameter_overrides = common::parameter_overrides(inv)?;
     let tags = types::tags(inv.get("tags")).map_err(|m| common::bad_parameter(inv, "tags", &m))?;
-    let aws = common::aws(inv).await;
-    let opts = sam_deploy::DeployOptions {
+    let aws = match &guided_ctx {
+        Some(_) => None,
+        None => Some(common::aws(inv).await),
+    };
+    let aws = match (&guided_ctx, &aws) {
+        (Some(g), _) => &g.aws,
+        (None, Some(a)) => a,
+        (None, None) => unreachable!("clients are built for a non-guided deploy"),
+    };
+    let mut opts = sam_deploy::DeployOptions {
         template_file: template.display().to_string(),
         stack_name,
         s3_bucket: inv.str("s3_bucket").map(str::to_owned),
@@ -65,7 +75,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         tags,
         metadata: types::metadata(inv.get("metadata"))
             .map_err(|m| common::bad_parameter(inv, "metadata", &m))?,
-        guided,
+        guided: false,
         confirm_changeset: inv.flag("confirm_changeset"),
         region: Some(aws.region.clone()),
         resolve_s3: inv.flag("resolve_s3"),
@@ -85,6 +95,20 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         output,
         ..Default::default()
     };
+    if let Some(g) = &guided_ctx {
+        // The guided answers replace the options (`guided_context.guided_*` in do_cli).
+        opts.stack_name = g.stack_name.clone();
+        opts.s3_bucket = Some(g.s3_bucket.clone());
+        opts.s3_prefix = Some(g.s3_prefix.clone());
+        opts.region = Some(g.region.clone());
+        opts.capabilities = Some(g.capabilities.clone());
+        opts.parameter_overrides = g.parameter_overrides.clone();
+        opts.confirm_changeset = g.confirm_changeset;
+        opts.disable_rollback = g.disable_rollback;
+        opts.resolve_s3 = false;
+        opts.signing_profiles = g.signing_profiles.clone().unwrap_or_default();
+        opts.signing_profiles_none = g.signing_declined;
+    }
     let package = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
@@ -101,7 +125,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
 }
 
 /// Functions and layers that need a signing profile in `sam deploy --guided`.
-#[allow(dead_code)] // the guided prompts (r8/modes-a-guided) use it
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CodeSignTargets {
     /// Logical ids of functions with a `CodeSigningConfigArn` (a set upstream; sorted here).
@@ -114,7 +137,6 @@ pub struct CodeSignTargets {
 /// `signer_config_per_function(stacks)` (`samcli/commands/deploy/code_signer_utils.py`):
 /// over `SamFunctionProvider(stacks).get_all()`, every function whose
 /// `CodeSigningConfigArn` is truthy, and the layers those functions reference.
-#[allow(dead_code)] // the guided prompts (r8/modes-a-guided) use it
 pub fn signer_config_per_function(
     stacks: Vec<sam_local::providers::Stack>,
 ) -> Result<CodeSignTargets, sam_local::LocalError> {
@@ -143,7 +165,6 @@ pub fn signer_config_per_function(
 }
 
 /// `LayerVersion.name` (`_compute_layer_name`).
-#[allow(dead_code)]
 fn layer_name(layer: &sam_local::providers::LayerVersion) -> String {
     use sha2::Digest;
     if layer.is_defined_within_template() {

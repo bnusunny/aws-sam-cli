@@ -7,6 +7,7 @@ mod delete;
 mod deploy;
 mod local_invoke;
 mod package;
+mod prompt;
 mod validate;
 
 pub mod types;
@@ -91,7 +92,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["deploy"], "--guided"),
     (&["deploy"], "--resolve-image-repos"),
 ];
 

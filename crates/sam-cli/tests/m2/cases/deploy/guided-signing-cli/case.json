@@ -1,0 +1,18 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--signing-profiles",
+    "HelloFunction=FnProfile:111122223333",
+    "HelloLayer=LayerProfile"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided",
+    "mode:signing-profiles"
+  ]
+}

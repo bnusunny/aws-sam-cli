@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "m2-guided\nus-west-2\ncustom-suffix\n\ns3cr3t\n\nmaybe\ny\nn\nCAPABILITY_IAM CAPABILITY_AUTO_EXPAND\ny\ny\ncustom.toml\nprod\ny\n",
+  "files": [
+    "custom.toml",
+    "samconfig.toml"
+  ],
+  "covers": [
+    "mode:guided"
+  ]
+}
