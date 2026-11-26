@@ -1576,8 +1576,12 @@ fn real_home_state() -> BTreeMap<String, String> {
     for n in names(&crew) {
         // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe;
         // `-journal` / `-wal` / `-shm`: SQLite sidecars of the crew's own databases
-        // (`memory_index.db-journal`).
+        // (`memory_index.db-journal`); `session_pid_<pid>.{sig,txt}` /
+        // `session_token_<hex>.sig`: the crew's per-session markers, written whenever another
+        // agent session starts.
         let churn = n.ends_with(".lock")
+            || n.starts_with("session_pid_")
+            || n.starts_with("session_token_")
             || n.contains(".tmp")
             || n.ends_with(".pid")
             || n.starts_with(".persistence-probe-")

@@ -14,5 +14,10 @@
   "divergence": "upstream crashes with a traceback (network.connect's NotFound is swallowed, then reading the removed container's logs raises RuntimeError); sam-rs prints Build Failed and the same final message",
   "images": [
     "public.ecr.aws/sam/build-python3.12:latest-x86_64"
-  ]
+  ],
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "\nBuild Failed\n",
+    "stderr": "Starting Build inside a container\nBuilding codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /tmp/samcli/source:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nError: Container does not exist. Cannot get logs for this container\n"
+  }
 }

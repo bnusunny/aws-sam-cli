@@ -10,5 +10,10 @@
     "error"
   ],
   "_note": "Review r8 L2: a corrupt .aws-sam/build.toml fails the build (tomlkit ParseError) instead of being replaced.",
-  "divergence": "upstream crashes with tomlkit's ParseError (traceback and the unexpected-error banner, exit 1); sam-rs prints Error: with toml_edit's parse message, exit 1; neither replaces the file"
+  "divergence": "upstream crashes with tomlkit's ParseError (traceback and the unexpected-error banner, exit 1); sam-rs prints Error: with toml_edit's parse message, exit 1; neither replaces the file",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: <CASE>/.aws-sam/build.toml: TOML parse error at line 1, column 6\n  |\n1 | this is = = not toml [\n  |      ^\nexpected `.`, `=`\n"
+  }
 }
