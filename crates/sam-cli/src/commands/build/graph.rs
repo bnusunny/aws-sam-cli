@@ -202,19 +202,20 @@ fn obj(i: Option<&toml_edit::Item>) -> Map<String, Value> {
 
 impl BuildGraph {
     /// `BuildGraph(build_dir)`: reads `<build_dir>/../build.toml` if present.
-    pub fn load(build_dir: &Path) -> Self {
+    /// A `build.toml` that does not parse is an error (upstream's tomlkit `ParseError`
+    /// fails every build), never silently replaced.
+    pub fn load(build_dir: &Path) -> Result<Self, String> {
         let path = build_dir.parent().unwrap_or(build_dir).join("build.toml");
         let mut g = BuildGraph {
             path,
             ..Default::default()
         };
         let Ok(text) = std::fs::read_to_string(&g.path) else {
-            return g;
+            return Ok(g);
         };
-        let Ok(doc) = text.parse::<toml_edit::DocumentMut>() else {
-            // shortcut: upstream raises tomlkit's parse error; a corrupt graph starts fresh here.
-            return g;
-        };
+        let doc = text
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|e| format!("{}: {}", g.path.display(), e.to_string().trim_end()))?;
         if let Some(t) = doc
             .get("function_build_definitions")
             .and_then(|t| t.as_table_like())
@@ -266,7 +267,7 @@ impl BuildGraph {
                 });
             }
         }
-        g
+        Ok(g)
     }
 
     /// `put_function_build_definition`: returns the index of the definition the functions
@@ -422,7 +423,8 @@ impl BuildGraph {
     /// `update_definition_hash` (building one resource): store the new hashes of the built
     /// definitions in the existing `build.toml`, keeping everything else.
     pub fn update_definition_hash(&self) -> std::io::Result<()> {
-        let stored = BuildGraph::load(&self.path.with_file_name("build"));
+        let stored =
+            BuildGraph::load(&self.path.with_file_name("build")).map_err(std::io::Error::other)?;
         let text = std::fs::read_to_string(&self.path).unwrap_or_default();
         let mut doc = text.parse::<toml_edit::DocumentMut>().unwrap_or_default();
         let mut changed = false;
@@ -757,11 +759,31 @@ mod tests {
         assert!(re.is_match(&u), "{u}");
     }
 
+    /// Review r8 L1: UUIDs come from the OS, so calls in one clock tick never collide.
+    #[test]
+    fn uuid4_never_repeats() {
+        let all: std::collections::HashSet<String> = (0..1000).map(|_| uuid4()).collect();
+        assert_eq!(all.len(), 1000);
+    }
+
+    /// Review r8 L2: a corrupt build.toml is an error and is left as it was.
+    #[test]
+    fn corrupt_build_toml_is_an_error() {
+        let t = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let toml = t.path().join("build.toml");
+        std::fs::write(&toml, "this is = = not toml [\n").unwrap();
+        assert!(BuildGraph::load(&t.path().join("build")).is_err());
+        assert_eq!(
+            std::fs::read_to_string(&toml).unwrap(),
+            "this is = = not toml [\n"
+        );
+    }
+
     #[test]
     fn graph_round_trips_and_keeps_uuids() {
         let t = tempfile::tempdir().unwrap();
         let build = t.path().join("build");
-        let mut g = BuildGraph::load(&build);
+        let mut g = BuildGraph::load(&build).unwrap();
         let mut env = Map::new();
         env.insert("A".into(), Value::String("1".into()));
         let mut md = Map::new();
@@ -781,7 +803,7 @@ mod tests {
         let text = std::fs::read_to_string(t.path().join("build.toml")).unwrap();
         assert!(text.contains(&format!("[function_build_definitions.{uuid}.metadata]")));
         assert!(text.ends_with("[layer_build_definitions]\n"), "{text}");
-        let mut g2 = BuildGraph::load(&build);
+        let mut g2 = BuildGraph::load(&build).unwrap();
         let mut again = f;
         again.uuid = uuid4();
         let i = g2.put_function(again, &["Hello".into()]);

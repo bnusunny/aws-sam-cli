@@ -265,7 +265,10 @@ fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
             build_method: meta("BuildMethod")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            compatible_runtimes: str_list(props.and_then(|p| p.get("CompatibleRuntimes"))),
+            // `LayerVersion.__init__`: `None` becomes `[]`.
+            compatible_runtimes: Some(
+                str_list(props.and_then(|p| p.get("CompatibleRuntimes"))).unwrap_or_default(),
+            ),
             compatible_architectures: str_list(
                 props.and_then(|p| p.get("CompatibleArchitectures")),
             ),
@@ -615,7 +618,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
 
     // The build graph: stored definitions keep their uuid and hashes.
-    let mut bg = graph::BuildGraph::load(&build_dir);
+    let mut bg = graph::BuildGraph::load(&build_dir).map_err(user)?;
     let mut def_entry: Vec<usize> = Vec::new();
     for d in &defs {
         let md = d
@@ -636,6 +639,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             md,
             d.env_vars.clone(),
         );
+        // `_function_build_definition_to_toml_table`: an Image definition stores only its
+        // package type, functions and metadata.
+        let mut e = e;
+        e.packagetype = d.functions[0].packagetype.clone();
         let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
         def_entry.push(bg.put_function(e, &names));
     }
