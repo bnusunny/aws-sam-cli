@@ -63,18 +63,50 @@ fn overrides_patterns() -> &'static [Regex; 2] {
 const OVERRIDES_EXAMPLES: &str = "'ParameterKey=KeyPairName,ParameterValue=MyKey ParameterKey=InstanceType,ParameterValue=t1.micro', 'KeyPairName=MyKey InstanceType=t1.micro', or 'file://MyParams.yaml'";
 
 /// `CfnParameterOverridesType.convert`, in insertion order. `Err` is click's
-/// `self.fail` message.
-///
-/// shortcut: `file://` references (YAML/TOML/JSON parameter files) are not read yet; they
-/// fail with a clear message. Port `FILE_MANAGER_MAPPER` when a user needs them.
+/// `self.fail` message. `file://<path>` reads a TOML or YAML parameter file (a relative path
+/// is taken from the current directory, or from the including file's directory), whose
+/// mappings may `$include` further files.
 pub fn parameter_overrides(v: &Value) -> Result<IndexMap<String, String>, String> {
+    convert_overrides(v, &mut Vec::new(), None)
+}
+
+fn convert_overrides(
+    v: &Value,
+    seen: &mut Vec<std::path::PathBuf>,
+    current: Option<&std::path::Path>,
+) -> Result<IndexMap<String, String>, String> {
     let mut params: IndexMap<String, String> = IndexMap::new();
+    if matches!(v, Value::Object(m) if m.is_empty()) {
+        return Ok(params);
+    }
     for item in items(v) {
         match item {
             Value::String(s) if s.starts_with("file://") => {
-                return Err(format!(
-                    "{s}: file:// parameter files are not supported by sam-rs yet"
-                ));
+                let mut path = std::path::PathBuf::from(&s[7..]);
+                if let (false, Some(cur)) = (path.is_absolute(), current) {
+                    path = cur.parent().unwrap_or(cur).join(path);
+                }
+                // `Path.resolve()` (non-strict): symlinks resolved when the file exists.
+                let path = path
+                    .canonicalize()
+                    .unwrap_or_else(|_| super::common::abspath(&path));
+                if !path.is_file() {
+                    return Err(format!("{s} was not found or is a directory"));
+                }
+                let Some(doc) = sam_common::samconfig::read_parameter_file(&path) else {
+                    return Err(format!("{s} uses an unsupported extension"));
+                };
+                if seen.contains(&path) {
+                    return Err(format!(
+                        "Infinite recursion detected in file references: {}",
+                        path.display()
+                    ));
+                }
+                let doc = doc.map_err(|e| e.to_string())?;
+                seen.push(path.clone());
+                let nested = convert_overrides(&doc, seen, Some(&path));
+                seen.pop();
+                params.extend(nested?);
             }
             Value::String(s) if s.is_empty() => {}
             Value::String(s) => {
@@ -99,6 +131,16 @@ pub fn parameter_overrides(v: &Value) -> Result<IndexMap<String, String>, String
             }
             Value::Object(m) => {
                 for (k, v) in m {
+                    if k == "$include" && !v.is_null() {
+                        if !matches!(v, Value::String(_) | Value::Array(_)) {
+                            return Err(format!(
+                                "$include must be a string or list of strings, got {}",
+                                py_type_name(&v)
+                            ));
+                        }
+                        params.extend(convert_overrides(&v, seen, current)?);
+                        continue;
+                    }
                     let s = match v {
                         Value::Null => String::new(),
                         Value::Array(a) => a
@@ -124,6 +166,19 @@ pub fn parameter_overrides(v: &Value) -> Result<IndexMap<String, String>, String
         .into_iter()
         .map(|(k, v)| (unquote(&k), unquote(&v)))
         .collect())
+}
+
+/// Python `type(v).__name__` of a loaded TOML / YAML value.
+fn py_type_name(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(n) if n.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
+    }
 }
 
 /// Python `str()` of a scalar samconfig value.

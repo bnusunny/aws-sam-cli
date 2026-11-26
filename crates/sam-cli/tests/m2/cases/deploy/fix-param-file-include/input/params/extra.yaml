@@ -1,0 +1,7 @@
+Suffix: from-yaml
+Tags:
+  - a
+  - " b "
+  - ""
+Number: 3
+Flag: true

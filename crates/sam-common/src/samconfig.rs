@@ -411,6 +411,25 @@ fn unicode_decode_error(bytes: &[u8], e: std::str::Utf8Error) -> String {
     }
 }
 
+/// `FILE_MANAGER_MAPPER[suffix].read(path)` for a `--parameter-overrides file://` file
+/// (`.toml`, `.yaml`, `.yml`; `None` for any other suffix): the document as JSON, `{}` when
+/// it cannot be read (`OSError`), an error when it does not parse (`FileParseException`).
+pub fn read_parameter_file(path: &Path) -> Option<Result<Value>> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    match ext {
+        "toml" => Some(read_toml(path).map(|d| table_to_json(d.as_table()))),
+        "yaml" | "yml" => Some(read_text(path).and_then(|t| {
+            match t {
+                None => Ok(Value::Object(Map::new())),
+                Some(t) => yaml::load(&t)
+                    .map(|v| v.unwrap_or(Value::Null))
+                    .map_err(|e| config_error(path, e)),
+            }
+        })),
+        _ => None,
+    }
+}
+
 fn read_toml(path: &Path) -> Result<DocumentMut> {
     let Some(text) = read_text(path)? else {
         return Ok(DocumentMut::new());

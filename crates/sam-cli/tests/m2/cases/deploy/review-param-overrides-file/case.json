@@ -11,6 +11,5 @@
   "aws": true,
   "covers": [
     "review:r8"
-  ],
-  "gap": "review r8 F: --parameter-overrides file:// is refused (not listed in REFUSED_MODES); upstream reads the YAML file"
+  ]
 }

@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam deploy [OPTIONS]\nTry 'sam deploy -h' for help.\n\nError: Invalid value for '--parameter-overrides': Infinite recursion detected in file references: <CASE>/a.yaml\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
