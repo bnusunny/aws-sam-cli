@@ -85,5 +85,5 @@
     "public.ecr.aws/lambda/python:3.13-x86_64"
   ],
   "normalize_note": "The layered rapid image (function + local layer) is rebuilt on every run, but whether it already existed (the 'Local image was not found.' line) and how many progress dots its build stream prints (cached vs fresh steps) depend on the Docker cache, so only those two are normalized; everything else in stderr is compared.",
-  "requests_note": "POST /hello (an aws_api_gateway_integration with no Lambda behind it, 'Mounting None') is not requested: Python sam answers it by crashing (TypeError traceback, 502). sam-rs answers the same 502 without a traceback; a crash is not pinned (r10 ruling), so the request is left out and the divergence is noted in analysis/r10-w4.md."
+  "requests_note": "POST /hello (an API Gateway integration with no Lambda, 'Mounting None') is in local-start-api/hook-terraform-no-integration: Python sam answers it with a TypeError traceback, so that case is an accepted divergence pinning sam-rs's clean 502, and this counted case keeps the hook's working routes."
 }
