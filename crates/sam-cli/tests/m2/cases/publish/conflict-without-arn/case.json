@@ -1,0 +1,32 @@
+{
+  "args": [
+    "publish",
+    "--region",
+    "us-east-1"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "seed": {
+    "serverlessrepo": {
+      "applications": [
+        {
+          "ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/m2-app",
+          "Name": "m2-app",
+          "Author": "old-author",
+          "Description": "old",
+          "Versions": [
+            "0.0.1"
+          ],
+          "ConflictMessage": "An application with that name already exists"
+        }
+      ]
+    }
+  },
+  "covers": [
+    "mode:update"
+  ],
+  "note": "ConflictException without an application ARN: UpdateApplication has no ApplicationId (botocore ParamValidationError)"
+}

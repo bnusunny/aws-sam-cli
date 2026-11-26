@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Parameter validation failed:\nInvalid type for parameter Author, value: 42, type: <class 'int'>, valid types: <class 'str'>\nInvalid type for parameter HomePageUrl, value: OrderedDict({'url': 'x'}), type: <class 'collections.OrderedDict'>, valid types: <class 'str'>\nInvalid type for parameter Labels[1], value: 7, type: <class 'int'>, valid types: <class 'str'>\nInvalid type for parameter Labels[2], value: True, type: <class 'bool'>, valid types: <class 'str'>\nInvalid type for parameter SemanticVersion, value: 1.5, type: <class 'float'>, valid types: <class 'str'>\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [],
+  "service_state": {
+    "serverlessrepo": null
+  }
+}

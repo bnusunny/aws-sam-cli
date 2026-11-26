@@ -36,13 +36,15 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     .await
     {
         Ok(o) => o,
+        // Not a `ServerlessRepoError`: no "Publish Failed", `SDKError(str(ex))`.
+        Err(PublishError::ParamValidation(m)) => return Err(user(m)),
         Err(e) => {
             console.echo("Publish Failed");
             return Err(user(match e {
                 PublishError::InvalidS3Uri(_) => format!(
                     "Your SAM template contains invalid S3 URIs. Please make sure that you have uploaded application artifacts to S3 by packaging the template. See more details in {SAM_PACKAGE_DOC}"
                 ),
-                PublishError::Repo(m) => {
+                PublishError::Repo(m) | PublishError::ParamValidation(m) => {
                     format!("{m}\nPlease follow the instructions in {SAM_PUBLISH_DOC}")
                 }
             }));

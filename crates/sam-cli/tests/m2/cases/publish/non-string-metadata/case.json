@@ -1,0 +1,16 @@
+{
+  "args": [
+    "publish",
+    "--region",
+    "us-east-1"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "covers": [
+    "mode:create"
+  ],
+  "note": "non-string metadata: botocore ParamValidationError before any request (SDKError)"
+}

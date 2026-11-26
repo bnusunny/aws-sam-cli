@@ -26,12 +26,18 @@ pub enum PublishError {
     /// Any other `ServerlessRepoError` (metadata missing/invalid, client errors, duplicate
     /// version), with its message.
     Repo(String),
+    /// botocore's `ParamValidationError` (a metadata value that is not a string, no
+    /// application id in a conflict message): not a `ServerlessRepoError`, so the command's
+    /// `command_exception_handler` turns it into `SDKError(str(ex))`.
+    ParamValidation(String),
 }
 
 impl std::fmt::Display for PublishError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PublishError::InvalidS3Uri(m) | PublishError::Repo(m) => f.write_str(m),
+            PublishError::InvalidS3Uri(m)
+            | PublishError::Repo(m)
+            | PublishError::ParamValidation(m) => f.write_str(m),
         }
     }
 }
@@ -70,8 +76,8 @@ impl ApplicationMetadata {
         self.template_dict.get(key).filter(|v| truthy(v))
     }
 
-    /// A string property (non-strings are rendered as Python would send them: not at all
-    /// for the SDK; sam-rs sends their JSON text).
+    /// A string property. Callers run [`validate_params`] first, so a non-string value never
+    /// reaches a request (botocore refuses it); the JSON-text fallback is not sent.
     fn s(&self, key: &str) -> Option<String> {
         self.get(key).map(|v| match v {
             Value::String(s) => s.clone(),
@@ -221,6 +227,118 @@ fn wrap(e: ClientError) -> PublishError {
     PublishError::Repo(e.message)
 }
 
+/// One request parameter for [`validate_params`]: its name and value (`None`: left out).
+type Param<'a> = (&'a str, Option<&'a Value>);
+
+/// botocore's `ParamValidator` for a request of string members (`Labels`: a list of
+/// strings): the missing required members, then the members whose type is wrong, as
+/// `ParamValidationError` words them.
+fn validate_params(params: &[Param<'_>], required: &[&str]) -> Result<(), PublishError> {
+    let mut errors: Vec<String> = Vec::new();
+    for r in required {
+        if !params.iter().any(|(k, v)| k == r && v.is_some()) {
+            errors.push(format!("Missing required parameter in input: \"{r}\""));
+        }
+    }
+    let invalid = |name: &str, v: &Value, valid: &str| {
+        format!(
+            "Invalid type for parameter {name}, value: {}, type: <class '{}'>, valid types: {valid}",
+            py_str(v),
+            py_type(v)
+        )
+    };
+    for (k, v) in params {
+        let Some(v) = v else { continue };
+        if *k == "Labels" {
+            match v.as_array() {
+                Some(items) => {
+                    for (i, x) in items.iter().enumerate() {
+                        if !x.is_string() {
+                            errors.push(invalid(&format!("Labels[{i}]"), x, "<class 'str'>"));
+                        }
+                    }
+                }
+                None => errors.push(invalid(k, v, "<class 'list'>, <class 'tuple'>")),
+            }
+        } else if !v.is_string() {
+            errors.push(invalid(k, v, "<class 'str'>"));
+        }
+    }
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(PublishError::ParamValidation(format!(
+        "Parameter validation failed:\n{}",
+        errors.join("\n")
+    )))
+}
+
+/// Python `type(v)` (inside `<class '...'>`) of a loaded template value.
+fn py_type(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(n) if n.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        // The template loader's mappings are `OrderedDict`s.
+        Value::Object(_) => "collections.OrderedDict",
+    }
+}
+
+/// Python `str(v)` (containers show their items' `repr`; Python 3.12's `OrderedDict`
+/// form).
+fn py_str(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => py_repr(other),
+    }
+}
+
+fn py_repr(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::Number(n) => sam_template::pyjson::number_repr(n),
+        Value::String(s) => {
+            let q = if s.contains('\'') && !s.contains('"') {
+                '"'
+            } else {
+                '\''
+            };
+            let mut out = String::from(q);
+            for c in s.chars() {
+                match c {
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if c == q => {
+                        out.push('\\');
+                        out.push(c);
+                    }
+                    c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                        out.push_str(&format!("\\x{:02x}", c as u32))
+                    }
+                    c => out.push(c),
+                }
+            }
+            out.push(q);
+            out
+        }
+        Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Object(o) => format!(
+            "OrderedDict({{{}}})",
+            o.iter()
+                .map(|(k, v)| format!("{}: {}", py_repr(&Value::String(k.clone())), py_repr(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
 /// `publish_application(template, sar_client, fail_on_same_version)`.
 pub async fn publish_application(
     client: &sar::Client,
@@ -236,6 +354,23 @@ pub async fn publish_application(
         ("description", "Description"),
         ("name", "Name"),
     ])?;
+    // `_create_application_request` (falsy values dropped), validated by botocore.
+    let create_keys = [
+        "Author",
+        "Description",
+        "HomePageUrl",
+        "Labels",
+        "LicenseBody",
+        "LicenseUrl",
+        "Name",
+        "ReadmeBody",
+        "ReadmeUrl",
+        "SemanticVersion",
+        "SourceCodeUrl",
+        "SpdxLicenseId",
+    ];
+    let create: Vec<Param<'_>> = create_keys.iter().map(|k| (*k, app.get(k))).collect();
+    validate_params(&create, &["Author", "Description", "Name"])?;
     let created = client
         .create_application()
         .set_author(app.s("Author"))
@@ -263,7 +398,8 @@ pub async fn publish_application(
             if e.code != "ConflictException" {
                 return Err(wrap(e));
             }
-            let application_id = parse_application_id(&e.message).unwrap_or_default();
+            let application_id = parse_application_id(&e.message);
+            let id_value = application_id.clone().map(Value::String);
             if fail_on_same_version {
                 let Some(version) = app.semantic_version() else {
                     return Err(PublishError::Repo(
@@ -271,9 +407,21 @@ pub async fn publish_application(
                             .into(),
                     ));
                 };
+                // `get_application(ApplicationId=application_id, ...)`: `None` is sent.
+                validate_params(
+                    &[
+                        (
+                            "ApplicationId",
+                            Some(id_value.as_ref().unwrap_or(&Value::Null)),
+                        ),
+                        ("SemanticVersion", app.get("SemanticVersion")),
+                    ],
+                    &["ApplicationId"],
+                )?;
+                let application_id = application_id.as_deref().unwrap_or_default();
                 let got = client
                     .get_application()
-                    .application_id(&application_id)
+                    .application_id(application_id)
                     .semantic_version(&version)
                     .send()
                     .await;
@@ -291,6 +439,19 @@ pub async fn publish_application(
                     }
                 }
             }
+            // `_update_application_request` (falsy values, a missing id too, dropped).
+            let update_keys = [
+                "Author",
+                "Description",
+                "HomePageUrl",
+                "Labels",
+                "ReadmeBody",
+                "ReadmeUrl",
+            ];
+            let mut update: Vec<Param<'_>> = vec![("ApplicationId", id_value.as_ref())];
+            update.extend(update_keys.iter().map(|k| (*k, app.get(k))));
+            validate_params(&update, &["ApplicationId"])?;
+            let application_id = application_id.unwrap_or_default();
             client
                 .update_application()
                 .application_id(&application_id)
@@ -306,6 +467,14 @@ pub async fn publish_application(
             let mut actions = vec![UPDATE_APPLICATION];
             if let Some(version) = app.semantic_version() {
                 app.validate(&[("semantic_version", "SemanticVersion")])?;
+                validate_params(
+                    &[
+                        ("ApplicationId", id_value.as_ref()),
+                        ("SemanticVersion", app.get("SemanticVersion")),
+                        ("SourceCodeUrl", app.get("SourceCodeUrl")),
+                    ],
+                    &["ApplicationId", "SemanticVersion"],
+                )?;
                 let r = client
                     .create_application_version()
                     .application_id(&application_id)
