@@ -1,0 +1,34 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:lambda:us-east-1:123456789012:function:CapFn",
+    "--event",
+    "{\"q\": 1}"
+  ],
+  "aws": true,
+  "requests": true,
+  "request_headers": true,
+  "seed": {
+    "lambda": {
+      "functions": {
+        "CapFn": {
+          "tail_unsupported": true,
+          "payload": {
+            "ok": true
+          },
+          "invoke_mode": "RESPONSE_STREAM",
+          "stream_chunks": [
+            "part one, ",
+            "part two"
+          ]
+        }
+      }
+    }
+  },
+  "covers": [
+    "mode:lambda-stream",
+    "mode:lambda-tail-retry"
+  ],
+  "note": "InvokeWithResponseStream refused with LogType=Tail: retried without LogType"
+}

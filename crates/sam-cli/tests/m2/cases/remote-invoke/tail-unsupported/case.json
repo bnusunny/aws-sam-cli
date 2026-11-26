@@ -1,0 +1,29 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:lambda:us-east-1:123456789012:function:CapFn",
+    "--event",
+    "{\"q\": 1}"
+  ],
+  "aws": true,
+  "requests": true,
+  "request_headers": true,
+  "seed": {
+    "lambda": {
+      "functions": {
+        "CapFn": {
+          "tail_unsupported": true,
+          "payload": {
+            "ok": true
+          }
+        }
+      }
+    }
+  },
+  "covers": [
+    "mode:lambda",
+    "mode:lambda-tail-retry"
+  ],
+  "note": "Lambda refuses LogType=Tail (capacity provider): upstream retries the Invoke without LogType"
+}
