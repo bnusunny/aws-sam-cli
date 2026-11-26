@@ -34,6 +34,11 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
             json_ok(201, &registry(r))
         }
         (m, ["v1", "registries", "name", r, "schemas", "name", s, rest @ ..]) => {
+            // `seed.schemas.page_size`: ListSchemaVersions pages (`NextToken` = next index).
+            let page = state["page_size"]
+                .as_u64()
+                .filter(|n| *n > 0)
+                .map(|n| n as usize);
             let Some(reg) = state["registries"].get_mut(*r) else {
                 return not_found(&format!("Registry with name {r} does not exist."));
             };
@@ -103,7 +108,17 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                                 })
                             })
                             .collect();
-                        json_ok(200, &json!({"SchemaVersions": list}))
+                        let q = parse_form(&req.query);
+                        let from = get(&q, "nextToken")
+                            .and_then(|t| t.parse::<usize>().ok())
+                            .unwrap_or(0)
+                            .min(list.len());
+                        let to = page.map_or(list.len(), |n| (from + n).min(list.len()));
+                        let mut resp = json!({"SchemaVersions": list[from..to]});
+                        if to < list.len() {
+                            resp["NextToken"] = json!(to.to_string());
+                        }
+                        json_ok(200, &resp)
                     }
                     None => missing(),
                 },

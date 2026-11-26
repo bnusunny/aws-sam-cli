@@ -423,6 +423,32 @@ pub struct InvokeInput {
     pub output_json: bool,
 }
 
+/// Whether `resolve` needs no AWS client: a Lambda, Step Functions or Kinesis ARN (or an
+/// ARN of an unsupported service) without `--stack-name`. Upstream then creates its first
+/// client (and meets a missing region) only in the executor, after [`executor_message`].
+pub fn resolves_offline(stack_name: Option<&str>, resource_id: Option<&str>) -> bool {
+    if stack_name.is_some_and(|s| !s.is_empty()) {
+        return false;
+    }
+    resource_id.and_then(arn_parts).is_some_and(|(service, _)| {
+        SUPPORTED_SERVICES
+            .iter()
+            .find(|(s, _)| *s == service)
+            .is_none_or(|(_, ty)| *ty != AWS_SQS_QUEUE)
+    })
+}
+
+/// The executor factory's `LOG.info` line, logged just before it creates its client.
+pub fn executor_message(summary: &ResourceSummary) -> String {
+    let what = match summary.resource_type.as_str() {
+        AWS_LAMBDA_FUNCTION => "Invoking Lambda Function",
+        AWS_STEPFUNCTIONS_STATEMACHINE => "Invoking Step Function",
+        AWS_SQS_QUEUE => "Sending message to SQS queue",
+        _ => "Putting record to Kinesis data stream",
+    };
+    format!("{what} {}", summary.logical_id)
+}
+
 /// `RemoteInvokeContext.run`.
 pub async fn run(
     r: &Remote,
@@ -518,10 +544,7 @@ async fn invoke_lambda(
     mut input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Invoking Lambda Function {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let fname = summary.physical_id.as_str();
     // `_is_durable_function`
     match r
@@ -591,7 +614,7 @@ async fn invoke_lambda(
         r.lambda
             .invoke()
             .function_name(fname)
-            .payload(aws_smithy_types::Blob::new(payload.clone().into_bytes()))
+            .payload(lambda::primitives::Blob::new(payload.clone().into_bytes()))
             .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
             .set_log_type(p("LogType").map(|v| v.as_str().into()))
             .set_client_context(p("ClientContext"))
@@ -706,7 +729,7 @@ async fn invoke_lambda_stream(
         r.lambda
             .invoke_with_response_stream()
             .function_name(fname)
-            .payload(aws_smithy_types::Blob::new(payload.clone().into_bytes()))
+            .payload(lambda::primitives::Blob::new(payload.clone().into_bytes()))
             .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
             .set_log_type(p("LogType").map(|v| v.as_str().into()))
             .set_client_context(p("ClientContext"))
@@ -914,10 +937,7 @@ async fn start_sfn(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Invoking Step Function {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let payload = convert_to_json(&input, out);
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
@@ -1065,10 +1085,7 @@ async fn send_sqs(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Sending message to SQS queue {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
         match k.as_str() {
@@ -1101,12 +1118,13 @@ async fn send_sqs(
                 b = b.set_data_type(attr_str(v, "DataType"));
                 b = b.set_string_value(attr_str(v, "StringValue"));
                 b = b.set_binary_value(
-                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                    attr_str(v, "BinaryValue")
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes())),
                 );
                 b = b.set_string_list_values(attr_list(v, "StringListValues"));
                 b = b.set_binary_list_values(attr_list(v, "BinaryListValues").map(|l| {
                     l.into_iter()
-                        .map(|s| aws_smithy_types::Blob::new(s.into_bytes()))
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes()))
                         .collect()
                 }));
                 b.build().ok()
@@ -1121,7 +1139,8 @@ async fn send_sqs(
                 b = b.set_data_type(attr_str(v, "DataType"));
                 b = b.set_string_value(attr_str(v, "StringValue"));
                 b = b.set_binary_value(
-                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                    attr_str(v, "BinaryValue")
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes())),
                 );
                 b.build().ok()
             })?
@@ -1181,10 +1200,9 @@ fn json_parameter(key: &str, value: &str) -> Result<Value> {
         // `JSONDecodeError` wording for the common cases; single-line input, so
         // `char` is `column - 1`.
         let text = e.to_string();
+        // Anything else (EOF while parsing, an invalid token) is "Expecting value".
         let what = if text.starts_with("key must be a string") {
             "Expecting property name enclosed in double quotes"
-        } else if text.starts_with("EOF while parsing") {
-            "Expecting value"
         } else {
             "Expecting value"
         };
@@ -1270,10 +1288,7 @@ async fn put_kinesis(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Putting record to Kinesis data stream {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let payload = convert_to_json(&input, out);
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
@@ -1309,7 +1324,7 @@ async fn put_kinesis(
         .kinesis
         .put_record()
         .stream_name(&summary.physical_id)
-        .data(aws_smithy_types::Blob::new(payload.into_bytes()))
+        .data(lambda::primitives::Blob::new(payload.into_bytes()))
         .set_partition_key(params.get("PartitionKey").cloned())
         .set_explicit_hash_key(params.get("ExplicitHashKey").cloned())
         .set_sequence_number_for_ordering(params.get("SequenceNumberForOrdering").cloned())

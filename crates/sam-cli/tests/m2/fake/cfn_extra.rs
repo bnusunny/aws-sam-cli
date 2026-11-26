@@ -53,11 +53,27 @@ pub(super) fn handle(
     };
     match action {
         "ListStackResources" => {
+            // `seed.cloudformation.page_size`: pages of that many resources, `NextToken` =
+            // the next index.
+            let size = st
+                .ext
+                .get("cloudformation")
+                .and_then(|c| c["page_size"].as_u64())
+                .filter(|n| *n > 0)
+                .map_or(resources.len(), |n| n as usize);
+            let from = get(form, "NextToken")
+                .and_then(|t| t.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(resources.len());
+            let to = (from + size).min(resources.len());
             let mut x = String::from("<StackResourceSummaries>");
-            for (lid, ty) in &resources {
+            for (lid, ty) in &resources[from..to] {
                 x.push_str(&row(lid, ty, "member"));
             }
             x.push_str("</StackResourceSummaries>");
+            if to < resources.len() {
+                x.push_str(&format!("<NextToken>{to}</NextToken>"));
+            }
             cfn_ok(action, &x)
         }
         "DescribeStackResources" => {

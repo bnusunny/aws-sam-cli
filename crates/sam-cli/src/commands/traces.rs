@@ -13,7 +13,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let trace_ids = strings(inv.get("trace_id"));
     let start_ms = parse_time(inv.str("start_time"), "start-time")?;
     let end_ms = parse_time(inv.str("end_time"), "end-time")?.unwrap_or_else(obs::now_ms);
-    let c = clients(inv).await;
+    let c = clients(inv).await?;
     let mut console = Console::new();
     if trace_ids.is_empty() && inv.flag("tail") {
         let mut pullers = obs::xray::trace_pullers(output(inv));

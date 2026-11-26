@@ -42,7 +42,6 @@ aws-sdk-apigatewayv2 = "1"
 aws-sdk-cloudcontrol = "1"
 aws-sdk-kinesis = "1"
 aws-sdk-sqs = "1"
-aws-smithy-types = "1"
 base64.workspace = true
 # Local time (TZ / /etc/localtime, as glibc `localtime` and dateutil `tzlocal()`).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

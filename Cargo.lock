@@ -3039,7 +3039,6 @@ dependencies = [
  "aws-sdk-sqs",
  "aws-sdk-xray",
  "aws-smithy-mocks",
- "aws-smithy-types",
  "base64 0.22.1",
  "chrono",
  "crc32fast",

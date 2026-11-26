@@ -10,10 +10,10 @@ pub mod format;
 
 use aws_sdk_lambda as lambda;
 use aws_sdk_lambda::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_lambda::primitives::{Blob, DateTime};
 use aws_sdk_lambda::types::{
     ErrorObject, Event, EventError, EventInput, EventResult, RetryDetails,
 };
-use aws_smithy_types::{Blob, DateTime};
 use serde_json::{json, Map, Value};
 
 use sam_common::aws::AwsError;
