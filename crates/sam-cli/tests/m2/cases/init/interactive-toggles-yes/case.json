@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\ny\ny\ny\ny\ntr-app\n",
+  "tree": [
+    "tr-app"
+  ],
+  "files": [
+    "tr-app/template.yaml"
+  ],
+  "covers": [
+    "mode:interactive-toggles"
+  ],
+  "gap": "X-Ray / Application Insights / structured logging answered Y: the template modifiers (commands/init/modifiers.rs, another branch) are no-ops until merged",
+  "app_templates_cache": true
+}

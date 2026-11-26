@@ -4,10 +4,11 @@
 //!
 //! The non-interactive flow is ported: `--location` (dir, zip, git), `--app-template` from the
 //! pinned `aws-sam-cli-app-templates` clone (Zip and Image), `--extra-context`, `--output json`
-//! and the default samconfig. The interactive flow and the template toggles are refused
-//! loudly (see `commands::REFUSED_MODES`).
+//! and the default samconfig; the interactive flow is in [`interactive`]. The template toggles
+//! and the EventBridge schema template are refused loudly (see `commands::REFUSED_MODES`).
 
 mod data;
+mod interactive;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,6 +38,8 @@ const PARAM_COMBINATIONS: &[&[&str]] = &[
 
 const BAD_LOCATION_ERROR_MSG: &str = "Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip";
 
+const INIT_INTERACTIVE_OPTION_GUIDE: &str = "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n";
+
 /// upstream's two-line comment as tomlkit writes it (`\n` becomes `\n# `).
 const MORE_INFO_COMMENT: &str = "More information about the configuration file can be found here:\n# # https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html";
 
@@ -56,7 +59,8 @@ fn format_param_combinations() -> String {
         .iter()
         .map(|c| format!("\t{}", c.join(", ")))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join(", or\n")
+        + "\n"
 }
 
 /// `UserException` with a `wrapped_from` (for `--output json` failure documents).
@@ -129,9 +133,30 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 format_param_combinations()
             )));
         }
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "the interactive sam init flow".into(),
-        )));
+        if !(pt_explicit
+            || runtime.is_some()
+            || dependency_manager.is_some()
+            || base_image.is_some()
+            || architecture.is_some())
+        {
+            println!("{INIT_INTERACTIVE_OPTION_GUIDE}");
+        }
+        let toggle = |k: &str| inv.get(k).as_bool();
+        return interactive::run(interactive::Inputs {
+            pt_explicit,
+            package_type,
+            runtime,
+            architecture,
+            base_image,
+            dependency_manager,
+            output_dir: output_dir.unwrap_or_else(|| ".".into()),
+            name,
+            app_template,
+            no_input,
+            tracing: toggle("tracing"),
+            application_insights: toggle("application_insights"),
+            structured_logging: toggle("structured_logging"),
+        });
     }
 
     let result = (|| -> Result<Option<PathBuf>, Failure> {
@@ -195,6 +220,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             name: name.as_deref(),
             no_input,
             extra_context: extra,
+            tracing: false,
+            application_insights: false,
+            structured_logging: false,
         })
     })();
 
@@ -530,6 +558,9 @@ struct GenerateArgs<'a> {
     name: Option<&'a str>,
     no_input: bool,
     extra_context: Map<String, Value>,
+    tracing: bool,
+    application_insights: bool,
+    structured_logging: bool,
 }
 
 fn is_custom_runtime(runtime: &str) -> bool {
@@ -614,6 +645,9 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
         }
         Err(e) => return Err(generate_failed(a.name.unwrap_or(""), e)),
     };
+    // _apply_tracing / _enable_application_insights / _enable_structured_logging: the template
+    // modifiers (modifiers.rs, another branch); no-ops here until it is merged.
+    let _ = (a.tracing, a.application_insights, a.structured_logging);
     if let Some(n) = a.name {
         create_default_samconfig(a.package_type, &Path::new(a.output_dir).join(n), n)
             .map_err(|e| generate_failed(n, e))?;

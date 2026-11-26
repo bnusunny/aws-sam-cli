@@ -110,7 +110,7 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["pipeline", "bootstrap"],
         "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
     ),
-    (&["init"], "interactive flow (no --no-interactive and no complete parameter set)"),
+    (&["init"], "interactive EventBridge schema template (eventBridge-schema-app: AWS profile/region prompt and EventBridge Schemas API calls)"),
     (&["init"], "--tracing / --application-insights / --structured-logging (ruamel round-trip rewrite of template.yaml)"),
     (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
     (&["init"], "--location http(s) zip URL"),

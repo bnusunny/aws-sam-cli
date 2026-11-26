@@ -129,8 +129,33 @@ case("toggles-nodejs", ["--no-interactive", "-r", "nodejs22.x", "-d", "npm"] + H
      gap="--tracing/--application-insights/--structured-logging refused (ruamel rewrite)", **C)
 
 # Interactive (prompts read from stdin)
-case("interactive-quickstart", [], stdin="1\n1\nN\nN\nN\nN\nint-app\n", tree=["int-app"],
-     covers=["mode:interactive"], gap="interactive flow refused", **C)
+N3 = "N\nN\nN\n"  # X-Ray, Application Insights, structured logging
+NO_TOGGLES = ["--no-tracing", "--no-application-insights", "--no-structured-logging"]
+case("interactive-quickstart", [], stdin="1\n1\ny\n" + N3 + "int-app\n", tree=["int-app"],
+     files=["int-app/samconfig.toml"], covers=["mode:interactive"], **C)
+case("interactive-java-maven", [], stdin="1\n1\nN\n9\n1\n2\n" + N3 + "java-app\n", tree=["java-app"],
+     covers=["mode:interactive-runtime"], **C)
+case("interactive-image", [], stdin="1\n1\nN\n24\n2\n" + N3 + "img-app\n", tree=["img-app"],
+     files=["img-app/samconfig.toml"], covers=["mode:interactive-image"], **C)
+case("interactive-partial-runtime", ["-r", "nodejs22.x"], stdin="1\n1\n2\n" + N3 + "node-app\n",
+     tree=["node-app"], covers=["mode:interactive-partial"], **C)
+case("interactive-partial-flags", ["--app-template", "hello-world", "-r", "python3.12", "-n", "flag-app"]
+     + NO_TOGGLES, tree=["flag-app"], covers=["mode:interactive-partial"], **C)
+case("interactive-base-image", ["--base-image", "amazon/python3.12-base"], stdin="1\n1\n" + N3 + "bi-app\n",
+     tree=["bi-app"], covers=["mode:interactive-partial", "mode:interactive-image"], **C)
+cc_template(os.path.join(case("interactive-custom-location", [], stdin="2\ntmpl\nmy-proj\n\n", tree=["."],
+                              covers=["mode:interactive-location"]), "tmpl"))
+case("interactive-invalid-choice", [], stdin="3\n\n1\n1\nmaybe\ny\n" + N3 + "\n", tree=["sam-app"],
+     covers=["mode:interactive-reprompt"], **C)
+case("interactive-eof", [], stdin="1\n1\n", covers=["error:interactive-eof"], **C)
+case("interactive-output-json", ["--output", "json"], covers=["error:interactive-output-json"], **C)
+case("interactive-toggles-yes", [], stdin="1\n1\ny\ny\ny\ny\ntr-app\n", tree=["tr-app"],
+     files=["tr-app/template.yaml"], covers=["mode:interactive-toggles"],
+     gap="X-Ray / Application Insights / structured logging answered Y: the template modifiers "
+         "(commands/init/modifiers.rs, another branch) are no-ops until merged", **C)
+case("interactive-eventbridge-schema", ["-r", "python3.12", "--app-template", "eventBridge-schema-app", "-n", "eb"]
+     + NO_TOGGLES, covers=["mode:interactive-eventbridge-schema"],
+     gap="EventBridge schema template refused (AWS profile/region prompt and EventBridge Schemas API)", **C)
 write(os.path.join(case("samconfig-arch", PY + ["-n", "cfg-app"], tree=["cfg-app"], files=["cfg-app/template.yaml"],
                         covers=["mode:samconfig-values"], **C), "samconfig.toml"),
       'version = 0.1\n[default.init.parameters]\narchitecture = "arm64"\n')
