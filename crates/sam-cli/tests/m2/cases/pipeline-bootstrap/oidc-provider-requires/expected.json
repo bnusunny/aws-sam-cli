@@ -1,0 +1,12 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Missing required parameters, with --oidc-provider set.\nMust provide one of the following required parameter combinations:\n\t--gitlab-group, --gitlab-project\n\t--github-org, --github-repo\n\t--bitbucket-repo-uuid\n\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

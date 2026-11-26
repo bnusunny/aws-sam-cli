@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl"
+  ],
+  "stdin": "my-proj\n\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:location-prompts"
+  ]
+}

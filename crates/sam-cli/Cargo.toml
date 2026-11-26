@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+cfn-language-extensions.workspace = true
 sam-translator.workspace = true
 lambda-builders.workspace = true
 sam-local.workspace = true
@@ -26,14 +27,23 @@ tokio = { workspace = true, features = ["signal", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 aws-credential-types.workspace = true
-# Not in [workspace.dependencies] yet (the root manifest is the integrator's): aws-config
-# already pulls this crate, so the lockfile entry exists. Hoist on merge.
-aws-sdk-sts = "1"
+aws-sdk-sts.workspace = true
+# sam pipeline bootstrap: the stage stack (CloudFormation), OIDC provider lookup (IAM) and
+# the pipeline user's access key (Secrets Manager).
+aws-sdk-cloudformation.workspace = true
+aws-sdk-iam.workspace = true
+aws-sdk-secretsmanager.workspace = true
+aws-config.workspace = true
 hex.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
+# Jinja2 rendering for cookiecutter templates.
+minijinja.workspace = true
+minijinja-contrib.workspace = true
+zip.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 md-5.workspace = true

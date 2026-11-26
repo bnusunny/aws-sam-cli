@@ -1,0 +1,21 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "authorizer",
+    "--restApiId",
+    "QQ",
+    "--account-id",
+    "111",
+    "--stage",
+    "dev",
+    "--method",
+    "POST",
+    "--resource",
+    "/r"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

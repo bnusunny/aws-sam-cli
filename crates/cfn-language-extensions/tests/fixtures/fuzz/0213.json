@@ -1,0 +1,123 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop310": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop310R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 2.0,
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "hello"
+     },
+     "P1": 96
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop686": [
+    "X",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${X}Loop686R0": {
+      "Value": {
+       "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+      }
+     },
+     "${X}Loop686R1": {
+      "Value": {
+       "Fn::Base64": {
+        "Ref": "AWS::StackName"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::FindInMap": [
+      "M0",
+      "Missing",
+      "Size",
+      {
+       "DefaultValue": true
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b,a"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop391": [
+    "Svc",
+    [],
+    {
+     "${Svc}Loop391R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

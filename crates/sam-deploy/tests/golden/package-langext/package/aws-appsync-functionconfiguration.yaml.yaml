@@ -1,0 +1,12 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Appsync Function Configuration
+Resources:
+  FunctionConfiguration:
+    Type: AWS::AppSync::FunctionConfiguration
+    Properties:
+      ApiId: sam package integ test function configuration
+      RequestMappingTemplateS3Location: s3://sam-rs-bucket/prefix/f38b1c2493c3fa71ed04ed8f46b696cd
+      ResponseMappingTemplateS3Location: s3://sam-rs-bucket/prefix/ae9ec8c0bde31f01658da07e5bce481c
+    Metadata:
+      SamResourceId: FunctionConfiguration

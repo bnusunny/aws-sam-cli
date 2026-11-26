@@ -7,11 +7,12 @@
 //! `--cached`/incremental builds or `--parallel` scheduling (builds run one after another);
 //! each is refused or skipped with a message below. Port them with the build graph.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use cfn_language_extensions::build as le_build;
 use lambda_builders::{BuildParams, LambdaBuilder};
-use sam_local::providers::{self, Function, FunctionProvider, StackOptions};
+use sam_local::providers::{self, Function, FunctionProvider, Stack, StackOptions};
 use serde_json::{json, Map, Value};
 
 use super::{common, user, CmdError, CmdResult};
@@ -226,7 +227,7 @@ fn str_list(v: Option<&Value>) -> Option<Vec<String>> {
     })
 }
 
-fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
+fn root_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer> {
     let Some(stack) = provider.stacks.iter().find(|s| s.is_root()) else {
         return Vec::new();
     };
@@ -254,7 +255,12 @@ fn root_layers(provider: &FunctionProvider) -> Vec<Layer> {
         let meta = |k: &str| metadata.as_ref().and_then(|m| m.get(k));
         out.push(Layer {
             name: name.clone(),
-            codeuri: providers::normalize_resource_path(&stack.location, raw),
+            // `SamLayerProvider._convert_lambda_layer_resource`: raw with --base-dir.
+            codeuri: if use_raw_codeuri {
+                raw.to_owned()
+            } else {
+                providers::normalize_resource_path(&stack.location, raw)
+            },
             build_method: meta("BuildMethod")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
@@ -288,6 +294,9 @@ fn truthy(v: &Value) -> bool {
 /// One `FunctionBuildDefinition`: functions that share a build.
 struct Definition<'a> {
     codeuri: PathBuf,
+    /// The provider's `CodeUri` as upstream logs it and writes it to build.toml: absolute
+    /// without --base-dir, raw (as written) with it.
+    shown_codeuri: String,
     runtime: Option<String>,
     architecture: String,
     handler: Option<String>,
@@ -325,15 +334,20 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if let Some(r) = inv.str("region") {
         global.insert("AWS::Region".into(), Value::String(r.into()));
     }
-    let (stacks, _remote) = providers::get_stacks(
+    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
         &template,
         &StackOptions {
             parameter_overrides: common::overrides_map(&overrides),
             global_parameter_overrides: global,
         },
+        super::language_extensions_enabled(inv),
     )
     .map_err(|e| CmdError::Sam(e.into()))?;
-    let provider = FunctionProvider::new(stacks).map_err(|e| CmdError::Sam(e.into()))?;
+    // `BuildContext._use_raw_codeuri = bool(base_dir)`: with --base-dir, every CodeUri /
+    // ContentUri / DockerContext is resolved against it, not against the template's directory.
+    let use_raw_codeuri = inv.str("base_dir").is_some();
+    let provider = FunctionProvider::with_raw_codeuri(stacks, use_raw_codeuri)
+        .map_err(|e| CmdError::Sam(e.into()))?;
     // shortcut: local child stacks are not built yet (upstream builds them and rewrites
     // Location/TemplateURL); refuse rather than write a half-built template. Remote ones
     // (s3/https) are not built upstream either and stay untouched.
@@ -361,7 +375,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .iter()
         .filter(|f| f.stack_path.is_empty())
         .collect();
-    let all_layers = root_layers(&provider);
+    let all_layers = root_layers(&provider, use_raw_codeuri);
     let (selected, selected_layers): (Vec<&Function>, Vec<&Layer>) = match &resource {
         Some(id) => {
             let f: Vec<&Function> = root_functions
@@ -449,6 +463,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             Some(d) => d.functions.push(f),
             None => defs.push(Definition {
                 codeuri,
+                shown_codeuri: f.codeuri.clone().unwrap_or_else(|| ".".into()),
                 runtime: f.runtime.clone(),
                 architecture,
                 handler: f.handler.clone(),
@@ -472,7 +487,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
 
     let out_template = build_dir.join("template.yaml");
-    write_template(&template, &out_template, &artifacts)?;
+    let root = provider
+        .stacks
+        .iter()
+        .find(|s| s.is_root())
+        .expect("get_stacks returns the root stack");
+    write_template(root, &out_template, &artifacts)?;
     write_build_toml(&build_dir, &defs, &selected_layers)?;
 
     if json_output {
@@ -613,7 +633,7 @@ fn build_definition(
     let names: Vec<&str> = d.functions.iter().map(|f| f.function_id.as_str()).collect();
     tracing::info!(
         "Building codeuri: {} runtime: {} architecture: {} functions: {}",
-        d.codeuri.display(),
+        d.shown_codeuri,
         d.runtime.as_deref().unwrap_or("None"),
         d.architecture,
         names.join(", ")
@@ -871,9 +891,12 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// `ApplicationBuilder.update_template` then `move_template`: each built resource gets the
 /// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
 /// relative to the original template dir; then every local path in the template is rebased
-/// from the template dir to the output dir (`_update_relative_paths`).
-fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
-    let mut doc = providers::load_template(template).map_err(|e| CmdError::Sam(e.into()))?;
+/// from the template dir to the output dir (`_update_relative_paths`). A Language
+/// Extensions stack writes its original `Fn::ForEach` form instead, with the artifact paths
+/// merged back (`_get_template_for_output`).
+fn write_template(stack: &Stack, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
+    let template = Path::new(&stack.location);
+    let mut doc = stack.template.clone();
     let original_dir = template
         .parent()
         .map(Path::to_path_buf)
@@ -935,6 +958,25 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
             };
             p.insert(key.into(), store);
         }
+    }
+    if let (Some(Value::Object(original)), Some(modified)) =
+        (&stack.original_template, doc.as_object())
+    {
+        let built: BTreeSet<String> = artifacts.keys().cloned().collect();
+        // Nested stacks are refused, so no child stack has an output template.
+        let outputs = cfn_language_extensions::build::BuildOutputs {
+            artifacts: &built,
+            stack_outputs: &BTreeSet::new(),
+            stack_path: "",
+        };
+        doc = cfn_language_extensions::build::template_for_output(
+            original,
+            modified,
+            &stack.parameters,
+            &outputs,
+        )
+        .map(Value::Object)
+        .map_err(|e| user(e.to_string()))?;
     }
     let new_root = out_dir
         .canonicalize()
@@ -1114,33 +1156,18 @@ fn update_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path)
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (key, r) in resources.iter_mut() {
             if key.starts_with("Fn::ForEach::") {
-                update_foreach_relative_paths(r, original_root, new_root);
+                le_build::update_foreach_relative_paths(r, &mut |body| {
+                    update_resource_relative_paths(body, original_root, new_root)
+                });
             } else if r.is_object() {
                 update_resource_relative_paths(r, original_root, new_root);
             }
         }
     }
-    // shortcut: SAM-generated Mappings (`SAMCodeUri<Loop>`, ...) only come from Language
-    // Extensions' Fn::ForEach expansion, which sam-rs refuses for now; rebase them
-    // (`_update_sam_mappings_relative_paths`) when that lands.
+    le_build::update_sam_mappings_relative_paths(doc, |v| {
+        resolve_relative_to(v, original_root, new_root)
+    });
     update_aws_include_relative_path(doc, original_root, new_root);
-}
-
-fn update_foreach_relative_paths(v: &mut Value, original_root: &Path, new_root: &Path) {
-    let Some(list) = v.as_array_mut() else { return };
-    if list.len() < 3 {
-        return;
-    }
-    let Some(out) = list[2].as_object_mut() else {
-        return;
-    };
-    for (key, r) in out.iter_mut() {
-        if key.starts_with("Fn::ForEach::") {
-            update_foreach_relative_paths(r, original_root, new_root);
-        } else if r.is_object() {
-            update_resource_relative_paths(r, original_root, new_root);
-        }
-    }
 }
 
 /// `_update_resource_relative_paths`.
@@ -1245,10 +1272,7 @@ fn write_build_toml(build_dir: &Path, defs: &[Definition], layers: &[&Layer]) ->
             "[function_build_definitions.{}]\n",
             pseudo_uuid(i, &d.codeuri)
         ));
-        text.push_str(&format!(
-            "codeuri = {}\n",
-            toml_str(&d.codeuri.display().to_string())
-        ));
+        text.push_str(&format!("codeuri = {}\n", toml_str(&d.shown_codeuri)));
         if let Some(rt) = &d.runtime {
             text.push_str(&format!("runtime = {}\n", toml_str(rt)));
         }

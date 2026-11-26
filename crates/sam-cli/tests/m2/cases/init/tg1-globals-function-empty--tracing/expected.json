@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nGlobals:\n  Function:\n    Tracing: Active\n  Api:\n    TracingEnabled: true\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n"
+  }
+}

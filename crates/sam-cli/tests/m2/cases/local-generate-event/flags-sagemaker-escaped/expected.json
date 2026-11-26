@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"version\": \"2018-10-16\",\n  \"labelingJobArn\": \"arn:aws:sagemaker:us-east-1:a&b<c>:labeling-job/job\",\n  \"labelAttributeName\": \"example-attribute\",\n  \"roleArn\": \"aws:aws:iam::a&amp;b&lt;c&gt;:role/sagemaker-role\",\n  \"payload\": {\n    \"s3Uri\": \"s3://sagemakerexample/output/job/annotations/worker_response/iteration-1/0/2019-09-06_18:35:03.json\"\n  }\n}\n",
+  "stderr": ""
+}

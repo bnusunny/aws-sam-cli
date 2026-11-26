@@ -1,0 +1,22 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "Runtime=python3.12",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/AlphaFunction/__init__.py",
+    ".aws-sam/build/AlphaFunction/main.py",
+    ".aws-sam/build/BetaFunction/__init__.py",
+    ".aws-sam/build/BetaFunction/main.py"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "upstream": "tests/integration/buildcmd/test_build_cmd_language_extensions.py::test_build_dynamic_codeuri_generates_mappings"
+}

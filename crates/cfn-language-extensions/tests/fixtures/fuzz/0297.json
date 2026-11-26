@@ -1,0 +1,223 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop655": [
+    "Name",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop655R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "P1": {
+        "Fn::Base64": "é"
+       },
+       "P2": {
+        "Ref": "AWS::URLSuffix"
+       }
+      }
+     },
+     "${Name}Loop655R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": 1.5
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         ",",
+         [
+          false,
+          "Prod",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop237": [
+    "Name",
+    {
+     "Fn::If": [
+      "C3",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop237R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": 73
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop546": [
+      "Env",
+      {
+       "Fn::If": [
+        "C2",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Env}Loop546R0${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C1",
+           "1",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": [
+       "${a}-${b}",
+       {
+        "a": "A",
+        "b": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      ]
+     },
+     "P1": [
+      "true",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "it's",
+     "x-y"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop497": [
+    "X",
+    [
+     "Prod"
+    ],
+    {
+     "${X}Loop497R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

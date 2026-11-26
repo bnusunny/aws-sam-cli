@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Error\": \"ErrorName\",\n  \"Cause\": \"This is the cause of the error.\"\n}\n",
+  "stderr": ""
+}

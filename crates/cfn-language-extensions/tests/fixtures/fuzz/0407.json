@@ -1,0 +1,97 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop89": [
+    "X",
+    [
+     false
+    ],
+    {
+     "${X}Loop89R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P1": "&{X}",
+       "P2": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       }
+      }
+     },
+     "${X}Loop89R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": 48,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop231": [
+    "Item",
+    [],
+    {
+     "${Item}Loop231R0": {
+      "Value": {
+       "Fn::Base64": "é"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Prod"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop756": [
+    "Item",
+    [
+     true,
+     false
+    ],
+    {
+     "${Item}Loop756R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P0": "Alpha,Beta,c"
+ }
+}

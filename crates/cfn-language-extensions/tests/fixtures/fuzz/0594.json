@@ -1,0 +1,216 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop996": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop996R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 52,
+       "P1": "a b",
+       "P2": "a b"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop913": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Svc}Loop913R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        56,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Join": [
+         ",",
+         [
+          true,
+          1.5,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "Condition": "C0"
+     },
+     "${Svc}Loop913R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": "it's"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": "é"
+         }
+        ]
+       },
+       "P2": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       }
+      },
+      "Condition": "C1"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::FindInMap": [
+       "M2",
+       "Orders",
+       "Size",
+       {
+        "DefaultValue": "1"
+       }
+      ]
+     },
+     "P2": {
+      "Ref": "AWS::URLSuffix"
+     }
+    },
+    "Condition": "C2"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     false,
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     false,
+     "Prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

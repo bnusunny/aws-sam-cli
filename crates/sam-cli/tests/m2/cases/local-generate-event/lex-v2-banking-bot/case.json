@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "lex-v2",
+    "banking-bot"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

@@ -1,0 +1,237 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop73": [
+    "Env",
+    [],
+    {
+     "${Env}Loop73R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "${Env}Loop73R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Env"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop385": [
+      "EnvN",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${EnvN}Loop385R0${Env}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": 19,
+         "P1": {
+          "Fn::Join": [
+           "",
+           [
+            1e+20,
+            true,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": "${Env}-suffix"
+        }
+       },
+       "Fn::ForEach::Loop739": [
+        "EnvNN",
+        [],
+        {
+         "${EnvNN}Loop739R0${Env}${EnvN}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::If": [
+             "C0",
+             16,
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          },
+          "UpdateReplacePolicy": "Delete"
+         },
+         "${EnvNN}Loop739R1${Env}${EnvN}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": true,
+           "P1": 21
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Ref": "AWS::URLSuffix"
+     },
+     "P1": {
+      "Fn::Join": [
+       "-",
+       [
+        "q\"t",
+        "1",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "Fn::ForEach::D5": [
+    "V5",
+    [
+     "x"
+    ],
+    {
+     "Fn::ForEach::D4": [
+      "V4",
+      [
+       "x"
+      ],
+      {
+       "Fn::ForEach::D3": [
+        "V3",
+        [
+         "x"
+        ],
+        {
+         "Fn::ForEach::D2": [
+          "V2",
+          [
+           "x"
+          ],
+          {
+           "Fn::ForEach::D1": [
+            "V1",
+            [
+             "x"
+            ],
+            {
+             "Fn::ForEach::D0": [
+              "V0",
+              [
+               "x"
+              ],
+              {
+               "Leaf": {
+                "Type": "AWS::SNS::Topic"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P4": {
+    "Type": "List<String>",
+    "Default": [
+     "c",
+     "Beta"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P3"
+     },
+     "dev"
+    ]
+   },
+   "Fn::ForEach::Loop8": [
+    "Name",
+    [],
+    {
+     "${Name}Loop8R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

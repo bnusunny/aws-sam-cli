@@ -168,7 +168,7 @@ pub(super) fn handle(
                 events.push(ev(st, &lid, &ty, done));
             }
             events.push(ev(st, name, "AWS::CloudFormation::Stack", done));
-            let outputs = template_outputs(&template);
+            let outputs = template_outputs(&template, name, &parameters);
             let stack = st.stacks.entry(name.to_owned()).or_default();
             stack.id = stack_arn(name);
             stack.status = done.into();

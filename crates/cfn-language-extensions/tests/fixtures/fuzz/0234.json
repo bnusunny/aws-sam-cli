@@ -1,0 +1,110 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop987": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop987R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         "q\"t",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P1"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop669": [
+    "Env",
+    [
+     10
+    ],
+    {
+     "${Env}Loop669R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     },
+     "${Env}Loop669R1": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

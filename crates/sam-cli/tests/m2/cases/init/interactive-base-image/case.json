@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--base-image",
+    "amazon/python3.12-base"
+  ],
+  "stdin": "1\n1\nN\nN\nN\nbi-app\n",
+  "tree": [
+    "bi-app"
+  ],
+  "covers": [
+    "mode:interactive-partial",
+    "mode:interactive-image"
+  ],
+  "app_templates_cache": true
+}

@@ -1,0 +1,106 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop375": [
+    "Name",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Name}Loop375R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "${Name}Loop375R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop797": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop797R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     },
+     "${Item}Loop797R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

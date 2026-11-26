@@ -1,0 +1,28 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "apigateway",
+  "aws-proxy",
+  "--body",
+  "r7&<>'é-body",
+  "--stage",
+  "r7&<>'é-stage",
+  "--method",
+  "r7&<>'é-method",
+  "--resource",
+  "r7&<>'é-resource",
+  "--path",
+  "r7&<>'é-path",
+  "--querystringparameters",
+  "r7&<>'é-querystringparameters",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--dns-suffix",
+  "r7&<>'é-dns-suffix"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

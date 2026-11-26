@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sqs",
+    "receive-message"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

@@ -1,0 +1,194 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": [
+   "x"
+  ],
+  "Outputs": {
+   "Fn::ForEach::Loop24": [
+    "X",
+    {
+     "Fn::FindInMap": [
+      "M3",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${X}Loop24R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M2",
+        "Users",
+        "Size",
+        {
+         "DefaultValue": "Orders"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Base64": "hello"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "a,b,Beta"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P5": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P6": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P7": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P3"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P5"
+     },
+     "prod"
+    ]
+   },
+   "C3": {
+    "Fn::Equals": [
+     {
+      "Ref": "P6"
+     },
+     "prod"
+    ]
+   },
+   "C4": {
+    "Fn::Equals": [
+     {
+      "Ref": "P7"
+     },
+     "Retain"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M3": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

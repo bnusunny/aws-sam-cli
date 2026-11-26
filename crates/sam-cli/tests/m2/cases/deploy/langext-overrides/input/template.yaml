@@ -1,0 +1,18 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Parameters:
+  Names:
+    Type: CommaDelimitedList
+    Default: A,B
+Resources:
+  Fn::ForEach::Fns:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties:
+          CodeUri: ${Name}/
+          Handler: app.lambda_handler
+          Runtime: python3.12

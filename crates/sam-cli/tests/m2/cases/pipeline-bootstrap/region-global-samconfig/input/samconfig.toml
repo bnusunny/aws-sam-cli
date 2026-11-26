@@ -1,0 +1,3 @@
+version = 0.1
+[default.global.parameters]
+region = "eu-north-1"

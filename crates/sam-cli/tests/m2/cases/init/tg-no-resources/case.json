@@ -1,0 +1,33 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--tracing",
+    "--application-insights",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "tree": [
+    "app"
+  ],
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: KeyError: 'Resources'\n",
+    "files": {
+      "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nDescription: nothing\n# # More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    Tracing: Active\n  Api:\n    TracingEnabled: true\n"
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- f8c4f328367150bc7a6704d3c0143c33f85b01c3b695aa9d5170aa98c5875d36"
+      }
+    }
+  }
+}

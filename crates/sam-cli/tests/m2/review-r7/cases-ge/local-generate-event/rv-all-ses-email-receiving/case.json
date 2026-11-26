@@ -1,0 +1,20 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "ses",
+  "email-receiving",
+  "--region",
+  "r7&<>'é-region",
+  "--partition",
+  "r7&<>'é-partition",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--dns-suffix",
+  "r7&<>'é-dns-suffix"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

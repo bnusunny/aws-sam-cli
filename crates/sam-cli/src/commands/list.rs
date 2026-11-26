@@ -125,7 +125,10 @@ fn local_resources(inv: &Invocation) -> CmdResult<Map<String, Value>> {
     // LANGEXT: expand_language_extensions(doc, parameter_values) before translating
     let region = common::region(inv);
     let overrides = common::overrides_map(&common::parameter_overrides(inv)?);
-    let translated = match translate_for_validate(doc, region.as_deref(), &overrides) {
+    // shortcut: `sam list` does not apply --language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS
+    // here (it never did on r7/cli-cloud); wire `language_extensions_enabled` in if upstream's
+    // list commands expand Fn::ForEach.
+    let translated = match translate_for_validate(doc, region.as_deref(), false, &overrides) {
         Ok(v) => v,
         Err(ValidateError::Invalid(d)) => return Err(user(sam_cli_message(&d))),
         Err(ValidateError::NoRegion) => {
@@ -133,7 +136,8 @@ fn local_resources(inv: &Invocation) -> CmdResult<Map<String, Value>> {
                 "AWS Region was not found. Please configure your region through a profile or --region option",
             ))
         }
-        Err(ValidateError::Other(m)) => return Err(user(m)),
+        // Only raised with language extensions on, which `sam list` never asks for (above).
+        Err(ValidateError::Other(m) | ValidateError::LanguageExtensions(m)) => return Err(user(m)),
     };
     let resources = translated
         .get("Resources")

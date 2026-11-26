@@ -1,0 +1,16 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "stepfunctions",
+  "error",
+  "--error",
+  "r7&<>'é-error",
+  "--cause",
+  "r7&<>'é-cause"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

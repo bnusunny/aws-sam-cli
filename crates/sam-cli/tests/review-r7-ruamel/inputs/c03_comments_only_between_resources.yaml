@@ -1,0 +1,9 @@
+Resources:
+  A:
+    Type: AWS::SNS::Topic
+    # c between A props
+
+    # c2 after blank
+
+  B:
+    Type: AWS::SNS::Topic

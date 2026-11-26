@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\n24\n2\nN\nN\nN\nimg-app\n",
+  "tree": [
+    "img-app"
+  ],
+  "files": [
+    "img-app/samconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive-image"
+  ],
+  "app_templates_cache": true
+}

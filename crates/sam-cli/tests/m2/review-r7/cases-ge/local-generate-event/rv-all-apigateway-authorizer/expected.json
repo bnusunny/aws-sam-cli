@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"type\": \"TOKEN\",\n  \"authorizationToken\": \"incoming-client-token\",\n  \"methodArn\": \"arn:r7&<>'\\u00e9-partition:execute-api:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:example/r7&<>'\\u00e9-stage/r7&<>'\\u00e9-method/r7&<>'\\u00e9-resource\"\n}\n",
+  "stderr": ""
+}

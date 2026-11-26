@@ -1,0 +1,242 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop884": [
+    "Env",
+    [
+     "b"
+    ],
+    {
+     "${Env}Loop884R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         true,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop412": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop412R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "-",
+         [
+          "Orders",
+          "true",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop776": [
+      "X",
+      [
+       "true",
+       "b"
+      ],
+      {
+       "${X}Loop776R0${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            -0.0,
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::If": [
+           "C1",
+           1e+20,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P2": [
+          "1",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       },
+       "${X}Loop776R1${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Fn::ForEach::Loop595": [
+        "SvcN",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Orders",
+          "List"
+         ]
+        },
+        {
+         "${SvcN}Loop595R0${Svc}${X}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Join": [
+             "",
+             [
+              1e+20,
+              "é",
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           },
+           "P1": true
+          },
+          "DeletionPolicy": "Retain"
+         },
+         "${SvcN}Loop595R1${Svc}${X}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

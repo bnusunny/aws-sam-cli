@@ -1,0 +1,128 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop497": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop497R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         "x-y",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     },
+     "${X}Loop497R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": "true",
+       "P2": {
+        "Fn::ToJsonString": [
+         {
+          "k": false,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "ref": {
+           "Ref": "P0"
+          },
+          "id": "${X}"
+         },
+         "é",
+         3
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop516": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop516R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "P1": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": 61,
+     "P1": "Prod"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  }
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

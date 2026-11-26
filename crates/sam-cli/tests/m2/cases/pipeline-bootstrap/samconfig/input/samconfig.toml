@@ -1,0 +1,6 @@
+version = 0.1
+[default.pipeline_bootstrap.parameters]
+interactive = false
+stage = "fromcfg"
+confirm_changeset = false
+create_image_repository = true

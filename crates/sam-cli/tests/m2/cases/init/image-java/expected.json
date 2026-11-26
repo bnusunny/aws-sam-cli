@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    "jimg": {
+      "HelloWorldFunction/Dockerfile": "- c85bcee1239028c1a9980d2c9cc115defc30705134bcbfa077575ab37b173f02",
+      "HelloWorldFunction/pom.xml": "- 6032d6366c79c3e56a32d41739ddf89f38fbf2aaed58d971381ab01a2211f9d6",
+      "HelloWorldFunction/src/main/java/helloworld/App.java": "- 472791d10e14e1aaa65bee0e0c80f904c2f896785b95f4a7745d1917d377b12e",
+      "HelloWorldFunction/src/test/java/helloworld/AppTest.java": "- 19ac171465cb83594fafa3bb123164b0c2f920bec18ec0c9c6d436c58a50287f",
+      "README.md": "- 56820acefd2c132f945cade7e192f336b60e121fecb9e7eafaa1297506a476d1",
+      "events/event.json": "- bdb2bac4adeec55840bedd80b2748c709492cf930657cfa59c0a844b4970e85c",
+      "samconfig.toml": "- 0109f106eb79ebeda8da30b72d3ad70980b4eaa105ec636872ca2b37049361cf",
+      "template.yaml": "- b55ffe06e1a393fcbbfa30eafb965520693c4a62113c4c48466bbf5013a0a0f5"
+    }
+  }
+}

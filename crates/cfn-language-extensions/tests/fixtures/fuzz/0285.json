@@ -1,0 +1,129 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop877": [
+    "X",
+    [
+     "c"
+    ],
+    {
+     "${X}Loop877R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "P1": {
+        "Ref": "X"
+       },
+       "P2": "it's",
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         }
+        }
+       ]
+      }
+     },
+     "${X}Loop877R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       },
+       "P1": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::If": [
+         "C0",
+         true,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "Condition": "C1"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop647": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Svc}Loop647R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "a"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "dev"
+    ]
+   }
+  }
+ }
+}

@@ -11,4 +11,4 @@ REPO="$(cd "$HERE/../../../.." && pwd)"
 : "${SAM_UPSTREAM_DIR:?set SAM_UPSTREAM_DIR to the directory holding the aws-sam-cli checkout}"
 (cd "$REPO" && cargo build -q --offline -p sam-cli --example m2)
 exec unshare -rn sh -c '/usr/sbin/ip link set lo up && exec "$0" record "$@"' \
-  "$REPO/target/debug/examples/m2" "$@"
+  "${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/m2" "$@"

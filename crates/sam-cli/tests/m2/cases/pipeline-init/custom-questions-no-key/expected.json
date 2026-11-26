@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "\nsam pipeline init generates a pipeline configuration file that your CI/CD system\ncan use to deploy serverless applications using AWS SAM.\nWe will guide you through the process to bootstrap resources for each stage,\nthen walk through the details necessary for creating the pipeline config file.\n\nPlease ensure you are in the root folder of your SAM application before you begin.\n\nSelect a pipeline template to get started:\n\t1 - AWS Quick Start Pipeline Templates\n\t2 - Custom Pipeline Template Location\nChoice: Template Git location: ",
+  "stderr": "Error: Failed to parse questions: 'key'\n",
+  "tree": {
+    ".": {
+      ".aws-sam/pipeline/pipelineconfig.toml": "- 5b5bc72a99aa76978aae2e033079c6cf0a40003ba7c510a6acd1b6a61ed546e2",
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "tmpl/questions.json": "- 0f93b8fa55049f10e09042ff481268d94c5c035cfa224af7491e18a4b6cad74c"
+    }
+  }
+}

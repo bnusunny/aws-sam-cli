@@ -1,0 +1,17 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--region",
+    "eu-west-1",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": []
+}

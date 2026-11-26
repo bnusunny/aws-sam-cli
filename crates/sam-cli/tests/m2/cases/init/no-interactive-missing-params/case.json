@@ -1,0 +1,10 @@
+{
+  "args": [
+    "init",
+    "--no-interactive"
+  ],
+  "covers": [
+    "error:missing-params"
+  ],
+  "app_templates_cache": true
+}

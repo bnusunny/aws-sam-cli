@@ -1,0 +1,11 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--package-type",
+    "Image",
+    "-n",
+    "x"
+  ],
+  "app_templates_cache": true
+}

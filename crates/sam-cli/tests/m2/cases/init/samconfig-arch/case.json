@@ -1,0 +1,24 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "cfg-app"
+  ],
+  "tree": [
+    "cfg-app"
+  ],
+  "files": [
+    "cfg-app/template.yaml"
+  ],
+  "covers": [
+    "mode:samconfig-values"
+  ],
+  "app_templates_cache": true
+}

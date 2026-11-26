@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init",
+    "--app-template",
+    "hello-world"
+  ],
+  "stdin": "1\ny\nN\nN\nN\nhw\n",
+  "tree": [
+    "."
+  ],
+  "app_templates_cache": true
+}

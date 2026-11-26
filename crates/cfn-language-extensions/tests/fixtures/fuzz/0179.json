@@ -1,0 +1,191 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop464": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop464R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     },
+     "${Svc}Loop464R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "true",
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": 1e+20
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop283": [
+    "X",
+    [
+     false
+    ],
+    {
+     "${X}Loop283R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": [
+         {
+          "k": "Prod",
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "id": "${X}"
+         },
+         "é",
+         3
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": [
+      false,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     },
+     "P2": {
+      "Fn::ToJsonString": {
+       "k": "q\"t",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     },
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Ref": "AWS::URLSuffix"
+       }
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop286": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop286R0": {
+      "Fn::Equals": [
+       "${X}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "Beta"
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "\nsam pipeline bootstrap generates the required AWS infrastructure resources to connect\nto your CI/CD system. This step must be run for each deployment stage in your pipeline,\nprior to running the sam pipeline init command.\n\nWe will ask for [1] stage definition, [2] account details, and\n[3] references to existing resources in order to bootstrap these pipeline resources.\n\n[1] Stage definition\nEnter a configuration name for this stage. This will be referenced later when you use the sam pipeline init command:\nStage configuration name: ",
+  "stderr": "Aborted!\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

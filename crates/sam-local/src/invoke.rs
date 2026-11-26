@@ -19,6 +19,11 @@ use crate::providers::{self, Function, FunctionProvider, StackOptions, IMAGE, ZI
 use crate::runtime::{self, DebugOptions};
 use crate::LocalError;
 
+/// `samcli.lib.utils.invocation_type.REQUEST_RESPONSE`.
+pub const REQUEST_RESPONSE: &str = "RequestResponse";
+/// `samcli.lib.utils.invocation_type.EVENT`.
+pub const EVENT: &str = "Event";
+
 /// Upstream `MAX_DEBUG_TIMEOUT` (36000 s) replaces the function timeout while debugging.
 pub const MAX_DEBUG_TIMEOUT: i64 = 36000;
 const DEFAULT_TIMEOUT_SECONDS: i64 = 3;
@@ -97,6 +102,12 @@ pub struct LocalInvokeOptions {
     pub rie_dir: Option<PathBuf>,
     /// Warm containers for [`LocalLambdaRunner`] (`local_invoke` always runs cold).
     pub warm_containers: Option<WarmContainers>,
+    /// `--debug-function`: with warm containers only this function (logical id) runs with
+    /// the debug options (upstream `DebugContext.debug_function`).
+    pub debug_function: Option<String>,
+    /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
+    /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
+    pub language_extensions: bool,
 }
 
 impl Default for LocalInvokeOptions {
@@ -128,6 +139,8 @@ impl Default for LocalInvokeOptions {
             shell_env: None,
             rie_dir: None,
             warm_containers: None,
+            debug_function: None,
+            language_extensions: false,
         }
     }
 }
@@ -204,6 +217,8 @@ pub struct LocalLambdaRunner {
     warm: HashMap<String, LambdaContainer>,
     /// Ids of every container created and not yet removed (removed on interrupt).
     live: Vec<String>,
+    /// [`Self::invoke`] aborts on SIGINT/SIGTERM (off for servers, which own the signals).
+    signal_abort: bool,
 }
 
 impl LocalLambdaRunner {
@@ -220,12 +235,13 @@ impl LocalLambdaRunner {
         if let Some(a) = &opts.account_id {
             global.insert("AWS::AccountId".into(), Value::String(a.clone()));
         }
-        let (stacks, _remote) = providers::get_stacks(
+        let (stacks, _remote) = providers::get_stacks_with_language_extensions(
             &opts.template_file,
             &StackOptions {
                 parameter_overrides: opts.parameter_overrides.clone(),
                 global_parameter_overrides: global,
             },
+            opts.language_extensions,
         )?;
         let provider = FunctionProvider::new(stacks)?;
         let env_vars_file = match &opts.env_vars_file {
@@ -255,7 +271,22 @@ impl LocalLambdaRunner {
             sink,
             warm: HashMap::new(),
             live: Vec::new(),
+            signal_abort: true,
         };
+        // InvokeContext.__enter__: with warm containers the debug options apply to one
+        // function only; a single-function template picks it implicitly.
+        if me.opts.warm_containers.is_some()
+            && !me.opts.debug.debug_ports.is_empty()
+            && me.opts.debug_function.is_none()
+        {
+            let all = me.provider.get_all();
+            if all.len() == 1 {
+                me.opts.debug_function = Some(all[0].name.clone());
+            } else {
+                tracing::info!("Warning: you supplied debugging options but you did not specify the --debug-function option. To specify which function you want to debug, please use the --debug-function <function-name>");
+                me.opts.debug.debug_ports.clear();
+            }
+        }
         if me.opts.warm_containers == Some(WarmContainers::Eager) {
             let ids: Vec<String> = me
                 .provider
@@ -263,11 +294,41 @@ impl LocalLambdaRunner {
                 .iter()
                 .map(Function::full_path)
                 .collect();
-            for id in ids {
-                me.warm_container(&id).await?;
+            tracing::info!("Initializing the lambda functions containers.");
+            let started = std::time::Instant::now();
+            for id in &ids {
+                if let Err(e) = me.warm_container(id).await {
+                    me.shutdown().await;
+                    return Err(e);
+                }
+            }
+            tracing::info!("Containers created. Waiting for readiness...");
+            if ids.is_empty() {
+                tracing::info!("No containers were created.");
+            } else {
+                tracing::info!("Waiting for {} containers to be running...", ids.len());
+                tracing::info!(
+                    "All {} containers running after {:.1} seconds",
+                    ids.len(),
+                    started.elapsed().as_secs_f64()
+                );
+                tracing::info!("All containers are ready.");
             }
         }
         Ok(me)
+    }
+
+    /// Whether [`Self::invoke`] aborts on SIGINT/SIGTERM (default on). A server that handles
+    /// the signals itself turns it off so an in-flight invoke finishes, as upstream's worker
+    /// threads do.
+    pub fn set_signal_abort(&mut self, on: bool) {
+        self.signal_abort = on;
+    }
+
+    /// The tenant id sent with the next invokes (`X-Amz-Tenant-Id` per request in
+    /// start-lambda and start-api; `--tenant-id` for local invoke).
+    pub fn set_tenant_id(&mut self, tenant_id: Option<String>) {
+        self.opts.tenant_id = tenant_id;
     }
 
     pub fn provider(&self) -> &FunctionProvider {
@@ -287,8 +348,42 @@ impl LocalLambdaRunner {
         )))
     }
 
-    /// `LocalLambdaRunner.get_function`.
+    /// `LocalLambdaRunner.get_function`: find and validate the function and log
+    /// `Invoking <handler> (<runtime>)` as upstream does there.
     pub fn get_function(&self, identifier: &str) -> Result<Function, LocalError> {
+        self.get_function_as(identifier, identifier)
+    }
+
+    /// [`Self::get_function`] looking up `identifier` (already normalized from an ARN or
+    /// alias) while naming `shown` (what the caller sent) in the not-found messages, as
+    /// upstream's `get_function` does after `normalize_sam_function_identifier`.
+    pub fn get_function_as(&self, identifier: &str, shown: &str) -> Result<Function, LocalError> {
+        let f = self.lookup_as(identifier, shown)?;
+        if f.packagetype == IMAGE {
+            tracing::info!(
+                "Invoking Container created from {}",
+                f.imageuri.clone().unwrap_or_default()
+            );
+        } else {
+            tracing::info!(
+                "Invoking {} ({})",
+                f.handler.clone().unwrap_or_default(),
+                self.opts
+                    .runtime
+                    .clone()
+                    .or(f.runtime.clone())
+                    .unwrap_or_default()
+            );
+        }
+        Ok(f)
+    }
+
+    /// [`Self::get_function`] without the log line.
+    fn lookup(&self, identifier: &str) -> Result<Function, LocalError> {
+        self.lookup_as(identifier, identifier)
+    }
+
+    fn lookup_as(&self, identifier: &str, shown: &str) -> Result<Function, LocalError> {
         let f = self.provider.get(identifier).cloned().ok_or_else(|| {
             let paths: Vec<String> = self
                 .provider
@@ -297,10 +392,8 @@ impl LocalLambdaRunner {
                 .map(Function::full_path)
                 .collect();
             let options = crate::py_repr(&Value::from(paths));
-            tracing::info!("{identifier} not found. Possible options in your template: {options}");
-            LocalError::FunctionNotFound(format!(
-                "Unable to find a Function with name '{identifier}'"
-            ))
+            tracing::info!("{shown} not found. Possible options in your template: {options}");
+            LocalError::FunctionNotFound(format!("Unable to find a Function with name '{shown}'"))
         })?;
         if f.packagetype == ZIP {
             if f.inlinecode.is_some() {
@@ -311,7 +404,7 @@ impl LocalLambdaRunner {
             }
         } else if f.packagetype == IMAGE && f.imageuri.is_none() {
             return Err(LocalError::User(format!(
-                "ImageUri not provided for Function: {identifier} of PackageType: {}",
+                "ImageUri not provided for Function: {shown} of PackageType: {}",
                 f.packagetype
             )));
         }
@@ -329,6 +422,14 @@ impl LocalLambdaRunner {
 
     fn is_debugging(&self) -> bool {
         self.opts.debug.is_active()
+    }
+
+    /// Debug options apply to `f`: always when cold, only to `--debug-function` when warm
+    /// (`WarmLambdaRuntime` filters the debug context by function name).
+    fn debugging(&self, f: &Function) -> bool {
+        self.is_debugging()
+            && (self.opts.warm_containers.is_none()
+                || self.opts.debug_function.as_deref() == Some(f.name.as_str()))
     }
 
     fn invoke_image_for(&self, f: &Function) -> Option<String> {
@@ -393,7 +494,7 @@ impl LocalLambdaRunner {
             self.env_vars_file.as_ref(),
             shell_env,
             creds,
-            self.is_debugging(),
+            self.debugging(f),
         )?;
         let timeout = self.timeout_for(f);
         let memory = f.memory.filter(|m| *m != 0).unwrap_or(DEFAULT_MEMORY_MB);
@@ -418,7 +519,7 @@ impl LocalLambdaRunner {
         )
         .await?;
 
-        let debug = self.is_debugging().then_some(&self.opts.debug);
+        let debug = self.debugging(f).then_some(&self.opts.debug);
         let (entry, debug_env) = runtime::debug_settings(runtime_name.as_deref(), debug)?;
         let mut entrypoint = entry.clone();
         let mut cmd: Vec<String> = Vec::new();
@@ -533,6 +634,18 @@ impl LocalLambdaRunner {
         f: &Function,
     ) -> Result<(LambdaContainer, i64), LocalError> {
         let (spec, timeout) = self.container_spec(f).await?;
+        // ContainerManager.create / Container.create log lines.
+        if self.opts.skip_pull_image {
+            tracing::info!("Requested to skip pulling images ...\n");
+        } else {
+            tracing::info!("Using local image: {}.\n", spec.image);
+        }
+        if let Some(code) = &spec.code_dir {
+            tracing::info!(
+                "Mounting {} as /var/task:ro,delegated, inside runtime container",
+                code.display()
+            );
+        }
         let c = LambdaContainer::create(&self.docker, &spec).await?;
         // From here on an interrupt must remove it (see `invoke`).
         self.live.push(c.id.clone());
@@ -552,8 +665,9 @@ impl LocalLambdaRunner {
     }
 
     async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
-        let f = self.get_function(full_path)?;
+        let f = self.lookup(full_path)?;
         let timeout = if self.warm.contains_key(&f.full_path()) {
+            tracing::info!("Lambda function '{}' is already running", f.full_path());
             self.timeout_for(&f)
         } else {
             let (c, t) = self.start_container(&f).await?;
@@ -565,7 +679,7 @@ impl LocalLambdaRunner {
 
     /// Function timeout (default 3 s), or `MAX_DEBUG_TIMEOUT` while debugging.
     fn timeout_for(&self, f: &Function) -> i64 {
-        if self.is_debugging() {
+        if self.debugging(f) {
             MAX_DEBUG_TIMEOUT
         } else {
             f.timeout
@@ -587,17 +701,32 @@ impl LocalLambdaRunner {
         event: &str,
     ) -> Result<InvokeOutput, LocalError> {
         let f = self.get_function(identifier)?;
+        self.invoke_found(f, event, REQUEST_RESPONSE).await
+    }
+
+    /// [`Self::invoke`] for a function [`Self::get_function`] already returned, with the
+    /// Lambda `InvocationType`. Anything but `RequestResponse`/`Event` fails with
+    /// [`LocalError::UnsupportedInvocationType`] once the container is up, as upstream's
+    /// `LambdaRuntime.invoke`.
+    pub async fn invoke_found(
+        &mut self,
+        f: Function,
+        event: &str,
+        invocation_type: &str,
+    ) -> Result<InvokeOutput, LocalError> {
+        refuse_durable(std::slice::from_ref(&f))?;
+        if !self.signal_abort {
+            return self.invoke_function(f, event, invocation_type).await;
+        }
         let sig = tokio::select! {
-            r = self.invoke_function(f.clone(), event) => return r,
+            r = self.invoke_function(f.clone(), event, invocation_type) => return r,
             sig = interrupted() => sig,
         };
         tracing::info!("{sig} received. Aborting Lambda execution");
         self.warm.clear();
-        for id in std::mem::take(&mut self.live) {
-            if let Err(e) = docker::remove(&self.docker, &id).await {
-                tracing::warn!("Could not remove container {id}: {e}");
-            }
-        }
+        self.live.clear();
+        // Every container of this process, including one whose create the signal interrupted.
+        docker::cleanup_all().await;
         Ok(InvokeOutput {
             interrupted: true,
             function: f.full_path(),
@@ -609,17 +738,9 @@ impl LocalLambdaRunner {
         &mut self,
         f: Function,
         event: &str,
+        invocation_type: &str,
     ) -> Result<InvokeOutput, LocalError> {
         let path = f.full_path();
-        tracing::info!(
-            "Invoking {} ({})",
-            f.handler.clone().unwrap_or_default(),
-            self.opts
-                .runtime
-                .clone()
-                .or(f.runtime.clone())
-                .unwrap_or_default()
-        );
         let warm = self.opts.warm_containers.is_some();
         let (mut cold, timeout) = if warm {
             let t = self.warm_container(&path).await?;
@@ -628,12 +749,27 @@ impl LocalLambdaRunner {
             let (c, t) = self.start_container(&f).await?;
             (Some(c), t)
         };
+        if invocation_type != EVENT && invocation_type != REQUEST_RESPONSE {
+            if let Some(c) = cold.take() {
+                let _ = self.discard(c).await;
+            }
+            return Err(LocalError::UnsupportedInvocationType(format!(
+                "invocation-type: {invocation_type} is not supported. Only Event and RequestResponse are supported."
+            )));
+        }
+        let debugging = self.debugging(&f);
         let result = {
             let c = match cold.as_ref() {
                 Some(c) => c,
                 None => &self.warm[&path],
             };
-            self.wait_for_result(c, &path, event, timeout).await
+            let r = self
+                .wait_for_result(c, &path, event, timeout, debugging)
+                .await;
+            if cold.is_none() && matches!(r, Ok(Some(_))) {
+                c.wait_for_report(Duration::from_secs(5)).await;
+            }
+            r
         };
         let mut timed_out = false;
         let out = match result {
@@ -691,10 +827,11 @@ impl LocalLambdaRunner {
         full_path: &str,
         event: &str,
         timeout: i64,
+        debugging: bool,
     ) -> Result<Option<Vec<u8>>, LocalError> {
         c.wait_for_socket().await?;
         let call = c.invoke_http(event, self.opts.tenant_id.as_deref());
-        let (body, is_image) = if self.is_debugging() {
+        let (body, is_image) = if debugging {
             call.await?
         } else {
             match tokio::time::timeout(Duration::from_secs(timeout.max(0) as u64), call).await {
@@ -712,21 +849,42 @@ impl LocalLambdaRunner {
         Ok(Some(python_json_roundtrip(&body)))
     }
 
-    /// Stop and remove every warm container.
+    /// Stop and remove every warm container, all at once (one stop timeout in total, not one
+    /// per container).
     pub async fn shutdown(&mut self) {
-        let warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
-        for c in warm {
-            let _ = self.discard(c).await;
-        }
+        let mut warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
+        let docker = &self.docker;
+        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker))).await;
+        self.live.retain(|id| !warm.iter().any(|c| c.id == *id));
     }
 }
 
-/// Resolves on the first SIGINT/SIGTERM (Ctrl-C elsewhere); never if no handler installs.
+/// Refuse functions with `DurableConfig`, by name (exit 2). Upstream invokes them through
+/// `DurableLambdaContainer` and the durable-execution emulator
+/// (`samcli/local/lambdafn/runtime.py`); sam-rs has not ported that path, and running the
+/// handler once as a plain Lambda would silently give a different answer.
+pub fn refuse_durable(functions: &[Function]) -> Result<(), LocalError> {
+    let durable: Vec<&str> = functions
+        .iter()
+        .filter(|f| f.durable_config.is_some())
+        .map(|f| f.name.as_str())
+        .collect();
+    if durable.is_empty() {
+        return Ok(());
+    }
+    Err(LocalError::NotImplemented(format!(
+        "durable function invocation (DurableConfig on {})",
+        durable.join(", ")
+    )))
+}
+
+/// Resolves on the next SIGINT/SIGTERM (Ctrl-C elsewhere) and names it; never if no handler
+/// installs. Servers (`start-lambda`) await it for their own shutdown and turn the
+/// per-invoke abort off ([`LocalLambdaRunner::set_signal_abort`]).
 ///
-/// shortcut: a signal that arrives while no invoke is running (between warm invokes) is not
-/// seen once tokio's handler is installed; upgrade when start-lambda/start-api need a
-/// process-wide shutdown.
-async fn interrupted() -> &'static str {
+/// shortcut: for `local invoke`, a signal that arrives while no invoke is running is not
+/// seen once tokio's handler is installed.
+pub async fn interrupted() -> &'static str {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{signal, SignalKind};
@@ -759,6 +917,38 @@ pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durable_functions_are_refused_by_name() {
+        let stack = crate::providers::Stack {
+            parent_stack_path: String::new(),
+            name: String::new(),
+            location: "template.yaml".into(),
+            parameters: Map::new(),
+            template: serde_json::json!({"Resources": {
+                "Plain": {"Type": "AWS::Serverless::Function",
+                          "Properties": {"Handler": "a.h", "Runtime": "python3.13", "CodeUri": "."}},
+                "Durable": {"Type": "AWS::Lambda::Function",
+                            "Properties": {"Handler": "a.h", "Runtime": "python3.13", "Code": ".",
+                                           "DurableConfig": {"ExecutionTimeout": 60}}}
+            }}),
+            metadata: Map::new(),
+            original_template: None,
+        };
+        let p = FunctionProvider::new(vec![stack]).unwrap();
+        let plain: Vec<Function> = p
+            .get_all()
+            .iter()
+            .filter(|f| f.name == "Plain")
+            .cloned()
+            .collect();
+        assert!(refuse_durable(&plain).is_ok());
+        let err = refuse_durable(p.get_all()).unwrap_err();
+        assert!(
+            matches!(&err, LocalError::NotImplemented(m) if m.contains("DurableConfig on Durable")),
+            "{err}"
+        );
+    }
 
     #[test]
     fn response_is_reserialized_like_python() {

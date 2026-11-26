@@ -1,0 +1,316 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop229": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Name}Loop229R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "my_item"
+      },
+      "Condition": "C0"
+     },
+     "${Name}Loop229R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "Ünï",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Name}"
+        }
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop483": [
+      "Item",
+      {
+       "Ref": "P3"
+      },
+      {
+       "${Item}Loop483R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": 69,
+         "P1": {
+          "Fn::If": [
+           "C1",
+           "q\"t",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P2": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         }
+        },
+        "Condition": "C2"
+       },
+       "${Item}Loop483R1${Name}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "Item"
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "P2": {
+          "Fn::Base64": "hello"
+         }
+        },
+        "DeletionPolicy": "Retain"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop915": [
+    "Name",
+    [
+     "b"
+    ],
+    {
+     "${Name}Loop915R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       },
+       "P1": "&{Name}",
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": "&{X}"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C3",
+       "1",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": {
+      "Fn::Select": [
+       0,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P2": {
+      "Fn::If": [
+       "C4",
+       3.25,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "Fn::ForEach::PropSvc": [
+      "Svc",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Svc}": "&{Svc}"
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop534": [
+    "Env",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Env}Loop534R0": {
+      "Value": {
+       "Ref": "SomeResource"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C5",
+      "my_item",
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "c,Alpha"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P5": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     1.5,
+     false
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "b",
+     1e+20
+    ]
+   },
+   "C3": {
+    "Fn::Not": [
+     {
+      "Condition": "C2"
+     }
+    ]
+   },
+   "C4": {
+    "Fn::Not": [
+     {
+      "Condition": "C2"
+     }
+    ]
+   },
+   "C5": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C6": {
+    "Fn::Equals": [
+     {
+      "Ref": "P5"
+     },
+     "Retain"
+    ]
+   },
+   "Fn::ForEach::Loop305": [
+    "Name",
+    {
+     "Fn::If": [
+      "C6",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop305R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop305R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P1": "prod",
+  "P5": "prod"
+ }
+}

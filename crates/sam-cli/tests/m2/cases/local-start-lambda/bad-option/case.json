@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--warm-containers",
+    "SOMETIMES"
+  ],
+  "covers": [
+    "error:unknown-option"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init",
+    "--bootstrap"
+  ],
+  "stdin": "1\n1\nn\ncred-id\n\n\n1\n\nprod\n\nrole3\nrole4\nbucket2\n\nus-west-2\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:bootstrap"
+  ]
+}

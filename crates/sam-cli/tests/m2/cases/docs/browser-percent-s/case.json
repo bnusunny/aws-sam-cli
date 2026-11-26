@@ -1,0 +1,1 @@
+{"args": ["docs", "deploy"], "env": {"BROWSER": "<CASE>/browser.sh --url=%s"}, "covers": ["mode:browser-%s"]}

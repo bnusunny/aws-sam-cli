@@ -1,0 +1,27 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "cfg-app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: >\n  cfg-app\n\n  Sample SAM Template for cfg-app\n\n# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    Timeout: 3\n\nResources:\n  HelloWorldFunction:\n    Type: AWS::Serverless::Function # More info about Function Resource: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction\n    Properties:\n      CodeUri: hello_world/\n      Handler: app.lambda_handler\n      Runtime: python3.12\n      Architectures:\n        - arm64\n      Events:\n        HelloWorld:\n          Type: Api # More info about API Event Source: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#api\n          Properties:\n            Path: /hello\n            Method: get\n\nOutputs:\n  # ServerlessRestApi is an implicit API created out of Events key under Serverless::Function\n  # Find out more about other implicit resources you can reference within SAM\n  # https://github.com/awslabs/serverless-application-model/blob/master/docs/internals/generated_resources.rst#api\n  HelloWorldApi:\n    Description: \"API Gateway endpoint URL for Prod stage for Hello World function\"\n    Value: !Sub \"https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/hello/\"\n  HelloWorldFunction:\n    Description: \"Hello World Lambda Function ARN\"\n    Value: !GetAtt HelloWorldFunction.Arn\n  HelloWorldFunctionIamRole:\n    Description: \"Implicit IAM Role created for Hello World function\"\n    Value: !GetAtt HelloWorldFunctionRole.Arn\n"
+  },
+  "tree": {
+    "cfg-app": {
+      ".gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "README.md": "- 2595b6eda92fc846159eda216ff692aad6939453916588447e6e4bb12a1add0e",
+      "__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "events/event.json": "- d8d8de8db39d176d1bd68ab3f9210e5bb082c17a4b688636c99363a7ff240a14",
+      "hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hello_world/app.py": "- a7aba51a902d207057807d58930f38d52e8ed5349c68a1245f75c72f4ff57808",
+      "hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "samconfig.toml": "- 4ae1a0c81d6e89a12d86abd3de20ea14c41ef6ee546b6c5f9f1002eac6d2e686",
+      "template.yaml": "- 1d2345e956f050f1f366043fd6ef189be082f3da370a6fda17ad0a596f506bb6",
+      "tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/test_api_gateway.py": "- 09608304878f62b2830478c833e0eb5ff423d997d11e8aa3a918539a63776c6b",
+      "tests/requirements.txt": "- ba12e780efa37e39494977eecfbca2d9dcfb9f54fac34fd97bdac58314c9b69d",
+      "tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/test_handler.py": "- 7cd405da7d2fbd6ed9aed6ce27b59374ee2630dc98d591d3deabccba8756fc93"
+    }
+  }
+}

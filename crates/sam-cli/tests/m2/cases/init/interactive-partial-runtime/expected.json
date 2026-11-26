@@ -1,0 +1,23 @@
+{
+  "exit_code": 0,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - GraphQLApi Hello World Example\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Standalone function\n\t6 - Scheduled task\n\t7 - Data processing\n\t8 - Serverless API\n\t9 - Full Stack\n\t10 - Lambda Response Streaming\n\t11 - Durable Functions\nTemplate: \nBased on your selections, the only Package type available is Zip.\nWe will proceed to selecting the Package type as Zip.\n\nBased on your selections, the only dependency manager available is npm.\nWe will proceed copying the template using npm.\n\nSelect your starter template\n\t1 - Hello World Example\n\t2 - Hello World Example TypeScript\nTemplate: \nWould you like to enable X-Ray tracing on the function(s) in your application?  [y/N]: \nWould you like to enable monitoring using CloudWatch Application Insights?\nFor more info, please view https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-application-insights.html [y/N]: \nWould you like to set Structured Logging in JSON format on your Lambda functions?  [y/N]: \nProject name [sam-app]: \n    -----------------------\n    Generating application:\n    -----------------------\n    Name: node-app\n    Runtime: nodejs22.x\n    Architectures: x86_64\n    Dependency Manager: npm\n    Application Template: hello-world-typescript\n    Output Directory: .\n    Configuration file: node-app/samconfig.toml\n    \n    Next steps can be found in the README file at node-app/README.md\n        \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd node-app && sam pipeline init --bootstrap\n[*] Validate SAM template: cd node-app && sam validate\n[*] Test Function in the Cloud: cd node-app && sam sync --stack-name {stack-name} --watch\n\n",
+  "stderr": "",
+  "tree": {
+    "node-app": {
+      ".gitignore": "- e62523205af135496b27c969aaabd945138f6f605707c089dbf4f074dac2a70d",
+      "README.md": "- b5f8b73497acd5990182dc7da611af6aa2d76a3958df001a5dec47a896e67841",
+      "events/event.json": "- 3b6cad562e6acad711eebc45d9d66cc10f1bf5d93bd13bbe5b78fa1cb972d453",
+      "hello-world/.eslintignore": "- 5c3f747a443ae06967d460a298f8d100f2760a06e0ca0a679d7772e786ada6ab",
+      "hello-world/.eslintrc.js": "- 5176f180c3304d3592630b5becca8bda2ef12f8a7a83683dcc9fd9f83707cf52",
+      "hello-world/.npmignore": "- c0aac7d8ba7fc785b1771071043aa9aa1b28bed6c45f6d4fd89c30d1be0ccb50",
+      "hello-world/.prettierrc.js": "- c549e26be2f2c3b5dbc96797b7926e2c56bbcc54f0ac85cad92933edbfcd3803",
+      "hello-world/app.ts": "- 0e2c386bc1cc994c2dd3e6b011e6ab3fbbfbb909f85d66062c684811a8e6a23e",
+      "hello-world/jest.config.ts": "- 39f8968bfda80c4febcb75888fd11482e27b13cb217a9ba47bf4ff83c4d604f3",
+      "hello-world/package.json": "- c7fcf635ee7eeaf3b91b5a1fd57bf6dfad22c7163d7f2b66210fb1f869c153cf",
+      "hello-world/tests/unit/test-handler.test.ts": "- 075b12814fae31fcc3a7de39a8b77210684fdd4901d1bc4c607458148588e1ce",
+      "hello-world/tsconfig.json": "- 97b2fceb75a8bc6ec4b252e857154e158fd07c2225cc7d84b953154ec7d6b77c",
+      "samconfig.toml": "- 9089fc97b23b0deb8cc4b1fb0a2a83560a6e19effa32e845101f51b219d1d060",
+      "template.yaml": "- 04ad0bb39d082dc000a979ca8a3b45ba12df7498d6044465a46ccf206bfd0d55"
+    }
+  }
+}

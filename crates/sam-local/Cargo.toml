@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+cfn-language-extensions.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true
@@ -19,8 +20,13 @@ bollard.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
+md-5.workspace = true
 tar.workspace = true
-tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync"] }
+tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync", "net"] }
+# HTTP listener for start-api / start-lambda.
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+http-body-util.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

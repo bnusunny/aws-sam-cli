@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
+cfn-language-extensions.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -29,22 +30,21 @@ aws-credential-types.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-ecr.workspace = true
-# r7 cloud commands. Versioned here, not in [workspace.dependencies]: the root Cargo.toml is
-# the integrator's to hoist (see analysis/r7-cli-cloud.md).
-aws-sdk-cloudwatchlogs = "1"
-aws-sdk-xray = "1"
-aws-sdk-serverlessapplicationrepository = "1"
-aws-sdk-lambda = "1"
-aws-sdk-schemas = "1"
-aws-sdk-sfn = "1"
-aws-sdk-apigateway = "1"
-aws-sdk-apigatewayv2 = "1"
-aws-sdk-cloudcontrol = "1"
-aws-sdk-kinesis = "1"
-aws-sdk-sqs = "1"
+# r7 cloud commands.
+aws-sdk-cloudwatchlogs.workspace = true
+aws-sdk-xray.workspace = true
+aws-sdk-serverlessapplicationrepository.workspace = true
+aws-sdk-lambda.workspace = true
+aws-sdk-schemas.workspace = true
+aws-sdk-sfn.workspace = true
+aws-sdk-apigateway.workspace = true
+aws-sdk-apigatewayv2.workspace = true
+aws-sdk-cloudcontrol.workspace = true
+aws-sdk-kinesis.workspace = true
+aws-sdk-sqs.workspace = true
 base64.workspace = true
 # Local time (TZ / /etc/localtime, as glibc `localtime` and dateutil `tzlocal()`).
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time", "test-util"] }

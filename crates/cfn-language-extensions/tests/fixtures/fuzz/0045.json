@@ -1,0 +1,169 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop816": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop816R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "Prod",
+          -0.0,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         "-",
+         [
+          "Ünï",
+          "Users",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::Join": [
+         "-",
+         [
+          -0.0,
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop72": [
+      "X",
+      [
+       false
+      ],
+      {
+       "${X}Loop72R0${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "é"
+         },
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": false,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P0"
+           }
+          }
+         },
+         "P2": {
+          "Fn::Sub": "${!Literal}"
+         }
+        }
+       },
+       "${X}Loop72R1${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "X"
+         },
+         "P1": {
+          "Fn::If": [
+           "C0",
+           86,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Ref": "AWS::Partition"
+     }
+    },
+    "Condition": "C2"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     -0.0,
+     false
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

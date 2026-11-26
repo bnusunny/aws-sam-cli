@@ -1,0 +1,130 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop86": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Item}Loop86R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": [
+      "Prod",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     },
+     "P2": "a b",
+     "Fn::ForEach::PropX": [
+      "X",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${X}": {
+        "Fn::Sub": "${!Literal}"
+       }
+      }
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop106": [
+    "Env",
+    [],
+    {
+     "${Env}Loop106R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "a b",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ]
+       }
+      }
+     },
+     "${Env}Loop106R1": {
+      "Value": {
+       "Fn::Base64": "hello"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Join": [
+      "",
+      [
+       3,
+       true,
+       {
+        "Ref": "AWS::Region"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

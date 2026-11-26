@@ -30,6 +30,9 @@ pub struct Stack {
     pub location: String,
     pub parameters: Map<String, Value>,
     pub template: Value,
+    /// `original_template_dict`: the `Fn::ForEach` form, set only when the template was
+    /// expanded for Language Extensions (`sam build` writes it back).
+    pub original_template: Option<Value>,
     pub metadata: Map<String, Value>,
 }
 
@@ -122,6 +125,9 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
+    /// `DurableConfig` (a durable function). sam-rs refuses to invoke these
+    /// ([`crate::invoke::refuse_durable`]): upstream runs them through the durable emulator.
+    pub durable_config: Option<Value>,
 }
 
 impl Function {
@@ -276,6 +282,20 @@ pub fn get_stacks(
     template_file: &Path,
     opts: &StackOptions,
 ) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
+    get_stacks_with_language_extensions(template_file, opts, false)
+}
+
+/// [`get_stacks`] with `language_extensions_enabled` (`--language-extensions` /
+/// `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the caller): every stack template
+/// that declares `AWS::LanguageExtensions` is expanded (`Fn::ForEach`, `Fn::Length`, ...)
+/// with `{**DEFAULT_PSEUDO_PARAM_VALUES, **merged parameters}` before its resources are
+/// read, as upstream. An expansion error is upstream's `InvalidSamDocumentException`
+/// text.
+pub fn get_stacks_with_language_extensions(
+    template_file: &Path,
+    opts: &StackOptions,
+    language_extensions: bool,
+) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
     let template = load_template(template_file)?;
     let mut stacks = Vec::new();
     let mut remote = Vec::new();
@@ -290,6 +310,7 @@ pub fn get_stacks(
         &mut stacks,
         &mut remote,
         0,
+        language_extensions,
     )?;
     Ok((stacks, remote))
 }
@@ -306,6 +327,7 @@ fn collect_stacks(
     out: &mut Vec<Stack>,
     remote: &mut Vec<String>,
     depth: usize,
+    language_extensions: bool,
 ) -> Result<(), LocalError> {
     // shortcut: a fixed depth cap instead of cycle detection; upstream recurses unbounded.
     if depth > 32 {
@@ -314,12 +336,25 @@ fn collect_stacks(
         )));
     }
     let merged = merge_params(&parameters, global);
+    let (template, original_template) = match template {
+        Value::Object(t) if language_extensions => {
+            let r = cfn_language_extensions::sam_integration::expand_for_sam_cli(&t, &merged, true)
+                .map_err(|e| LocalError::User(e.to_string()))?;
+            // `sam_stack_provider.py:288`: the original is kept only when expanded.
+            let original = r
+                .had_language_extensions
+                .then(|| Value::Object(r.original_template));
+            (Value::Object(r.expanded_template), original)
+        }
+        other => (other, None),
+    };
     let stack = Stack {
         parent_stack_path,
         name,
         location: location.clone(),
         parameters: merged.clone(),
         template,
+        original_template,
         metadata,
     };
     let stack_path = stack.stack_path();
@@ -362,6 +397,7 @@ fn collect_stacks(
             out,
             remote,
             depth + 1,
+            language_extensions,
         )?;
     }
     Ok(())
@@ -423,11 +459,19 @@ pub struct FunctionProvider {
 
 impl FunctionProvider {
     pub fn new(stacks: Vec<Stack>) -> Result<Self, LocalError> {
+        Self::with_raw_codeuri(stacks, false)
+    }
+
+    /// `SamFunctionProvider(stacks, use_raw_codeuri)`: with `use_raw_codeuri` (upstream sets it
+    /// when `sam build --base-dir` is given) `CodeUri`, layer `ContentUri` and
+    /// `Metadata.DockerContext` stay as written, so the caller resolves them against its base
+    /// dir instead of the template's directory.
+    pub fn with_raw_codeuri(stacks: Vec<Stack>, use_raw_codeuri: bool) -> Result<Self, LocalError> {
         let mut functions: Vec<Function> = Vec::new();
         for stack in &stacks {
             let resources = stack.resources();
             for (name, res) in &resources {
-                if let Some(f) = extract_function(stack, &resources, name, res)? {
+                if let Some(f) = extract_function(stack, &resources, name, res, use_raw_codeuri)? {
                     if let Some(i) = functions
                         .iter()
                         .position(|g| g.full_path() == f.full_path())
@@ -473,6 +517,7 @@ fn extract_function(
     resources: &Map<String, Value>,
     name: &str,
     res: &Value,
+    use_raw_codeuri: bool,
 ) -> Result<Option<Function>, LocalError> {
     let ty = res.get("Type").and_then(Value::as_str).unwrap_or("");
     if ty != AWS_SERVERLESS_FUNCTION && ty != AWS_LAMBDA_FUNCTION {
@@ -542,7 +587,7 @@ fn extract_function(
     }
 
     let mut metadata = metadata;
-    if let Some(Value::Object(m)) = metadata.as_mut() {
+    if let Some(Value::Object(m)) = metadata.as_mut().filter(|_| !use_raw_codeuri) {
         if let Some(Value::String(dc)) = m.get("DockerContext").cloned() {
             m.insert(
                 "DockerContext".into(),
@@ -550,7 +595,7 @@ fn extract_function(
             );
         }
     }
-    if let Some(c) = codeuri.as_mut() {
+    if let Some(c) = codeuri.as_mut().filter(|_| !use_raw_codeuri) {
         *c = normalize_resource_path(&stack.location, c);
     }
     if let Some(i) = imageuri.as_ref() {
@@ -565,7 +610,7 @@ fn extract_function(
             "Could not find handler for function: {name}"
         )));
     }
-    let layers = parse_layers(stack, resources, props.get("Layers"))?;
+    let layers = parse_layers(stack, resources, props.get("Layers"), use_raw_codeuri)?;
     let architectures = match props.get("Architectures") {
         Some(Value::Array(a)) => Some(
             a.iter()
@@ -596,6 +641,7 @@ fn extract_function(
         logging_config: props.get("LoggingConfig").cloned(),
         capacity_provider_config: props.get("CapacityProviderConfig").cloned(),
         tenancy_config: props.get("TenancyConfig").cloned(),
+        durable_config: props.get("DurableConfig").cloned(),
     }))
 }
 
@@ -604,6 +650,7 @@ fn parse_layers(
     stack: &Stack,
     resources: &Map<String, Value>,
     layers: Option<&Value>,
+    use_raw_codeuri: bool,
 ) -> Result<Vec<LayerVersion>, LocalError> {
     let Some(Value::Array(list)) = layers else {
         return Ok(Vec::new());
@@ -650,7 +697,10 @@ fn parse_layers(
                     tracing::warn!("The resource {ty} '{id}' has specified S3 location for {key}. It will not be built and SAM CLI does not support invoking it locally.");
                     continue;
                 }
-                let codeuri = normalize_resource_path(&stack.location, &extract_codeuri(&lp, key));
+                let mut codeuri = extract_codeuri(&lp, key);
+                if !use_raw_codeuri {
+                    codeuri = normalize_resource_path(&stack.location, &codeuri);
+                }
                 out.push(LayerVersion {
                     arn: id,
                     codeuri: Some(codeuri),
@@ -696,6 +746,42 @@ mod tests {
             file_url_path("file:///tmp/a%20b.yaml").unwrap(),
             "/tmp/a b.yaml"
         );
+    }
+
+    #[test]
+    fn language_extensions_expand_only_when_enabled() {
+        let d = tempfile::tempdir().unwrap();
+        let root = write(
+            d.path(),
+            "template.yaml",
+            r#"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Parameters:
+  Names: {Type: CommaDelimitedList, Default: "Users, Orders"}
+Resources:
+  Fn::ForEach::Fns:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties: {CodeUri: "./${Name}", Handler: app.handler, Runtime: python3.13}
+"#,
+        );
+        let (on, _) =
+            get_stacks_with_language_extensions(&root, &StackOptions::default(), true).unwrap();
+        let ids: Vec<String> = on[0].resources().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(ids, ["UsersFunction", "OrdersFunction"]);
+        assert_eq!(
+            on[0].template["Resources"]["OrdersFunction"]["Properties"]["CodeUri"],
+            "./Orders"
+        );
+        let original = on[0].original_template.as_ref().unwrap();
+        assert!(original["Resources"].get("Fn::ForEach::Fns").is_some());
+        let (off, _) = get_stacks(&root, &StackOptions::default()).unwrap();
+        assert!(off[0].template["Resources"]
+            .get("Fn::ForEach::Fns")
+            .is_some());
+        assert!(off[0].original_template.is_none());
     }
 
     #[test]
@@ -826,5 +912,37 @@ Resources:
         let (stacks, _) = get_stacks(&t, &StackOptions::default()).unwrap();
         let e = FunctionProvider::new(stacks).unwrap_err();
         assert_eq!(e.to_string(), "Could not find handler for function: F");
+    }
+
+    #[test]
+    fn raw_codeuri_keeps_codeuri_contenturi_and_docker_context_as_written() {
+        let d = tempfile::tempdir().unwrap();
+        let t = write(
+            d.path(),
+            "tmpl/t.yaml",
+            r#"
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties: {CodeUri: Alpha/, Handler: m.h, Runtime: python3.12, Layers: [!Ref L]}
+    Metadata: {DockerContext: ctx}
+  L:
+    Type: AWS::Serverless::LayerVersion
+    Properties: {ContentUri: lib/}
+"#,
+        );
+        let tmpl_dir = d.path().join("tmpl");
+        let get = |raw| {
+            let (stacks, _) = get_stacks(&t, &StackOptions::default()).unwrap();
+            let p = FunctionProvider::with_raw_codeuri(stacks, raw).unwrap();
+            let f = p.get("F").unwrap().clone();
+            let dc = f.metadata.as_ref().unwrap()["DockerContext"].clone();
+            (f.codeuri.unwrap(), f.layers[0].codeuri.clone().unwrap(), dc)
+        };
+        assert_eq!(get(true), ("Alpha/".into(), "lib/".into(), json!("ctx")));
+        let (code, layer, dc) = get(false);
+        assert!(Path::new(&code).starts_with(&tmpl_dir), "{code}");
+        assert!(Path::new(&layer).starts_with(&tmpl_dir), "{layer}");
+        assert!(Path::new(dc.as_str().unwrap()).starts_with(&tmpl_dir));
     }
 }

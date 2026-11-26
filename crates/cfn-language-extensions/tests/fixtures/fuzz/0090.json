@@ -1,0 +1,224 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop864": [
+    "Svc",
+    "single",
+    {
+     "${Svc}Loop864R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": 3.25,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${Svc}"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop359": [
+    "Env",
+    [
+     "my_item",
+     "a",
+     "1"
+    ],
+    {
+     "${Env}Loop359R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       },
+       "P1": 1.5,
+       "P2": {
+        "Fn::Sub": "x-${Res.Arn}"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop574": [
+      "X",
+      {
+       "Ref": "P0"
+      },
+      {
+       "${X}Loop574R0${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "x-${Res.Arn}"
+         },
+         "P1": 14,
+         "P2": 32
+        },
+        "DeletionPolicy": {
+         "Ref": "P2"
+        }
+       },
+       "${X}Loop574R1${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Fn::ForEach::Loop982": [
+        "Name",
+        [
+         "b",
+         "d"
+        ],
+        {
+         "${Name}Loop982R0${Env}${X}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M0",
+             "Users",
+             "Size",
+             {
+              "DefaultValue": "Prod"
+             }
+            ]
+           },
+           "P1": {
+            "Fn::If": [
+             "C1",
+             "a",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         },
+         "${Name}Loop982R1${Env}${X}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           },
+           "P1": "${Env}-suffix",
+           "P2": [
+            57,
+            {
+             "Ref": "AWS::NoValue"
+            },
+            null
+           ]
+          },
+          "DeletionPolicy": {
+           "Ref": "P3"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop767": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop767R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,106 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop6": [
+    "Item",
+    [],
+    {
+     "${Item}Loop6R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P1": [
+        false,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     },
+     "P1": "b"
+    },
+    "Condition": "C0"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop308": [
+    "Svc",
+    [
+     "true",
+     "Orders",
+     "my_item"
+    ],
+    {
+     "${Svc}Loop308R0": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Other",
+        "Arn"
+       ]
+      }
+     },
+     "${Svc}Loop308R1": {
+      "Value": {
+       "Fn::Base64": {
+        "Ref": "AWS::StackName"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Join": [
+      ",",
+      [
+       1.5,
+       1e+20,
+       {
+        "Ref": "AWS::Region"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

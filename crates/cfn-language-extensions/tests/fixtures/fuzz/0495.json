@@ -1,0 +1,193 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop454": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Env}Loop454R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "true",
+       "P1": "&{Env}",
+       "P2": {
+        "Fn::ToJsonString": [
+         {
+          "k": 92,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "att": {
+           "Fn::GetAtt": [
+            "Res",
+            "Arn"
+           ]
+          },
+          "id": "${Env}"
+         },
+         "é",
+         3
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "Fn::ForEach::Loop96": [
+      "EnvN",
+      {
+       "Ref": "P1"
+      },
+      {
+       "${EnvN}Loop96R0${Env}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "hello"
+         },
+         "P1": "&{EnvN}"
+        }
+       },
+       "Fn::ForEach::Loop49": [
+        "Item",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Orders",
+          "List"
+         ]
+        },
+        {
+         "${Item}Loop49R0${Env}${EnvN}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": {
+            "Ref": "AWS::Partition"
+           },
+           "P1": {
+            "Fn::If": [
+             "C0",
+             "q\"t",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         },
+         "${Item}Loop49R1${Env}${EnvN}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::ToJsonString": {
+             "k": 79,
+             "n": [
+              1,
+              2.5,
+              null,
+              true
+             ],
+             "ref": {
+              "Ref": "AWS::AccountId"
+             },
+             "att": {
+              "Fn::GetAtt": [
+               "Res",
+               "Arn"
+              ]
+             },
+             "id": "${Item}"
+            }
+           },
+           "P1": {
+            "Fn::If": [
+             "C1",
+             0.1,
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Condition": "Nope"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "b",
+     1.5
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "Users",
+     2
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "Alpha"
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

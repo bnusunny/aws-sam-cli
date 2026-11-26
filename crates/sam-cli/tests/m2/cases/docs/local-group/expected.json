@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "BROWSER https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-test-and-debug.html\nDocumentation page opened in a browser.\n",
+  "stderr": ""
+}

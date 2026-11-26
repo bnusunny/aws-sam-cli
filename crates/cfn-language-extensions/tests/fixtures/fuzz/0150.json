@@ -1,0 +1,154 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop682": [
+    "Env",
+    [
+     1.5
+    ],
+    {
+     "${Env}Loop682R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          1e+20,
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C0",
+       "Users",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": {
+      "Fn::FindInMap": [
+       "M0",
+       "Orders",
+       "Other",
+       {
+        "DefaultValue": 0.1
+       }
+      ]
+     }
+    },
+    "DeletionPolicy": {
+     "Ref": "P0"
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop265": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop265R0": {
+      "Value": {
+       "Fn::Join": [
+        "-",
+        [
+         "a b",
+         2.0,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "Ünï"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "Loop682": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "b",
+   "c"
+  ],
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ },
+ "api": "expand"
+}

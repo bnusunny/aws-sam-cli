@@ -1,0 +1,24 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "nodejs22.x",
+    "-d",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "app",
+    "--tracing",
+    "--application-insights",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "covers": [
+    "mode:tracing"
+  ],
+  "app_templates_cache": true
+}

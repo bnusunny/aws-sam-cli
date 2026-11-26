@@ -1,0 +1,37 @@
+# top comment 1
+
+# top comment 2
+AWSTemplateFormatVersion: '2010-09-09' # eol on root
+# before transform
+Transform: AWS::Serverless-2016-10-31
+Description: >   # comment after folded indicator
+  hello
+  world
+
+# before Globals
+Globals:  # eol on Globals
+  # inside globals
+  Function:   # eol on Function
+    Timeout: 3  # eol timeout
+    # trailing in function
+
+  # between function and api
+  Api:
+    Cors: '*'
+# before resources
+Resources:
+  # inside resources
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler   # handler
+      Runtime: python3.12
+      Events:
+        # before event
+        E:
+          Type: Api # api
+          Properties:
+            Path: /x
+            Method: get
+  # end of resources at indent 2
+# end of file comment

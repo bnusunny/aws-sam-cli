@@ -1,0 +1,20 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "alexa-skills-kit",
+  "end-session",
+  "--session-id",
+  "r7&<>'é-session-id",
+  "--user-id",
+  "r7&<>'é-user-id",
+  "--application-id",
+  "r7&<>'é-application-id",
+  "--request-id",
+  "r7&<>'é-request-id"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

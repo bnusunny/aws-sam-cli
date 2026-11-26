@@ -1,0 +1,6 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "No current session found, using default AWS::AccountId\nError: Template does not have any APIs connected to Lambda functions\n",
+  "responses": []
+}

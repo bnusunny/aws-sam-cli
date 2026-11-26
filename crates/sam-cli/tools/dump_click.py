@@ -29,6 +29,8 @@ os.environ.update({
 
 import click
 from samcli import __version__
+
+assert __version__ == "1.174.1", __version__
 from samcli.cli.context import Context as SamCtx
 from samcli.cli.main import cli
 
@@ -98,6 +100,8 @@ def option(p):
         "name": p.name,
         "long": longs,
         "short": shorts,
+        # click names the option in error hints by `opts` in declaration order (`'-r' / '--runtime'`).
+        "short_first": bool(p.opts) and not p.opts[0].startswith("--"),
         "secondary": list(p.secondary_opts),
         "is_flag": bool(p.is_flag),
         "is_bool_flag": bool(getattr(p, "is_bool_flag", False)),

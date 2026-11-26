@@ -1,0 +1,15 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive",
+    "mode:iam-create-user"
+  ],
+  "stdin": "dev\n1\n\n1\n\n\n\n\nn\n\ny\n"
+}

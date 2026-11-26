@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "codepipeline",
+    "job"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

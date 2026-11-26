@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: --host 0.0.0.0 is not a loopback address; sam-rs only serves local endpoints on loopback (e.g. 127.0.0.1). Use an SSH local port-forward to reach it from another machine\n"
+}

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudwatch",
+    "logs"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

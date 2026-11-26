@@ -1,0 +1,169 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop75": [
+    "X",
+    [
+     2,
+     1.5
+    ],
+    {
+     "${X}Loop75R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Length": [
+         2
+        ]
+       },
+       "P1": "Ünï"
+      }
+     },
+     "${X}Loop75R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop856": [
+    "Item",
+    [],
+    {
+     "${Item}Loop856R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         76,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": 79,
+       "P2": {
+        "Fn::If": [
+         "C1",
+         "x-y",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     },
+     "${Item}Loop856R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "Fn::ForEach::Loop220": [
+      "X",
+      [],
+      {
+       "${X}Loop220R0${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": false,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ]
+          }
+         },
+         "Fn::ForEach::PropEnv": [
+          "Env",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Env}": {
+            "Fn::Base64": "hello"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop347": [
+    "Env",
+    [],
+    {
+     "${Env}Loop347R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

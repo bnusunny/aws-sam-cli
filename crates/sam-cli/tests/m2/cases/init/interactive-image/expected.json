@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - Data processing\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Scheduled task\n\t6 - Standalone function\n\t7 - Serverless API\n\t8 - Infrastructure event management\n\t9 - Lambda Response Streaming\n\t10 - GraphQLApi Hello World Example\n\t11 - Full Stack\n\t12 - Durable Functions\n\t13 - Lambda EFS example\n\t14 - Serverless Connector Hello World Example\n\t15 - Multi-step workflow with Connectors\n\t16 - Hello World Durable Function Example\n\t17 - DynamoDB Example\n\t18 - Machine Learning\nTemplate: \nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: \nWhich runtime would you like to use?\n\t1 - dotnet10\n\t2 - dotnet8\n\t3 - dotnet6\n\t4 - go (provided.al2)\n\t5 - go (provided.al2023)\n\t6 - graalvm.java11 (provided.al2)\n\t7 - graalvm.java17 (provided.al2)\n\t8 - java25\n\t9 - java21\n\t10 - java17.al2023\n\t11 - java17\n\t12 - java11.al2023\n\t13 - java11\n\t14 - java8.al2023\n\t15 - java8.al2\n\t16 - nodejs26.x\n\t17 - nodejs24.x\n\t18 - nodejs22.x\n\t19 - nodejs20.x\n\t20 - python3.9\n\t21 - python3.15\n\t22 - python3.14\n\t23 - python3.13\n\t24 - python3.12\n\t25 - python3.11\n\t26 - python3.10\n\t27 - ruby4.0\n\t28 - ruby3.4\n\t29 - ruby3.3\n\t30 - ruby3.2\n\t31 - rust (provided.al2)\n\t32 - rust (provided.al2023)\nRuntime: \nWhat package type would you like to use?\n\t1 - Zip\n\t2 - Image\nPackage type: \nBased on your selections, the only dependency manager available is pip.\nWe will proceed copying the template using pip.\n\nWould you like to enable X-Ray tracing on the function(s) in your application?  [y/N]: \nWould you like to enable monitoring using CloudWatch Application Insights?\nFor more info, please view https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-application-insights.html [y/N]: \nWould you like to set Structured Logging in JSON format on your Lambda functions?  [y/N]: \nProject name [sam-app]: \n    -----------------------\n    Generating application:\n    -----------------------\n    Name: img-app\n    Base Image: amazon/python3.12-base\n    Architectures: x86_64\n    Dependency Manager: pip\n    Output Directory: .\n    Configuration file: img-app/samconfig.toml\n\n    Next steps can be found in the README file at img-app/README.md\n    \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd img-app && sam pipeline init --bootstrap\n[*] Validate SAM template: cd img-app && sam validate\n[*] Test Function in the Cloud: cd img-app && sam sync --stack-name {stack-name} --watch\n\n",
+  "stderr": "",
+  "files": {
+    "img-app/samconfig.toml": "# More information about the configuration file can be found here:\n# # https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html\nversion = 0.1\n\n[default.global.parameters]\nstack_name = \"img-app\"\n\n[default.build.parameters]\nparallel = true\n\n[default.validate.parameters]\nlint = true\n\n[default.deploy.parameters]\ncapabilities = \"CAPABILITY_IAM\"\nconfirm_changeset = true\nresolve_s3 = true\nresolve_image_repos = true\n\n[default.package.parameters]\nresolve_s3 = true\n\n[default.sync.parameters]\nwatch = true\n\n[default.local_start_api.parameters]\nwarm_containers = \"EAGER\"\n\n[default.local_start_lambda.parameters]\nwarm_containers = \"EAGER\"\n"
+  },
+  "tree": {
+    "img-app": {
+      ".gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "README.md": "- d0c2e4eceb0809aa052bd68894ebef7f6942e627f08f582cdb22b719d8c7eb59",
+      "__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "events/event.json": "- 9df8c54d4df1f03f0b0a59794a46248ce83a9ec82fcea5e43684c4c23062af7d",
+      "hello_world/Dockerfile": "- 7716efe8e2cf44d2c72b9e7c2138882b34fe6c246ef235185b635a117a37cb42",
+      "hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hello_world/app.py": "- 3fc8f1f207163586264d17764c45c3b6d5bbd87fb17614dfe0a32e577fd8d25e",
+      "hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "samconfig.toml": "- 184fa9fdcbdefdd496f46e1ca494515e2f36c9fce3dd9073b3136cb3f7a1db5a",
+      "template.yaml": "- e06a0f1a9735daaa09de30df6bda6b7ea509e458305553c5fa36e972ddb166fb",
+      "tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/test_handler.py": "- 23dd943b3e678ac4fa64040204fe6d0a087e0334f5b31994dcf03e7367d7ecf4"
+    }
+  }
+}

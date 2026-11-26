@@ -1,0 +1,8 @@
+version = 0.1
+[default.local_generate_event_s3_put.parameters]
+bucket = "from-cfg"
+[default.global.parameters]
+region = "eu-west-9"
+[dev.local_generate_event_s3_put.parameters]
+bucket = "from-dev"
+key = 7

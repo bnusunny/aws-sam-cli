@@ -1,0 +1,103 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop842": [
+    "Name",
+    [
+     3
+    ],
+    {
+     "${Name}Loop842R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": "q\"t",
+     "P1": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     },
+     "P2": "it's",
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     ]
+    },
+    "DeletionPolicy": "Retain"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop312": [
+    "Svc",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Svc}Loop312R0": {
+      "Value": {
+       "Fn::Select": [
+        "1",
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     },
+     "${Svc}Loop312R1": {
+      "Value": "${Svc}-suffix"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "true"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

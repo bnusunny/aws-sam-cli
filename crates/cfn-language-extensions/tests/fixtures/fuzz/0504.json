@@ -1,0 +1,148 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop200": [
+    "X",
+    [
+     10,
+     1
+    ],
+    {
+     "${X}Loop200R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::If": [
+         "C0",
+         false,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P2": {
+        "Ref": "X"
+       }
+      }
+     },
+     "Fn::ForEach::Loop845": [
+      "Svc",
+      {
+       "Ref": "P2"
+      },
+      {
+       "${Svc}Loop845R0${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::URLSuffix"
+         },
+         "P1": [
+          "Prod",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       },
+       "${Svc}Loop845R1${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "x-${Res.Arn}"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop626": [
+    "Env",
+    [
+     true,
+     false
+    ],
+    {
+     "${Env}Loop626R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "P1": "&{Env}",
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": 5,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         },
+         "id": "${Env}"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "x-${Res.Arn}"
+     },
+     "P1": "Prod"
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "N": {
+      "Fn::Length": 3
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList"
+   },
+   "P3": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod",
+  "P2": [
+   "Alpha",
+   "a"
+  ],
+  "P3": "prod"
+ }
+}

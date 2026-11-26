@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  RegionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: app/
+      Handler: app.region
+      Runtime: python3.13
+      Architectures: [x86_64]
+      Events:
+        Region:
+          Type: Api
+          Properties:
+            Path: /region
+            Method: get

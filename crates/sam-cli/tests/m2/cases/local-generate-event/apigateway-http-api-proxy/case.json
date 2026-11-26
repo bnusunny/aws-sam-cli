@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "http-api-proxy"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

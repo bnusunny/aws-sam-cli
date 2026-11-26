@@ -1,0 +1,18 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "nope",
+    "-n",
+    "x"
+  ],
+  "covers": [
+    "error:unknown-app-template"
+  ],
+  "app_templates_cache": true
+}

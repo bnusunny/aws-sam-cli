@@ -1,0 +1,76 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/img",
+        "headers": {
+          "Accept": "image/png"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/img"
+      }
+    ],
+    "ignore_headers": [
+      "connection",
+      "etag",
+      "last-modified"
+    ]
+  },
+  "note": "Recorded from Python sam 1.174.1 with make m2-oracle-docker FILTER=local-start-api. stderr holds container logs with timings and is not compared.",
+  "covers": [
+    "mode:binary"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
+    ]
+  ],
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

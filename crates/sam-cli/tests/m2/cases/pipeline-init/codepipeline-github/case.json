@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "1\n5\n1\n3\nowner/repo\n\n\ndev\n\nprod\n\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:quick-start",
+    "mode:codepipeline"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "apigateway",
+  "http-api-proxy",
+  "--body",
+  "r7&<>'é-body",
+  "--stage",
+  "r7&<>'é-stage",
+  "--method",
+  "r7&<>'é-method",
+  "--path",
+  "r7&<>'é-path",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--dns-suffix",
+  "r7&<>'é-dns-suffix"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

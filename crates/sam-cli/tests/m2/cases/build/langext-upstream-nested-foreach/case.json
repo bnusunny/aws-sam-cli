@@ -1,0 +1,22 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "Runtime=python3.12",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/devUsersFunction/main.py",
+    ".aws-sam/build/devOrdersFunction/main.py",
+    ".aws-sam/build/prodUsersFunction/main.py",
+    ".aws-sam/build/prodOrdersFunction/main.py"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "upstream": "tests/integration/buildcmd/test_build_cmd_language_extensions.py::test_build_nested_foreach_dynamic_codeuri_generates_mappings"
+}

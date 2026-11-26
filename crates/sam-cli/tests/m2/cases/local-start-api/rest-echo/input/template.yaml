@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+Resources:
+  EchoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.echo
+      Events:
+        Get:
+          Type: Api
+          Properties:
+            Path: /users/{id}
+            Method: get
+        Proxy:
+          Type: Api
+          Properties:
+            Path: /files/{proxy+}
+            Method: any
+  CreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.created
+      Events:
+        Post:
+          Type: Api
+          Properties:
+            Path: /users
+            Method: post

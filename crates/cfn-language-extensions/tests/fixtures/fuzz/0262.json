@@ -1,0 +1,226 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop342": [
+    "Svc",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Svc}Loop342R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": -0.0
+         }
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "Prod",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop126": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop126R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": 70,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${Name}"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop973": [
+      "Env",
+      {
+       "Fn::FindInMap": [
+        "M1",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${Env}Loop973R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Ref": "Env"
+         },
+         "P1": {
+          "Fn::Join": [
+           ",",
+           [
+            "Users",
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::ToJsonString": [
+           {
+            "k": -0.0,
+            "n": [
+             1,
+             2.5,
+             null,
+             true
+            ]
+           },
+           "é",
+           3
+          ]
+         }
+        }
+       },
+       "${Env}Loop973R1${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Length": [
+           "A",
+           false
+          ]
+         },
+         "P1": "${Env}-suffix"
+        },
+        "DeletionPolicy": {
+         "Ref": "P2"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": 2.0
+    },
+    "DeletionPolicy": {
+     "Ref": "P3"
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "c",
+   "Alpha"
+  ]
+ }
+}

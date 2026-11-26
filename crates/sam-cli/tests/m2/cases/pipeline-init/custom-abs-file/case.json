@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\ntmpl\n/m2-review-abs-pipeline.txt\n\n",
+  "env": {
+    "TMPDIR": "<CASE>/tmp"
+  },
+  "tree": [
+    "."
+  ]
+}

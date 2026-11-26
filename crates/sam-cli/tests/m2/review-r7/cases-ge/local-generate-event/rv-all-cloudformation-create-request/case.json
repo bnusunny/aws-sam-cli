@@ -1,0 +1,20 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "cloudformation",
+  "create-request",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--stack",
+  "r7&<>'é-stack"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

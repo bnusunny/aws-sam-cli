@@ -104,6 +104,8 @@ struct State {
     /// A request log-line prefix (`CFN CreateStack`, `S3 PUT`) the fake holds without
     /// answering (case.json `hang`, see [`held`]), so a case can interrupt the CLI mid-call.
     hang: Option<String>,
+    /// IAM OIDC identity provider ARNs (`ListOpenIDConnectProviders`).
+    oidc_providers: Vec<String>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -170,7 +172,25 @@ impl FakeAws {
                 id,
                 status: "CREATE_COMPLETE".into(),
                 template: template.into(),
-                outputs: template_outputs(template),
+                outputs: template_outputs(template, name, &[]),
+                ..Default::default()
+            },
+        );
+    }
+
+    /// A stack as a SAM CLI managed-stack deploy leaves it: `ManagedStackSource=AwsSamCli`
+    /// tag, the given parameters, and the outputs evaluated from them.
+    pub fn put_managed_stack(&self, name: &str, template: &str, parameters: &[(String, String)]) {
+        let mut s = self.state.lock().unwrap();
+        s.stacks.insert(
+            name.into(),
+            StackState {
+                id: stack_arn(name),
+                status: "CREATE_COMPLETE".into(),
+                template: template.into(),
+                parameters: parameters.to_vec(),
+                tags: vec![("ManagedStackSource".into(), "AwsSamCli".into())],
+                outputs: template_outputs(template, name, parameters),
                 ..Default::default()
             },
         );
@@ -255,6 +275,11 @@ impl FakeAws {
     /// Holds every request whose log line starts with `prefix` (see `State::hang`).
     pub fn hang(&self, prefix: &str) {
         self.state.lock().unwrap().hang = Some(prefix.to_owned());
+    }
+
+    /// Adds an IAM OIDC identity provider (listed by `ListOpenIDConnectProviders`).
+    pub fn put_oidc_provider(&self, arn: &str) {
+        self.state.lock().unwrap().oidc_providers.push(arn.into());
     }
 
     /// Makes STS `GetCallerIdentity` fail, as it does with no or bad credentials.
@@ -609,8 +634,67 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
     {
         state.lock().unwrap().access_keys.insert(cred.to_owned());
     }
+    // Secrets Manager (JSON 1.1): only `GetSecretValue` of the pipeline user's key secret,
+    // which the stage stack "creates" with a fixed access key pair.
+    if let Some(op) = req
+        .header("x-amz-target")
+        .and_then(|t| t.strip_prefix("secretsmanager."))
+    {
+        let op = op.to_owned();
+        state
+            .lock()
+            .unwrap()
+            .log
+            .push(format!("SecretsManager {op}"));
+        let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+        let id = body["SecretId"].as_str().unwrap_or("").to_owned();
+        let json = |status: u16, v: Value| -> Response {
+            (
+                status,
+                vec![("Content-Type".into(), "application/x-amz-json-1.1".into())],
+                v.to_string().into_bytes(),
+            )
+        };
+        if op == "GetSecretValue" && id.starts_with("arn:aws:secretsmanager:") {
+            let secret = serde_json::json!({
+                "aws_access_key_id": "AKIAM2PIPELINEUSER01",
+                "aws_secret_access_key": "m2/pipeline/user/secret/access/key/000"
+            });
+            return json(
+                200,
+                serde_json::json!({
+                    "ARN": id,
+                    "Name": id.rsplit(':').next().unwrap_or(""),
+                    "VersionId": "00000000-0000-0000-0000-000000000001",
+                    "SecretString": secret.to_string(),
+                    "VersionStages": ["AWSCURRENT"],
+                    "CreatedDate": 1714979289.0
+                }),
+            );
+        }
+        return json(
+            400,
+            serde_json::json!({
+                "__type": "ResourceNotFoundException",
+                "message": "Secrets Manager can't find the specified secret."
+            }),
+        );
+    }
     if let Some(action) = get(&form, "Action") {
         let action = action.to_owned();
+        if action == "ListOpenIDConnectProviders" {
+            let mut st = state.lock().unwrap();
+            st.log.push("IAM ListOpenIDConnectProviders".into());
+            let list: String = st
+                .oidc_providers
+                .iter()
+                .map(|a| format!("<member><Arn>{}</Arn></member>", xml_escape(a)))
+                .collect();
+            return cfn_ok(
+                &action,
+                &format!("<OpenIDConnectProviderList>{list}</OpenIDConnectProviderList>"),
+            );
+        }
         if action == "GetCallerIdentity" {
             let mut st = state.lock().unwrap();
             st.log.push("STS GetCallerIdentity".into());
@@ -813,27 +897,165 @@ fn template_resources(body: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn template_outputs(body: &str) -> Vec<(String, String)> {
+/// The template's `Outputs` as the fake "deploys" them: plain strings as written; `Ref` to a
+/// parameter is its value (`parameters`, else the parameter's `Default`); `Ref` to a resource
+/// is a bucket-name-shaped `<id>-m2`; `Fn::GetAtt [X, Arn]` of an IAM user/role, S3
+/// bucket, ECR repository or OIDC provider is a fixed ARN; `Fn::If` and `Conditions`
+/// (`Fn::Equals`/`Not`/`And`/`Or`/`Condition`) are evaluated, and an output whose
+/// `Condition` is false is left out. Anything else is `resolved:<json>`.
+fn template_outputs(
+    body: &str,
+    stack: &str,
+    parameters: &[(String, String)],
+) -> Vec<(String, String)> {
     let Ok(doc) = sam_template::yaml::load_template(body, sam_template::yaml::LoadMode::Cli) else {
         return Vec::new();
+    };
+    let ev = Evaluator {
+        doc: &doc,
+        stack,
+        parameters,
     };
     doc.get("Outputs")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
+        .filter(|(_, v)| {
+            v.get("Condition")
+                .and_then(Value::as_str)
+                .is_none_or(|c| ev.condition(c))
+        })
         .map(|(k, v)| {
             let value = match v.get("Value") {
-                Some(Value::String(s)) => s.clone(),
-                // `Ref` resolves to a bucket-name-shaped physical id.
-                Some(other) => match other.get("Ref").and_then(Value::as_str) {
-                    Some(r) => format!("{}-m2", r.to_lowercase()),
-                    None => format!("resolved:{other}"),
-                },
+                Some(other) => ev.value(other),
                 None => String::new(),
             };
             (k.clone(), value)
         })
         .collect()
+}
+
+struct Evaluator<'a> {
+    doc: &'a Value,
+    stack: &'a str,
+    parameters: &'a [(String, String)],
+}
+
+impl Evaluator<'_> {
+    fn param(&self, name: &str) -> Option<String> {
+        if let Some((_, v)) = self.parameters.iter().find(|(k, _)| k == name) {
+            return Some(v.clone());
+        }
+        let p = self.doc.get("Parameters")?.get(name)?;
+        Some(match p.get("Default") {
+            Some(Value::String(s)) => s.clone(),
+            Some(other) => other.to_string(),
+            None => String::new(),
+        })
+    }
+
+    fn condition(&self, name: &str) -> bool {
+        self.doc
+            .get("Conditions")
+            .and_then(|c| c.get(name))
+            .is_some_and(|c| self.truth(c))
+    }
+
+    fn truth(&self, v: &Value) -> bool {
+        let Some(obj) = v.as_object() else {
+            return false;
+        };
+        if let Some(c) = obj.get("Condition").and_then(Value::as_str) {
+            return self.condition(c);
+        }
+        let args = |k: &str| {
+            obj.get(k)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        };
+        if obj.contains_key("Fn::Equals") {
+            let a = args("Fn::Equals");
+            return a.len() == 2 && self.value(&a[0]) == self.value(&a[1]);
+        }
+        if obj.contains_key("Fn::Not") {
+            return !args("Fn::Not").first().is_some_and(|x| self.truth(x));
+        }
+        if obj.contains_key("Fn::And") {
+            return args("Fn::And").iter().all(|x| self.truth(x));
+        }
+        if obj.contains_key("Fn::Or") {
+            return args("Fn::Or").iter().any(|x| self.truth(x));
+        }
+        false
+    }
+
+    fn value(&self, v: &Value) -> String {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Object(o) => {
+                if let Some(r) = o.get("Ref").and_then(Value::as_str) {
+                    return match self.param(r) {
+                        Some(p) => p,
+                        None => self.physical_id(r),
+                    };
+                }
+                if let Some(a) = o.get("Fn::If").and_then(Value::as_array) {
+                    if a.len() == 3 {
+                        let c = a[0].as_str().unwrap_or("");
+                        return self.value(if self.condition(c) { &a[1] } else { &a[2] });
+                    }
+                }
+                if let Some(a) = o.get("Fn::GetAtt") {
+                    let parts: Vec<String> = match a {
+                        Value::Array(x) => x
+                            .iter()
+                            .filter_map(|p| p.as_str().map(str::to_owned))
+                            .collect(),
+                        Value::String(s) => s.splitn(2, '.').map(str::to_owned).collect(),
+                        _ => Vec::new(),
+                    };
+                    if parts.len() == 2 && parts[1] == "Arn" {
+                        if let Some(arn) = self.arn(&parts[0]) {
+                            return arn;
+                        }
+                    }
+                }
+                format!("resolved:{v}")
+            }
+            other => format!("resolved:{other}"),
+        }
+    }
+
+    fn resource_type(&self, id: &str) -> Option<&str> {
+        self.doc.get("Resources")?.get(id)?.get("Type")?.as_str()
+    }
+
+    /// `Ref` of a resource: a Secrets Manager secret is its ARN, the rest `<id>-m2`.
+    fn physical_id(&self, id: &str) -> String {
+        match self.resource_type(id) {
+            Some("AWS::SecretsManager::Secret") => format!(
+                "arn:aws:secretsmanager:us-east-1:{ACCOUNT}:secret:{}-{id}-M2",
+                self.stack
+            ),
+            _ => format!("{}-m2", id.to_lowercase()),
+        }
+    }
+
+    fn arn(&self, id: &str) -> Option<String> {
+        let stack = self.stack;
+        Some(match self.resource_type(id)? {
+            "AWS::IAM::User" => format!("arn:aws:iam::{ACCOUNT}:user/{stack}-{id}-M2"),
+            "AWS::IAM::Role" => format!("arn:aws:iam::{ACCOUNT}:role/{stack}-{id}-M2"),
+            "AWS::S3::Bucket" => format!("arn:aws:s3:::{}-{}-m2", stack, id.to_lowercase()),
+            "AWS::ECR::Repository" => format!(
+                "arn:aws:ecr:us-east-1:{ACCOUNT}:repository/{}-{}-m2",
+                stack,
+                id.to_lowercase()
+            ),
+            _ => return None,
+        })
+    }
 }
 
 fn stack_xml(name: &str, s: &StackState) -> String {
@@ -930,6 +1152,17 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
                 .zip(members(form, "Tags", "Value"))
                 .collect();
             let resources = template_resources(&template);
+            if kind == "CREATE"
+                && st
+                    .stacks
+                    .get(&name)
+                    .is_some_and(|s| s.status != "REVIEW_IN_PROGRESS")
+            {
+                return cfn_err(
+                    "AlreadyExistsException",
+                    &format!("Stack [{name}] already exists and cannot be created again with the changeSet [{cs_name}]."),
+                );
+            }
             if kind == "CREATE" && !st.stacks.contains_key(&name) {
                 let time = st.tick();
                 st.stacks.insert(
@@ -1041,7 +1274,7 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
                 events.push(ev(&mut st, lid, ty, done));
             }
             events.push(ev(&mut st, &cs.stack, "AWS::CloudFormation::Stack", done));
-            let outputs = template_outputs(&cs.template);
+            let outputs = template_outputs(&cs.template, &cs.stack, &cs.parameters);
             let stack = st.stacks.entry(cs.stack.clone()).or_default();
             stack.id = stack_arn(&cs.stack);
             stack.status = done.into();
@@ -1081,6 +1314,10 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
             cfn_ok(action, "")
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
+        // One implementation each, shared by every command: `cfn_extra` answers the stack
+        // resource reads (pipeline bootstrap's `DescribeStackResource OidcProvider` as well as
+        // list/logs/traces/remote/sync), `cfn_sync` the direct stack writes (sync's
+        // `CreateStack`/`UpdateStack` and pipeline bootstrap's `UpdateStack` of a stage stack).
         other if cfn_extra::handles(other) => cfn_extra::handle(other, form, &name, &mut st),
         other if cfn_sync::handles(other) => cfn_sync::handle(other, form, &name, &mut st),
         other => cfn_err("InvalidAction", &format!("m2 fake: unsupported CloudFormation action {other}")),

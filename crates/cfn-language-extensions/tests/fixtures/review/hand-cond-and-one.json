@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Conditions": {"A": {"Fn::And": [{"Fn::Equals": [1, 1]}]}}, "Resources": {"T": {"Type": "AWS::SNS::Topic", "Properties": {"V": {"Fn::If": ["A", 1, 2]}}}}}, "expect": "unknown"}

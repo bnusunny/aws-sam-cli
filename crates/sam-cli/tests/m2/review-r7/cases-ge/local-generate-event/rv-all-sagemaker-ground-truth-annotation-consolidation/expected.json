@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"version\": \"2018-10-16\",\n  \"labelingJobArn\": \"arn:r7&<>'\\u00e9-partition:sagemaker:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:labeling-job/r7&<>'\\u00e9-labeling-job-name\",\n  \"labelAttributeName\": \"r7&<>'\\u00e9-label-attribute-name\",\n  \"roleArn\": \"aws:r7&<>'\\u00e9-partition:iam::r7&amp;&lt;&gt;'\\u00e9-account-id:role/r7&<>'\\u00e9-execution-role\",\n  \"payload\": {\n    \"s3Uri\": \"r7&<>'\\u00e9-s3-output-path/r7&<>'\\u00e9-labeling-job-name/annotations/worker_response/r7&<>'\\u00e9-iteration-object-timestamp.json\"\n  }\n}\n",
+  "stderr": ""
+}

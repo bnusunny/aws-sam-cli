@@ -1,0 +1,280 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop155": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Svc}Loop155R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         41,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": 1.5
+         }
+        ]
+       },
+       "P2": "&{Svc}"
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      }
+     },
+     "${Svc}Loop155R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": 98
+      },
+      "Condition": "C1"
+     },
+     "Fn::ForEach::Loop794": [
+      "Env",
+      [],
+      {
+       "${Env}Loop794R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "Svc"
+         },
+         "P1": {
+          "Fn::FindInMap": [
+           "M1",
+           "Missing",
+           "Size",
+           {
+            "DefaultValue": 3.25
+           }
+          ]
+         }
+        },
+        "DeletionPolicy": "Retain"
+       },
+       "${Env}Loop794R1${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "&{Env}",
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": false,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "AWS::Region"
+           },
+           "att": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           },
+           "id": "${Env}"
+          }
+         },
+         "P2": {
+          "Fn::Base64": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        }
+       },
+       "Fn::ForEach::Loop796": [
+        "SvcN",
+        {
+         "Fn::If": [
+          "C2",
+          [
+           "a",
+           "b"
+          ],
+          [
+           "c"
+          ]
+         ]
+        },
+        {
+         "${SvcN}Loop796R0${Svc}${Env}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": "&{Env}",
+           "Fn::ForEach::PropName": [
+            "Name",
+            [
+             "p1",
+             "p2"
+            ],
+            {
+             "Key${Name}": "&{Svc}"
+            }
+           ]
+          }
+         },
+         "${SvcN}Loop796R1${Svc}${Env}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::Length": {
+             "Ref": "P4"
+            }
+           },
+           "P1": "x-y",
+           "P2": "${SvcN}-suffix"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": [
+     "Retain"
+    ]
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P4": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop481": [
+    "Env",
+    {
+     "Ref": "P4"
+    },
+    {
+     "${Env}Loop481R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     },
+     "${Env}Loop481R1": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P4": "c,a"
+ }
+}

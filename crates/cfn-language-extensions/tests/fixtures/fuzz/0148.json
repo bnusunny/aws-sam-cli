@@ -1,0 +1,118 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop63": [
+    "Item",
+    [
+     "a",
+     "b"
+    ],
+    {
+     "Same": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop412": [
+    "Svc",
+    [
+     3,
+     1
+    ],
+    {
+     "${Svc}Loop412R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "Size",
+        {
+         "DefaultValue": 1e+20
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": 87
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P4": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     69,
+     "b"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P3"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod",
+  "P4": "prod"
+ }
+}

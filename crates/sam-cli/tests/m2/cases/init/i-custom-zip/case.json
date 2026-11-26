@@ -1,0 +1,9 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "2\ntmpl.zip\nzz\n",
+  "tree": [
+    "."
+  ]
+}

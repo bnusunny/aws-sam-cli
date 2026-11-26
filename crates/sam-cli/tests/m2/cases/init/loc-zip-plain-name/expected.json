@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "plain.zip": "- 1cbda5a9ece298fd640104efee84516b29f6d05c5708d12d378ec8b7b114a9dc",
+      "pz/a.txt": "- 9b13b008db9e757b4a2ce2c695b51f107ad2f8e2da8f5ab51580e1f8b359f8af",
+      "pz/samconfig.toml": "- 1df8c06d0be2603a13770785e4dd81d00e00bc8246b400cb24b0c628d1845994"
+    }
+  }
+}

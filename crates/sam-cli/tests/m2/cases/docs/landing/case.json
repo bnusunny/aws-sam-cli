@@ -1,0 +1,1 @@
+{"args": ["docs"], "env": {"BROWSER": "<CASE>/browser.sh"}, "covers": ["mode:landing", "mode:browser"]}

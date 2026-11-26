@@ -1,0 +1,25 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "sam-app"
+  ],
+  "tree": [
+    "sam-app"
+  ],
+  "files": [
+    "sam-app/samconfig.toml"
+  ],
+  "covers": [
+    "mode:zip",
+    "mode:app-template"
+  ],
+  "app_templates_cache": true
+}

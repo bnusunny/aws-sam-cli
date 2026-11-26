@@ -1,0 +1,34 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop755": [
+    "Name",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Name}Loop755R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Name}-suffix"
+      }
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "a, Beta, c"
+   }
+  }
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

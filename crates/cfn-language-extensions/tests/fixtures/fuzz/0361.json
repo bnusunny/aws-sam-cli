@@ -1,0 +1,249 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop312": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop312R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       },
+       "P2": {
+        "Ref": "AWS::Partition"
+       }
+      }
+     },
+     "Fn::ForEach::Loop584": [
+      "SvcN",
+      [
+       "Orders"
+      ],
+      {
+       "${SvcN}Loop584R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "it's",
+         "P1": "&{Svc}",
+         "P2": {
+          "Ref": "Svc"
+         }
+        }
+       },
+       "Fn::ForEach::Loop704": [
+        "Name",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Users",
+          "List"
+         ]
+        },
+        {
+         "${Name}Loop704R0${Svc}${SvcN}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": "&{Svc}",
+           "P1": "&{SvcN}",
+           "P2": {
+            "Ref": "SomeResource"
+           }
+          }
+         },
+         "${Name}Loop704R1${Svc}${SvcN}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": {
+            "Fn::ToJsonString": {
+             "k": "Ünï",
+             "n": [
+              1,
+              2.5,
+              null,
+              true
+             ]
+            }
+           },
+           "P1": {
+            "Fn::Join": [
+             "",
+             [
+              "Orders",
+              "é",
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop822": [
+    "Item",
+    [],
+    {
+     "${Item}Loop822R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop423": [
+    "X",
+    [
+     "b",
+     "d",
+     "a"
+    ],
+    {
+     "${X}Loop423R0": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Res",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      1,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   },
+   "P1": {
+    "Type": "List<String>",
+    "Default": [
+     "c",
+     "Alpha",
+     "b"
+    ]
+   },
+   "P2": {
+    "Type": "Number",
+    "Default": 5.5
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop670": [
+    "Name",
+    [
+     "b",
+     "d"
+    ],
+    {
+     "${Name}Loop670R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop670R1": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

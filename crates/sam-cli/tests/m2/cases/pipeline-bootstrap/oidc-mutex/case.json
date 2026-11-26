@@ -1,0 +1,22 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--permissions-provider",
+    "oidc",
+    "--github-org",
+    "o",
+    "--gitlab-group",
+    "g"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "error:mutex"
+  ]
+}

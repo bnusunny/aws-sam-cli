@@ -1,0 +1,11 @@
+{
+  "args": [
+    "init",
+    "--output",
+    "json"
+  ],
+  "covers": [
+    "error:interactive-output-json"
+  ],
+  "app_templates_cache": true
+}

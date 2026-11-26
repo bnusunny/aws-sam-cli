@@ -1,0 +1,321 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop468": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Svc}Loop468R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       }
+      }
+     },
+     "${Svc}Loop468R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop593": [
+      "Name",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${Name}Loop593R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": [
+          "Ünï",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P1": "&{Name}"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop922": [
+    "Item",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Item}Loop922R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": {
+        "Fn::Join": [
+         ",",
+         [
+          50,
+          true,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     },
+     "${Item}Loop922R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": 7,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${Item}"
+        }
+       },
+       "P1": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       }
+      },
+      "DeletionPolicy": "Retain",
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop186": [
+      "X",
+      {
+       "Fn::If": [
+        "C2",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${X}Loop186R0${Item}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P1": [
+          "true",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P2": "b"
+        }
+       },
+       "${X}Loop186R1${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": 96,
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         }
+        }
+       },
+       "Fn::ForEach::Loop989": [
+        "XN",
+        {
+         "Ref": "P1"
+        },
+        {
+         "${XN}Loop989R0${Item}${X}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M1",
+             "Users",
+             "Other",
+             {
+              "DefaultValue": "Ünï"
+             }
+            ]
+           }
+          },
+          "Condition": "C1"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": "a",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "ref": {
+        "Ref": "P3"
+       }
+      }
+     }
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "String"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     -1,
+     "Users"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "x-y",
+     "é"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "Ünï",
+     false
+    ]
+   },
+   "Fn::ForEach::Loop527": [
+    "Env",
+    [],
+    {
+     "${Env}Loop527R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": [
+   "Beta"
+  ],
+  "P3": "prod"
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

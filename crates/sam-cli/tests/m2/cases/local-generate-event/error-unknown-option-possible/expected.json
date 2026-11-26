@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam local generate-event kinesis get-records [OPTIONS]\nTry 'sam local generate-event kinesis get-records -h' for help.\n\nError: No such option: --partitio (Possible options: --partition, --partition-key)\n"
+}

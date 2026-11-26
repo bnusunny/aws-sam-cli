@@ -1,0 +1,257 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop327": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop327R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "&{Svc}",
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop835": [
+      "Item",
+      [
+       false
+      ],
+      {
+       "${Item}Loop835R0${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "P0"
+          }
+         },
+         "P1": 45,
+         "P2": {
+          "Fn::If": [
+           "C0",
+           "my_item",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       },
+       "Fn::ForEach::Loop15": [
+        "Env",
+        [
+         "Ünï"
+        ],
+        {
+         "${Env}Loop15R0${Svc}${Item}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": "hello"
+           },
+           "P1": {
+            "Fn::If": [
+             "C1",
+             "Prod",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           },
+           "P2": {
+            "Fn::Join": [
+             "-",
+             [
+              "Ünï",
+              1.5,
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop878": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop878R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{Env}"
+      }
+     },
+     "${Env}Loop878R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C2",
+         3.25,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": [
+        false,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P2": "q\"t"
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop962": [
+    "Env",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Env}Loop962R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "Size",
+        {
+         "DefaultValue": "Prod"
+        }
+       ]
+      }
+     },
+     "${Env}Loop962R1": {
+      "Value": [
+       "x-y",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::GetAtt": [
+      "Other",
+      "Arn"
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

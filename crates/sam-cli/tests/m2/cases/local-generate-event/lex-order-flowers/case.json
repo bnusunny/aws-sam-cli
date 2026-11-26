@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "lex",
+    "order-flowers"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

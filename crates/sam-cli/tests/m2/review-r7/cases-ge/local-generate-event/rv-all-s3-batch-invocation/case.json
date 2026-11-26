@@ -1,0 +1,16 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "s3",
+  "batch-invocation",
+  "--bucket-arn",
+  "r7&<>'é-bucket-arn",
+  "--key",
+  "r7&<>'é-key"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

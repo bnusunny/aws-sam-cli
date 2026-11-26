@@ -1,0 +1,50 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--warm-containers",
+    "EAGER"
+  ],
+  "docker": true,
+  "server": {
+    "signal": "TERM",
+    "signal_on_stderr": "SAM_CONTAINER_ID: ",
+    "signal_after_ms": 0,
+    "ready_timeout": 300,
+    "count_containers": true
+  },
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "All (\\d+) containers running after [0-9.]+ seconds",
+      "All \\1 containers running after <N> seconds"
+    ]
+  ],
+  "covers": [],
+  "note": "H1a: SIGTERM while EAGER warm-up has created the first container; none may be left (containers_left).",
+  "ignore_stderr": true,
+  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides",
+  "hand_recorded": "Python sam 1.174.1 hangs after SIGTERM during EAGER warm-up (the harness kills it after 30 s, exit -1) and leaves all 4 containers. exit_code set to 0 by hand: SIGTERM is ProcessSigTermException (exit 0) everywhere else. Re-record with `oracle_docker.sh sigterm-eager-warmup` once upstream exits on that signal."
+}

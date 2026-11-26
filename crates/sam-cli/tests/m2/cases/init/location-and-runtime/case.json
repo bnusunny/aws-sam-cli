@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "-r",
+    "python3.12"
+  ],
+  "covers": [
+    "error:incompatible"
+  ]
+}

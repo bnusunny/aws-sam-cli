@@ -1,0 +1,14 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "cognito",
+  "sync-trigger",
+  "--region",
+  "r7&<>'é-region"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

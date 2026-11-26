@@ -1,0 +1,66 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop878": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop878R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "P1": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P2": "&{Env}"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::If": [
+       "C0",
+       1.5,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P1": "b",
+     "P2": 54
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b",
+     "a",
+     "Beta"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  }
+ }
+}

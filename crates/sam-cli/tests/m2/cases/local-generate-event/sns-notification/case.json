@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sns",
+    "notification"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

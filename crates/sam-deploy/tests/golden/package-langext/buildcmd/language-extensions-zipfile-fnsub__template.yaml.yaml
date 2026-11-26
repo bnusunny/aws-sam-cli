@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Description: 'Regression test for #9029. Inline-source `Code: {ZipFile: !Sub ...}`
+  on a Lambda function under AWS::LanguageExtensions must round-trip through `sam
+  build` with the `Fn::Sub` intact (no pseudo-parameter resolution).
+
+  '
+Resources:
+  MyTriggerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: my-trigger
+      Runtime: python3.11
+      Handler: index.handler
+      Role:
+        Fn::Sub: arn:aws:iam::${AWS::AccountId}:role/my-role
+      Code:
+        ZipFile: "import boto3\ndef handler(event, context):\n    client = boto3.client('stepfunctions')\n\
+          \    client.start_execution(\n        stateMachineArn='arn:aws:states:us-east-1:123456789012:stateMachine:my-state-machine',\n\
+          \    )\n"

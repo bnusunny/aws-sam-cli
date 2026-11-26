@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "responses": [
+    {
+      "status": 1000,
+      "headers": {
+        "content-length": "1",
+        "content-type": "application/json"
+      },
+      "body": "x"
+    }
+  ],
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}

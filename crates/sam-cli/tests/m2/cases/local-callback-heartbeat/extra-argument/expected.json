@@ -1,0 +1,6 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local callback heartbeat [OPTIONS]\n                                    CALLBACK_ID\nTry 'sam local callback heartbeat -h' for help.\n\nError: Got unexpected extra argument (cb-2)\n",
+  "durable_requests": []
+}

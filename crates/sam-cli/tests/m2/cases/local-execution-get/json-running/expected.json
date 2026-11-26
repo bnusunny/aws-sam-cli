@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/order-3/bb02\",\n  \"DurableExecutionName\": \"order-3\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST\",\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"RUNNING\",\n  \"TraceHeader\": {\n    \"XAmznTraceId\": \"Root=1-abc\"\n  }\n}\n",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ahello%3A%24LATEST%2Fdurable-execution%2Forder-3%2Fbb02",
+      "body": ""
+    }
+  ]
+}

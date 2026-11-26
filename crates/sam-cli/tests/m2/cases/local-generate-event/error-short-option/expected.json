@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam local generate-event s3 put [OPTIONS]\nTry 'sam local generate-event s3 put -h' for help.\n\nError: No such option: -x\n"
+}

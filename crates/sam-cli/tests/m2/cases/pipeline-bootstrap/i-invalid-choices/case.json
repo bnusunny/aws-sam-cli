@@ -1,0 +1,11 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap"
+  ],
+  "aws": true,
+  "stdin": "dev\n7\nx\n1\n\n9\n1\n\n\n\n\nmaybe\nn\n\ny\n",
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ]
+}

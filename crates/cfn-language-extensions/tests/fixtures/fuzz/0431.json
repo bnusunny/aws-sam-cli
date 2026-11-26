@@ -1,0 +1,168 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop59": [
+    "Env",
+    [
+     "b"
+    ],
+    {
+     "${Env}Loop59R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop288": [
+    "Env",
+    [
+     "b",
+     "é"
+    ],
+    {
+     "${Env}Loop288R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": [
+        "q\"t",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "Fn::ForEach::Loop693": [
+      "Name",
+      [
+       1.5
+      ],
+      {
+       "${Name}Loop693R0${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": "x-${Res.Arn}"
+         }
+        },
+        "Condition": "C0"
+       },
+       "${Name}Loop693R1${Env}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Orders",
+           "Other",
+           {
+            "DefaultValue": "é"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::Sub": "${!Literal}"
+         },
+         "Fn::ForEach::PropSvc": [
+          "Svc",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Svc}": {
+            "Fn::Base64": "é"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": 42
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop304": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${X}Loop304R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

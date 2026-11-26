@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "2\ntmpl\nmy-proj\n\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:interactive-location"
+  ]
+}

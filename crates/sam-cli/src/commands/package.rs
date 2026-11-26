@@ -38,6 +38,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .map_err(|m| common::bad_parameter(inv, "metadata", &m))?,
         resolve_s3,
         region: inv.str("region").map(str::to_owned),
+        language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     };
     if !matches!(inv.get("signing_profiles"), Value::Null)

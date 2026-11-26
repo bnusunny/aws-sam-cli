@@ -1,0 +1,4 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"worker\": \"worker Beta in us-east-1\", \"count\": \"1\", \"fn\": \"BetaFunction\", \"mem\": \"256\", \"event\": {\"job\": 7}}"
+}

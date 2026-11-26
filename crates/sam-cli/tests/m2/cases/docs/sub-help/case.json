@@ -1,0 +1,11 @@
+{
+  "args": [
+    "docs",
+    "build",
+    "--help"
+  ],
+  "env": {
+    "BROWSER": "<CASE>/browser.sh"
+  },
+  "help": true
+}

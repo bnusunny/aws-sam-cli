@@ -1,0 +1,206 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop604": [
+    "Svc",
+    [],
+    {
+     "${Svc}Loop604R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": "Orders"
+        }
+       ]
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop5": [
+      "Name",
+      {
+       "Ref": "P1"
+      },
+      {
+       "${Name}Loop5R0${Svc}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Fn::Split": [
+            "-",
+            "a-b-c"
+           ]
+          }
+         },
+         "P1": "&{Svc}",
+         "P2": [
+          "1",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       },
+       "${Name}Loop5R1${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           "",
+           [
+            "true",
+            "true",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        },
+        "DeletionPolicy": "Retain",
+        "UpdateReplacePolicy": "Delete"
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop903": [
+    "Env",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Env}Loop903R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${Env}-suffix",
+       "P1": [
+        true,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "Fn::ForEach::Loop111": [
+      "X",
+      [],
+      {
+       "${X}Loop111R0${Env}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "${Env}-suffix",
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": 3.25,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ]
+          }
+         },
+         "P2": {
+          "Fn::Base64": "hello"
+         },
+         "Fn::ForEach::PropItem": [
+          "Item",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Item}": {
+            "Fn::Length": [
+             2
+            ]
+           }
+          }
+         ]
+        },
+        "DeletionPolicy": {
+         "Ref": "P3"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": [
+      19,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "Fn::ForEach::PropEnv": [
+      "Env",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Env}": {
+        "Ref": "Env"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P1": "a,b,Alpha"
+ }
+}

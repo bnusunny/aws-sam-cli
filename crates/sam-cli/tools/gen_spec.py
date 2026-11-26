@@ -105,6 +105,7 @@ def option(o):
         f"            name: {lit(o['name'])},\n"
         f"            long: {strs(o['long'])},\n"
         f"            short: {strs(o['short'])},\n"
+        f"            short_first: {str(o.get('short_first', False)).lower()},\n"
         f"            secondary: {strs(o['secondary'])},\n"
         f"            flag: {str(o['is_flag']).lower()},\n"
         f"            flag_sets: {sets},\n"

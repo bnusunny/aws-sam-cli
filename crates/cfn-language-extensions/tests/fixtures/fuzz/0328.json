@@ -1,0 +1,135 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop863": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop863R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::Partition"
+       }
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop863R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": "Ünï"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         ",",
+         [
+          "Prod",
+          "true",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop523": [
+    "Item",
+    [
+     1.5,
+     false
+    ],
+    {
+     "${Item}Loop523R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "true",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "att": {
+         "Fn::GetAtt": [
+          "Res",
+          "Arn"
+         ]
+        },
+        "id": "${Item}"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "1"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

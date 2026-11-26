@@ -1,0 +1,23 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--application-insights"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: KeyError: 'Resources'\n",
+    "files": {
+      "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nDescription: nothing\n"
+    }
+  }
+}

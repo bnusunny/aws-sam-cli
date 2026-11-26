@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "put",
+    "--zzz"
+  ],
+  "covers": [
+    "error:unknown-option"
+  ]
+}

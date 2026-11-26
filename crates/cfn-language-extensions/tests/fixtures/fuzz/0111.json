@@ -1,0 +1,92 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": [
+   "x"
+  ],
+  "Outputs": {
+   "Fn::ForEach::Loop317": [
+    "Svc",
+    [
+     "A",
+     1.5
+    ],
+    {
+     "${Svc}Loop317R0": {
+      "Value": {
+       "Ref": "AWS::Partition"
+      }
+     },
+     "${Svc}Loop317R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "Prod",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "P1"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": [
+     "b",
+     "Beta",
+     "Alpha"
+    ]
+   },
+   "P1": {
+    "Type": "List<String>",
+    "Default": [
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop343": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop343R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

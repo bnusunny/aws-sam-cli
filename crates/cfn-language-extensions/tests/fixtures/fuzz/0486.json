@@ -1,0 +1,154 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop154": [
+    "Env",
+    [
+     "d"
+    ],
+    {
+     "${Env}Loop154R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "é",
+       "P1": {
+        "Fn::If": [
+         "C0",
+         -0.0,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     },
+     "${Env}Loop154R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 78,
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "x-y",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${Env}"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop401": [
+      "Name",
+      [
+       false,
+       true
+      ],
+      {
+       "${Name}Loop401R0${Env}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "${Name}-suffix",
+         "P1": [
+          25,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ],
+         "P2": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop698": [
+    "Name",
+    [],
+    {
+     "${Name}Loop698R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": -0.0
+      }
+     },
+     "${Name}Loop698R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          3.25,
+          "Ünï",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": 53,
+       "P2": {
+        "Fn::Join": [
+         "",
+         [
+          "Users",
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     55,
+     "1"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop916": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop916R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "P0"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": "Users",
+     "P1": 47
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>"
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "b",
+   "Beta"
+  ]
+ }
+}

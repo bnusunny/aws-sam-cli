@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project /m2-review-abs-name: Unable to create directory at /m2-review-abs-name\n"
+}
