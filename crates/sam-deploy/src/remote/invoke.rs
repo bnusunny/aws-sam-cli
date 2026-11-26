@@ -1071,10 +1071,9 @@ fn json_parameter(key: &str, value: &str) -> Result<Value> {
         // `JSONDecodeError` wording for the common cases; single-line input, so
         // `char` is `column - 1`.
         let text = e.to_string();
+        // Anything else (EOF while parsing, an invalid token) is "Expecting value".
         let what = if text.starts_with("key must be a string") {
             "Expecting property name enclosed in double quotes"
-        } else if text.starts_with("EOF while parsing") {
-            "Expecting value"
         } else {
             "Expecting value"
         };
@@ -1221,7 +1220,7 @@ async fn put_kinesis(
 }
 
 /// `str(uuid.uuid4())`, from the clock and process id (no RNG crate here).
-fn uuid4() -> String {
+pub(crate) fn uuid4() -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())

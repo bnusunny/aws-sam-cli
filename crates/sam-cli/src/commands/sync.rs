@@ -6,13 +6,21 @@
 //! stdout success banner is replaced by sync's bare "Build Succeeded"); packaging is
 //! `sam_deploy::package`.
 //!
-//! shortcut (r7): not ported, refused with "not implemented" (exit 2):
+//! shortcut (r7): not ported, refused with "not implemented" (exit 2), never ignored:
 //! - `--watch` and `--code` against an existing stack (the code sync flows: Lambda
 //!   `UpdateFunctionCode`, API Gateway, Step Functions);
 //! - the auto dependency layer (`--dependency-layer`, the default): pass
 //!   `--no-dependency-layer`;
 //! - `--use-container`, and the "template unchanged, code changed" auto-skip that queues
-//!   code syncs.
+//!   code syncs;
+//! - `PackageType: Image` functions (with or without `--image-repository`), local nested
+//!   stacks (`AWS::Serverless::Application` / `AWS::CloudFormation::Stack`), and local
+//!   `AWS::Serverless::WebFunction` code without `--s3-bucket` (upstream creates a per-stack
+//!   Web Function code bucket, `manage_web_function_code_bucket`).
+//!
+//! Ctrl-C (SIGINT) is handled as upstream's click main does: the packaged temp template is
+//! removed, `.aws-sam/sync.toml` is written once the sync state has been read
+//! (`SyncContext.__exit__`), the build child is killed, and `Aborted!` exits 1.
 //!
 //! Built without `cached=True` (no `.aws-sam/cache` / `.aws-sam/deps`), so stderr's
 //! build log lines differ from upstream's cached-build lines; artifacts are the same.
@@ -24,11 +32,13 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use sam_deploy::sync::{self as dsync, SYNC_CONFIRMATION_TEXT, SYNC_INFO_TEXT};
+use sam_local::providers::{self, FunctionProvider, StackOptions};
 
 use super::{common, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 const BUILD_DIR: &str = ".aws-sam/build";
+const STATE_PATH: &str = ".aws-sam/sync.toml";
 /// `SYNC_FLOW_THRESHOLD`.
 const SYNC_FLOW_THRESHOLD: usize = 50;
 
@@ -36,7 +46,53 @@ fn not_implemented(what: &str) -> CmdError {
     CmdError::Sam(sam_common::Error::NotImplemented(what.into()))
 }
 
+/// SIGINT, listened for from the start of the command (so it never kills the process
+/// half-way): `wait` resolves once Ctrl-C was pressed.
+struct Interrupt(tokio::sync::watch::Receiver<bool>);
+
+impl Interrupt {
+    fn listen() -> Self {
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{signal, SignalKind};
+            // Registered here, before the first await, not when the task first runs.
+            if let Ok(mut s) = signal(SignalKind::interrupt()) {
+                tokio::spawn(async move {
+                    if s.recv().await.is_some() {
+                        let _ = tx.send(true);
+                    }
+                });
+            }
+        }
+        #[cfg(not(unix))]
+        tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                let _ = tx.send(true);
+            }
+        });
+        Interrupt(rx)
+    }
+
+    async fn wait(&self) {
+        let mut rx = self.0.clone();
+        if rx.wait_for(|v| *v).await.is_err() {
+            // No listener (signal setup failed): never resolves.
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// What the interrupted sync leaves behind (`SyncContext.__exit__`, the
+/// `tempfile_platform_independent` cleanup).
+#[derive(Default)]
+struct Cleanup {
+    state: Option<dsync::SyncState>,
+    packaged: Option<PathBuf>,
+}
+
 pub async fn run(inv: &Invocation) -> CmdResult {
+    let interrupt = Interrupt::listen();
     let template = common::template_file(inv, false);
     let Some(stack_name) = inv
         .str("stack_name")
@@ -51,9 +107,20 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let template_str = template.display().to_string();
 
     // GlobalConfig accelerate opt-in.
-    let config_dir = global_config_dir();
+    let config_dir = dsync::global_config_dir();
     if !dsync::is_accelerate_opt_in_stack(&config_dir, &template_str, &stack_name) {
-        if !confirm(&format!("{SYNC_INFO_TEXT}{SYNC_CONFIRMATION_TEXT}"))? {
+        let text = format!("{SYNC_INFO_TEXT}{SYNC_CONFIRMATION_TEXT}");
+        // click.confirm: Ctrl-C at the prompt is click's `Abort`, like end of input.
+        let answer = tokio::select! {
+            r = tokio::task::spawn_blocking(move || confirm(&text)) => {
+                r.map_err(|e| user(e.to_string()))??
+            }
+            _ = interrupt.wait() => {
+                eprintln!("Aborted!");
+                return Err(CmdError::Exit(1));
+            }
+        };
+        if !answer {
             return Ok(());
         }
         dsync::set_accelerate_opt_in_stack(&config_dir, &template_str, &stack_name);
@@ -61,30 +128,73 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         eprintln!("\x1b[33m{SYNC_INFO_TEXT}\x1b[0m");
     }
 
+    let mut cleanup = Cleanup::default();
+    let outcome = {
+        let fut = sync(inv, &template, &stack_name, &mut cleanup);
+        tokio::pin!(fut);
+        tokio::select! {
+            r = &mut fut => Some(r),
+            _ = interrupt.wait() => None,
+        }
+    };
+    match outcome {
+        Some(r) => r,
+        None => {
+            // click main: KeyboardInterrupt -> `echo()` + `Abort` -> "Aborted!", exit 1; the
+            // context managers on the way out clean the temp template and write sync.toml.
+            if let Some(p) = cleanup.packaged.take() {
+                let _ = std::fs::remove_file(p);
+            }
+            if let Some(st) = &cleanup.state {
+                let _ = st.write(Path::new(STATE_PATH));
+            }
+            eprintln!("\nAborted!");
+            Err(CmdError::Exit(1))
+        }
+    }
+}
+
+/// Everything after the confirmation, interruptible at any await.
+async fn sync(
+    inv: &Invocation,
+    template: &Path,
+    stack_name: &str,
+    cleanup: &mut Cleanup,
+) -> CmdResult {
     let console = sam_deploy::Console::live();
     let region = common::region(inv);
     let aws = common::aws(inv).await;
     let cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi> = aws.cfn.clone();
 
     if inv.flag("code") {
-        // `SyncFlowFactory.load_physical_id_mapping`: the stack must exist.
-        if cfn.describe_stacks(&stack_name).await.is_err() {
-            return Err(user(format!(
-                "Invalid --stack-name parameter. Stack with id '{stack_name}' does not exist"
-            )));
+        // `SyncFlowFactory.load_physical_id_mapping`: the stack must exist; any other
+        // error is raised as is.
+        let client =
+            dsync::sdk_cloudformation(Some(aws.region.clone()), common::profile(inv)).await;
+        match dsync::stack_resource_ids(&client, stack_name).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return Err(user(format!(
+                    "Invalid --stack-name parameter. Stack with id '{stack_name}' does not exist"
+                )));
+            }
+            Err(e) => return Err(user(e)),
         }
         return Err(not_implemented("sam sync --code (code sync flows)"));
     }
+    refuse_template_modes(inv, template)?;
 
     let s3_bucket = match inv.str("s3_bucket").filter(|s| !s.is_empty()) {
         Some(b) => b.to_owned(),
-        None => sam_deploy::bootstrap::manage_stack(cfn.as_ref(), &console)
-            .await
-            .map_err(common::deploy_error)?,
+        None => {
+            sam_deploy::bootstrap::manage_stack(cfn.as_ref(), &console, &dsync::global_config_dir())
+                .await
+                .map_err(common::deploy_error)?
+        }
     };
 
     let mut dependency_layer = inv.flag("dependency_layer");
-    if dependency_layer && esbuild_configured(&template) {
+    if dependency_layer && esbuild_configured(template) {
         console.echo("esbuild is configured, disabling auto dependency layer.");
         dependency_layer = false;
     }
@@ -99,8 +209,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
 
     // SyncContext.__enter__: the previous `.aws-sam/sync.toml`; a changed dependency-layer
     // setting cleans the build, cache and dependencies folders.
-    let state_path = Path::new(".aws-sam/sync.toml");
-    let mut state = match dsync::SyncState::read(state_path) {
+    let state_path = Path::new(STATE_PATH);
+    let state = match dsync::SyncState::read(state_path) {
         Some(prev) => {
             if prev.dependency_layer != dependency_layer {
                 for d in [BUILD_DIR, ".aws-sam/cache", ".aws-sam/deps"] {
@@ -113,9 +223,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
         None => dsync::SyncState::new(dependency_layer),
     };
+    let state = cleanup.state.insert(state);
 
     // InfraSyncExecutor.execute_infra_sync: build, package, (auto-skip), deploy.
-    let built = build(inv, &template);
+    let built = build(inv, template).await;
     if built.is_err() {
         let _ = state.write(state_path);
     }
@@ -127,23 +238,60 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .rand_bytes(8)
         .tempfile()?;
     let (_, tmp_path) = tmp.keep().map_err(|e| user(e.to_string()))?;
+    cleanup.packaged = Some(tmp_path.clone());
     let tmp_str = tmp_path.display().to_string();
     let result = infra_sync(
-        inv,
-        &stack_name,
-        &s3_bucket,
-        &tmp_str,
-        region,
-        &aws,
-        cfn,
-        &mut state,
-        &console,
+        inv, stack_name, &s3_bucket, &tmp_str, region, &aws, cfn, state, &console,
     )
     .await;
     let _ = std::fs::remove_file(&tmp_path);
+    cleanup.packaged = None;
     // SyncContext.__exit__.
     let _ = state.write(state_path);
     result
+}
+
+/// Template input modes sync does not port (see the module doc), refused before anything
+/// is built or uploaded. A template that does not load is left to the build's error.
+fn refuse_template_modes(inv: &Invocation, template: &Path) -> CmdResult {
+    let overrides = common::parameter_overrides(inv)?;
+    let Ok((stacks, _remote)) = providers::get_stacks(
+        template,
+        &StackOptions {
+            parameter_overrides: common::overrides_map(&overrides),
+            ..Default::default()
+        },
+    ) else {
+        return Ok(());
+    };
+    if stacks.iter().any(|s| !s.is_root()) {
+        return Err(not_implemented(
+            "sam sync for nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
+        ));
+    }
+    let web_function_code = stacks.iter().any(|s| {
+        s.resources().values().any(|r| {
+            r.get("Type").and_then(Value::as_str) == Some("AWS::Serverless::WebFunction")
+                && match r.get("Properties").and_then(|p| p.get("CodeUri")) {
+                    Some(Value::String(u)) => !u.starts_with("s3://"),
+                    Some(_) => false,
+                    None => true,
+                }
+        })
+    });
+    if web_function_code && inv.str("s3_bucket").filter(|s| !s.is_empty()).is_none() {
+        return Err(not_implemented(
+            "sam sync of AWS::Serverless::WebFunction code without --s3-bucket (the per-stack Web Function code bucket)",
+        ));
+    }
+    if let Ok(provider) = FunctionProvider::new(stacks) {
+        if provider.get_all().iter().any(|f| f.packagetype == "Image") {
+            return Err(not_implemented(
+                "sam sync for PackageType: Image functions (--image-repository / --image-repositories)",
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -260,17 +408,6 @@ async fn infra_sync(
     Ok(())
 }
 
-/// `GlobalConfig.config_dir`: `__SAM_CLI_APP_DIR`, else `~/.aws-sam`.
-fn global_config_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("__SAM_CLI_APP_DIR") {
-        return PathBuf::from(d);
-    }
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join(".aws-sam")
-}
-
 /// `click.confirm(text, default=True)`: `y`/`yes`, `n`/`no`, empty is yes; end of input is
 /// click's `Abort` (`Aborted!`, exit 1).
 fn confirm(text: &str) -> CmdResult<bool> {
@@ -315,7 +452,7 @@ fn esbuild_configured(template: &Path) -> bool {
 
 /// `BuildContext(...).run()` with `print_success_message=False`: `sam build` in a child
 /// process (same binary), its stdout banner dropped on success.
-fn build(inv: &Invocation, template: &Path) -> CmdResult {
+async fn build(inv: &Invocation, template: &Path) -> CmdResult {
     let exe = std::env::current_exe()?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("build").arg("--template-file").arg(template);
@@ -347,11 +484,48 @@ fn build(inv: &Invocation, template: &Path) -> CmdResult {
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit());
-    let out = cmd.output()?;
-    if out.status.success() {
+    let mut child = KillOnDrop(Some(cmd.spawn()?));
+    let mut stdout = child.0.as_mut().and_then(|c| c.stdout.take());
+    let reader = std::thread::spawn(move || {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        if let Some(s) = stdout.as_mut() {
+            let _ = s.read_to_end(&mut buf);
+        }
+        buf
+    });
+    // Polled, not waited on: an interrupted sync drops this future, and with it the child.
+    let status = loop {
+        if let Some(st) = child
+            .0
+            .as_mut()
+            .map(|c| c.try_wait())
+            .transpose()?
+            .flatten()
+        {
+            break st;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    child.0 = None;
+    let out = reader.join().unwrap_or_default();
+    if status.success() {
         return Ok(());
     }
     use std::io::Write;
-    let _ = std::io::stdout().write_all(&out.stdout);
-    Err(CmdError::Exit(out.status.code().unwrap_or(1)))
+    let _ = std::io::stdout().write_all(&out);
+    Err(CmdError::Exit(status.code().unwrap_or(1)))
+}
+
+/// The build child, killed if the sync is interrupted while it runs (a terminal's Ctrl-C
+/// reaches the whole process group; a SIGINT to sam alone must not leave it behind).
+struct KillOnDrop(Option<std::process::Child>);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.as_mut() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
 }

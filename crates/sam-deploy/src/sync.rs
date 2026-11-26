@@ -68,6 +68,42 @@ pub async fn sdk_cloudformation(region: Option<String>, profile: Option<String>)
     cfn::Client::new(&crate::sdk::load_config(region, profile).await)
 }
 
+/// `SyncFlowFactory.load_physical_id_mapping` -> `get_resource_summaries`: the stack's
+/// resources (`ListStackResources`, every page). `Ok(None)` when CloudFormation says the
+/// stack does not exist (`ValidationError`); any other error is returned as
+/// `<code>: <message>`.
+pub async fn stack_resource_ids(
+    client: &cfn::Client,
+    stack_name: &str,
+) -> std::result::Result<Option<Vec<(String, String)>>, String> {
+    use cfn::error::ProvideErrorMetadata;
+    let mut out = Vec::new();
+    let mut pages = client
+        .list_stack_resources()
+        .stack_name(stack_name)
+        .into_paginator()
+        .send();
+    while let Some(page) = pages.next().await {
+        match page {
+            Ok(p) => out.extend(p.stack_resource_summaries().iter().map(|s| {
+                (
+                    s.logical_resource_id().unwrap_or_default().to_owned(),
+                    s.physical_resource_id().unwrap_or_default().to_owned(),
+                )
+            })),
+            Err(e) if e.code() == Some("ValidationError") => return Ok(None),
+            Err(e) => {
+                return Err(format!(
+                    "{}: {}",
+                    e.code().unwrap_or("Unknown"),
+                    e.message().unwrap_or_default()
+                ))
+            }
+        }
+    }
+    Ok(Some(out))
+}
+
 /// `SAM_CLI_POLL_DELAY` as `sam sync` reads it: a positive float, else 0.5.
 pub fn poll_delay_from_env() -> f64 {
     std::env::var("SAM_CLI_POLL_DELAY")
@@ -652,8 +688,12 @@ impl SyncState {
                         }
                         "latest_infra_sync_time" => {
                             any = true;
-                            // shortcut: legacy ISO-format times (upstream parses them) count as unknown.
-                            st.latest_infra_sync_time = v.parse::<f64>().ok();
+                            // `_parse_time_from_toml`: epoch seconds, or the legacy ISO
+                            // format (naive times are UTC); anything else is unknown.
+                            // shortcut: upstream's "Failed to parse timestamp" warning
+                            // (it names Python's parse error) is not printed.
+                            st.latest_infra_sync_time =
+                                v.parse::<f64>().ok().or_else(|| parse_iso_utc(v));
                         }
                         _ => {}
                     }
@@ -711,6 +751,67 @@ impl SyncState {
     }
 }
 
+/// `datetime.fromisoformat(v)` (a trailing `Z` read as `+00:00`; a naive time is UTC) as
+/// epoch seconds: `YYYY-MM-DD[(T| )HH:MM[:SS[.f...]]][Z|±HH[:]MM]`, also a bare TOML
+/// datetime. `None` when it does not parse.
+fn parse_iso_utc(v: &str) -> Option<f64> {
+    let num = |s: &str| -> Option<i64> {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+    };
+    let (date, rest) = if v.len() > 10 {
+        v.split_at(10)
+    } else {
+        (v, "")
+    };
+    let mut d = date.split('-');
+    let (y, m, day) = (num(d.next()?)?, num(d.next()?)?, num(d.next()?)?);
+    if d.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let mut secs = 0.0;
+    let mut offset = 0i64;
+    if !rest.is_empty() {
+        let rest = rest.strip_prefix(['T', ' '])?;
+        let (time, off) = match rest.find(['Z', '+', '-']) {
+            Some(i) => rest.split_at(i),
+            None => (rest, ""),
+        };
+        let (hms, frac) = time.split_once('.').unwrap_or((time, ""));
+        let mut t = hms.split(':');
+        let h = num(t.next()?)?;
+        let mi = t.next().map(num).unwrap_or(Some(0))?;
+        let s = t.next().map(num).unwrap_or(Some(0))?;
+        if t.next().is_some() || h > 23 || mi > 59 || s > 59 {
+            return None;
+        }
+        secs = (h * 3600 + mi * 60 + s) as f64;
+        if !frac.is_empty() {
+            num(frac)?;
+            secs += format!("0.{frac}").parse::<f64>().ok()?;
+        }
+        match off {
+            "" | "Z" => {}
+            o => {
+                let sign = if o.starts_with('-') { -1 } else { 1 };
+                let o = o[1..].replace(':', "");
+                if o.len() != 4 {
+                    return None;
+                }
+                offset = sign * (num(&o[..2])? * 3600 + num(&o[2..])? * 60);
+            }
+        }
+    }
+    // Days from 1970-01-01 (Hinnant's days_from_civil).
+    let yy = if m <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((days * 86_400 - offset) as f64 + secs)
+}
+
 /// `repr(float)` for a timestamp (always with a fractional part).
 fn py_float(f: f64) -> String {
     let s = format!("{f}");
@@ -752,6 +853,36 @@ pub fn set_accelerate_opt_in_stack(config_dir: &std::path::Path, template: &str,
     let _ = std::fs::write(config_dir.join("metadata.json"), text);
 }
 
+/// `GlobalConfig.config_dir`: `__SAM_CLI_APP_DIR`, else `~/.aws-sam`.
+pub fn global_config_dir() -> std::path::PathBuf {
+    if let Some(d) = std::env::var_os("__SAM_CLI_APP_DIR") {
+        return d.into();
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default()
+        .join(".aws-sam")
+}
+
+/// `GlobalConfig.installation_id`: `installationId` from `<config_dir>/metadata.json`;
+/// when there is none, a new `uuid4` is stored there and returned.
+pub fn installation_id(config_dir: &std::path::Path) -> String {
+    let mut cfg = read_global_config(config_dir);
+    if let Some(id) = cfg["installationId"].as_str().filter(|s| !s.is_empty()) {
+        return id.to_owned();
+    }
+    let id = crate::remote::invoke::uuid4();
+    if !cfg.is_object() {
+        cfg = json!({});
+    }
+    cfg["installationId"] = Value::String(id.clone());
+    let text = sam_template::pyjson::dumps(&cfg, &sam_template::pyjson::DumpOptions::indented(4));
+    // Upstream's set_value also ignores a write failure and returns the new id.
+    let _ = std::fs::create_dir_all(config_dir);
+    let _ = std::fs::write(config_dir.join("metadata.json"), text);
+    id
+}
+
 fn read_global_config(config_dir: &std::path::Path) -> Value {
     std::fs::read_to_string(config_dir.join("metadata.json"))
         .ok()
@@ -786,6 +917,32 @@ mod tests {
         assert!(std::fs::read_to_string(&p)
             .unwrap()
             .contains("[resource_sync_states.Fn]\nhash = \"x\""));
+    }
+
+    #[test]
+    fn legacy_iso_sync_times() {
+        assert_eq!(parse_iso_utc("2001-09-09T01:46:40"), Some(1_000_000_000.0));
+        assert_eq!(
+            parse_iso_utc("2001-09-09 01:46:40.5Z"),
+            Some(1_000_000_000.5)
+        );
+        assert_eq!(
+            parse_iso_utc("2001-09-09T03:46:40.250000+02:00"),
+            Some(1_000_000_000.25)
+        );
+        assert_eq!(parse_iso_utc("2001-09-09"), Some(999_993_600.0));
+        assert_eq!(parse_iso_utc("yesterday"), None);
+        assert_eq!(parse_iso_utc("2001-13-09T00:00:00"), None);
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("sync.toml");
+        std::fs::write(
+            &p,
+            "[sync_state]\ndependency_layer = false\nlatest_infra_sync_time = \"2001-09-09T01:46:40.500000\"\n",
+        )
+        .unwrap();
+        let st = SyncState::read(&p).unwrap();
+        assert_eq!(st.latest_infra_sync_time, Some(1_000_000_000.5));
+        assert!(st.days_since_last_infra_sync() > 7);
     }
 
     #[test]
