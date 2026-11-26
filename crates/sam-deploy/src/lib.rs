@@ -32,6 +32,7 @@ pub mod pyyaml;
 pub mod remote;
 pub mod sdk;
 pub mod sync;
+pub mod sync_flows;
 pub mod table;
 pub mod uploaders;
 

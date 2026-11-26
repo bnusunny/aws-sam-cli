@@ -22,6 +22,8 @@ crc32fast.workspace = true
 # deflate streams. Feature unification also moves lambda-builders' flate2 onto it.
 flate2 = { workspace = true, features = ["zlib"] }
 md-5.workspace = true
+sha2.workspace = true
+hex.workspace = true
 tempfile.workspace = true
 # SDK-backed implementations of the sam-common traits (sam_deploy::sdk); tests never
 # build a real client.

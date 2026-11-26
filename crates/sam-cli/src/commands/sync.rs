@@ -35,6 +35,8 @@ use sam_deploy::sync::{self as dsync, SYNC_CONFIRMATION_TEXT, SYNC_INFO_TEXT};
 use sam_local::providers::{self, FunctionProvider, StackOptions};
 
 use super::{common, types, user, CmdError, CmdResult};
+
+mod watch;
 use crate::params::Invocation;
 
 const BUILD_DIR: &str = ".aws-sam/build";
@@ -86,9 +88,11 @@ impl Interrupt {
 /// What the interrupted sync leaves behind (`SyncContext.__exit__`, the
 /// `tempfile_platform_independent` cleanup).
 #[derive(Default)]
-struct Cleanup {
-    state: Option<dsync::SyncState>,
-    packaged: Option<PathBuf>,
+pub(crate) struct Cleanup {
+    pub state: Option<dsync::SyncState>,
+    pub packaged: Option<PathBuf>,
+    /// `WatchManager.start` is running: Ctrl-C stops the watch (exit 0).
+    pub watching: bool,
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
@@ -101,9 +105,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     else {
         return Err(CmdError::Usage("Missing option '--stack-name'.".into()));
     };
-    if inv.flag("watch") {
-        return Err(not_implemented("sam sync --watch"));
-    }
+    // click converts `--watch-exclude` before the command runs.
+    watch::watch_exclude(inv)?;
     let template_str = template.display().to_string();
 
     // GlobalConfig accelerate opt-in.
@@ -139,6 +142,19 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     };
     match outcome {
         Some(r) => r,
+        None if cleanup.watching => {
+            // `WatchManager.start`: Ctrl-C stops the watch; the context managers on the way
+            // out clean the temp template and write sync.toml, and the command succeeds.
+            eprintln!("\x1b[36mShutting down sync watch...\x1b[0m");
+            if let Some(p) = cleanup.packaged.take() {
+                let _ = std::fs::remove_file(p);
+            }
+            eprintln!("\x1b[32mSync watch stopped.\x1b[0m");
+            if let Some(st) = &cleanup.state {
+                let _ = st.write(Path::new(STATE_PATH));
+            }
+            Ok(())
+        }
         None => {
             // click main: KeyboardInterrupt -> `echo()` + `Abort` -> "Aborted!", exit 1; the
             // context managers on the way out clean the temp template and write sync.toml.
@@ -162,27 +178,8 @@ async fn sync(
     cleanup: &mut Cleanup,
 ) -> CmdResult {
     let console = sam_deploy::Console::live();
-    let region = common::region(inv);
     let aws = common::aws(inv).await;
     let cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi> = aws.cfn.clone();
-
-    if inv.flag("code") {
-        // `SyncFlowFactory.load_physical_id_mapping`: the stack must exist; any other
-        // error is raised as is.
-        let client =
-            dsync::sdk_cloudformation(Some(aws.region.clone()), common::profile(inv)).await;
-        match dsync::stack_resource_ids(&client, stack_name).await {
-            Ok(Some(_)) => {}
-            Ok(None) => {
-                return Err(user(format!(
-                    "Invalid --stack-name parameter. Stack with id '{stack_name}' does not exist"
-                )));
-            }
-            Err(e) => return Err(user(e)),
-        }
-        return Err(not_implemented("sam sync --code (code sync flows)"));
-    }
-    refuse_template_modes(inv, template)?;
 
     let s3_bucket = match inv.str("s3_bucket").filter(|s| !s.is_empty()) {
         Some(b) => b.to_owned(),
@@ -206,6 +203,9 @@ async fn sync(
             "sam sync with the auto dependency layer (pass --no-dependency-layer)",
         ));
     }
+    if !inv.flag("code") {
+        refuse_template_modes(inv, template)?;
+    }
 
     // SyncContext.__enter__: the previous `.aws-sam/sync.toml`; a changed dependency-layer
     // setting cleans the build, cache and dependencies folders.
@@ -225,10 +225,101 @@ async fn sync(
     };
     let state = cleanup.state.insert(state);
 
-    // InfraSyncExecutor.execute_infra_sync: build, package, (auto-skip), deploy.
+    if inv.flag("watch") {
+        return watch::run(
+            inv,
+            template,
+            stack_name,
+            &s3_bucket,
+            &aws,
+            cleanup,
+            dependency_layer,
+        )
+        .await;
+    }
+    if inv.flag("code") {
+        let ids = (!resource_args(inv, "resource_id").is_empty()
+            || !resource_args(inv, "resource").is_empty())
+        .then(|| {
+            (
+                resource_args(inv, "resource_id"),
+                resource_args(inv, "resource"),
+            )
+        });
+        let result = code_sync_run(
+            inv, template, stack_name, &s3_bucket, &aws, state, ids, None,
+        )
+        .await;
+        let _ = state.write(state_path);
+        return result;
+    }
+
+    let result = infra_round(inv, template, stack_name, &s3_bucket, &aws, cleanup, true).await;
+    let state = cleanup.state.as_mut().expect("sync state");
+    let result = match result {
+        Ok(InfraOutcome {
+            executed: false,
+            code_sync,
+        }) if !code_sync.is_empty() => {
+            // `do_cli`: the resources whose code changed are code synced from the infra
+            // build's artifacts (`use_built_resources=True`).
+            eprintln!("Queuing up code sync for the resources that require an update");
+            let prebuilt = prebuilt_artifacts(&code_sync);
+            code_sync_run(
+                inv,
+                template,
+                stack_name,
+                &s3_bucket,
+                &aws,
+                state,
+                Some((code_sync, Vec::new())),
+                Some(prebuilt),
+            )
+            .await
+        }
+        Ok(_) => Ok(()),
+        Err(e) => Err(e),
+    };
+    // SyncContext.__exit__.
+    let _ = state.write(state_path);
+    result
+}
+
+/// `InfraSyncResult`.
+pub(crate) struct InfraOutcome {
+    pub executed: bool,
+    pub code_sync: Vec<String>,
+}
+
+/// `build_result.artifacts` of the infra build for these resources.
+pub(crate) fn prebuilt_artifacts(ids: &[String]) -> std::collections::HashMap<String, String> {
+    ids.iter()
+        .map(|id| {
+            let dir = common::abspath(&Path::new(BUILD_DIR).join(id));
+            (id.clone(), dir.display().to_string())
+        })
+        .collect()
+}
+
+/// `InfraSyncExecutor.execute_infra_sync(first_sync)`: build, package to a temp template,
+/// (auto-skip), deploy. The sync state is `cleanup.state`; the temp template is removed
+/// when done.
+pub(crate) async fn infra_round(
+    inv: &Invocation,
+    template: &Path,
+    stack_name: &str,
+    s3_bucket: &str,
+    aws: &common::Aws,
+    cleanup: &mut Cleanup,
+    first_sync: bool,
+) -> CmdResult<InfraOutcome> {
+    let console = sam_deploy::Console::live();
+    let state_path = Path::new(STATE_PATH);
     let built = build(inv, template).await;
     if built.is_err() {
-        let _ = state.write(state_path);
+        if let Some(st) = &cleanup.state {
+            let _ = st.write(state_path);
+        }
     }
     built?;
     console.echo("\nBuild Succeeded");
@@ -240,14 +331,22 @@ async fn sync(
     let (_, tmp_path) = tmp.keep().map_err(|e| user(e.to_string()))?;
     cleanup.packaged = Some(tmp_path.clone());
     let tmp_str = tmp_path.display().to_string();
+    let state = cleanup.state.as_mut().expect("sync state");
     let result = infra_sync(
-        inv, stack_name, &s3_bucket, &tmp_str, region, &aws, cfn, state, &console,
+        inv,
+        stack_name,
+        s3_bucket,
+        &tmp_str,
+        common::region(inv),
+        aws,
+        aws.cfn.clone(),
+        state,
+        &console,
+        first_sync,
     )
     .await;
     let _ = std::fs::remove_file(&tmp_path);
     cleanup.packaged = None;
-    // SyncContext.__exit__.
-    let _ = state.write(state_path);
     result
 }
 
@@ -305,7 +404,8 @@ async fn infra_sync(
     cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
     state: &mut dsync::SyncState,
     console: &sam_deploy::Console,
-) -> CmdResult {
+    first_sync: bool,
+) -> CmdResult<InfraOutcome> {
     let image_repositories = types::image_repositories(inv.get("image_repositories"))
         .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?;
     let popts = sam_deploy::PackageOptions {
@@ -366,7 +466,7 @@ async fn infra_sync(
         .await,
     };
     let days = state.days_since_last_infra_sync();
-    if inv.flag("skip_deploy_sync") && days <= dsync::AUTO_INFRA_SYNC_DAYS {
+    if inv.flag("skip_deploy_sync") && first_sync && days <= dsync::AUTO_INFRA_SYNC_DAYS {
         let built = Path::new(BUILD_DIR).join("template.yaml");
         match dsync::auto_skip_infra_sync(
             &clients,
@@ -380,14 +480,11 @@ async fn infra_sync(
             dsync::AutoSkip::Skip {
                 code_sync_resources,
             } if code_sync_resources.len() < SYNC_FLOW_THRESHOLD => {
-                if code_sync_resources.is_empty() {
-                    eprintln!("Template hasn't been changed since last deployment, skipping infra sync...");
-                    return Ok(());
-                }
-                return Err(not_implemented(&format!(
-                    "sam sync code sync of {}",
-                    code_sync_resources.join(", ")
-                )));
+                eprintln!("Template hasn't been changed since last deployment, skipping infra sync...");
+                return Ok(InfraOutcome {
+                    executed: false,
+                    code_sync: code_sync_resources,
+                });
             }
             dsync::AutoSkip::Skip { .. } => eprintln!(
                 "The number of resources that needs an update exceeds {SYNC_FLOW_THRESHOLD}, an infra sync will be executed for an CloudFormation deployment to improve performance"
@@ -405,7 +502,158 @@ async fn infra_sync(
         .await
         .map_err(common::deploy_error)?;
     state.update_infra_sync_time();
-    Ok(())
+    Ok(InfraOutcome {
+        executed: true,
+        code_sync: Vec::new(),
+    })
+}
+
+/// A multiple option's values (`--resource-id`, `--resource`).
+fn resource_args(inv: &Invocation, key: &str) -> Vec<String> {
+    match inv.get(key) {
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        Value::String(s) if !s.is_empty() => vec![s.clone()],
+        _ => Vec::new(),
+    }
+}
+
+/// `execute_code_sync`: a flow per resource (`ids`: the given resource ids and types, else
+/// every resource), run with the default exception handler. `prebuilt`: the infra build's
+/// artifacts (`use_built_resources`).
+#[allow(clippy::too_many_arguments)]
+async fn code_sync_run(
+    inv: &Invocation,
+    template: &Path,
+    stack_name: &str,
+    s3_bucket: &str,
+    aws: &common::Aws,
+    state: &mut dsync::SyncState,
+    ids: Option<(Vec<String>, Vec<String>)>,
+    prebuilt: Option<std::collections::HashMap<String, String>>,
+) -> CmdResult {
+    use sam_deploy::sync_flows as flows;
+    let mut ctx = flow_context(
+        inv,
+        template,
+        stack_name,
+        s3_bucket,
+        aws,
+        std::mem::take(state),
+        prebuilt,
+    )
+    .await?;
+    let resource_ids = match &ids {
+        Some((ids, types)) => flows::unique_resource_ids(&ctx.stacks, ids, types),
+        None => flows::all_resource_ids(&ctx.stacks),
+    };
+    let result = flows::execute_code_sync(&mut ctx, &resource_ids, false).await;
+    *state = std::mem::take(&mut ctx.state);
+    flow_result(result)
+}
+
+/// A flow error at the command boundary.
+pub(crate) fn flow_result(r: Result<(), sam_deploy::sync_flows::FlowError>) -> CmdResult {
+    use sam_deploy::sync_flows::FlowError;
+    match r {
+        Ok(()) => Ok(()),
+        Err(FlowError::BuildExit(c)) => Err(CmdError::Exit(c)),
+        Err(FlowError::Other(m)) => Err(user(m)),
+        Err(e) => Err(user(format!("{e:?}"))),
+    }
+}
+
+/// `SyncFlowFactory` + `load_physical_id_mapping`: the flows' context for the template's
+/// stacks and the deployed stack's physical ids (the stack must exist).
+pub(crate) async fn flow_context(
+    inv: &Invocation,
+    template: &Path,
+    stack_name: &str,
+    s3_bucket: &str,
+    aws: &common::Aws,
+    state: dsync::SyncState,
+    prebuilt: Option<std::collections::HashMap<String, String>>,
+) -> CmdResult<sam_deploy::sync_flows::Context> {
+    use sam_deploy::sync_flows as flows;
+    let overrides = common::parameter_overrides(inv)?;
+    let (stacks, _remote) = providers::get_stacks(
+        template,
+        &StackOptions {
+            parameter_overrides: common::overrides_map(&overrides),
+            ..Default::default()
+        },
+    )
+    .map_err(|e| user(e.to_string()))?;
+    // `SyncFlowFactory.load_physical_id_mapping`: the stack must exist; any other error
+    // is raised as is.
+    let client = dsync::sdk_cloudformation(Some(aws.region.clone()), common::profile(inv)).await;
+    let physical = match dsync::stack_resource_ids(&client, stack_name).await {
+        Ok(Some(m)) => m.into_iter().collect(),
+        Ok(None) => {
+            return Err(user(format!(
+                "Invalid --stack-name parameter. Stack with id '{stack_name}' does not exist"
+            )));
+        }
+        Err(e) => return Err(user(e)),
+    };
+    let s3 = sam_deploy::uploaders::S3Uploader {
+        kms_key_id: inv.str("kms_key_id").map(str::to_owned),
+        force_upload: true,
+        ..sam_deploy::uploaders::S3Uploader::new(
+            aws.s3.clone(),
+            Some(s3_bucket.to_owned()),
+            inv.str("s3_prefix").map(str::to_owned),
+            sam_deploy::Console::live(),
+        )
+    };
+    let clients = flows::Clients::load(
+        Some(aws.region.clone()),
+        common::profile(inv),
+        s3,
+        Some(aws.ecr.clone() as Arc<_>),
+        None,
+    )
+    .await;
+    let build_args = build_args(inv)?;
+    let build_template = template.to_path_buf();
+    let build: flows::BuildFn = Arc::new(move |id: String| {
+        let args = build_args.clone();
+        let template = build_template.clone();
+        Box::pin(async move {
+            let mut a = vec![id.clone()];
+            a.extend(args);
+            match build_child(&template, &a).await {
+                Ok(()) => {
+                    let dir = common::abspath(&Path::new(BUILD_DIR).join(&id));
+                    Ok(dir.exists().then(|| dir.display().to_string()))
+                }
+                Err(CmdError::Exit(c)) => Err(flows::FlowError::BuildExit(c)),
+                Err(CmdError::Sam(e)) => Err(flows::FlowError::Other(e.to_string())),
+                Err(CmdError::Usage(m)) => Err(flows::FlowError::Other(m)),
+            }
+        })
+    });
+    let image_repositories = types::image_repositories(inv.get("image_repositories"))
+        .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?
+        .into_iter()
+        .collect();
+    Ok(flows::Context {
+        clients,
+        stacks,
+        physical,
+        stack_name: stack_name.to_owned(),
+        s3_bucket: Some(s3_bucket.to_owned()),
+        image_repository: inv.str("image_repository").map(str::to_owned),
+        image_repositories,
+        base_dir: inv.str("base_dir").map(PathBuf::from),
+        build,
+        prebuilt,
+        build_dir: common::abspath(Path::new(BUILD_DIR)),
+        dependencies_dirs: Default::default(),
+        state,
+    })
 }
 
 /// `click.confirm(text, default=True)`: `y`/`yes`, `n`/`no`, empty is yes; end of input is
@@ -453,34 +701,47 @@ fn esbuild_configured(template: &Path) -> bool {
 /// `BuildContext(...).run()` with `print_success_message=False`: `sam build` in a child
 /// process (same binary), its stdout banner dropped on success.
 async fn build(inv: &Invocation, template: &Path) -> CmdResult {
-    let exe = std::env::current_exe()?;
-    let mut cmd = std::process::Command::new(exe);
-    cmd.arg("build").arg("--template-file").arg(template);
+    build_child(template, &build_args(inv)?).await
+}
+
+/// The child build's options (after the template), from sync's own.
+fn build_args(inv: &Invocation) -> CmdResult<Vec<String>> {
+    let mut a: Vec<String> = Vec::new();
     if let Some(b) = inv.str("base_dir") {
-        cmd.arg("--base-dir").arg(b);
+        a.extend(["--base-dir".into(), b.to_owned()]);
     }
     let overrides = common::parameter_overrides(inv)?;
     if !overrides.is_empty() {
-        cmd.arg("--parameter-overrides");
+        a.push("--parameter-overrides".into());
         for (k, v) in &overrides {
-            cmd.arg(format!("ParameterKey={k},ParameterValue={v}"));
+            a.push(format!("ParameterKey={k},ParameterValue={v}"));
         }
     }
     if let Some(r) = inv.str("region") {
-        cmd.arg("--region").arg(r);
+        a.extend(["--region".into(), r.to_owned()]);
     }
     if let Some(p) = inv.str("profile") {
-        cmd.arg("--profile").arg(p);
+        a.extend(["--profile".into(), p.to_owned()]);
     }
     if inv.flag("build_in_source") {
-        cmd.arg("--build-in-source");
+        a.push("--build-in-source".into());
     }
     if inv.flag("debug") {
-        cmd.arg("--debug");
+        a.push("--debug".into());
     }
     // The child must not pick up `[*.build.parameters]` from samconfig: sync's own
     // section already resolved everything above.
-    cmd.arg("--config-env").arg("__sam_sync_build__");
+    a.extend(["--config-env".into(), "__sam_sync_build__".into()]);
+    Ok(a)
+}
+
+/// `sam build --template-file <template> <args>` in a child process; its stdout is printed
+/// only when it fails.
+async fn build_child(template: &Path, args: &[String]) -> CmdResult {
+    let exe = std::env::current_exe()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("build").arg("--template-file").arg(template);
+    cmd.args(args);
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit());

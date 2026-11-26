@@ -231,7 +231,7 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|v| v["Version"].to_string() == *n)
+                .find(|v| v["Version"].as_u64().is_some_and(|x| x.to_string() == *n))
                 .cloned();
             match found {
                 Some(v) => json_ok(
@@ -276,7 +276,7 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
         ("DELETE", ["2018-10-31", "layers", l, "versions", n]) => {
             let name = short_name(l);
             if let Some(list) = state["layers"][&name].as_array_mut() {
-                list.retain(|v| v["Version"].to_string() != *n);
+                list.retain(|v| v["Version"].as_u64().is_none_or(|x| x.to_string() != *n));
             }
             (204, Vec::new(), Vec::new())
         }

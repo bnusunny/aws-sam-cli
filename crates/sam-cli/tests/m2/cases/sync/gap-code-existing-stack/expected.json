@@ -7,7 +7,12 @@
       "m2-sync CREATE_COMPLETE"
     ]
   },
-  "requests": [],
+  "requests": [
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda PUT /2015-03-31/functions/hello-fn/code {\"ZipFile\":\"<zip app.py:644:706c33a5,requirements.txt:644:e3b0c442>\"}",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn/configuration"
+  ],
   "cfn_requests": [
     "CFN ListStackResources StackName=m2-sync"
   ]

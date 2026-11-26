@@ -1,5 +1,27 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: previously deployed
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 hello world
+Parameters:
+  Suffix:
+    Type: String
+    Default: from-template
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Environment:
+      Variables:
+        GREETING: !Sub "hello from ${AWS::Region} ${Suffix}"
 Resources:
-  OldBucket:
-    Type: AWS::S3::Bucket
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://m2-bucket/00000000000000000000000000000000
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Architectures: [x86_64]
+    Metadata:
+      SamResourceId: HelloFunction
+Outputs:
+  HelloFunctionName:
+    Value: !Ref HelloFunction

@@ -1,0 +1,34 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn"
+      }
+    }
+  },
+  "interrupt_after_ms": 180000,
+  "covers": [
+    "error:code-missing-resource"
+  ],
+  "note": "sam sync --code against a stack without the template's function: Python's flow logs 'Cannot find resource HelloFunction in remote' and exits 0. stderr not compared (random .aws-sam/deps/<uuid> in Python's cached build log)."
+}
