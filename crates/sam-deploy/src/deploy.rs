@@ -3,6 +3,7 @@
 //! package to a temporary template, then create, show, execute and follow a change set.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -266,89 +267,6 @@ pub fn print_deploy_args(
     console.echo("\nInitiating deployment\n=====================\n");
 }
 
-/// `auth_per_resource` over the packaged template's functions: `(name, has_auth)` for
-/// every Api/HttpApi event and Function URL. shortcut: looks at the template's own
-/// `AWS::Serverless::Function` resources (no `Globals`, nested stacks or OpenAPI files);
-/// upgrade when the stack provider lands in sam-common.
-pub fn auth_per_resource(template: &Map<String, Value>) -> Vec<(String, bool)> {
-    let mut out = Vec::new();
-    let Some(resources) = template.get("Resources").and_then(Value::as_object) else {
-        return out;
-    };
-    for (name, r) in resources {
-        if r.get("Type").and_then(Value::as_str) != Some("AWS::Serverless::Function") {
-            continue;
-        }
-        let props = r.get("Properties").and_then(Value::as_object);
-        if let Some(events) = props
-            .and_then(|p| p.get("Events"))
-            .and_then(Value::as_object)
-        {
-            for ev in events.values() {
-                for (ty, id) in [("Api", "RestApiId"), ("HttpApi", "ApiId")] {
-                    if ev.get("Type").and_then(Value::as_str) != Some(ty) {
-                        continue;
-                    }
-                    let ep = ev.get("Properties");
-                    let has = ep
-                        .and_then(|p| p.get("Auth"))
-                        .is_some_and(crate::exporter::truthy)
-                        || ep
-                            .and_then(|p| p.get(id))
-                            .is_some_and(|api| api_has_auth(resources, api));
-                    out.push((name.clone(), has));
-                }
-            }
-        }
-        if let Some(url) = props
-            .and_then(|p| p.get("FunctionUrlConfig"))
-            .and_then(Value::as_object)
-        {
-            let auth = url.get("AuthType").and_then(Value::as_str);
-            out.push((format!("{name} Function Url"), auth != Some("NONE")));
-        }
-    }
-    out
-}
-
-fn api_has_auth(resources: &Map<String, Value>, api: &Value) -> bool {
-    let name = match api {
-        Value::String(s) => s.as_str(),
-        Value::Object(m) => m.get("Ref").and_then(Value::as_str).unwrap_or(""),
-        _ => "",
-    };
-    let Some(r) = resources.get(name) else {
-        return false;
-    };
-    let ty = r.get("Type").and_then(Value::as_str).unwrap_or("");
-    if ty == "AWS::ApiGateway::RestApi" || ty == "AWS::ApiGatewayV2::Api" {
-        return true;
-    }
-    let props = r.get("Properties");
-    if props
-        .and_then(|p| p.get("Auth"))
-        .is_some_and(crate::exporter::truthy)
-    {
-        return true;
-    }
-    let body = props
-        .and_then(|p| p.get("DefinitionBody"))
-        .and_then(Value::as_object);
-    body.is_some_and(|b| {
-        b.get("security").is_some_and(crate::exporter::truthy)
-            || b.get("paths")
-                .and_then(Value::as_object)
-                .is_some_and(|paths| {
-                    paths.values().filter_map(Value::as_object).any(|verbs| {
-                        verbs
-                            .values()
-                            .filter_map(Value::as_object)
-                            .any(|op| op.get("security").is_some_and(crate::exporter::truthy))
-                    })
-                })
-    })
-}
-
 /// What `deploy` needs: the package clients plus CloudFormation, and a clock.
 #[derive(Clone)]
 pub struct DeployClients {
@@ -531,7 +449,27 @@ pub async fn deploy(
         .collect();
 
     // DeployContext.deploy
-    for (resource, has_auth) in auth_per_resource(&template) {
+    let stack_opts = sam_local::providers::StackOptions {
+        parameter_overrides: opts
+            .parameter_overrides
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .collect(),
+        global_parameter_overrides: opts
+            .region
+            .iter()
+            .map(|r| ("AWS::Region".to_owned(), Value::String(r.clone())))
+            .collect(),
+    };
+    let (stacks, _) = sam_local::providers::get_stacks_with_language_extensions(
+        Path::new(&tmp_path),
+        &stack_opts,
+        opts.language_extensions,
+    )
+    .map_err(|e| DeployError::User(e.to_string()))?;
+    let auth = sam_local::auth::auth_per_resource(&stacks)
+        .map_err(|e| DeployError::User(e.to_string()))?;
+    for (resource, has_auth) in auth {
         if !has_auth {
             if json_mode {
                 console.echo(&py_json(&json!({"type": "warning", "message": "no authentication", "resource": resource})));
@@ -676,26 +614,5 @@ mod tests {
         let h = hide_noecho_parameter_overrides(t.as_object().unwrap(), &o);
         assert_eq!(h["Secret"], "*****");
         assert_eq!(h["P"], "p");
-    }
-
-    #[test]
-    fn auth_detection() {
-        let t = json!({"Resources": {
-            "F": {"Type": "AWS::Serverless::Function", "Properties": {"Events": {
-                "E": {"Type": "Api", "Properties": {"Path": "/", "Method": "get"}}
-            }, "FunctionUrlConfig": {"AuthType": "AWS_IAM"}}},
-            "G": {"Type": "AWS::Serverless::Function", "Properties": {"Events": {
-                "E": {"Type": "Api", "Properties": {"RestApiId": {"Ref": "Api"}}}
-            }}},
-            "Api": {"Type": "AWS::Serverless::Api", "Properties": {"Auth": {"DefaultAuthorizer": "X"}}}
-        }});
-        assert_eq!(
-            auth_per_resource(t.as_object().unwrap()),
-            [
-                ("F".to_string(), false),
-                ("F Function Url".to_string(), true),
-                ("G".to_string(), true)
-            ]
-        );
     }
 }

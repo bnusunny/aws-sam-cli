@@ -137,6 +137,22 @@ pub async fn run(
         }
     }
 
+    let stack_opts = sam_local::providers::StackOptions {
+        parameter_overrides: prompted
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.value.clone())))
+            .collect(),
+        global_parameter_overrides: [("AWS::Region".to_owned(), Value::String(region.clone()))]
+            .into_iter()
+            .collect(),
+    };
+    let (stacks, _) = sam_local::providers::get_stacks_with_language_extensions(
+        template,
+        &stack_opts,
+        crate::commands::language_extensions_enabled(inv),
+    )
+    .map_err(|e| failed(e.to_string()))?;
+
     println!("\t#Shows you resources changes to be deployed and require a 'Y' to initiate deploy");
     let confirm_changeset = p.confirm(
         &bold("Confirm changes before deploy"),
@@ -163,18 +179,9 @@ pub async fn run(
         Some(inv.flag("disable_rollback")),
     )?;
 
-    prompt_authorization(&mut p, &template_dict)?;
-    let stack_opts = sam_local::providers::StackOptions {
-        parameter_overrides: prompted
-            .iter()
-            .map(|(k, v)| (k.clone(), Value::String(v.value.clone())))
-            .collect(),
-        global_parameter_overrides: [("AWS::Region".to_owned(), Value::String(region.clone()))]
-            .into_iter()
-            .collect(),
-    };
+    prompt_authorization(&mut p, &stacks)?;
     let (signing_profiles, signing_declined) =
-        prompt_code_signing_settings(&mut p, template, &stack_opts, cli_signing)?;
+        prompt_code_signing_settings(&mut p, stacks, cli_signing)?;
 
     let save_to_config = p.confirm(&bold("Save arguments to configuration file"), Some(true))?;
     let (mut config_file, mut config_env) = (None, None);
@@ -361,8 +368,9 @@ fn read_config_showcase(config_dir: &Path, config_file: &str) -> CmdResult {
 }
 
 /// `GuidedContext.prompt_authorization`.
-fn prompt_authorization(p: &mut Prompter, template: &Map<String, Value>) -> CmdResult {
-    for (resource, has_auth) in sam_deploy::deploy::auth_per_resource(template) {
+fn prompt_authorization(p: &mut Prompter, stacks: &[sam_local::providers::Stack]) -> CmdResult {
+    let auth = sam_local::auth::auth_per_resource(stacks).map_err(|e| failed(e.to_string()))?;
+    for (resource, has_auth) in auth {
         if !has_auth {
             let ok = p.confirm(
                 &format!("\t{resource} has no authentication. Is this okay?"),
@@ -381,13 +389,10 @@ fn prompt_authorization(p: &mut Prompter, template: &Map<String, Value>) -> CmdR
 /// Functions come sorted (upstream iterates a set, in hash order).
 fn prompt_code_signing_settings(
     p: &mut Prompter,
-    template: &Path,
-    stack_opts: &sam_local::providers::StackOptions,
+    stacks: Vec<sam_local::providers::Stack>,
     cli_signing: &SigningProfiles,
 ) -> CmdResult<(Option<SigningProfiles>, bool)> {
     let mut existing = Some(cli_signing.clone()).filter(|s| !s.is_empty());
-    let (stacks, _) = sam_local::providers::get_stacks(template, stack_opts)
-        .map_err(|e| failed(e.to_string()))?;
     let targets = super::signer_config_per_function(stacks).map_err(|e| failed(e.to_string()))?;
     let funcs: Vec<String> = targets.functions.into_iter().collect();
     let layers: IndexMap<String, Vec<String>> = targets

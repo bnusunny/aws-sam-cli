@@ -10,6 +10,5 @@
   ],
   "covers": [
     "review:r8"
-  ],
-  "gap": "review r8 F: guided auth check reads raw template resources, not Globals; a public Function URL from Globals deploys without the 'has no authentication. Is this okay?' prompt"
+  ]
 }

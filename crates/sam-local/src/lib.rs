@@ -16,6 +16,7 @@
 //! Safety: container ports are published on loopback only; the library never reads AWS
 //! credentials or calls AWS (containers get dummy credentials unless the caller passes some).
 
+pub mod auth;
 pub mod docker;
 pub mod env_vars;
 pub mod globals;
