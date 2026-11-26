@@ -30,6 +30,9 @@ pub struct Stack {
     pub location: String,
     pub parameters: Map<String, Value>,
     pub template: Value,
+    /// `original_template_dict`: the `Fn::ForEach` form, set only when the template was
+    /// expanded for Language Extensions (`sam build` writes it back).
+    pub original_template: Option<Value>,
     pub metadata: Map<String, Value>,
 }
 
@@ -330,13 +333,17 @@ fn collect_stacks(
         )));
     }
     let merged = merge_params(&parameters, global);
-    let template = match template {
+    let (template, original_template) = match template {
         Value::Object(t) if language_extensions => {
             let r = cfn_language_extensions::sam_integration::expand_for_sam_cli(&t, &merged, true)
                 .map_err(|e| LocalError::User(e.to_string()))?;
-            Value::Object(r.expanded_template)
+            // `sam_stack_provider.py:288`: the original is kept only when expanded.
+            let original = r
+                .had_language_extensions
+                .then(|| Value::Object(r.original_template));
+            (Value::Object(r.expanded_template), original)
         }
-        other => other,
+        other => (other, None),
     };
     let stack = Stack {
         parent_stack_path,
@@ -344,6 +351,7 @@ fn collect_stacks(
         location: location.clone(),
         parameters: merged.clone(),
         template,
+        original_template,
         metadata,
     };
     let stack_path = stack.stack_path();
@@ -750,10 +758,13 @@ Resources:
             on[0].template["Resources"]["OrdersFunction"]["Properties"]["CodeUri"],
             "./Orders"
         );
+        let original = on[0].original_template.as_ref().unwrap();
+        assert!(original["Resources"].get("Fn::ForEach::Fns").is_some());
         let (off, _) = get_stacks(&root, &StackOptions::default()).unwrap();
         assert!(off[0].template["Resources"]
             .get("Fn::ForEach::Fns")
             .is_some());
+        assert!(off[0].original_template.is_none());
     }
 
     #[test]
