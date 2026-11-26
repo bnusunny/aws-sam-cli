@@ -7,11 +7,11 @@
 //! `--cached`/incremental builds or `--parallel` scheduling (builds run one after another);
 //! each is refused or skipped with a message below. Port them with the build graph.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use lambda_builders::{BuildParams, LambdaBuilder};
-use sam_local::providers::{self, Function, FunctionProvider, StackOptions};
+use sam_local::providers::{self, Function, FunctionProvider, Stack, StackOptions};
 use serde_json::{json, Map, Value};
 
 use super::{common, user, CmdError, CmdResult};
@@ -325,12 +325,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if let Some(r) = inv.str("region") {
         global.insert("AWS::Region".into(), Value::String(r.into()));
     }
-    let (stacks, _remote) = providers::get_stacks(
+    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
         &template,
         &StackOptions {
             parameter_overrides: common::overrides_map(&overrides),
             global_parameter_overrides: global,
         },
+        super::language_extensions_enabled(inv),
     )
     .map_err(|e| CmdError::Sam(e.into()))?;
     let provider = FunctionProvider::new(stacks).map_err(|e| CmdError::Sam(e.into()))?;
@@ -472,7 +473,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
 
     let out_template = build_dir.join("template.yaml");
-    write_template(&template, &out_template, &artifacts)?;
+    let root = provider
+        .stacks
+        .iter()
+        .find(|s| s.is_root())
+        .expect("get_stacks returns the root stack");
+    write_template(root, &out_template, &artifacts)?;
     write_build_toml(&build_dir, &defs, &selected_layers)?;
 
     if json_output {
@@ -871,9 +877,12 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// `ApplicationBuilder.update_template` then `move_template`: each built resource gets the
 /// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
 /// relative to the original template dir; then every local path in the template is rebased
-/// from the template dir to the output dir (`_update_relative_paths`).
-fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
-    let mut doc = providers::load_template(template).map_err(|e| CmdError::Sam(e.into()))?;
+/// from the template dir to the output dir (`_update_relative_paths`). A Language
+/// Extensions stack writes its original `Fn::ForEach` form instead, with the artifact paths
+/// merged back (`_get_template_for_output`).
+fn write_template(stack: &Stack, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
+    let template = Path::new(&stack.location);
+    let mut doc = stack.template.clone();
     let original_dir = template
         .parent()
         .map(Path::to_path_buf)
@@ -935,6 +944,25 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
             };
             p.insert(key.into(), store);
         }
+    }
+    if let (Some(Value::Object(original)), Some(modified)) =
+        (&stack.original_template, doc.as_object())
+    {
+        let built: BTreeSet<String> = artifacts.keys().cloned().collect();
+        // Nested stacks are refused, so no child stack has an output template.
+        let outputs = cfn_language_extensions::build::BuildOutputs {
+            artifacts: &built,
+            stack_outputs: &BTreeSet::new(),
+            stack_path: "",
+        };
+        doc = cfn_language_extensions::build::template_for_output(
+            original,
+            modified,
+            &stack.parameters,
+            &outputs,
+        )
+        .map(Value::Object)
+        .map_err(|e| user(e.to_string()))?;
     }
     let new_root = out_dir
         .canonicalize()
@@ -1120,10 +1148,41 @@ fn update_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path)
             }
         }
     }
-    // shortcut: SAM-generated Mappings (`SAMCodeUri<Loop>`, ...) only come from Language
-    // Extensions' Fn::ForEach expansion, which sam-rs refuses for now; rebase them
-    // (`_update_sam_mappings_relative_paths`) when that lands.
+    update_sam_mappings_relative_paths(doc, original_root, new_root);
     update_aws_include_relative_path(doc, original_root, new_root);
+}
+
+/// `_update_sam_mappings_relative_paths`: the artifact paths in SAM-generated Mappings
+/// (`SAMCodeUri<Loops>`, ...) of a Language Extensions build.
+fn update_sam_mappings_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path) {
+    use cfn_language_extensions::{build::is_artifact_path_property, utils};
+    let Some(mappings) = doc.get_mut("Mappings").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (name, entries) in mappings.iter_mut() {
+        if !utils::is_sam_generated_mapping(name) {
+            continue;
+        }
+        let Some(entries) = entries.as_object_mut() else {
+            continue;
+        };
+        for values in entries.values_mut().filter_map(Value::as_object_mut) {
+            for (prop, value) in values.iter_mut() {
+                if !is_artifact_path_property(prop) {
+                    continue;
+                }
+                let Some(updated) = resolve_relative_to(value, original_root, new_root) else {
+                    continue;
+                };
+                // A Docker image reference is not a local path: only a local file is
+                // rebased (relative to the process cwd, as upstream).
+                if prop == "ImageUri" && !Path::new(&updated).is_file() {
+                    continue;
+                }
+                *value = Value::String(updated);
+            }
+        }
+    }
 }
 
 fn update_foreach_relative_paths(v: &mut Value, original_root: &Path, new_root: &Path) {

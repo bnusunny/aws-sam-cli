@@ -64,10 +64,6 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    (
-        &["build"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (&["build"], "--use-container"),
     (&["build"], "--cached"),
     (&["build"], "--hook-name"),
@@ -104,16 +100,10 @@ pub(crate) fn language_extensions_enabled(inv: &Invocation) -> bool {
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!(path = ?inv.spec.path, "dispatching");
-    // language-extensions hook: validate, local invoke, package and deploy pass the
-    // resolved flag into `cfn-language-extensions` (through sam-translator, sam-local and
-    // sam-deploy). `sam build` still refuses it: upstream writes the built artifact paths
-    // back into the `Fn::ForEach` form (`build_context.py` / `_update_foreach_*`), which is
-    // not ported yet (review F2).
-    if inv.spec.path == ["build"] && language_extensions_enabled(inv) {
-        return Err(user(
-            "sam build --language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: writing built artifacts back into Fn::ForEach templates is not ported",
-        ));
-    }
+    // language-extensions hook: build, validate, local invoke, package and deploy pass the
+    // resolved flag into `cfn-language-extensions` (through sam-local, sam-translator and
+    // sam-deploy; `sam build` writes the `Fn::ForEach` form back with
+    // `cfn_language_extensions::build`).
     match inv.spec.path {
         ["validate"] => validate::run(inv).await,
         ["build"] => build::run(inv).await,

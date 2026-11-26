@@ -2737,6 +2737,7 @@ version = "0.1.0"
 dependencies = [
  "aws-credential-types",
  "aws-sdk-sts",
+ "cfn-language-extensions",
  "clap",
  "hex",
  "indexmap 2.14.2",
