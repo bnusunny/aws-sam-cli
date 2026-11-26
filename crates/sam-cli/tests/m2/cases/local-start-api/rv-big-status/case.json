@@ -102,14 +102,27 @@
     "error:bad-lambda-output"
   ],
   "sort_lines": "^Mounting \\S+ at https?://",
-  "gap": "statusCode above 999: werkzeug sends it as is, hyper cannot (HTTP status is 3 digits); sam-rs answers 502 {\"message\":\"Internal server error\"}",
-  "ignore_stderr": true,
-  "ignore_stderr_note": "gap case: only the response is of interest",
   "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
   "paired_lines": [
     [
       "^START RequestId: ",
       "^END RequestId: "
     ]
-  ]
+  ],
+  "divergence": "accepted divergence (conductor ruling r10 local-start-api/rv-big-status): statusCode above 999 is a werkzeug quirk (it writes the int as is), not valid HTTP (RFC 9110 status is 3 digits); hyper cannot emit it, so sam-rs answers 502 {\"message\":\"Internal server error\"} and logs the invalid response",
+  "sam_rs_expect": {
+    "exit_code": 0,
+    "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+    "stderr": "Mounting BigStatusFunction at http://127.0.0.1:<PORT>/big_status [GET]\nMounting BodyDictFunction at http://127.0.0.1:<PORT>/body_dict [GET]\nMounting CrashFunction at http://127.0.0.1:<PORT>/crash [GET]\nMounting ListHeadersFunction at http://127.0.0.1:<PORT>/list_headers [GET]\nMounting MvStringFunction at http://127.0.0.1:<PORT>/mv_string [GET]\nMounting NewlineHeaderFunction at http://127.0.0.1:<PORT>/newline_header [GET]\nMounting NoneOutFunction at http://127.0.0.1:<PORT>/none_out [GET]\nMounting StrStatusFunction at http://127.0.0.1:<PORT>/str_status [GET]\nYou can now browse to the above endpoints to invoke your functions. You do not need to restart/reload SAM CLI while working on your functions, changes will be reflected instantly/automatically. If you used sam build before running local commands, you will need to re-run sam build for the changes to be picked up. You only need to restart SAM CLI if you update your AWS SAM template\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[33mPress CTRL+C to quit\u001b[0m\nInvoking app.big_status (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nNo Content-Type given. Defaulting to 'application/json'.\nInvalid lambda response received: status or headers cannot be sent\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mGET /big_status HTTP/1.1\u001b[0m\" 502 -\n",
+    "responses": [
+      {
+        "status": 502,
+        "headers": {
+          "content-length": "36",
+          "content-type": "application/json"
+        },
+        "body": "{\"message\":\"Internal server error\"}\n"
+      }
+    ]
+  }
 }

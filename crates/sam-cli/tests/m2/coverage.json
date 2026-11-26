@@ -65,7 +65,10 @@
     "error:missing-template",
     "error:bad-overrides",
     "error:profile-missing",
-    "mode:image"
+    "mode:image",
+    "mode:shutdown",
+    "mode:mount-symlinks",
+    "mode:hook-terraform"
   ],
   "package": [
     "success",
@@ -205,7 +208,10 @@
     "error:no-apis",
     "error:bad-lambda-output",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch"
   ],
   "local start-lambda": [
     "success",
@@ -224,7 +230,10 @@
     "error:function-not-found",
     "error:invocation-type",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch"
   ],
   "docs": [
     "success",

@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Parameters:
+  Names:
+    Type: CommaDelimitedList
+    Default: Alpha,Beta
+Resources:
+  Fn::ForEach::Workers:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties:
+          CodeUri: hello/
+          Handler: app.lambda_handler
+          Runtime: python3.13
+          Architectures: [x86_64]
+          Timeout: 30
+          Environment:
+            Variables:
+              WHO: !Sub "worker ${Name}"

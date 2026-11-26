@@ -52,6 +52,10 @@ toml_edit.workspace = true
 base64.workspace = true
 
 [dev-dependencies]
+# M2 harness: HTTPS client and throwaway certificates for start-api --ssl-* cases.
+rcgen.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
 
 [lints]
 workspace = true

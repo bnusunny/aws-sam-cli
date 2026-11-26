@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]\nTry 'sam local invoke -h' for help.\n\nError: Missing option --hook-name\n"
+}
