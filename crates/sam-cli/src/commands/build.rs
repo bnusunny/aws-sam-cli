@@ -531,6 +531,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         None => Map::new(),
     };
 
+    /// `build_graph.COMPILED_RUNTIMES`.
+    const COMPILED_RUNTIMES: &[&str] = &["go1.x"];
     let mut defs: Vec<Definition> = Vec::new();
     for f in &selected {
         let codeuri = resolve_codeuri(&base_dir, f.codeuri.as_deref().unwrap_or("."));
@@ -543,11 +545,23 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         });
         let env_vars =
             container::make_env_vars(&f.name, &file_env_vars, &inline_env_vars).map_err(user)?;
+        // `FunctionBuildDefinition.__eq__` (the stored definition is `self`): a makefile
+        // definition never matches; handlers matter only for esbuild and compiled runtimes.
+        let build_method = |m: &Option<Value>| {
+            m.as_ref()
+                .and_then(|m| m.get("BuildMethod"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
         match defs.iter_mut().find(|d| {
-            d.codeuri == codeuri
+            let method = build_method(&d.metadata);
+            let handler_matters = method.as_deref() == Some("esbuild")
+                || COMPILED_RUNTIMES.contains(&d.runtime.as_deref().unwrap_or(""));
+            method.as_deref() != Some("makefile")
+                && (!handler_matters || d.handler == f.handler)
+                && d.codeuri == codeuri
                 && d.runtime == f.runtime
                 && d.architecture == architecture
-                && d.handler == f.handler
                 && d.metadata == metadata
                 && d.env_vars == env_vars
         }) {
