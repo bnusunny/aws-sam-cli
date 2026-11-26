@@ -186,16 +186,31 @@ fn clone_url_names_that_leave_the_clone_dir_are_refused() {
     let c = canary(&home);
     let clone_to = home.join(".cookiecutters");
     std::fs::create_dir_all(&clone_to).unwrap();
-    for url in [
-        "git+file:///nonexistent-review-r7/..",
-        "git+file:///nonexistent-review-r7/.",
-        "git+file:///nonexistent-review-r7/.git",
-        "https://github.com/..",
+    // Accepted divergence, pinned to sam-rs's own text: upstream would delete
+    // `<clone_to>/..` (= `$HOME` for `~/.cookiecutters`) before cloning.
+    for (url, shown, name) in [
+        (
+            "git+file:///nonexistent-review-r7/..",
+            "file:///nonexistent-review-r7/..",
+            "..",
+        ),
+        (
+            "git+file:///nonexistent-review-r7/.",
+            "file:///nonexistent-review-r7/.",
+            ".",
+        ),
+        (
+            "git+file:///nonexistent-review-r7/.git",
+            "file:///nonexistent-review-r7/.git",
+            "",
+        ),
+        ("https://github.com/..", "https://github.com/..", ".."),
     ] {
         let err = cookiecutter::vcs_clone(url, &clone_to, true).unwrap_err();
-        assert!(
-            err.to_string().contains("sam-rs refuses to clone it"),
-            "{url}: {err}"
+        assert_eq!(
+            err.to_string(),
+            format!("The repository URL {shown} does not end in a usable directory name ('{name}'); sam-rs refuses to clone it"),
+            "{url}"
         );
     }
     assert!(c.exists() && clone_to.is_dir());
