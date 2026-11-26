@@ -170,15 +170,41 @@ fn layer_fetcher(
                         "An error occurred ({code}) when calling the GetLayerVersion operation: {}",
                         e.message().unwrap_or_default()
                     ),
-                    None if matches!(e, aws_sdk_lambda::error::SdkError::DispatchFailure(_)) => {
+                    // Upstream maps only `NoCredentialsError`; the SDK reports a credentials
+                    // failure as a dispatch failure, so look for it in the source chain and
+                    // let a connection error through with its cause.
+                    None if caused_by_credentials(&e) => {
                         "Layers require credentials to download the layers locally.".into()
                     }
-                    None => format!("GetLayerVersion failed: {e}"),
+                    None => format!("GetLayerVersion failed: {}", error_chain(&e)),
                 })),
             }
             })
         },
     ))
+}
+
+fn caused_by_credentials(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if x.is::<aws_credential_types::provider::error::CredentialsError>() {
+            return true;
+        }
+        cur = x.source();
+    }
+    false
+}
+
+/// `e: cause: cause …`, as the SDK's `Display` names only the outermost kind.
+fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut cur = e.source();
+    while let Some(x) = cur {
+        out.push_str(": ");
+        out.push_str(&x.to_string());
+        cur = x.source();
+    }
+    out
 }
 
 /// The Terraform hook options of `local invoke` (`hook_name_click_option`,
@@ -262,4 +288,41 @@ async fn session_credentials(region: Option<String>, profile: Option<String>) ->
         secret: Some(creds.secret_access_key().to_owned()),
         session_token: creds.session_token().map(str::to_owned),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review r10/w5 F8: only a credentials failure reads "Layers require credentials";
+    /// a connection error keeps its cause.
+    #[derive(Debug)]
+    struct Wrap(Box<dyn std::error::Error + 'static>);
+    impl std::fmt::Display for Wrap {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("dispatch failure")
+        }
+    }
+    impl std::error::Error for Wrap {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&*self.0)
+        }
+    }
+
+    #[test]
+    fn layer_errors_tell_credentials_from_connection() {
+        let creds = Wrap(Box::new(
+            aws_credential_types::provider::error::CredentialsError::not_loaded_no_source(),
+        ));
+        assert!(caused_by_credentials(&creds));
+        let refused = Wrap(Box::new(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "Connection refused",
+        )));
+        assert!(!caused_by_credentials(&refused));
+        assert_eq!(
+            error_chain(&refused),
+            "dispatch failure: Connection refused"
+        );
+    }
 }
