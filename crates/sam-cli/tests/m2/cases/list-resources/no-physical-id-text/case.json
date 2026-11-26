@@ -43,6 +43,11 @@
   },
   "requests": true,
   "divergence": "upstream crashes (AttributeError in table_print's textwrap on None) after the first row; sam-rs prints Physical ID None",
+  "sam_rs_expect": {
+    "exit_code": 0,
+    "stdout": "Resources\n-------------------------------------------------------------------------------------------------\nLogical ID                                       Physical ID                                    \n-------------------------------------------------------------------------------------------------\nHelloFunctionRole                                HelloFunctionRole-physical                     \nHelloFunction                                    None                                           \nHelloFunctionUrl                                 HelloFunctionUrl-physical                      \nRestApi                                          abc123rest                                     \nServerlessHttpApi                                xyz789http                                     \nDomain                                           api.m2.example.com                             \nMapping                                          Mapping-physical                               \nBucket                                           Bucket-physical                                \nEmptyApi                                         -                                              \nHttpFunction                                     -                                              \nHttpFunctionRole                                 -                                              \nHttpFunctionListPermission                       -                                              \nHttpFunctionCreatePermission                     -                                              \nHelloFunctionUrlPublicPermissions                -                                              \nHelloFunctionURLInvokeAllowPublicAccess          -                                              \nServerlessHttpApiApiGatewayDefaultStage          -                                              \n-------------------------------------------------------------------------------------------------\n\n",
+    "stderr": ""
+  },
   "covers": [
     "mode:stack"
   ],

@@ -2,5 +2,10 @@
   "args": [
     "validate"
   ],
-  "divergence": "upstream crashes with an AttributeError traceback on a non-mapping template; sam-rs reports the missing Resources section"
+  "divergence": "upstream crashes with an AttributeError traceback on a non-mapping template; sam-rs reports the missing Resources section",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+    "stderr": "Error: [InvalidTemplateException(\"'Resources' section is required\")] 'Resources' section is required\n"
+  }
 }

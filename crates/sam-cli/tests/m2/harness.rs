@@ -38,6 +38,8 @@
 //!   the core-path reading and blocks the strict one.
 //! - `help`: a `--help` text case, tracked separately (clap renders help, not click).
 //! - `divergence`: an accepted difference (upstream crashes with a traceback); not counted.
+//!   It needs `sam_rs_expect` (e.g. `{"exit_code": 1, "stderr": ""}`): sam-rs's own result
+//!   must equal it key by key, so only the documented sam-rs behaviour is accepted.
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
@@ -586,6 +588,11 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
     let expected: Value = serde_json::from_str(&text).expect("expected.json parses");
     match run_case(case, &Side::Rust { bin: bin.into() }) {
         Ok(actual) => {
+            if case.divergence().is_some() {
+                if let Some(e) = divergence_broken(case, &actual) {
+                    return Outcome::Fail(vec![e]);
+                }
+            }
             let d = diff(&expected, &actual);
             if d.is_empty() {
                 Outcome::Pass
@@ -609,6 +616,26 @@ pub struct Leaf {
     pub refused: Vec<String>,
 }
 
+/// Prefix of the failure a `divergence` case reports when sam-rs's own side is not what
+/// its `sam_rs_expect` pins ([`as_expected`] then rejects it).
+const DIVERGENCE_BROKEN: &str = "sam_rs_expect:";
+
+/// A `divergence` case is accepted only for the sam-rs behaviour it documents: every key
+/// of `sam_rs_expect` (`exit_code`, `stdout`, `stderr`, ...) must equal sam-rs's result.
+fn divergence_broken(case: &Case, actual: &Value) -> Option<String> {
+    let Some(want) = case.spec["sam_rs_expect"].as_object() else {
+        return Some(format!(
+            "{DIVERGENCE_BROKEN} missing: a divergence case must pin sam-rs's own result"
+        ));
+    };
+    let bad: Vec<String> = want
+        .iter()
+        .filter(|(k, v)| actual.get(k.as_str()) != Some(v))
+        .map(|(k, v)| format!("{k}: want {v}, sam-rs gave {}", actual[k.as_str()]))
+        .collect();
+    (!bad.is_empty()).then(|| format!("{DIVERGENCE_BROKEN} {}", bad.join("; ")))
+}
+
 /// Both M2 readings and the report text.
 pub struct Reading {
     pub text: String,
@@ -623,6 +650,9 @@ pub struct Reading {
 pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
     let marked = case.gap().is_some() || case.help() || case.divergence().is_some();
     match (outcome, marked) {
+        (Outcome::Fail(d), true) if d.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) => {
+            Err(format!("{}: {}", case.id, d[0]))
+        }
         (Outcome::Pass, false) | (Outcome::Fail(_), true) => Ok(()),
         (Outcome::Pass, true) => Err(format!(
             "{}: passes but is marked gap/help/divergence; remove the marker",
@@ -740,6 +770,11 @@ pub fn report(
                 (_, _, _, true) => {}
                 (Outcome::Fail(_), Some(g), ..) => {
                     text.push_str(&format!("      GAP  {id} ({g})\n"))
+                }
+                (Outcome::Fail(f), None, Some(_), _)
+                    if f.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) =>
+                {
+                    text.push_str(&format!("      FAIL {id} (divergence)\n        {}\n", f[0]))
                 }
                 (Outcome::Fail(_), None, Some(d), _) => {
                     text.push_str(&format!("      DIVERGES (accepted) {id}: {d}\n"))

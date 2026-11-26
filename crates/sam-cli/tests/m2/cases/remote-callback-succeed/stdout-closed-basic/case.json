@@ -288,6 +288,11 @@
   ],
   "stdout_closed": true,
   "divergence": "upstream crashes: BrokenPipeError traceback from sam's exception handler, then exit 120 from the interpreter's stdout flush; sam-rs exits 1 silently",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": ""
+  },
   "covers": [
     "mode:by-id"
   ],

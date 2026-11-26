@@ -55,6 +55,11 @@
     }
   },
   "divergence": "upstream crashes (TypeError: list indices must be integers) on a stored schema whose components is not an object; sam-rs reports 'Schema ... is not valid'",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: Schema {\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": []} is not valid\n"
+  },
   "covers": [
     "mode:add"
   ],

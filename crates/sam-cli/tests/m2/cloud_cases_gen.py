@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases")
@@ -89,8 +90,16 @@ def write(base, name, spec, extra_files=None, covers=(), divergence=None):
     keep = [c for c in spec.get("covers", []) if c.startswith("mode:")]
     for m in MARKERS:
         spec.pop(m, None)
+    spec.pop("sam_rs_expect", None)
     if divergence:
         spec["divergence"] = divergence
+        # The harness needs sam-rs's own result pinned; it is kept from the case as it was
+        # before this run (pinned by hand from a reviewed sam-rs run).
+        old = OLD.get(d)
+        pinned = json.loads(old[0]).get("sam_rs_expect") if old else None
+        if pinned is None:
+            sys.exit(f"{d}: divergence case without sam_rs_expect; pin sam-rs's result first")
+        spec["sam_rs_expect"] = pinned
     if keep or covers:
         spec["covers"] = sorted(set(keep) | set(covers))
     spec["note"] = f"{GENERATED} from cases/{base}"
