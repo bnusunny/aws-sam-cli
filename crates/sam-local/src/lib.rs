@@ -73,6 +73,9 @@ pub enum LocalError {
     /// `UnsupportedInvocationType`).
     #[error("{0}")]
     UnsupportedInvocationType(String),
+    /// A mode sam-rs refuses by name (exit 2, `commands::REFUSED_MODES`).
+    #[error("{0}")]
+    NotImplemented(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -81,6 +84,7 @@ impl From<LocalError> for sam_common::Error {
     fn from(e: LocalError) -> Self {
         match e {
             LocalError::Io(io) => sam_common::Error::Io(io),
+            LocalError::NotImplemented(m) => sam_common::Error::NotImplemented(m),
             other => sam_common::Error::User(other.to_string()),
         }
     }

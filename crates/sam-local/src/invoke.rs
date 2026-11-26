@@ -714,6 +714,7 @@ impl LocalLambdaRunner {
         event: &str,
         invocation_type: &str,
     ) -> Result<InvokeOutput, LocalError> {
+        refuse_durable(std::slice::from_ref(&f))?;
         if !self.signal_abort {
             return self.invoke_function(f, event, invocation_type).await;
         }
@@ -858,6 +859,25 @@ impl LocalLambdaRunner {
     }
 }
 
+/// Refuse functions with `DurableConfig`, by name (exit 2). Upstream invokes them through
+/// `DurableLambdaContainer` and the durable-execution emulator
+/// (`samcli/local/lambdafn/runtime.py`); sam-rs has not ported that path, and running the
+/// handler once as a plain Lambda would silently give a different answer.
+pub fn refuse_durable(functions: &[Function]) -> Result<(), LocalError> {
+    let durable: Vec<&str> = functions
+        .iter()
+        .filter(|f| f.durable_config.is_some())
+        .map(|f| f.name.as_str())
+        .collect();
+    if durable.is_empty() {
+        return Ok(());
+    }
+    Err(LocalError::NotImplemented(format!(
+        "durable function invocation (DurableConfig on {})",
+        durable.join(", ")
+    )))
+}
+
 /// Resolves on the next SIGINT/SIGTERM (Ctrl-C elsewhere) and names it; never if no handler
 /// installs. Servers (`start-lambda`) await it for their own shutdown and turn the
 /// per-invoke abort off ([`LocalLambdaRunner::set_signal_abort`]).
@@ -897,6 +917,38 @@ pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durable_functions_are_refused_by_name() {
+        let stack = crate::providers::Stack {
+            parent_stack_path: String::new(),
+            name: String::new(),
+            location: "template.yaml".into(),
+            parameters: Map::new(),
+            template: serde_json::json!({"Resources": {
+                "Plain": {"Type": "AWS::Serverless::Function",
+                          "Properties": {"Handler": "a.h", "Runtime": "python3.13", "CodeUri": "."}},
+                "Durable": {"Type": "AWS::Lambda::Function",
+                            "Properties": {"Handler": "a.h", "Runtime": "python3.13", "Code": ".",
+                                           "DurableConfig": {"ExecutionTimeout": 60}}}
+            }}),
+            metadata: Map::new(),
+            original_template: None,
+        };
+        let p = FunctionProvider::new(vec![stack]).unwrap();
+        let plain: Vec<Function> = p
+            .get_all()
+            .iter()
+            .filter(|f| f.name == "Plain")
+            .cloned()
+            .collect();
+        assert!(refuse_durable(&plain).is_ok());
+        let err = refuse_durable(p.get_all()).unwrap_err();
+        assert!(
+            matches!(&err, LocalError::NotImplemented(m) if m.contains("DurableConfig on Durable")),
+            "{err}"
+        );
+    }
 
     #[test]
     fn response_is_reserialized_like_python() {

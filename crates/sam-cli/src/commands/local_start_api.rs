@@ -140,6 +140,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             return super::local_start_lambda::interrupted_during_startup(sig)
         }
     };
+    // Review H2: refuse durable functions by name at start-up (exit 2), not at the first
+    // request.
+    sam_local::invoke::refuse_durable(runner.provider().get_all()).map_err(local_error)?;
     let runner = Arc::new(tokio::sync::Mutex::new(runner));
     let result = serve(inv, &host, port, &stacks, &cwd, runner.clone()).await;
     // Idle: stop the warm containers. An invoke still running (the signal came mid-request):

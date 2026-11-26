@@ -135,7 +135,15 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["local", "start-lambda"],
         "--shutdown (the shutdown event always fires)",
     ),
+    (&["local", "invoke"], DURABLE_REFUSED),
+    (&["local", "start-api"], DURABLE_REFUSED),
+    (&["local", "start-lambda"], DURABLE_REFUSED),
 ];
+
+/// Review H2: upstream invokes `DurableConfig` functions through the durable emulator; sam-rs
+/// refuses them by name (`sam_local::invoke::refuse_durable`) instead of running them as
+/// plain Lambdas.
+const DURABLE_REFUSED: &str = "DurableConfig functions (durable invoke through the emulator)";
 
 /// The refused modes of one command.
 pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {
