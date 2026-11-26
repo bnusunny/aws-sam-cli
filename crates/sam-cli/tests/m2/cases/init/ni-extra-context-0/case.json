@@ -17,5 +17,13 @@
     "x"
   ],
   "app_templates_cache": true,
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: 'list' object is not a mapping\n",
+    "tree": {
+      "x": null
+    }
+  }
 }
