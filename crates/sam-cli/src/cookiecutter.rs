@@ -723,7 +723,12 @@ fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result
     if rendered.is_empty() {
         return Err(CcError::Other("Error: directory name is empty".into()));
     }
-    let project = output_dir.join(&rendered);
+    // os.path.normpath(os.path.join(output_dir, dir_name)), as upstream prints it.
+    let project: PathBuf = output_dir
+        .join(&rendered)
+        .components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .collect();
     if project.exists() {
         return Err(CcError::Other(format!(
             "Error: \"{}\" directory already exists",

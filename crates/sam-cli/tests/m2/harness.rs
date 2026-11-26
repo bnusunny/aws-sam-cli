@@ -547,7 +547,29 @@ pub fn diff(expected: &Value, actual: &Value) -> Vec<String> {
                         out.push(format!("    actual  [{i}]: {:?}", al.get(i)));
                     }
                 }
-                _ => out.push(format!("{k}: expected {e} got {a}")),
+                _ => match (e.as_object(), a.as_object()) {
+                    // Trees and file maps: name each differing entry.
+                    (Some(eo), Some(ao)) => {
+                        let mut ks: Vec<&String> = eo.keys().chain(ao.keys()).collect();
+                        ks.sort();
+                        ks.dedup();
+                        for kk in ks {
+                            if eo.get(kk) != ao.get(kk) {
+                                let show = |v: Option<&Value>| {
+                                    let t =
+                                        v.map(|v| v.to_string()).unwrap_or_else(|| "absent".into());
+                                    t.chars().take(300).collect::<String>()
+                                };
+                                out.push(format!(
+                                    "{k}.{kk}: expected {} got {}",
+                                    show(eo.get(kk)),
+                                    show(ao.get(kk))
+                                ));
+                            }
+                        }
+                    }
+                    _ => out.push(format!("{k}: expected {e} got {a}")),
+                },
             }
         }
     }

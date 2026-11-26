@@ -27,12 +27,18 @@ const MANIFEST_FILE_NAME: &str = "manifest-v2.json";
 const PARAM_COMBINATIONS: &[&[&str]] = &[
     &["--name", "--location"],
     &["--name", "--package-type", "--base-image"],
-    &["--name", "--runtime", "--dependency-manager", "--app-template"],
+    &[
+        "--name",
+        "--runtime",
+        "--dependency-manager",
+        "--app-template",
+    ],
 ];
 
 const BAD_LOCATION_ERROR_MSG: &str = "Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip";
 
-const MORE_INFO_COMMENT: &str = "More information about the configuration file can be found here:\n# https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html";
+/// upstream's two-line comment as tomlkit writes it (`\n` becomes `\n# `).
+const MORE_INFO_COMMENT: &str = "More information about the configuration file can be found here:\n# # https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html";
 
 /// `GlobalConfig().config_dir`: `__SAM_CLI_APP_DIR`, else click's posix app dir `~/.aws-sam`.
 pub fn shared_dir() -> PathBuf {
@@ -308,9 +314,15 @@ impl InitTemplates {
             }
         }
         self.clone_attempted = true;
-        match git_clone(&shared, APP_TEMPLATES_REPO_NAME, data::APP_TEMPLATE_REPO_COMMIT) {
+        match git_clone(
+            &shared,
+            APP_TEMPLATES_REPO_NAME,
+            data::APP_TEMPLATE_REPO_COMMIT,
+        ) {
             Ok(p) => self.local_path = Some(p),
-            Err(CloneError::Unstable(m)) => return Err(Failure::new("AppTemplateUpdateException", m)),
+            Err(CloneError::Unstable(m)) => {
+                return Err(Failure::new("AppTemplateUpdateException", m))
+            }
             Err(CloneError::Failed) => {
                 // Clone error: use an old clone from a previous run.
                 if cache.exists() {
@@ -394,17 +406,17 @@ fn bundle_options(
     dependency_manager: Option<&str>,
 ) -> Result<Vec<Value>, Failure> {
     for (runtimes, dm, _dir) in data::RUNTIME_DEP_TEMPLATE_MAPPING {
-        if runtimes.contains(&runtime) || runtimes.iter().any(|r| r.starts_with(runtime)) {
-            if dependency_manager.is_none_or(|d| d == *dm) {
-                // shortcut: the bundled cookiecutter templates of samcli/lib/init/templates are
-                // not shipped with sam-rs; upgrade by embedding them.
-                return Err(Failure::new(
-                    "NotImplemented",
-                    format!(
-                        "SAM CLI's bundled init templates ({package_type} {runtime}) are not implemented yet in sam-rs"
-                    ),
-                ));
-            }
+        if (runtimes.contains(&runtime) || runtimes.iter().any(|r| r.starts_with(runtime)))
+            && dependency_manager.is_none_or(|d| d == *dm)
+        {
+            // shortcut: the bundled cookiecutter templates of samcli/lib/init/templates are
+            // not shipped with sam-rs; upgrade by embedding them.
+            return Err(Failure::new(
+                "NotImplemented",
+                format!(
+                    "SAM CLI's bundled init templates ({package_type} {runtime}) are not implemented yet in sam-rs"
+                ),
+            ));
         }
     }
     Err(Failure::new(
@@ -597,7 +609,9 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
         }
         Err(CcError::Hooks(m)) => return Err(Failure::new("UnsupportedTemplateHookError", m)),
         Err(CcError::Aborted) => return Err(Failure::new("Abort", "Aborted!")),
-        Err(e @ CcError::Unsupported(_)) => return Err(Failure::new("NotImplemented", e.to_string())),
+        Err(e @ CcError::Unsupported(_)) => {
+            return Err(Failure::new("NotImplemented", e.to_string()))
+        }
         Err(e) => return Err(generate_failed(a.name.unwrap_or(""), e)),
     };
     if let Some(n) = a.name {
@@ -608,7 +622,10 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
 }
 
 /// `generate_non_cookiecutter_project`: download (git / zip) and copy, without rendering.
-fn generate_non_cookiecutter_project(location: &str, output_dir: &Path) -> Result<PathBuf, Failure> {
+fn generate_non_cookiecutter_project(
+    location: &str,
+    output_dir: &Path,
+) -> Result<PathBuf, Failure> {
     let bad = || Failure::new("ArbitraryProjectDownloadFailed", BAD_LOCATION_ERROR_MSG);
     let location = cookiecutter::expand_abbreviations(location);
     let tmp = tempfile::tempdir().map_err(|e| generate_failed("", e))?;
@@ -646,8 +663,18 @@ fn create_default_samconfig(package_type: &str, root: &Path, name: &str) -> sam_
         ("Both", &["deploy"], "resolve_s3", json!(true)),
         ("Image", &["deploy"], "resolve_image_repos", json!(true)),
         ("Both", &["sync"], "watch", json!(true)),
-        ("Both", &["local", "start-api"], "warm_containers", json!("EAGER")),
-        ("Both", &["local", "start-lambda"], "warm_containers", json!("EAGER")),
+        (
+            "Both",
+            &["local", "start-api"],
+            "warm_containers",
+            json!("EAGER"),
+        ),
+        (
+            "Both",
+            &["local", "start-lambda"],
+            "warm_containers",
+            json!("EAGER"),
+        ),
     ];
     for (kind, cmd, key, value) in defaults {
         if *kind == "Both" || *kind == package_type {
