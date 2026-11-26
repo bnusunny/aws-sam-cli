@@ -48,6 +48,9 @@ pub enum LoadMode {
 
 #[derive(Debug, thiserror::Error)]
 pub enum YamlError {
+    /// PyYAML's own error text (`str(exc)`, see [`crate::pyyaml`]).
+    #[error("{0}")]
+    PyYaml(String),
     #[error("YAML syntax error: {0}")]
     Syntax(String),
     #[error("{message} (line {line}, column {column})")]
@@ -812,6 +815,7 @@ pub fn load(text: &str, mode: LoadMode) -> Result<Value, YamlError> {
 
 /// [`load`], also returning which mapping keys were not strings in the YAML.
 pub fn load_keyed(text: &str, mode: LoadMode) -> Result<(Value, NonStringKeys), YamlError> {
+    crate::pyyaml::check(text).map_err(YamlError::PyYaml)?;
     let mut text = std::borrow::Cow::Borrowed(text);
     loop {
         match load_once(&text, mode) {

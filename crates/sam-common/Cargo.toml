@@ -15,6 +15,7 @@ tracing.workspace = true
 # samconfig (src/samconfig*): comment-preserving TOML writes and YAML samconfig files.
 toml_edit.workspace = true
 saphyr-parser.workspace = true
+regex.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

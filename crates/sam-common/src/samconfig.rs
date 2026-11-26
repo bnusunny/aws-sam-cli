@@ -22,6 +22,7 @@
 //! emitter is chosen for the workspace.
 
 mod schema;
+mod tomlkit;
 mod yaml;
 
 use std::path::{Path, PathBuf};
@@ -432,6 +433,7 @@ fn read_toml(path: &Path) -> Result<DocumentMut> {
     let Some(text) = read_text(path)? else {
         return Ok(DocumentMut::new());
     };
+    tomlkit::check(&text).map_err(|e| config_error(path, e))?;
     text.parse::<DocumentMut>()
         .map_err(|e| config_error(path, e.to_string()))
 }

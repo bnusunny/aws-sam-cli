@@ -3143,6 +3143,7 @@ dependencies = [
 name = "sam-common"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "saphyr-parser",
  "serde",
  "serde_json",

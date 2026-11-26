@@ -363,8 +363,11 @@ fn broken_samconfig_is_a_config_error() {
     let Err(ParamsError::Config(e)) = resolve_in(d.path(), &["deploy"]) else {
         panic!("expected a config error")
     };
-    assert!(
-        e.to_string().starts_with("Error reading configuration: "),
+    // As upstream (`SamConfig()` raises outside the "Error reading configuration" try):
+    // tomlkit's own ParseError text.
+    assert_eq!(
+        e.to_string(),
+        "Unexpected character: '\\n' at line 1 col 26",
         "{e}"
     );
 }
