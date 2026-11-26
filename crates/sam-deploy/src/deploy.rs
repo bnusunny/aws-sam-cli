@@ -16,7 +16,7 @@ use crate::console::Console;
 use crate::deployer::{Clock, Deployer, FailureMode, OutputMode, SystemClock};
 use crate::error::{DeployError, Result};
 use crate::package::{self, Clients, PackageOptions};
-use crate::uploaders::{S3Uploader, SigningProfile};
+use crate::uploaders::{S3Uploader, SigningProfiles};
 
 /// `sam deploy` options (upstream flag in parentheses).
 #[derive(Debug, Clone)]
@@ -48,7 +48,7 @@ pub struct DeployOptions {
     pub confirm_changeset: bool,
     /// The region the clients were built for (printed; `--region`).
     pub region: Option<String>,
-    pub signing_profiles: BTreeMap<String, SigningProfile>,
+    pub signing_profiles: SigningProfiles,
     pub resolve_s3: bool,
     pub resolve_image_repos: bool,
     pub disable_rollback: bool,
@@ -87,7 +87,7 @@ impl Default for DeployOptions {
             guided: false,
             confirm_changeset: false,
             region: None,
-            signing_profiles: BTreeMap::new(),
+            signing_profiles: SigningProfiles::new(),
             resolve_s3: false,
             resolve_image_repos: false,
             disable_rollback: false,
@@ -183,7 +183,7 @@ pub fn print_deploy_args(
     capabilities: Option<&[String]>,
     parameter_overrides: &IndexMap<String, String>,
     confirm_changeset: bool,
-    signing_profiles: &BTreeMap<String, SigningProfile>,
+    signing_profiles: &SigningProfiles,
     disable_rollback: bool,
 ) {
     let py_bool = |b: bool| if b { "True" } else { "False" };
@@ -197,7 +197,7 @@ pub fn print_deploy_args(
         .map(|(k, p)| {
             (
                 k.clone(),
-                json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner}),
+                json!({"profile_name": p.profile_name, "profile_owner": p.profile_owner.as_deref().unwrap_or("")}),
             )
         })
         .collect();

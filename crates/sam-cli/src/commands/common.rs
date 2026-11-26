@@ -105,6 +105,7 @@ pub struct Aws {
     pub s3: Arc<sam_deploy::sdk::SdkS3>,
     pub cfn: Arc<sam_deploy::sdk::SdkCloudFormation>,
     pub ecr: Arc<sam_deploy::sdk::SdkEcr>,
+    pub signer: Arc<sam_deploy::sdk::SdkSigner>,
 }
 
 pub async fn aws(inv: &Invocation) -> Aws {
@@ -115,6 +116,7 @@ pub async fn aws(inv: &Invocation) -> Aws {
         s3: Arc::new(sam_deploy::sdk::SdkS3::from_config(&cfg)),
         cfn: Arc::new(sam_deploy::sdk::SdkCloudFormation::from_config(&cfg)),
         ecr: Arc::new(sam_deploy::sdk::SdkEcr::from_config(&cfg)),
+        signer: Arc::new(sam_deploy::sdk::SdkSigner::from_config(&cfg)),
     }
 }
 

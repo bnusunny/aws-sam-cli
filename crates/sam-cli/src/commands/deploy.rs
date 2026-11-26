@@ -6,10 +6,13 @@ use serde_json::Value;
 
 use sam_deploy::deployer::{FailureMode, OutputMode};
 
-use super::{common, types, user, CmdError, CmdResult};
+use super::{common, types, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    // `SigningProfilesOptionType` converts while click parses: before the command body.
+    let signing_profiles = types::signing_profiles(inv.get("signing_profiles"))
+        .map_err(|m| common::bad_parameter(inv, "signing_profiles", &m))?;
     let guided = inv.flag("guided");
     let output = match inv.str("output") {
         Some("json") => OutputMode::Json,
@@ -36,13 +39,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         return Err(CmdError::Sam(sam_common::Error::NotImplemented(
             "sam deploy --guided".into(),
         )));
-    }
-    if !matches!(inv.get("signing_profiles"), Value::Null)
-        && inv.get("signing_profiles") != &Value::Object(Default::default())
-    {
-        return Err(user(
-            "--signing-profiles is not supported by sam-rs yet (no AWS Signer client)",
-        ));
     }
     let template = common::template_file(inv, true);
     let parameter_overrides = common::parameter_overrides(inv)?;
@@ -85,6 +81,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(60),
         express: inv.flag("express"),
+        signing_profiles,
         output,
         ..Default::default()
     };
@@ -93,7 +90,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ecr: Some(aws.ecr.clone()),
         docker: None,
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
-        signer: None,
+        signer: Some(aws.signer.clone() as Arc<_>),
     };
     let clients = sam_deploy::deploy::DeployClients::new(package, aws.cfn.clone());
     let console = sam_deploy::Console::live();
@@ -101,4 +98,98 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .await
         .map_err(common::deploy_error)?;
     Ok(())
+}
+
+/// Functions and layers that need a signing profile in `sam deploy --guided`.
+#[allow(dead_code)] // the guided prompts (r8/modes-a-guided) use it
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CodeSignTargets {
+    /// Logical ids of functions with a `CodeSigningConfigArn` (a set upstream; sorted here).
+    pub functions: std::collections::BTreeSet<String>,
+    /// Layer name (the logical id of a template layer, `<name>-<version>-<sha256[:10]>` of
+    /// an ARN) -> the functions with a code signing config that use it, in first-seen order.
+    pub layers: indexmap::IndexMap<String, std::collections::BTreeSet<String>>,
+}
+
+/// `signer_config_per_function(stacks)` (`samcli/commands/deploy/code_signer_utils.py`):
+/// over `SamFunctionProvider(stacks).get_all()`, every function whose
+/// `CodeSigningConfigArn` is truthy, and the layers those functions reference.
+#[allow(dead_code)] // the guided prompts (r8/modes-a-guided) use it
+pub fn signer_config_per_function(
+    stacks: Vec<sam_local::providers::Stack>,
+) -> Result<CodeSignTargets, sam_local::LocalError> {
+    let provider = sam_local::providers::FunctionProvider::new(stacks)?;
+    let mut out = CodeSignTargets::default();
+    for f in provider.get_all() {
+        let truthy = match &f.codesign_config_arn {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+            Some(Value::String(s)) => !s.is_empty(),
+            Some(Value::Object(m)) => !m.is_empty(),
+            Some(Value::Array(a)) => !a.is_empty(),
+            Some(_) => true,
+        };
+        if !truthy {
+            continue;
+        }
+        out.functions.insert(f.name.clone());
+        for layer in &f.layers {
+            out.layers
+                .entry(layer_name(layer))
+                .or_default()
+                .insert(f.name.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// `LayerVersion.name` (`_compute_layer_name`).
+#[allow(dead_code)]
+fn layer_name(layer: &sam_local::providers::LayerVersion) -> String {
+    use sha2::Digest;
+    if layer.is_defined_within_template() {
+        return layer.arn.clone();
+    }
+    let mut parts = layer.arn.rsplitn(3, ':');
+    let (version, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let digest = hex::encode(sha2::Sha256::digest(layer.arn.as_bytes()));
+    format!("{name}-{version}-{}", &digest[..10])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signer_config_lists_signed_functions_and_their_layers() {
+        let template = serde_json::json!({
+            "Resources": {
+                "Signed": {"Type": "AWS::Serverless::Function", "Properties": {
+                    "CodeUri": "a/", "Handler": "h", "Runtime": "python3.12",
+                    "CodeSigningConfigArn": "arn:csc",
+                    "Layers": [{"Ref": "Shared"}, "arn:aws:lambda:us-east-1:123456789012:layer:ext:3"]}},
+                "Plain": {"Type": "AWS::Serverless::Function", "Properties": {
+                    "CodeUri": "b/", "Handler": "h", "Runtime": "python3.12",
+                    "Layers": [{"Ref": "Shared"}]}},
+                "Shared": {"Type": "AWS::Serverless::LayerVersion", "Properties": {"ContentUri": "l/"}}
+            }
+        });
+        let stack = sam_local::providers::Stack {
+            parent_stack_path: String::new(),
+            name: String::new(),
+            location: "template.yaml".into(),
+            parameters: Default::default(),
+            template,
+            metadata: Default::default(),
+        };
+        let t = signer_config_per_function(vec![stack]).unwrap();
+        assert_eq!(t.functions.iter().collect::<Vec<_>>(), vec!["Signed"]);
+        let layers: Vec<&String> = t.layers.keys().collect();
+        assert_eq!(layers[0], "Shared");
+        assert!(layers[1].starts_with("ext-3-"), "{layers:?}");
+        assert_eq!(layers[1].len(), "ext-3-".len() + 10);
+        assert_eq!(
+            t.layers["Shared"].iter().collect::<Vec<_>>(),
+            vec!["Signed"]
+        );
+    }
 }
