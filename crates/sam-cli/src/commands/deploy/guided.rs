@@ -4,7 +4,9 @@
 //! authorization and code signing, resolve the managed bucket, and save the answers to
 //! samconfig (`[<env>.deploy.parameters]`, plus the region in `[<env>.global.parameters]`).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -35,6 +37,8 @@ pub struct Guided {
     pub signing_profiles: Option<SigningProfiles>,
     /// Code signing was declined at the prompt (upstream's `signing_profiles = None`).
     pub signing_declined: bool,
+    /// `guided_image_repositories`: function full path -> ECR repository URI.
+    pub image_repositories: BTreeMap<String, String>,
     /// The clients for the chosen region.
     pub aws: common::Aws,
 }
@@ -56,10 +60,10 @@ pub async fn run(
     inv: &Invocation,
     template: &Path,
     cli_signing: &SigningProfiles,
+    cli_image_repositories: &BTreeMap<String, String>,
 ) -> CmdResult<Guided> {
     // `get_template_parameters` (a template that does not parse fails the guided deploy).
     let template_dict = load_template(template)?;
-    refuse_unported(inv, &template_dict)?;
     let template_params: Map<String, Value> = template_dict
         .get("Parameters")
         .and_then(Value::as_object)
@@ -195,9 +199,50 @@ pub async fn run(
         .map_err(common::deploy_error)?;
     sam_deploy::bootstrap::print_managed_s3_bucket_info(&managed_s3_bucket, &console);
 
-    // `prompt_image_repository` finds no Image functions (they are refused above), so the
-    // repositories are `{}`.
-    let image_repositories: Vec<String> = Vec::new();
+    let mut resolve_image_repos = inv.flag("resolve_image_repos");
+    let companion = sam_deploy::companion_stack::CompanionClients {
+        cloudformation: aws.cfn.clone(),
+        stacks: aws.cfn.clone(),
+        ecr: aws.ecr.clone(),
+        s3: aws.s3.clone(),
+        account: Arc::new(super::StsAccount {
+            region: region.clone(),
+            profile: profile.clone(),
+        }),
+    };
+    let s3_prefix_opt = inv.str("s3_prefix").map(str::to_owned);
+    let template_str = template.display().to_string();
+    let image_repositories: BTreeMap<String, String> = if resolve_image_repos {
+        sam_deploy::companion_stack::sync_ecr_stack(
+            &template_str,
+            &stack_name,
+            &region,
+            Some(managed_s3_bucket.clone()),
+            s3_prefix_opt,
+            cli_image_repositories,
+            &companion,
+            &console,
+        )
+        .await
+        .map_err(common::deploy_error)?
+    } else {
+        prompt_image_repository(
+            &mut p,
+            ImageRepoContext {
+                template: &template_str,
+                template_dict: &template_dict,
+                stack_name: &stack_name,
+                region: &region,
+                s3_bucket: &managed_s3_bucket,
+                s3_prefix: s3_prefix_opt,
+                clients: companion,
+                console: &console,
+            },
+            cli_image_repositories,
+            &mut resolve_image_repos,
+        )
+        .await?
+    };
     let resolve_s3 = !managed_s3_bucket.is_empty();
     let capabilities = input_capabilities
         .filter(|c| !c.is_empty())
@@ -231,7 +276,7 @@ pub async fn run(
             ("stack_name", Value::String(stack_name.clone())),
             ("resolve_s3", Value::Bool(resolve_s3)),
             ("s3_prefix", Value::String(stack_name.clone())),
-            ("resolve_image_repos", Value::Bool(false)),
+            ("resolve_image_repos", Value::Bool(resolve_image_repos)),
             ("region", Value::String(region.clone())),
         ];
         kwargs.push((
@@ -247,7 +292,7 @@ pub async fn run(
             &config_env,
             &kwargs,
             &parameter_overrides,
-            &image_repositories,
+            (!resolve_image_repos).then_some(&image_repositories),
             signing_profiles.as_ref(),
         )?;
     }
@@ -266,6 +311,7 @@ pub async fn run(
         disable_rollback,
         signing_profiles,
         signing_declined,
+        image_repositories,
         aws,
     })
 }
@@ -277,23 +323,6 @@ fn load_template(template: &Path) -> CmdResult<Map<String, Value>> {
         Ok(_) => Ok(Map::new()),
         Err(e) => Err(failed(e.to_string())),
     }
-}
-
-/// Inputs whose guided prompts are not ported here: they fail loudly instead.
-fn refuse_unported(inv: &Invocation, template: &Map<String, Value>) -> CmdResult {
-    if inv.flag("resolve_image_repos") {
-        return Err(user(
-            "sam deploy --guided --resolve-image-repos (ECR companion stack) is not supported by sam-rs yet",
-        ));
-    }
-    if functions(template).iter().any(|(_, props)| {
-        prop(template, props, "PackageType").and_then(Value::as_str) == Some("Image")
-    }) {
-        return Err(user(
-            "sam deploy --guided with PackageType: Image functions (image repository prompts) is not supported by sam-rs yet",
-        ));
-    }
-    Ok(())
 }
 
 /// `ctx.samconfig_dir`: the directory of the template as given (`--template-file`), else
@@ -329,46 +358,6 @@ fn read_config_showcase(config_dir: &Path, config_file: &str) -> CmdResult {
         return Err(failed(msg));
     }
     Ok(())
-}
-
-/// The template's `AWS::Serverless::Function` / `AWS::Lambda::Function` resources.
-fn functions(template: &Map<String, Value>) -> Vec<(String, Map<String, Value>)> {
-    let Some(resources) = template.get("Resources").and_then(Value::as_object) else {
-        return Vec::new();
-    };
-    resources
-        .iter()
-        .filter(|(_, r)| {
-            matches!(
-                r.get("Type").and_then(Value::as_str),
-                Some("AWS::Serverless::Function" | "AWS::Lambda::Function")
-            )
-        })
-        .map(|(name, r)| {
-            let props = r
-                .get("Properties")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            let mut props = props;
-            if r.get("Type").and_then(Value::as_str) == Some("AWS::Serverless::Function") {
-                props.insert("__serverless".into(), Value::Bool(true));
-            }
-            (name.clone(), props)
-        })
-        .collect()
-}
-
-/// A function property, falling back to `Globals.Function` for serverless functions.
-fn prop<'a>(
-    template: &'a Map<String, Value>,
-    props: &'a Map<String, Value>,
-    key: &str,
-) -> Option<&'a Value> {
-    props.get(key).or_else(|| {
-        props.get("__serverless")?;
-        template.get("Globals")?.get("Function")?.get(key)
-    })
 }
 
 /// `GuidedContext.prompt_authorization`.
@@ -453,6 +442,154 @@ fn prompt_code_signing_settings(
     Ok((existing, false))
 }
 
+/// What `prompt_image_repository` works on.
+struct ImageRepoContext<'a> {
+    template: &'a str,
+    template_dict: &'a Map<String, Value>,
+    stack_name: &'a str,
+    region: &'a str,
+    s3_bucket: &'a str,
+    s3_prefix: Option<String>,
+    clients: sam_deploy::companion_stack::CompanionClients,
+    console: &'a sam_deploy::Console,
+}
+
+/// `GuidedContext.prompt_image_repository`: for the template's Image functions, offer
+/// managed (companion stack) repositories or ask for ECR URIs, confirm deleting
+/// unreferenced managed repositories, and sync the companion stack.
+async fn prompt_image_repository(
+    p: &mut Prompter,
+    ctx: ImageRepoContext<'_>,
+    image_repositories: &BTreeMap<String, String>,
+    resolve_image_repos: &mut bool,
+) -> CmdResult<BTreeMap<String, String>> {
+    let resources = ctx
+        .template_dict
+        .get("Resources")
+        .and_then(Value::as_object);
+    // `get_resource_full_path_by_id` (root stack): keep the keys naming a template resource.
+    let mut updated: BTreeMap<String, String> = image_repositories
+        .iter()
+        .filter(|(k, _)| resources.is_some_and(|r| r.contains_key(k.as_str())))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut manager = sam_deploy::companion_stack::CompanionStackManager::new(
+        ctx.stack_name,
+        ctx.region,
+        Some(ctx.s3_bucket.to_owned()),
+        ctx.s3_prefix,
+        ctx.clients,
+        ctx.console.clone(),
+    )
+    .await
+    .map_err(common::deploy_error)?;
+    let functions = sam_deploy::companion_stack::image_function_full_paths(ctx.template)
+        .map_err(common::deploy_error)?;
+    let without_repo: Vec<String> = functions
+        .iter()
+        .filter(|f| !updated.contains_key(f.as_str()))
+        .cloned()
+        .collect();
+    manager.set_functions(&functions, &updated);
+    if prompt_create_all_repos(p, &functions, &without_repo, &updated)? {
+        updated.extend(manager.get_repository_mapping());
+    } else {
+        for f in &without_repo {
+            let uri = p.prompt(&format!("\t ECR repository for {f}"), None, true)?;
+            if !sam_deploy::paths::is_ecr_url(&uri) {
+                return Err(failed(format!("Invalid Image Repository ECR URI: {uri}")));
+            }
+            *resolve_image_repos = false;
+            updated.insert(f.clone(), uri);
+        }
+        manager.set_functions(&functions, &updated);
+    }
+    let unreferenced: Vec<String> = manager
+        .get_unreferenced_repos()
+        .await
+        .map_err(common::deploy_error)?
+        .iter()
+        .map(|r| manager.deployed_repo_uri(r))
+        .collect();
+    if !unreferenced.is_empty() {
+        println!(
+            "\t Checking for unreferenced ECR repositories to clean-up: {} found",
+            unreferenced.len()
+        );
+        for uri in &unreferenced {
+            println!("\t  {uri}");
+        }
+        if !p.confirm(
+            "\t Delete the unreferenced repositories listed above when deploying?",
+            Some(false),
+        )? {
+            println!("\t Deployment aborted!");
+            println!(
+                "\t #The deployment was aborted to prevent unreferenced managed ECR repositories from being deleted.\n\t #You may remove repositories from the AWS SAM CLI managed stack to retain them and resolve this unreferenced check."
+            );
+            return Err(failed(
+                "Unreferenced Auto Created ECR Repos Must Be Deleted.",
+            ));
+        }
+        // upstream drops the first function mapped to an unreferenced repository.
+        if let Some(k) = updated
+            .iter()
+            .find(|(_, v)| unreferenced.contains(v))
+            .map(|(k, _)| k.clone())
+        {
+            updated.remove(&k);
+        }
+    }
+    // `verify_images_exist_locally`: ECR images are not local (`NonLocalImageException`).
+    // shortcut: a local image tag is not checked against the Docker daemon here; the push
+    // in the package step reports a missing image.
+    manager.sync_repos().await.map_err(common::deploy_error)?;
+    Ok(updated)
+}
+
+/// `GuidedContext.prompt_create_all_repos`.
+fn prompt_create_all_repos(
+    p: &mut Prompter,
+    functions: &[String],
+    without_repo: &[String],
+    existing: &BTreeMap<String, String>,
+) -> CmdResult<bool> {
+    if functions.is_empty() {
+        return Ok(false);
+    }
+    if functions == without_repo {
+        println!("\t Image repositories: Not found.");
+        println!(
+            "\t #Managed repositories will be deleted when their functions are removed from the template and deployed"
+        );
+        return p.confirm(
+            "\t Create managed ECR repositories for all functions?",
+            Some(true),
+        );
+    }
+    println!(
+        "\t Image repositories: Found ({} of {}) #Different image repositories can be set in samconfig.toml",
+        functions.len() - without_repo.len(),
+        functions.len()
+    );
+    for (f, uri) in existing {
+        println!("\t {f}: {uri}");
+    }
+    if without_repo.is_empty() {
+        return Ok(false);
+    }
+    println!(
+        "\t #Managed repositories will be deleted when their functions are removed from the template and deployed"
+    );
+    p.confirm(
+        &format!(
+            "\t Create managed ECR repositories for the {} functions without?",
+            without_repo.len()
+        ),
+        Some(true),
+    )
+}
+
 /// `GuidedConfig.save_config`.
 fn save_config(
     config_dir: &Path,
@@ -460,7 +597,7 @@ fn save_config(
     config_env: &str,
     kwargs: &[(&str, Value)],
     parameter_overrides: &IndexMap<String, PromptedParam>,
-    image_repositories: &[String],
+    image_repositories: Option<&BTreeMap<String, String>>,
     signing_profiles: Option<&SigningProfiles>,
 ) -> CmdResult {
     let mut samconfig = SamConfig::new(config_dir, Some(config_file))?;
@@ -495,19 +632,21 @@ fn save_config(
             config_env,
         );
     }
-    samconfig.put(
-        cmd,
-        CONFIG_SECTION,
-        "image_repositories",
-        Value::Array(
-            image_repositories
-                .iter()
-                .cloned()
-                .map(Value::String)
-                .collect(),
-        ),
-        config_env,
-    );
+    // `None` only: an empty mapping is saved (`[]`).
+    if let Some(repos) = image_repositories {
+        samconfig.put(
+            cmd,
+            CONFIG_SECTION,
+            "image_repositories",
+            Value::Array(
+                repos
+                    .iter()
+                    .map(|(k, v)| Value::String(format!("{k}={v}")))
+                    .collect(),
+            ),
+            config_env,
+        );
+    }
     if let Some(profiles) = signing_profiles {
         let params: Vec<String> = profiles
             .iter()

@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 guided deploy, image function (pre-built ECR image, Docker metadata)
+Resources:
+  ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/m2repo:v1
+      Architectures: [x86_64]
+    Metadata:
+      DockerContext: ./image
+      Dockerfile: Dockerfile
+      DockerTag: v1

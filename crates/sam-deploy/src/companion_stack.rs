@@ -303,6 +303,16 @@ impl CompanionStackManager {
             .collect()
     }
 
+    /// `get_repo_uri(ECRRepo(physical_id=...))` of a deployed repository.
+    pub fn deployed_repo_uri(&self, repo: &StackResourceSummary) -> String {
+        EcrRepo {
+            logical_id: repo.logical_resource_id.clone(),
+            physical_id: repo.physical_resource_id.clone(),
+            output_logical_id: String::new(),
+        }
+        .repo_uri(&self.account_id, &self.region)
+    }
+
     /// `is_repo_uri`.
     pub fn is_repo_uri(&self, repo_uri: &str, function_full_path: &str) -> bool {
         repo_uri

@@ -94,10 +94,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (
-        &["deploy"],
-        "--guided with PackageType: Image functions (image repository prompts)",
-    ),
 ];
 
 /// The refused modes of one command.

@@ -38,11 +38,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ));
     }
     let template = common::template_file(inv, true);
-    let guided_ctx = if guided {
-        Some(guided::run(inv, &template, &signing_profiles).await?)
-    } else {
-        None
-    };
     let parameter_overrides = common::parameter_overrides(inv)?;
     // `image_repository_validation` (shared with package, see image_repos.rs).
     let image_repository = image_repos::image_repository(inv)?;
@@ -55,6 +50,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         inv.flag("resolve_image_repos"),
         &common::overrides_map(&parameter_overrides),
     )?;
+    let guided_ctx = if guided {
+        Some(guided::run(inv, &template, &signing_profiles, &image_repositories).await?)
+    } else {
+        None
+    };
     let tags = types::tags(inv.get("tags")).map_err(|m| common::bad_parameter(inv, "tags", &m))?;
     let aws = match &guided_ctx {
         Some(_) => None,
@@ -119,6 +119,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         opts.resolve_s3 = false;
         opts.signing_profiles = g.signing_profiles.clone().unwrap_or_default();
         opts.signing_profiles_none = g.signing_declined;
+        opts.image_repositories = g.image_repositories.clone();
+        opts.resolve_image_repos = false;
+        opts.image_repository = None;
     }
     let package = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
@@ -203,9 +206,9 @@ fn layer_name(layer: &sam_local::providers::LayerVersion) -> String {
 
 /// The companion stack's account ID: STS `GetCallerIdentity` through the session (upstream
 /// `boto3.client("sts").get_caller_identity()` in `CompanionStackManager.__init__`).
-struct StsAccount {
-    region: String,
-    profile: Option<String>,
+pub(super) struct StsAccount {
+    pub(super) region: String,
+    pub(super) profile: Option<String>,
 }
 
 impl sam_deploy::companion_stack::AccountIdSource for StsAccount {
