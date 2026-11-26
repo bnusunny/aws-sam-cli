@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--config-env",
+    "ci"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": []
+}

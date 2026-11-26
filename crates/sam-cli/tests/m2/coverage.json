@@ -46,5 +46,22 @@
     "mode:no-browser", "mode:browser-%s", "mode:browser-exit-nonzero",
     "mode:browser-missing", "mode:browser-list",
     "error:unknown-command", "error:unknown-option"
+  ],
+  "pipeline bootstrap": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:non-interactive", "mode:interactive", "mode:iam-create-user", "mode:user-provided",
+    "mode:all-provided", "mode:image-repository", "mode:confirm-changeset", "mode:update-stack",
+    "mode:pipelineconfig-reuse", "mode:cicd-provider", "mode:oidc-github", "mode:oidc-gitlab",
+    "mode:oidc-bitbucket", "mode:oidc-new-provider",
+    "error:missing-stage", "error:bad-choice", "error:profile-missing", "error:prompt-eof",
+    "error:confirm-declined", "error:no-updates", "error:unmanaged-stack",
+    "error:oidc-missing-parameter", "error:oidc-missing-provider", "error:mutex", "error:sts-failed"
+  ],
+  "pipeline init": [
+    "success", "error", "samconfig",
+    "mode:quick-start", "mode:jenkins", "mode:gitlab", "mode:github-actions", "mode:bitbucket",
+    "mode:codepipeline", "mode:custom-location", "mode:custom-local", "mode:custom-git",
+    "mode:clone-fallback", "mode:existing-files", "mode:no-stages", "mode:bootstrap",
+    "error:clone-failed", "error:prompt-eof"
   ]
 }

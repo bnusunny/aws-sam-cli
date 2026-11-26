@@ -1,0 +1,18 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:non-interactive",
+    "mode:iam-create-user"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--permissions-provider",
+    "oidc",
+    "--oidc-provider",
+    "github-actions",
+    "--oidc-provider-url",
+    "https://token.actions.githubusercontent.com",
+    "--oidc-client-id",
+    "sts.amazonaws.com",
+    "--github-org",
+    "o",
+    "--github-repo",
+    "r",
+    "--deployment-branch",
+    "main"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "error:oidc-missing-provider"
+  ]
+}

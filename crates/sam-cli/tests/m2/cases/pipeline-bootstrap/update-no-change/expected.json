@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "This will create the following required resources for the 'dev' configuration: \n\t- Pipeline IAM user\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\tUpdating the required resources...\n\tCreating the required resources...\n",
+  "stderr": "Error: Failed to create managed resources: An error occurred (AlreadyExistsException) when calling the CreateChangeSet operation: Stack [aws-sam-cli-managed-dev-pipeline-resources] already exists and cannot be created again with the changeSet [InitialCreation].\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-dev-pipeline-resources CREATE_COMPLETE"
+    ]
+  }
+}

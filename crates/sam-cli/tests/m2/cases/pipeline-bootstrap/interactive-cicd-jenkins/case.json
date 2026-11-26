@@ -1,0 +1,17 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--cicd-provider",
+    "jenkins"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive",
+    "mode:cicd-provider"
+  ],
+  "stdin": "dev\n1\n\n\n\n\n\nn\n\nn\n"
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\nhttps://github.com/aws/aws-sam-cli-pipeline-init-templates.git\n1\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:custom-location",
+    "mode:custom-git"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--stage",
+    "qa"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive",
+    "mode:user-provided"
+  ],
+  "stdin": "1\n\n1\narn:aws:iam::123456789012:user/my-user\narn:aws:iam::123456789012:role/my-pipeline-exec\n\narn:aws:s3:::my-artifacts\ny\narn:aws:ecr:us-east-1:123456789012:repository/my-repo\n\ny\n"
+}

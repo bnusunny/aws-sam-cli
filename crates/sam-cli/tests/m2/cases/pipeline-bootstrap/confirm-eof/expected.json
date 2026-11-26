@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "This will create the following required resources for the 'dev' configuration: \n\t- Pipeline IAM user\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\nShould we proceed with the creation? [y/N]: ",
+  "stderr": "Aborted!\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

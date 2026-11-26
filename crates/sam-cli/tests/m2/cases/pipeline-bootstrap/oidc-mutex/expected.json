@@ -1,0 +1,12 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: You must not provide both the --github-org and --gitlab-group parameters.\n\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

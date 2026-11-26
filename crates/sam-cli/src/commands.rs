@@ -11,6 +11,7 @@ mod local_invoke;
 mod package;
 mod pipeline_bootstrap;
 mod pipeline_init;
+mod prompt;
 mod validate;
 
 pub mod types;
@@ -28,6 +29,8 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["deploy"],
     &["delete"],
     &["docs"],
+    &["pipeline", "bootstrap"],
+    &["pipeline", "init"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -102,6 +105,10 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
+    (
+        &["pipeline", "bootstrap"],
+        "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
+    ),
 ];
 
 /// The refused modes of one command.

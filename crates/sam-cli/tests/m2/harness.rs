@@ -18,6 +18,9 @@
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
+//!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
+//! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
 //! - `app_templates_cache`: pre-seed `~/.aws-sam/aws-sam-cli-app-templates` (the shared dir
 //!   `sam init` reuses when its `git rev-parse HEAD` is the pinned commit) as a symlink to
 //!   the local snapshot `<upstream>/aws-sam-cli-app-templates`. Without it, `sam init`
@@ -350,6 +353,24 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if case.flag("sts_fails") {
             f.fail_sts();
+        }
+        for (name, m) in case.spec["managed_stacks"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            let t = std::fs::read_to_string(cwd.join(m["template"].as_str().unwrap_or("")))
+                .map_err(|e| format!("managed stack template: {e}"))?;
+            let params: Vec<(String, String)> = m["parameters"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned()))
+                .collect();
+            f.put_managed_stack(name, &t, &params);
+        }
+        for a in case.spec["oidc_providers"].as_array().into_iter().flatten() {
+            f.put_oidc_provider(a.as_str().unwrap_or(""));
         }
         Some(f)
     } else {

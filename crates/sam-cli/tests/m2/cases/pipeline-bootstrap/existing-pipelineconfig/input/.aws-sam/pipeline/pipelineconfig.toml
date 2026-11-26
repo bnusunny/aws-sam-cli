@@ -1,0 +1,8 @@
+version = 0.1
+[default.pipeline_bootstrap.parameters]
+pipeline_user = "arn:aws:iam::123456789012:user/my-user"
+permissions_provider = "AWS IAM"
+
+[dev.pipeline_bootstrap.parameters]
+pipeline_execution_role = "arn:aws:iam::123456789012:role/my-pipeline-exec"
+region = "us-east-1"

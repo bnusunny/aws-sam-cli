@@ -1,0 +1,3 @@
+version = 0.1
+[default.pipeline_init.parameters]
+bootstrap = true

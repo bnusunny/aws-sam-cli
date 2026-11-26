@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "error:prompt-eof"
+  ]
+}

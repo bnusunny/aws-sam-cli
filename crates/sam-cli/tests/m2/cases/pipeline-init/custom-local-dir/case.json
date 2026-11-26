@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\nmy-template\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:custom-location",
+    "mode:custom-local"
+  ]
+}
