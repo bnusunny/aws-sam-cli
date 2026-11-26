@@ -1916,67 +1916,62 @@ fn compose(p: &mut Parser) -> R<()> {
     Ok(())
 }
 
-/// The document's root node start mark.
+/// The document's root node start mark. Iterative (upstream's composer recurses; a deep
+/// document must not overflow the stack here).
 fn compose_document(p: &mut Parser) -> R<Mark> {
     p.get_event()?; // DocumentStart
     let mut anchors: BTreeMap<String, Mark> = BTreeMap::new();
-    let root = compose_node(p, &mut anchors)?;
+    let mut root = None;
+    let mut depth = 0usize;
+    loop {
+        let e = p.peek_event()?;
+        match &e.ev {
+            Ev::SequenceEnd | Ev::MappingEnd => {
+                p.get_event()?;
+                depth -= 1;
+            }
+            Ev::Alias(a) => {
+                if !anchors.contains_key(a) {
+                    return Err(err(
+                        None,
+                        None,
+                        format!("found undefined alias {}", py_str_repr(a)),
+                        e.start,
+                    ));
+                }
+                p.get_event()?;
+            }
+            Ev::Scalar(anchor) | Ev::SequenceStart(anchor) | Ev::MappingStart(anchor) => {
+                if let Some(a) = anchor {
+                    if let Some(first) = anchors.get(a) {
+                        return Err(err(
+                            Some(&format!(
+                                "found duplicate anchor {}; first occurrence",
+                                py_str_repr(a)
+                            )),
+                            Some(*first),
+                            "second occurrence".into(),
+                            e.start,
+                        ));
+                    }
+                }
+                p.get_event()?;
+                if let Some(a) = anchor {
+                    anchors.insert(a.clone(), e.start);
+                }
+                if !matches!(e.ev, Ev::Scalar(_)) {
+                    depth += 1;
+                }
+            }
+            _ => unreachable!("only node events inside a document"),
+        }
+        root.get_or_insert(e.start);
+        if depth == 0 {
+            break;
+        }
+    }
     p.get_event()?; // DocumentEnd
-    Ok(root)
-}
-
-fn compose_node(p: &mut Parser, anchors: &mut BTreeMap<String, Mark>) -> R<Mark> {
-    let e = p.peek_event()?;
-    if let Ev::Alias(a) = &e.ev {
-        p.get_event()?;
-        return match anchors.get(a) {
-            Some(m) => Ok(*m),
-            None => Err(err(
-                None,
-                None,
-                format!("found undefined alias {}", py_str_repr(a)),
-                e.start,
-            )),
-        };
-    }
-    let anchor = match &e.ev {
-        Ev::Scalar(a) | Ev::SequenceStart(a) | Ev::MappingStart(a) => a.clone(),
-        _ => None,
-    };
-    if let Some(a) = &anchor {
-        if let Some(first) = anchors.get(a) {
-            return Err(err(
-                Some(&format!(
-                    "found duplicate anchor {}; first occurrence",
-                    py_str_repr(a)
-                )),
-                Some(*first),
-                "second occurrence".into(),
-                e.start,
-            ));
-        }
-    }
-    p.get_event()?;
-    if let Some(a) = anchor {
-        anchors.insert(a, e.start);
-    }
-    match e.ev {
-        Ev::SequenceStart(_) => {
-            while p.peek_event()?.ev != Ev::SequenceEnd {
-                compose_node(p, anchors)?;
-            }
-            p.get_event()?;
-        }
-        Ev::MappingStart(_) => {
-            while p.peek_event()?.ev != Ev::MappingEnd {
-                compose_node(p, anchors)?;
-                compose_node(p, anchors)?;
-            }
-            p.get_event()?;
-        }
-        _ => {}
-    }
-    Ok(e.start)
+    Ok(root.expect("a root node"))
 }
 
 #[cfg(test)]
