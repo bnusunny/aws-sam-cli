@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "Runtime=python3.12"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/AlphaFunction/main.py"
+  ],
+  "covers": [],
+  "upstream": "tests/integration/buildcmd/test_build_cmd_language_extensions.py::test_build_without_flag_does_not_expand_foreach",
+  "note": "Python/requirements.txt is emptied: upstream pins numpy and cryptography, which need network (the oracle runs under unshare -rn); the template write-back is unchanged.",
+  "divergence": "upstream crashes with a traceback (AttributeError: ServerlessAppPlugin iterates the unexpanded Fn::ForEach list as a resource); sam-rs builds the regular functions and keeps Fn::ForEach. Upstream's test accepts either outcome."
+}

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "upstream": "tests/integration/buildcmd/test_build_cmd_language_extensions.py::test_build_zipfile_fnsub_preserves_intrinsic (with the flag)"
+}
