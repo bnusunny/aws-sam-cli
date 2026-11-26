@@ -187,33 +187,11 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["pipeline", "init"],
         "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
     ),
-    // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
-    (
-        &["sync"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (&["sync"], "--watch"),
-    (&["sync"], "--code (code sync flows on an existing stack)"),
-    (
-        &["sync"],
-        "code changed, template unchanged (queued code syncs)",
-    ),
-    (
-        &["sync"],
-        "auto dependency layer (--dependency-layer, the default)",
-    ),
-    (&["sync"], "--use-container"),
-    (
-        &["sync"],
-        "PackageType: Image functions (with or without --image-repository)",
-    ),
+    // r10/W6: sync builds nested stacks through `sam build`, which refuses them until
+    // r10/W4's nested-stack build lands.
     (
         &["sync"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-    ),
-    (
-        &["sync"],
-        "AWS::Serverless::WebFunction local code without --s3-bucket (per-stack code bucket)",
     ),
 ];
 

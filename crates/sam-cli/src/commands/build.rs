@@ -733,6 +733,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                         "sam build --use-buildkit for PackageType: Image functions".into(),
                     )));
                 }
+                // `get_validated_container_client`: an unreachable runtime is raised as is
+                // (no "Build Failed").
+                if !docker_reachable().await {
+                    break 'build Err(CONTAINER_UNREACHABLE.into());
+                }
                 build_image_definition(d, &base_dir, &mut images).await
             } else {
                 build_definition_with(
@@ -763,6 +768,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
     }
     if let Err(msg) = built {
+        if msg == CONTAINER_UNREACHABLE {
+            return Err(user(msg));
+        }
         return fail(json_output, msg);
     }
 
@@ -772,8 +780,35 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .iter()
         .find(|s| s.is_root())
         .expect("get_stacks returns the root stack");
+    // `sam sync --dependency-layer`: the dependency layers' nested stack (sync sets
+    // SAM_RS_SYNC_ADL_STACK on its build child; `create_auto_dependency_layer`).
+    let adl_stack = std::env::var("SAM_RS_SYNC_ADL_STACK").ok();
+    let adl_functions: Vec<sam_deploy::sync_flows::adl::AdlFunction> = match &adl_stack {
+        Some(_) => provider
+            .get_all()
+            .iter()
+            .filter(|f| f.packagetype == "Zip" && f.stack_path.is_empty())
+            .filter(|f| artifacts.contains_key(&f.name))
+            .filter_map(|f| {
+                let entry = bg
+                    .functions
+                    .iter()
+                    .find(|e| e.functions.contains(&f.full_path()))?;
+                Some(sam_deploy::sync_flows::adl::AdlFunction {
+                    full_path: f.full_path(),
+                    name: f.name.clone(),
+                    runtime: f.runtime.clone(),
+                    dependencies_dir: entry.dependencies_dir().display().to_string(),
+                })
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    let adl = adl_stack
+        .as_deref()
+        .map(|s| (s, adl_functions.as_slice(), build_dir.as_path()));
     // build.toml is the build graph, written above (`bg.write`).
-    write_template(root, &out_template, &artifacts, &images)?;
+    write_template(root, &out_template, &artifacts, &images, adl)?;
 
     if json_output {
         let resources: Vec<Value> = selected
@@ -810,6 +845,17 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         success_message(&shown_dir, &shown_template, is_default)
     );
     Ok(())
+}
+
+/// `ContainerNotReachableException`'s message.
+const CONTAINER_UNREACHABLE: &str = "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?";
+
+/// `ContainerManager.is_docker_reachable` (a ping).
+async fn docker_reachable() -> bool {
+    match bollard::Docker::connect_with_local_defaults() {
+        Ok(d) => d.ping().await.is_ok(),
+        Err(_) => false,
+    }
 }
 
 /// `_print_build_failure` then the `UserException`.
@@ -1361,6 +1407,11 @@ fn run_builder(
         params.dependencies_dir = Some(d.dependencies_dir);
         params.download_dependencies = d.download_dependencies;
     }
+    // `combine_dependencies=not create_auto_dependency_layer` (sync's dependency layer
+    // build). shortcut: Web Functions are not exempted as upstream does.
+    if !is_building_layer && std::env::var_os("SAM_RS_SYNC_ADL_STACK").is_some() {
+        params.combine_dependencies = false;
+    }
     params.runtime = runtime;
     params.architecture = architecture.to_owned();
     params.options = options;
@@ -1476,6 +1527,7 @@ fn write_template(
     out: &Path,
     artifacts: &BTreeMap<String, PathBuf>,
     images: &BTreeMap<String, String>,
+    adl: Option<(&str, &[sam_deploy::sync_flows::adl::AdlFunction], &Path)>,
 ) -> CmdResult {
     let template = Path::new(&stack.location);
     let mut doc = stack.template.clone();
@@ -1574,6 +1626,13 @@ fn write_template(
             };
             p.insert(key.into(), store);
         }
+    }
+    if let Some((stack_name, functions, build_dir)) = adl {
+        let build_dir = common::abspath(build_dir);
+        sam_deploy::sync_flows::adl::generate_auto_dependency_layer_stack(
+            &mut doc, stack_name, &build_dir, functions,
+        )
+        .map_err(|e| user(format!("{e:?}")))?;
     }
     if let (Some(Value::Object(original)), Some(modified)) =
         (&stack.original_template, doc.as_object())

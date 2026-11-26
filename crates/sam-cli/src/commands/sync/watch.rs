@@ -437,9 +437,10 @@ impl Manager<'_> {
                     super::CmdError::Exit(_) => {}
                 }
                 self.watches.clear();
-                match sam_local::providers::get_stacks(
+                match sam_local::providers::get_stacks_with_language_extensions(
                     self.template,
                     &sam_local::providers::StackOptions::default(),
+                    super::super::language_extensions_enabled(self.inv),
                 ) {
                     Ok((stacks, _)) => self.add_template_triggers_for(&stacks),
                     Err(err) => eprintln!(

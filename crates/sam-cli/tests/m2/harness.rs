@@ -902,7 +902,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // Only cases that asked for the fake record its state (Docker cases start it on the
     // Python side for safety alone).
     if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
-        result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        // `normalize` applies to object keys too (a template whose md5 key covers the
+        // fake's endpoint URL, e.g. a nested stack's TemplateURL).
+        let mut objects: Vec<String> = f.object_keys().iter().map(|k| norm(k)).collect();
+        objects.sort();
+        result["aws_state"] = json!({"objects": objects, "stacks": f.stacks()});
         if case.flag("requests") {
             result["requests"] = json!(f
                 .service_requests()

@@ -18,9 +18,8 @@
     "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
   },
   "interrupt_after_ms": 180000,
-  "gap": "sam sync for PackageType: Image functions",
   "covers": [
     "mode:image"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. DOCKER_HOST points at a socket that does not exist: no image is built or pushed."
+  "note": "sam sync with a PackageType: Image function: the build needs the container runtime; DOCKER_HOST points at a socket that does not exist, so both sides fail with 'Running AWS SAM projects locally requires a container runtime...' (no 'Build Failed') before anything is uploaded. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir)."
 }

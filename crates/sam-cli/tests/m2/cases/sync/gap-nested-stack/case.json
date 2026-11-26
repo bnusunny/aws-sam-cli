@@ -23,5 +23,11 @@
   "covers": [
     "mode:nested-stack"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever."
+  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. Packaged template keys are normalized: the root template embeds the nested template's TemplateURL, whose fake endpoint port differs per run.",
+  "normalize": [
+    [
+      "[0-9a-f]{32}\\.template",
+      "<MD5>.template"
+    ]
+  ]
 }

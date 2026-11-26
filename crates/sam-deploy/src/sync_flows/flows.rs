@@ -1054,7 +1054,7 @@ pub fn layer_subfolder(runtime: &str) -> &'static str {
     } else if runtime.starts_with("nodejs") {
         "nodejs"
     } else if runtime.starts_with("java") {
-        "java/lib"
+        "java"
     } else if runtime.starts_with("ruby") {
         "ruby/lib"
     } else {

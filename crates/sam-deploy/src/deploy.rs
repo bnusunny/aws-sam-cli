@@ -379,6 +379,9 @@ pub async fn deploy(
             .iter()
             .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
             .collect(),
+        // shortcut: sam deploy's Web Function code bucket (`--resolve-s3`) is not ported;
+        // the code goes to the regular bucket.
+        web_function_stack_name: None,
     };
     package::package(&popts, &clients.package, console).await?;
 

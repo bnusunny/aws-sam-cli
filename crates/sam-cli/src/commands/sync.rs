@@ -32,14 +32,26 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use sam_deploy::sync::{self as dsync, SYNC_CONFIRMATION_TEXT, SYNC_INFO_TEXT};
-use sam_local::providers::{self, FunctionProvider, StackOptions};
+use sam_local::providers::{self, StackOptions};
 
 use super::{common, types, user, CmdError, CmdResult};
 
 mod watch;
 use crate::params::Invocation;
 
-const BUILD_DIR: &str = ".aws-sam/build";
+/// `DEFAULT_BUILD_DIR` / `DEFAULT_BUILD_DIR_WITH_AUTO_DEPENDENCY_LAYER`.
+const DEFAULT_BUILD_DIR: &str = ".aws-sam/build";
+const ADL_BUILD_DIR: &str = ".aws-sam/auto-dependency-layer";
+
+/// This run's build dir (the dependency layer one once `sync` has chosen it).
+static BUILD_DIR: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// The stack the dependency layers are named after (set with the dependency layer build).
+static ADL_STACK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn build_dir() -> &'static str {
+    BUILD_DIR.get().copied().unwrap_or(DEFAULT_BUILD_DIR)
+}
 const STATE_PATH: &str = ".aws-sam/sync.toml";
 /// `SYNC_FLOW_THRESHOLD`.
 const SYNC_FLOW_THRESHOLD: usize = 50;
@@ -195,14 +207,26 @@ async fn sync(
         console.echo("esbuild is configured, disabling auto dependency layer.");
         dependency_layer = false;
     }
-    if inv.flag("use_container") {
-        return Err(not_implemented("sam sync --use-container"));
+    // Note: ADL with use-container is not supported yet (upstream's note).
+    if inv.flag("use_container") && dependency_layer {
+        eprintln!("Note: Automatic Dependency Layer is not yet supported with use-container.             sam sync will be run without Automatic Dependency Layer.");
+        dependency_layer = false;
     }
-    if dependency_layer {
-        return Err(not_implemented(
-            "sam sync with the auto dependency layer (pass --no-dependency-layer)",
+    // `BuildContext.__enter__` (`set_up`): with --use-container the container runtime must
+    // answer before anything is built.
+    if inv.flag("use_container") && !docker_reachable().await {
+        return Err(user(
+            "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?",
         ));
     }
+    if dependency_layer {
+        let _ = ADL_STACK.set(stack_name.to_owned());
+    }
+    let _ = BUILD_DIR.set(if dependency_layer {
+        ADL_BUILD_DIR
+    } else {
+        DEFAULT_BUILD_DIR
+    });
     if !inv.flag("code") {
         refuse_template_modes(inv, template)?;
     }
@@ -213,7 +237,7 @@ async fn sync(
     let state = match dsync::SyncState::read(state_path) {
         Some(prev) => {
             if prev.dependency_layer != dependency_layer {
-                for d in [BUILD_DIR, ".aws-sam/cache", ".aws-sam/deps"] {
+                for d in [build_dir(), ".aws-sam/cache", ".aws-sam/deps"] {
                     let _ = std::fs::remove_dir_all(d);
                 }
             }
@@ -295,7 +319,7 @@ pub(crate) struct InfraOutcome {
 pub(crate) fn prebuilt_artifacts(ids: &[String]) -> std::collections::HashMap<String, String> {
     ids.iter()
         .map(|id| {
-            let dir = common::abspath(&Path::new(BUILD_DIR).join(id));
+            let dir = common::abspath(&Path::new(build_dir()).join(id));
             (id.clone(), dir.display().to_string())
         })
         .collect()
@@ -354,12 +378,13 @@ pub(crate) async fn infra_round(
 /// is built or uploaded. A template that does not load is left to the build's error.
 fn refuse_template_modes(inv: &Invocation, template: &Path) -> CmdResult {
     let overrides = common::parameter_overrides(inv)?;
-    let Ok((stacks, _remote)) = providers::get_stacks(
+    let Ok((stacks, _remote)) = providers::get_stacks_with_language_extensions(
         template,
         &StackOptions {
             parameter_overrides: common::overrides_map(&overrides),
             ..Default::default()
         },
+        super::language_extensions_enabled(inv),
     ) else {
         return Ok(());
     };
@@ -367,28 +392,6 @@ fn refuse_template_modes(inv: &Invocation, template: &Path) -> CmdResult {
         return Err(not_implemented(
             "sam sync for nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
         ));
-    }
-    let web_function_code = stacks.iter().any(|s| {
-        s.resources().values().any(|r| {
-            r.get("Type").and_then(Value::as_str) == Some("AWS::Serverless::WebFunction")
-                && match r.get("Properties").and_then(|p| p.get("CodeUri")) {
-                    Some(Value::String(u)) => !u.starts_with("s3://"),
-                    Some(_) => false,
-                    None => true,
-                }
-        })
-    });
-    if web_function_code && inv.str("s3_bucket").filter(|s| !s.is_empty()).is_none() {
-        return Err(not_implemented(
-            "sam sync of AWS::Serverless::WebFunction code without --s3-bucket (the per-stack Web Function code bucket)",
-        ));
-    }
-    if let Ok(provider) = FunctionProvider::new(stacks) {
-        if provider.get_all().iter().any(|f| f.packagetype == "Image") {
-            return Err(not_implemented(
-                "sam sync for PackageType: Image functions (--image-repository / --image-repositories)",
-            ));
-        }
     }
     Ok(())
 }
@@ -409,7 +412,7 @@ async fn infra_sync(
     let image_repositories = types::image_repositories(inv.get("image_repositories"))
         .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?;
     let popts = sam_deploy::PackageOptions {
-        template_file: Path::new(BUILD_DIR)
+        template_file: Path::new(build_dir())
             .join("template.yaml")
             .display()
             .to_string(),
@@ -426,6 +429,14 @@ async fn infra_sync(
             .map_err(|m| common::bad_parameter(inv, "metadata", &m))?,
         region: region.clone(),
         on_deploy: false,
+        language_extensions: super::language_extensions_enabled(inv),
+        parameter_overrides: common::overrides_map(&common::parameter_overrides(inv)?),
+        // Web Function code goes to this stack's code bucket.
+        web_function_stack_name: inv
+            .str("s3_bucket")
+            .filter(|b| !b.is_empty())
+            .is_none()
+            .then(|| stack_name.to_owned()),
         ..Default::default()
     };
     let package_clients = || sam_deploy::package::Clients {
@@ -467,7 +478,7 @@ async fn infra_sync(
     };
     let days = state.days_since_last_infra_sync();
     if inv.flag("skip_deploy_sync") && first_sync && days <= dsync::AUTO_INFRA_SYNC_DAYS {
-        let built = Path::new(BUILD_DIR).join("template.yaml");
+        let built = Path::new(build_dir()).join("template.yaml");
         match dsync::auto_skip_infra_sync(
             &clients,
             packaged,
@@ -506,6 +517,14 @@ async fn infra_sync(
         executed: true,
         code_sync: Vec::new(),
     })
+}
+
+/// `ContainerManager.is_docker_reachable`.
+async fn docker_reachable() -> bool {
+    match bollard::Docker::connect_with_local_defaults() {
+        Ok(d) => d.ping().await.is_ok(),
+        Err(_) => false,
+    }
 }
 
 /// A multiple option's values (`--resource-id`, `--resource`).
@@ -549,7 +568,7 @@ async fn code_sync_run(
         Some((ids, types)) => flows::unique_resource_ids(&ctx.stacks, ids, types),
         None => flows::all_resource_ids(&ctx.stacks),
     };
-    let result = flows::execute_code_sync(&mut ctx, &resource_ids, false).await;
+    let result = flows::execute_code_sync(&mut ctx, &resource_ids, ADL_STACK.get().is_some()).await;
     *state = std::mem::take(&mut ctx.state);
     flow_result(result)
 }
@@ -578,12 +597,13 @@ pub(crate) async fn flow_context(
 ) -> CmdResult<sam_deploy::sync_flows::Context> {
     use sam_deploy::sync_flows as flows;
     let overrides = common::parameter_overrides(inv)?;
-    let (stacks, _remote) = providers::get_stacks(
+    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
         template,
         &StackOptions {
             parameter_overrides: common::overrides_map(&overrides),
             ..Default::default()
         },
+        super::language_extensions_enabled(inv),
     )
     .map_err(|e| user(e.to_string()))?;
     // `SyncFlowFactory.load_physical_id_mapping`: the stack must exist; any other error
@@ -626,7 +646,7 @@ pub(crate) async fn flow_context(
             a.extend(args);
             match build_child(&template, &a).await {
                 Ok(()) => {
-                    let dir = common::abspath(&Path::new(BUILD_DIR).join(&id));
+                    let dir = common::abspath(&Path::new(build_dir()).join(&id));
                     Ok(dir.exists().then(|| dir.display().to_string()))
                 }
                 Err(CmdError::Exit(c)) => Err(flows::FlowError::BuildExit(c)),
@@ -650,7 +670,7 @@ pub(crate) async fn flow_context(
         base_dir: inv.str("base_dir").map(PathBuf::from),
         build,
         prebuilt,
-        build_dir: common::abspath(Path::new(BUILD_DIR)),
+        build_dir: common::abspath(Path::new(build_dir())),
         dependencies_dirs: Default::default(),
         state,
     })
@@ -726,8 +746,32 @@ fn build_args(inv: &Invocation) -> CmdResult<Vec<String>> {
     if inv.flag("build_in_source") {
         a.push("--build-in-source".into());
     }
+    if inv.flag("use_container") {
+        a.push("--use-container".into());
+        if let Some(f) = inv.str("container_env_var_file") {
+            a.extend(["--container-env-var-file".into(), f.to_owned()]);
+        }
+        for i in resource_args(inv, "build_image") {
+            a.extend(["--build-image".into(), i]);
+        }
+    }
     if inv.flag("debug") {
         a.push("--debug".into());
+    }
+    // `--language-extensions/--no-language-extensions` (unset: the environment variable,
+    // which the child reads too).
+    match inv.get("language_extensions").as_bool() {
+        Some(true) => a.push("--language-extensions".into()),
+        Some(false) => a.push("--no-language-extensions".into()),
+        None => {}
+    }
+    if build_dir() == ADL_BUILD_DIR {
+        // The dependency layer build: cached, dependencies kept out of the artifacts.
+        a.extend([
+            "--build-dir".into(),
+            ADL_BUILD_DIR.into(),
+            "--cached".into(),
+        ]);
     }
     // The child must not pick up `[*.build.parameters]` from samconfig: sync's own
     // section already resolved everything above.
@@ -742,6 +786,10 @@ async fn build_child(template: &Path, args: &[String]) -> CmdResult {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("build").arg("--template-file").arg(template);
     cmd.args(args);
+    if let Some(stack) = ADL_STACK.get() {
+        // `create_auto_dependency_layer` for this stack (read by `sam build` only).
+        cmd.env("SAM_RS_SYNC_ADL_STACK", stack);
+    }
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit());

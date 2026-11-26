@@ -12,6 +12,7 @@
 //! guarded by per-resource locks); the per-flow API calls are the same, only concurrent
 //! flows are serialized. Run them concurrently when large templates make it matter.
 
+pub mod adl;
 pub mod flows;
 
 use std::collections::HashMap;

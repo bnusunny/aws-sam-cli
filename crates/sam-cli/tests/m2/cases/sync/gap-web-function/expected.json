@@ -13,7 +13,7 @@
     ]
   },
   "cfn_requests": [
-    "CFN CreateChangeSet Capabilities.member.1=CAPABILITY_IAM&ChangeSetName=InitialCreation&ChangeSetType=CREATE&Parameters=&StackName=aws-sam-cli-managed-default&Tags.member.1.Key=ManagedStackSource&Tags.member.1.Value=AwsSamCli&TemplateBody=<1583 bytes md5 5204e507ea049288dc4e1e6c1c248606>",
+    "CFN CreateChangeSet Capabilities.member.1=CAPABILITY_IAM&ChangeSetName=InitialCreation&ChangeSetType=CREATE&Parameters=&StackName=aws-sam-cli-managed-default&Tags.member.1.Key=ManagedStackSource&Tags.member.1.Value=AwsSamCli&TemplateBody=<1583 bytes md5 e3a54218df8c510674a981fdd0c79e28>",
     "CFN ExecuteChangeSet ChangeSetName=InitialCreation&StackName=aws-sam-cli-managed-default",
     "CFN CreateChangeSet Capabilities.member.1=CAPABILITY_IAM&ChangeSetName=InitialCreation&ChangeSetType=CREATE&Parameters=&StackName=m2-sync-d7fc9e34-WebFunctionCode&Tags.member.1.Key=ManagedStackSource&Tags.member.1.Value=AwsSamCli&TemplateBody=<1591 bytes md5 bf965a99cd9c4ab16157919151987341>",
     "CFN ExecuteChangeSet ChangeSetName=InitialCreation&StackName=m2-sync-d7fc9e34-WebFunctionCode",

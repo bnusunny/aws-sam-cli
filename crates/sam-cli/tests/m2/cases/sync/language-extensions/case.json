@@ -1,0 +1,26 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer",
+    "--language-extensions"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "note": "sam sync --language-extensions: the Fn::ForEach template is built, packaged and deployed with the extensions on. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir)."
+}
