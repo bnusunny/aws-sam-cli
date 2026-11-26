@@ -1,6 +1,6 @@
 {
   "exit_code": 0,
-  "stdout": "\nExecution Summary:\n=========================\nARN:      arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60\nName:     order-42\nDuration: 41.50s\nStatus:   SUCCEEDED ✅\nInput:    {\"orderId\": 42, \"customer\": \"Renée\"}\nResult:   {\"status\": \"shipped\"}\n",
+  "stdout": "\nExecution Summary:\n=========================\nARN:      arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/<UUID>\nName:     order-42\nDuration: 41.50s\nStatus:   SUCCEEDED ✅\nInput:    {\"orderId\": 42, \"customer\": \"Renée\"}\nResult:   {\"status\": \"shipped\"}\n",
   "stderr": "",
   "aws_state": {
     "objects": [],
@@ -10,9 +10,9 @@
     ]
   },
   "requests": [
-    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60"
+    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/<UUID>"
   ],
   "request_headers": [
-    "lambda us-east-1 GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60 | "
+    "lambda us-east-1 GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/<UUID> | "
   ]
 }

@@ -1,12 +1,12 @@
 {
   "exit_code": 0,
-  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60\",\n  \"DurableExecutionName\": \"order-42\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST\",\n  \"InputPayload\": \"{\\\"orderId\\\": 42, \\\"customer\\\": \\\"Ren\\u00e9e\\\"}\",\n  \"Result\": \"{\\\"status\\\": \\\"shipped\\\"}\",\n  \"StartTimestamp\": \"2025-01-01 21:00:00+09:00\",\n  \"Status\": \"SUCCEEDED\",\n  \"EndTimestamp\": \"2025-01-01 21:00:41.500000+09:00\",\n  \"Version\": \"$LATEST\",\n  \"TraceHeader\": {\n    \"XAmznTraceId\": \"Root=1-5759e988-bd862e3fe1be46a994272793\"\n  },\n  \"ExecutionDataIncluded\": true,\n  \"DurableConfig\": {\n    \"RetentionPeriodInDays\": 14,\n    \"ExecutionTimeout\": 900\n  }\n}\n",
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/<UUID>\",\n  \"DurableExecutionName\": \"order-42\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST\",\n  \"InputPayload\": \"{\\\"orderId\\\": 42, \\\"customer\\\": \\\"Ren\\u00e9e\\\"}\",\n  \"Result\": \"{\\\"status\\\": \\\"shipped\\\"}\",\n  \"StartTimestamp\": \"2025-01-01 21:00:00+09:00\",\n  \"Status\": \"SUCCEEDED\",\n  \"EndTimestamp\": \"2025-01-01 21:00:41.500000+09:00\",\n  \"Version\": \"$LATEST\",\n  \"TraceHeader\": {\n    \"XAmznTraceId\": \"Root=1-5759e988-bd862e3fe1be46a994272793\"\n  },\n  \"ExecutionDataIncluded\": true,\n  \"DurableConfig\": {\n    \"RetentionPeriodInDays\": 14,\n    \"ExecutionTimeout\": 900\n  }\n}\n",
   "stderr": "",
   "aws_state": {
     "objects": [],
     "stacks": []
   },
   "requests": [
-    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60"
+    "lambda GET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/<UUID>"
   ]
 }
