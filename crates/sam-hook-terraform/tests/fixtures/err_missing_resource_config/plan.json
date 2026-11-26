@@ -1,0 +1,32 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_bucket.b",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "b",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "bucket": "b"
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.other",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "other",
+          "expressions": {}
+        }
+      ]
+    }
+  }
+}

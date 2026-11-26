@@ -3187,6 +3187,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sam-hook-terraform"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "indexmap 2.14.2",
+ "md-5 0.10.6",
+ "regex",
+ "sam-template",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "sam-local"
 version = "0.1.0"
 dependencies = [

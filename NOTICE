@@ -4,3 +4,9 @@ A Rust port of AWS SAM CLI, aws-sam-translator and aws-lambda-builders.
 Derived from AWS SAM CLI, AWS Serverless Application Model and
 AWS Lambda Builders, Copyright Amazon.com, Inc. or its affiliates.
 All Rights Reserved. Licensed under the Apache License, Version 2.0.
+
+crates/sam-hook-terraform/py/copy_terraform_built_artifacts.py and
+crates/sam-hook-terraform/py/zip.py are verbatim copies of AWS SAM CLI's
+samcli/hook_packages/terraform/copy_terraform_built_artifacts.py and
+samcli/local/lambdafn/zip.py, Copyright Amazon.com, Inc. or its affiliates,
+Licensed under the Apache License, Version 2.0.

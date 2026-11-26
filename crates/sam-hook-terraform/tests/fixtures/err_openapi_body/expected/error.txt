@@ -1,0 +1,4 @@
+OpenAPIBodyNotSupportedException
+AWS SAM CLI is unable to process a Terraform project that uses an OpenAPI specification to define the API Gateway resource. AWS SAM CLI does not currently support this functionality. Affected resource: aws_api_gateway_rest_api.api.
+
+Run terraform apply to populate these values.

@@ -1,0 +1,1 @@
+{"expression": "|values|root_module|child_modules|[?address==module.m1]|child_modules|[?address==module.m1.module.m2]|resources|[?address==\"module.m1.module.m2.null_resource.sam_metadata_g\"]|values|triggers|built_output_path", "target": "module.m1.module.m2.null_resource.sam_metadata_g"}

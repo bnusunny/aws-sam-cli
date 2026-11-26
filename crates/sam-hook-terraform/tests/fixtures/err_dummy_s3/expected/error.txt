@@ -1,0 +1,2 @@
+PrepareHookException
+Lambda resource aws_lambda_function.f is referring to an S3 bucket that is not created yet, and there is no sam metadata resource set for it to build its code locally

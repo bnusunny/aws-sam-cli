@@ -1,0 +1,73 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "f",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "f.zip"
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_f",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_f",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_name": "aws_lambda_function.f",
+              "resource_type": "FOO"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "expressions": {
+            "filename": {
+              "constant_value": "f.zip"
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_f",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_f",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

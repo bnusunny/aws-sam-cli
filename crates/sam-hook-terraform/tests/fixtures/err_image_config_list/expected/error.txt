@@ -1,0 +1,2 @@
+PrepareHookException
+AWS SAM CLI expects that there is only one item in the  image_config property of aws_lambda_function resource in the terraform plan output, but there are 2 items
