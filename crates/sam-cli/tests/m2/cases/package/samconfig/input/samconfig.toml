@@ -1,0 +1,4 @@
+version = 0.1
+[default.package.parameters]
+s3_bucket = "m2-bucket"
+s3_prefix = "cfg"

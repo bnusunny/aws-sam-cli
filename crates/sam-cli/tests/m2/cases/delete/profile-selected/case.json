@@ -1,0 +1,19 @@
+{
+  "args": [
+    "delete",
+    "--stack-name",
+    "m2-stack",
+    "--no-prompts",
+    "--profile",
+    "m2"
+  ],
+  "aws": true,
+  "aws_config": "aws-config",
+  "aws_access_keys": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "covers": [
+    "mode:profile-credentials"
+  ]
+}

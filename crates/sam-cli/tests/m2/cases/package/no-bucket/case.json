@@ -1,0 +1,9 @@
+{
+  "args": [
+    "package"
+  ],
+  "aws": true,
+  "covers": [
+    "error:no-bucket"
+  ]
+}

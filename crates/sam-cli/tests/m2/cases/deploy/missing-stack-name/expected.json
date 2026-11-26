@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam deploy [OPTIONS]\nTry 'sam deploy -h' for help.\n\nError: Missing option '--stack-name', 'sam deploy --guided' can be used to provide and save needed parameters for future deploys.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

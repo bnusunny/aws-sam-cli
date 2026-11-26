@@ -120,7 +120,13 @@ pub async fn load_config(region: Option<String>, profile: Option<String>) -> aws
         loader = loader.region(aws_config::Region::new(r));
     }
     if let Some(p) = profile {
-        loader = loader.profile_name(p);
+        // botocore drops the environment provider when a profile is explicit: credentials
+        // come from that profile only (static keys, assume-role, SSO, process), never from
+        // the environment. The CLI has already checked that the profile exists.
+        let creds = aws_config::profile::ProfileFileCredentialsProvider::builder()
+            .profile_name(&p)
+            .build();
+        loader = loader.profile_name(p).credentials_provider(creds);
     }
     loader.load().await
 }

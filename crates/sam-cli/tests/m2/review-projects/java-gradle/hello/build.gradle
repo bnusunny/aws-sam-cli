@@ -1,0 +1,4 @@
+plugins { id 'java' }
+repositories { mavenCentral() }
+dependencies { implementation 'com.amazonaws:aws-lambda-java-core:1.2.3' }
+java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }

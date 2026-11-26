@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBuild Failed\n",
+  "stderr": "Building codeuri: <CASE>/hello runtime: cobol9 architecture: x86_64 functions: HelloFunction\nError: 'cobol9' runtime is not supported\n"
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBuild Succeeded\n\nBuilt Artifacts  : .aws-sam/build\nBuilt Template   : .aws-sam/build/template.yaml\n\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Invoke Function: sam local invoke\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n",
+  "stderr": "Building codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\n Running PythonPipBuilder:ResolveDependencies\n Running PythonPipBuilder:CopySource\n"
+}

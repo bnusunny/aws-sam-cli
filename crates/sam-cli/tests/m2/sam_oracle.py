@@ -1,0 +1,44 @@
+"""Runs upstream aws-sam-cli 1.174.1's `sam` in-process, isolated from the caller's AWS setup.
+
+    PYTHONPATH=<upstream>/aws-sam-cli unshare -rn python3 sam_oracle.py [--endpoint URL] -- <sam args>
+
+The M2 oracle (`crates/sam-cli/tests/m2/oracle.sh`) records each case's stdout, stderr and
+exit code with it. Dummy credentials and region are set here, before botocore is imported,
+so botocore never reads ~/.aws or the caller's credentials. `--endpoint` points every
+client at the local AWS fake (127.0.0.1). Do not run with `python3 -I` (PYTHONPATH would be
+ignored); the script refuses any samcli but 1.174.1.
+"""
+
+import os
+import sys
+
+for _var in list(os.environ):
+    if _var.startswith("AWS_"):
+        os.environ.pop(_var)
+os.environ["AWS_CONFIG_FILE"] = os.devnull
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+os.environ["AWS_ACCESS_KEY_ID"] = "testing"
+os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
+os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
+os.environ["SAM_CLI_TELEMETRY"] = "0"
+os.environ.pop("COLUMNS", None)
+
+args = sys.argv[1:]
+if args[:1] == ["--endpoint"]:
+    os.environ["AWS_ENDPOINT_URL"] = args[1]
+    args = args[2:]
+# A case's own AWS config file (profiles for --profile cases), inside the case work dir.
+if args[:1] == ["--aws-config"]:
+    os.environ["AWS_CONFIG_FILE"] = args[1]
+    args = args[2:]
+if args[:1] == ["--"]:
+    args = args[1:]
+
+import samcli  # noqa: E402
+
+assert samcli.__version__ == "1.174.1", f"samcli {samcli.__version__} from {samcli.__file__}"
+
+from samcli.cli.main import cli  # noqa: E402
+
+cli(args=args, prog_name="sam")

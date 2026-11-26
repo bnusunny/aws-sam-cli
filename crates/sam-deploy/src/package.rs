@@ -181,6 +181,9 @@ pub async fn export(
         language_extensions: opts.language_extensions,
     };
     let path = paths::abspath(&cwd, &opts.template_file);
+    if !std::path::Path::new(&path).exists() {
+        return Err(DeployError::TemplateNotFound(opts.template_file.clone()));
+    }
     let text = std::fs::read_to_string(&path).map_err(|e| DeployError::PackageFailed {
         template_file: opts.template_file.clone(),
         ex: e.to_string(),

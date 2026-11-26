@@ -31,9 +31,11 @@ async fn signal_during_invoke_removes_the_container() {
             rie_dir: Some(rie.clone()),
             ..Default::default()
         }));
-        // Wait until the function is running in its container.
+        // Wait until the function is running in its container. Up to 60 s: when the rapid
+        // overlay image has to be (re)built first (e.g. right after the M4 harness ran with
+        // --force-image-build), the container appears only after that build.
         let mut started = None;
-        for _ in 0..100 {
+        for _ in 0..600 {
             let new: Vec<String> = lambda_containers(&docker, &name)
                 .await
                 .into_iter()
@@ -45,7 +47,15 @@ async fn signal_during_invoke_removes_the_container() {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        let id = started.expect("container never appeared");
+        let Some(id) = started else {
+            if invoke.is_finished() {
+                panic!(
+                    "container never appeared; invoke returned {:?}",
+                    invoke.await
+                );
+            }
+            panic!("container never appeared (invoke still running)");
+        };
         tokio::time::sleep(Duration::from_secs(2)).await;
         let status = std::process::Command::new("kill")
             .args([format!("-{sig}"), std::process::id().to_string()])

@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "\tAre you sure you want to delete the stack m2-stack in the region us-east-1 ? [y/N]: ",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

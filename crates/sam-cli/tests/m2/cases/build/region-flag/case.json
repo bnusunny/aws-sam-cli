@@ -1,0 +1,13 @@
+{
+  "args": [
+    "build",
+    "--region",
+    "eu-west-1"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ]
+}

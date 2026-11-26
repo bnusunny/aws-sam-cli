@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image",
+    "--region",
+    "eu-west-1"
+  ],
+  "aws": true
+}

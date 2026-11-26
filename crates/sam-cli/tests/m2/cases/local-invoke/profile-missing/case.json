@@ -1,0 +1,13 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "Nope",
+    "--skip-pull-image",
+    "--profile",
+    "nope"
+  ],
+  "covers": [
+    "error:profile-missing"
+  ]
+}

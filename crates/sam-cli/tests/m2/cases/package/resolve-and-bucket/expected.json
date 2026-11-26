@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "stdout": "\tCreating the required resources...\n\tSuccessfully created!\n\n\tManaged S3 bucket: samclisourcebucket-m2\n\tAuto resolution of buckets can be turned off by setting resolve_s3=False\n\tTo use a specific S3 bucket, set --s3-bucket=<bucket_name>\n\tAbove settings can be stored in samconfig.toml\nAWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 hello world\nParameters:\n  Suffix:\n    Type: String\n    Default: from-template\nGlobals:\n  Function:\n    Timeout: 30\n    MemorySize: 512\n    Environment:\n      Variables:\n        GREETING:\n          Fn::Sub: hello from ${AWS::Region} ${Suffix}\nResources:\n  HelloFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: s3://samclisourcebucket-m2/dd1fc75a6dcfbb010465af805f2a01d1\n      Handler: app.lambda_handler\n      Runtime: python3.12\n      Architectures:\n      - x86_64\n    Metadata:\n      SamResourceId: HelloFunction\nOutputs:\n  HelloFunctionName:\n    Value:\n      Ref: HelloFunction\n\n",
+  "stderr": "\r\tUploading to dd1fc75a6dcfbb010465af805f2a01d1  445 / 445  (100.00%)\n",
+  "aws_state": {
+    "objects": [
+      "samclisourcebucket-m2/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": [
+      "aws-sam-cli-managed-default CREATE_COMPLETE"
+    ]
+  }
+}

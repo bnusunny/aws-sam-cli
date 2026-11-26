@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "--help"
+  ],
+  "help": true
+}

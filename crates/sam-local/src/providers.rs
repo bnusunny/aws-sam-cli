@@ -166,14 +166,18 @@ pub fn processed_template(template: &Value, overrides: &Map<String, Value>) -> V
 
 /// Load a template file (JSON or YAML, CLI loader semantics).
 pub fn load_template(path: &Path) -> Result<Value, LocalError> {
-    let text = std::fs::read_to_string(path).map_err(|e| {
-        LocalError::User(format!(
-            "Template file not found at {}: {e}",
+    // `get_template_data`: `TemplateNotFoundException` when the path does not exist,
+    // `TemplateFailedParsingException` on a parse error.
+    if !path.exists() {
+        return Err(LocalError::User(format!(
+            "Template file not found at {}",
             path.display()
-        ))
-    })?;
+        )));
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| LocalError::User(format!("{}: {e}", path.display())))?;
     sam_template::yaml::load_template(&text, sam_template::yaml::LoadMode::Cli)
-        .map_err(|e| LocalError::User(format!("Failed to parse template {}: {e}", path.display())))
+        .map_err(|e| LocalError::User(format!("Failed to parse template: {e}")))
 }
 
 fn is_remote_url(url: &str) -> bool {

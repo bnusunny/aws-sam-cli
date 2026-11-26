@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "nope.json"
+  ],
+  "covers": [
+    "error:missing-event"
+  ]
+}

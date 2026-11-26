@@ -1,0 +1,187 @@
+//! `sam local invoke` (`samcli/commands/local/invoke/cli.py`) over `sam_local::local_invoke`.
+
+use std::io::{Read, Write};
+use std::path::PathBuf;
+
+use aws_credential_types::provider::ProvideCredentials;
+use sam_local::env_vars::AwsCreds;
+use sam_local::runtime::DebugOptions;
+use sam_local::{LocalError, LocalInvokeOptions};
+use serde_json::Value;
+
+use super::{common, user, CmdError, CmdResult};
+use crate::params::Invocation;
+
+pub async fn run(inv: &Invocation) -> CmdResult {
+    let template = common::template_file(inv, true);
+    let function_identifier = inv
+        .arguments
+        .get("function_logical_id")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let event = match inv.str("event") {
+        Some(path) => Some(read_event(path)?),
+        None => None,
+    };
+    let overrides = common::parameter_overrides(inv)?;
+    let strings = |name: &str| -> Vec<String> {
+        inv.get(name)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    };
+    let mut add_host = Vec::new();
+    for h in strings("add_host") {
+        match h.split_once(':') {
+            Some((host, ip)) => add_host.push((host.to_owned(), ip.to_owned())),
+            None => {
+                return Err(common::bad_parameter(
+                    inv,
+                    "add_host",
+                    &format!(
+                        "{h} is not a valid format, it needs to be of the form hostname:IP-Address"
+                    ),
+                ))
+            }
+        }
+    }
+    let container_env_vars = match inv.str("container_env_vars") {
+        Some(p) => sam_local::invoke::read_container_env_vars(std::path::Path::new(p))
+            .map_err(local_error)?,
+        None => Default::default(),
+    };
+    let debug_ports = inv
+        .get("debug_port")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_u64().and_then(|n| u16::try_from(n).ok()))
+        .collect();
+    let profile = common::profile(inv);
+    let region = inv.str("region").map(str::to_owned);
+    let opts = LocalInvokeOptions {
+        template_file: template,
+        function_identifier: function_identifier.clone(),
+        event,
+        parameter_overrides: common::overrides_map(&overrides),
+        region: region.clone(),
+        profile: profile.clone(),
+        env_vars_file: inv.str("env_vars").map(PathBuf::from),
+        debug: DebugOptions {
+            debug_ports,
+            debug_args: inv.str("debug_args").map(str::to_owned),
+            debugger_path: inv.str("debugger_path").map(str::to_owned),
+            container_env_vars,
+        },
+        docker_volume_basedir: inv.str("docker_volume_basedir").map(PathBuf::from),
+        log_file: inv.str("log_file").map(PathBuf::from),
+        skip_pull_image: inv.flag("skip_pull_image"),
+        force_image_build: inv.flag("force_image_build"),
+        docker_network: inv.str("docker_network").map(str::to_owned),
+        container_host: inv.str("container_host").unwrap_or("localhost").to_owned(),
+        container_host_interface: inv
+            .str("container_host_interface")
+            .unwrap_or("127.0.0.1")
+            .to_owned(),
+        add_host,
+        container_dns: strings("container_dns"),
+        invoke_images: strings("invoke_image"),
+        no_memory_limit: inv.flag("no_memory_limit"),
+        runtime: inv.str("runtime").map(str::to_owned),
+        tenant_id: inv.str("tenant_id").map(str::to_owned),
+        account_id: caller_account(region.clone(), profile.clone()).await,
+        aws_creds: session_credentials(region, profile).await,
+        ..Default::default()
+    };
+    match sam_local::local_invoke(opts).await {
+        Ok(out) => {
+            let mut stdout = std::io::stdout();
+            stdout.write_all(&out.stdout)?;
+            stdout.flush()?;
+            if out.interrupted {
+                return Err(CmdError::Exit(130));
+            }
+            Ok(())
+        }
+        Err(LocalError::FunctionNotFound(_)) => Err(user(format!(
+            "Function {} not found in template",
+            function_identifier.as_deref().unwrap_or("None")
+        ))),
+        Err(LocalError::OutOfMemory { stdout }) => {
+            std::io::stdout().write_all(&stdout)?;
+            Err(user(
+                "Container invocation failed due to maximum memory usage",
+            ))
+        }
+        Err(e) => Err(local_error(e)),
+    }
+}
+
+fn local_error(e: LocalError) -> CmdError {
+    CmdError::Sam(e.into())
+}
+
+/// `_get_event`: the file's text, or stdin for `-`.
+fn read_event(path: &str) -> CmdResult<String> {
+    if path == "-" {
+        tracing::info!(
+            "Reading invoke payload from stdin (you can also pass it from file with --event)"
+        );
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s)?;
+        return Ok(s);
+    }
+    std::fs::read_to_string(path)
+        .map_err(|e| user(format!("[Errno 2] No such file or directory: '{path}'")).or_io(e))
+}
+
+trait OrIo {
+    fn or_io(self, e: std::io::Error) -> CmdError;
+}
+
+impl OrIo for CmdError {
+    /// Only a missing file is upstream's `FileNotFoundError` text; anything else stays I/O.
+    fn or_io(self, e: std::io::Error) -> CmdError {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            self
+        } else {
+            CmdError::Sam(sam_common::Error::Io(e))
+        }
+    }
+}
+
+/// `_add_account_id_to_global`: STS `GetCallerIdentity` through the session (honouring
+/// `AWS_ENDPOINT_URL`); on any failure upstream's warning and the default account.
+async fn caller_account(region: Option<String>, profile: Option<String>) -> Option<String> {
+    let cfg = sam_deploy::sdk::load_config(region, profile).await;
+    match aws_sdk_sts::Client::new(&cfg)
+        .get_caller_identity()
+        .send()
+        .await
+    {
+        Ok(out) if out.account().is_some() => out.account().map(str::to_owned),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::debug!("GetCallerIdentity failed: {e:?}");
+            tracing::warn!("No current session found, using default AWS::AccountId");
+            None
+        }
+    }
+}
+
+/// The boto session's credentials, passed into the container as upstream's
+/// `InvokeContext` does (`get_credentials`). `None` when the chain has none, so sam-local
+/// uses its dummy keys.
+async fn session_credentials(region: Option<String>, profile: Option<String>) -> Option<AwsCreds> {
+    let cfg = sam_deploy::sdk::load_config(region.clone(), profile).await;
+    let provider = cfg.credentials_provider()?;
+    let creds = provider.provide_credentials().await.ok()?;
+    Some(AwsCreds {
+        region: cfg.region().map(|r| r.to_string()),
+        key: Some(creds.access_key_id().to_owned()),
+        secret: Some(creds.secret_access_key().to_owned()),
+        session_token: creds.session_token().map(str::to_owned),
+    })
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "delete",
+    "--stack-name",
+    "m2-stack",
+    "--no-prompts",
+    "--region",
+    "eu-west-1"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  }
+}

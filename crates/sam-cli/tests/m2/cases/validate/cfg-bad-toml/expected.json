@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Unexpected character: '\\x00' at line 1 col 0\n"
+}

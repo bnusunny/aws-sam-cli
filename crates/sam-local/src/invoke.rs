@@ -84,6 +84,9 @@ pub struct LocalInvokeOptions {
     pub runtime: Option<String>,
     /// `--tenant-id`.
     pub tenant_id: Option<String>,
+    /// `AWS::AccountId` resolved by the caller (STS `GetCallerIdentity`); `None` keeps the
+    /// default pseudo-parameter value.
+    pub account_id: Option<String>,
     /// Credentials resolved by the caller from `--profile`; `None` -> upstream's dummy
     /// `defaultkey`/`defaultsecret`. sam-local never reads credentials itself. The region is
     /// `region`, else `aws_creds.region`, else the boto session region, else `us-east-1`.
@@ -120,6 +123,7 @@ impl Default for LocalInvokeOptions {
             no_memory_limit: false,
             runtime: None,
             tenant_id: None,
+            account_id: None,
             aws_creds: None,
             shell_env: None,
             rie_dir: None,
@@ -212,6 +216,9 @@ impl LocalLambdaRunner {
         let mut global = Map::new();
         if let Some(r) = &opts.region {
             global.insert("AWS::Region".into(), Value::String(r.clone()));
+        }
+        if let Some(a) = &opts.account_id {
+            global.insert("AWS::AccountId".into(), Value::String(a.clone()));
         }
         let (stacks, _remote) = providers::get_stacks(
             &opts.template_file,

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "env": {
+    "SAM_DEBUG": "1"
+  },
+  "ignore_stderr": true
+}

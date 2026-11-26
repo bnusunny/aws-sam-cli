@@ -327,6 +327,11 @@ pub trait Workflow: Send + Sync {
     fn binaries(&self) -> Vec<BinaryChecker>;
     /// The ordered actions, decided at construction time.
     fn actions(&self) -> &[Box<dyn Action>];
+    /// Candidate paths for one binary, or the resolver's `ValueError` text. Override for a
+    /// workflow whose upstream resolver is its own class (gradle, maven, dotnet).
+    fn exec_paths(&self, binary: &BinaryChecker) -> Result<Vec<PathBuf>, String> {
+        binary.resolver.exec_paths()
+    }
 }
 
 /// Upstream default `get_resolvers` + `get_validators`.
@@ -351,20 +356,27 @@ pub fn resolve_binaries(
     runtime: &Option<String>,
     binaries: &[BinaryChecker],
 ) -> Result<ResolvedBinaries, LambdaBuilderError> {
+    resolve_binaries_with(name, runtime, binaries, &|b| b.resolver.exec_paths())
+}
+
+/// [`resolve_binaries`] with the candidate paths of each binary taken from `exec_paths`.
+pub fn resolve_binaries_with(
+    name: &str,
+    runtime: &Option<String>,
+    binaries: &[BinaryChecker],
+    exec_paths: &dyn Fn(&BinaryChecker) -> Result<Vec<PathBuf>, String>,
+) -> Result<ResolvedBinaries, LambdaBuilderError> {
     let mut valid = ResolvedBinaries::new();
     let mut invalid: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut errors: Vec<String> = Vec::new();
     for b in binaries {
         let key = b.resolver.binary.clone();
         invalid.insert(key.clone(), vec![]);
-        let paths =
-            b.resolver
-                .exec_paths()
-                .map_err(|reason| LambdaBuilderError::WorkflowFailed {
-                    workflow_name: name.to_string(),
-                    action_name: "Resolver".into(),
-                    reason,
-                })?;
+        let paths = exec_paths(b).map_err(|reason| LambdaBuilderError::WorkflowFailed {
+            workflow_name: name.to_string(),
+            action_name: "Resolver".into(),
+            reason,
+        })?;
         for p in paths {
             match b.validator.validate(&p) {
                 Ok(v) => {
@@ -416,7 +428,9 @@ pub fn resolve_binaries(
 pub fn run(workflow: &dyn Workflow) -> Result<ResolvedBinaries, LambdaBuilderError> {
     let info = workflow.info();
     let params = workflow.params();
-    let resolved = resolve_binaries(info.name, &params.runtime, &workflow.binaries())?;
+    let resolved = resolve_binaries_with(info.name, &params.runtime, &workflow.binaries(), &|b| {
+        workflow.exec_paths(b)
+    })?;
     debug!("Running workflow '{}'", info.name);
     let actions = workflow.actions();
     if actions.is_empty() {

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-stack",
+    "--s3-bucket",
+    "m2-bucket",
+    "--capabilities",
+    "CAPABILITY_IAM",
+    "--no-progressbar",
+    "--region",
+    "eu-west-1"
+  ],
+  "aws": true
+}

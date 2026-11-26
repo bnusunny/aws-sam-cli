@@ -1,0 +1,3 @@
+version = 0.1
+[prod.validate.parameters]
+template_file = "other.yaml"

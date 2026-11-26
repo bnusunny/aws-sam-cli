@@ -1,0 +1,12 @@
+{
+  "args": [
+    "deploy",
+    "--guided",
+    "--output",
+    "json"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:guided"
+  ]
+}
