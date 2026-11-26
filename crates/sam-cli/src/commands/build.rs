@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use cfn_language_extensions::build as le_build;
 use lambda_builders::{BuildParams, LambdaBuilder};
 use sam_local::providers::{self, Function, FunctionProvider, Stack, StackOptions};
 use serde_json::{json, Map, Value};
@@ -1155,64 +1156,18 @@ fn update_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path)
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (key, r) in resources.iter_mut() {
             if key.starts_with("Fn::ForEach::") {
-                update_foreach_relative_paths(r, original_root, new_root);
+                le_build::update_foreach_relative_paths(r, &mut |body| {
+                    update_resource_relative_paths(body, original_root, new_root)
+                });
             } else if r.is_object() {
                 update_resource_relative_paths(r, original_root, new_root);
             }
         }
     }
-    update_sam_mappings_relative_paths(doc, original_root, new_root);
+    le_build::update_sam_mappings_relative_paths(doc, |v| {
+        resolve_relative_to(v, original_root, new_root)
+    });
     update_aws_include_relative_path(doc, original_root, new_root);
-}
-
-/// `_update_sam_mappings_relative_paths`: the artifact paths in SAM-generated Mappings
-/// (`SAMCodeUri<Loops>`, ...) of a Language Extensions build.
-fn update_sam_mappings_relative_paths(doc: &mut Value, original_root: &Path, new_root: &Path) {
-    use cfn_language_extensions::{build::is_artifact_path_property, utils};
-    let Some(mappings) = doc.get_mut("Mappings").and_then(Value::as_object_mut) else {
-        return;
-    };
-    for (name, entries) in mappings.iter_mut() {
-        if !utils::is_sam_generated_mapping(name) {
-            continue;
-        }
-        let Some(entries) = entries.as_object_mut() else {
-            continue;
-        };
-        for values in entries.values_mut().filter_map(Value::as_object_mut) {
-            for (prop, value) in values.iter_mut() {
-                if !is_artifact_path_property(prop) {
-                    continue;
-                }
-                let Some(updated) = resolve_relative_to(value, original_root, new_root) else {
-                    continue;
-                };
-                // A Docker image reference is not a local path: only a local file is
-                // rebased (relative to the process cwd, as upstream).
-                if prop == "ImageUri" && !Path::new(&updated).is_file() {
-                    continue;
-                }
-                *value = Value::String(updated);
-            }
-        }
-    }
-}
-
-fn update_foreach_relative_paths(v: &mut Value, original_root: &Path, new_root: &Path) {
-    let Some(list) = v.as_array_mut() else { return };
-    if list.len() < 3 {
-        return;
-    }
-    let Some(out) = list[2].as_object_mut() else {
-        return;
-    };
-    for (key, r) in out.iter_mut() {
-        if key.starts_with("Fn::ForEach::") {
-            update_foreach_relative_paths(r, original_root, new_root);
-        } else if r.is_object() {
-            update_resource_relative_paths(r, original_root, new_root);
-        }
-    }
 }
 
 /// `_update_resource_relative_paths`.

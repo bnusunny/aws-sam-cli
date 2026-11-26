@@ -488,6 +488,61 @@ fn copy_artifact_paths(original: &mut Value, modified: &Value) {
     }
 }
 
+/// `_update_sam_mappings_relative_paths` (`commands/_utils/template.py`): rebases the
+/// artifact paths in the SAM-generated Mappings (`SAMCodeUri<Loops>`, ...) of a Language
+/// Extensions build. `resolve` is the caller's relative-path rebase (`None` keeps the value).
+pub fn update_sam_mappings_relative_paths(
+    doc: &mut Value,
+    resolve: impl Fn(&Value) -> Option<String>,
+) {
+    let Some(mappings) = doc.get_mut("Mappings").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (name, entries) in mappings.iter_mut() {
+        if !crate::utils::is_sam_generated_mapping(name) {
+            continue;
+        }
+        let Some(entries) = entries.as_object_mut() else {
+            continue;
+        };
+        for values in entries.values_mut().filter_map(Value::as_object_mut) {
+            for (prop, value) in values.iter_mut() {
+                if !is_artifact_path_property(prop) {
+                    continue;
+                }
+                let Some(updated) = resolve(value) else {
+                    continue;
+                };
+                // A Docker image reference is not a local path: only a local file is
+                // rebased (relative to the process cwd, as upstream).
+                if prop == "ImageUri" && !std::path::Path::new(&updated).is_file() {
+                    continue;
+                }
+                *value = Value::String(updated);
+            }
+        }
+    }
+}
+
+/// The `Fn::ForEach::` branch of `_update_relative_paths`: `update_resource` on every body
+/// resource of the loop `v`, through nested loops. A malformed loop is left as written.
+pub fn update_foreach_relative_paths<F: FnMut(&mut Value)>(v: &mut Value, update_resource: &mut F) {
+    let Some(list) = v.as_array_mut() else { return };
+    if list.len() < FOREACH_REQUIRED_ELEMENTS {
+        return;
+    }
+    let Some(out) = list[2].as_object_mut() else {
+        return;
+    };
+    for (key, r) in out.iter_mut() {
+        if is_foreach_key(key) {
+            update_foreach_relative_paths(r, update_resource);
+        } else if r.is_object() {
+            update_resource(r);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -525,6 +580,39 @@ mod tests {
         );
         assert_eq!(out["Resources"]["Cfg"]["Properties"]["CodeUri"], "b/Cfg");
         assert!(out.get("Mappings").is_none());
+    }
+
+    #[test]
+    fn relative_path_helpers_rebase_generated_mappings_and_loop_bodies() {
+        // Review r9 F3: moved from sam-cli; the caller supplies the path rebase.
+        let mut doc = json!({"Mappings": {
+            "SAMCodeUriFns": {"A": {"CodeUri": "a/", "Other": "x"}, "B": {"CodeUri": 1}},
+            "SAMImageUriFns": {"A": {"ImageUri": "repo:tag"}},
+            "Mine": {"A": {"CodeUri": "keep/"}}
+        }});
+        update_sam_mappings_relative_paths(&mut doc, |v| v.as_str().map(|s| format!("../{s}")));
+        assert_eq!(
+            doc["Mappings"]["SAMCodeUriFns"]["A"],
+            json!({"CodeUri": "../a/", "Other": "x"})
+        );
+        assert_eq!(doc["Mappings"]["SAMCodeUriFns"]["B"]["CodeUri"], 1);
+        assert_eq!(
+            doc["Mappings"]["SAMImageUriFns"]["A"]["ImageUri"],
+            "repo:tag"
+        );
+        assert_eq!(doc["Mappings"]["Mine"]["A"]["CodeUri"], "keep/");
+
+        let mut lp = json!(["N", ["A"], {"${N}Fn": {"T": 1},
+            "Fn::ForEach::In": ["M", ["X"], {"${M}Fn": {"T": 2}}], "Bad": "s"}]);
+        let mut seen = Vec::new();
+        update_foreach_relative_paths(&mut lp, &mut |r| {
+            seen.push(r["T"].clone());
+            r["T"] = json!(0);
+        });
+        assert_eq!(seen, [json!(1), json!(2)]);
+        assert_eq!(lp[2]["Fn::ForEach::In"][2]["${M}Fn"]["T"], 0);
+        let mut bad = json!(["N", ["A"]]);
+        update_foreach_relative_paths(&mut bad, &mut |_| panic!("malformed loop"));
     }
 
     #[test]
