@@ -657,6 +657,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut images: BTreeMap<String, String> = BTreeMap::new();
     for (d, ei) in defs.iter().zip(&def_entry) {
         let r = if d.functions[0].packagetype == providers::IMAGE {
+            if inv.flag("use_buildkit") {
+                // shortcut: the BuildKit path (`docker buildx build`) is not ported; refused
+                // rather than silently building with the classic builder (REFUSED_MODES).
+                return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+                    "sam build --use-buildkit for PackageType: Image functions".into(),
+                )));
+            }
             build_image_definition(d, &base_dir, &mut images).await
         } else {
             build_definition_with(

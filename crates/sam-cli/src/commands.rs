@@ -77,6 +77,7 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
     (&["build"], "--hook-name"),
+    (&["build"], "--use-buildkit (PackageType: Image functions)"),
     (
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
@@ -92,6 +93,10 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (
+        &["deploy"],
+        "--guided with PackageType: Image functions (image repository prompts)",
     ),
 ];
 
