@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "\nConfiguring SAM deploy\n======================\n\n\tLooking for config file [samconfig.toml] :  Not found\n\n\tSetting default arguments for 'sam deploy'\n\t=========================================\n\tStack Name [sam-app]: \tAWS Region [us-east-1]: \t#Shows you resources changes to be deployed and require a 'Y' to initiate deploy\n\tConfirm changes before deploy [y/N]: \t#SAM needs permission to be able to create roles to connect to the resources in your template\n\tAllow SAM CLI IAM role creation [Y/n]: \t#Preserves the state of previously provisioned resources when an operation fails\n\tDisable rollback [y/N]: \tHelloFunction Function Url has no authentication. Is this okay? [y/N]: ",
+  "stderr": "Error: Security Constraints Not Satisfied!\n",
+  "files": {
+    "samconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

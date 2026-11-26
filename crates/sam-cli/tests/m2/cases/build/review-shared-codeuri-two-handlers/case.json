@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "--cached"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build.toml"
+  ],
+  "covers": [
+    "review:r8"
+  ],
+  "gap": "review r8 F: handler is part of the build-definition key for every runtime (upstream: only esbuild and compiled runtimes), so same-CodeUri python functions build twice"
+}
