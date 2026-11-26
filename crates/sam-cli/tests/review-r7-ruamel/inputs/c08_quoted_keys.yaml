@@ -1,0 +1,6 @@
+Resources:
+  "Quoted":
+    Type: AWS::SNS::Topic
+    Properties:
+      'TopicName': x
+      "Display Name": "y"

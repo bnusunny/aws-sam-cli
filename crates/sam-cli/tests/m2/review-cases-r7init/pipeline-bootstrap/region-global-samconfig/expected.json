@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "This will create the following required resources for the 'g' configuration: \n\t- Pipeline IAM user\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\tCreating the required resources...\n\tSuccessfully created!\nThe following resources were created in your account:\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\t- Pipeline IAM user\nPipeline IAM user credential:\n\tAWS_ACCESS_KEY_ID: AKIAM2PIPELINEUSER01\n\tAWS_SECRET_ACCESS_KEY: m2/pipeline/user/secret/access/key/000\nView the definition in .aws-sam/pipeline/pipelineconfig.toml,\nrun sam pipeline bootstrap to generate another set of resources, or proceed to\nsam pipeline init to create your pipeline configuration file.\n\nBefore running sam pipeline init, we recommend first setting up AWS credentials\nin your CI/CD account. Read more about how to do so with your provider in\nhttps://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-generating-example-ci-cd-others.html.\n\n",
+  "stderr": "",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": "version = 0.1\n\n[default.pipeline_bootstrap.parameters]\npipeline_user = \"arn:aws:iam::123456789012:user/aws-sam-cli-managed-g-pipeline-resources-PipelineUser-M2\"\npermissions_provider = \"AWS IAM\"\n\n[g.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-g-pipeline-resources-PipelineExecutionRole-M2\"\ncloudformation_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-g-pipeline-resources-CloudFormationExecutionRole-M2\"\nartifacts_bucket = \"aws-sam-cli-managed-g-pipeline-resources-artifactsbucket-m2\"\nimage_repository = \"\"\nregion = \"eu-north-1\"\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-g-pipeline-resources CREATE_COMPLETE"
+    ]
+  }
+}

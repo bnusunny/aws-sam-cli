@@ -1,0 +1,11 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : Zip repository flat.zip does not include a top-level directory\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "flat.zip": "- 93e641fd43b90c3d9dca06d6984f6ca1f1755298b9d90be9b6210fb198238367"
+    }
+  }
+}

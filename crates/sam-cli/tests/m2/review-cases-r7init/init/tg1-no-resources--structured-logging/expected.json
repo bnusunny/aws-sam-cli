@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nDescription: nothing\n# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    LoggingConfig:\n      LogFormat: JSON\n"
+  }
+}

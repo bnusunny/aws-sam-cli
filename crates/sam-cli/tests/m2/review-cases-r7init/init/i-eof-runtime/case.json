@@ -1,0 +1,7 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\n",
+  "app_templates_cache": true
+}

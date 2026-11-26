@@ -1,0 +1,10 @@
+# c
+Globals:
+  Function:
+    Timeout: 3 # x
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12

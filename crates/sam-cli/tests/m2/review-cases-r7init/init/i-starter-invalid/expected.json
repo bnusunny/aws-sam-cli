@@ -1,0 +1,8 @@
+{
+  "exit_code": 1,
+  "stdout": "Which template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - Data processing\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Scheduled task\n\t6 - Standalone function\n\t7 - Serverless API\nTemplate: Error: '9' is not one of '1', '2', '3', '4', '5', '6', '7'.\nTemplate: Error: '0' is not one of '1', '2', '3', '4', '5', '6', '7'.\nTemplate: Error: 'z' is not one of '1', '2', '3', '4', '5', '6', '7'.\nTemplate: \nBased on your selections, the only dependency manager available is cli-package.\nWe will proceed copying the template using cli-package.\n\nSelect your starter template\n\t1 - Hello World Example\n\t2 - Hello World Example using native AOT\nTemplate: Error: 'N' is not one of '1', '2'.\nTemplate: Error: 'N' is not one of '1', '2'.\nTemplate: Error: 'N' is not one of '1', '2'.\nTemplate: Error: 'dn' is not one of '1', '2'.\nTemplate: ",
+  "stderr": "Aborted!\n",
+  "tree": {
+    "dn": null
+  }
+}

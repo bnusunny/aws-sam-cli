@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "\nsam pipeline bootstrap generates the required AWS infrastructure resources to connect\nto your CI/CD system. This step must be run for each deployment stage in your pipeline,\nprior to running the sam pipeline init command.\n\nWe will ask for [1] stage definition, [2] account details, and\n[3] references to existing resources in order to bootstrap these pipeline resources.\n\n[1] Stage definition\nEnter a configuration name for this stage. This will be referenced later when you use the sam pipeline init command:\nStage configuration name: \n[2] Account details\nThe following AWS credential sources are available to use.\nTo know more about configuration AWS credentials, visit the link below:\nhttps://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html                \n\t1 - Environment variables\n\tq - Quit and configure AWS credentials\nSelect a credential source to associate with this stage: Associated account 111122223333 with configuration dev.\n\nEnter the region in which you want these resources to be created [us-east-1]: Select a user permissions provider:\n\t1 - IAM (default)\n\t2 - OpenID Connect (OIDC)\nChoice (1, 2): Enter the pipeline IAM user ARN if you have previously created one, or we will create one for you []: ",
+  "stderr": "Aborted!\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

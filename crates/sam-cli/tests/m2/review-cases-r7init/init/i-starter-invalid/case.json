@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "-r",
+    "dotnet8",
+    "--package-type",
+    "Zip"
+  ],
+  "stdin": "1\n9\n0\nz\n1\nN\nN\nN\ndn\n",
+  "tree": [
+    "dn"
+  ],
+  "app_templates_cache": true
+}

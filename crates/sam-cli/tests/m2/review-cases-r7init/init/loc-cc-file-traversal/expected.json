@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    "out": {
+      "esc.txt": "- 4bafe3aef45e40ddbe9a8bf31f1ada8adbc6df72769c3abc930f1baea750c917",
+      "sub/proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e"
+    }
+  }
+}

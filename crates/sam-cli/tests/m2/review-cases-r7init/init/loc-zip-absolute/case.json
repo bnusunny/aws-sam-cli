@@ -1,0 +1,13 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "abs.zip",
+    "--no-input",
+    "-o",
+    "out"
+  ],
+  "tree": [
+    "."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "x\n0\n\n1\n9\nfoo\n1\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "tree": [
+    "."
+  ]
+}

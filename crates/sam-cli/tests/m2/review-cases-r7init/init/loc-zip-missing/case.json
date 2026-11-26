@@ -1,0 +1,8 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "nope.zip",
+    "--no-input"
+  ]
+}

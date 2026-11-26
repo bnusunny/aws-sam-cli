@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nTemplate location (git, mercurial, http(s), zip, path): \n-----------------------\nGenerating application:\n-----------------------\nLocation: nope-dir\nOutput Directory: .\n    \n",
+  "stderr": "Error: Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip\n"
+}

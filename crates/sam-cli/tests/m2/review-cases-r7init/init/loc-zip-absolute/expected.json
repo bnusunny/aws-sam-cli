@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "abs.zip": "- 1aaf763fee00c2858157f327043805d4fadc95b7afd70da0b67ed6c3cd3f7bf9",
+      "out/proj/README.md": "- 98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4"
+    }
+  }
+}

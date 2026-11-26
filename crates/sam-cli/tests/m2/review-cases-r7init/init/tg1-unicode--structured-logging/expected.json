@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nDescription: Ünïcödé — 日本語 🚀\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Description: café\n      Runtime: python3.12\n      Handler: a.h\n# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    LoggingConfig:\n      LogFormat: JSON\n"
+  }
+}

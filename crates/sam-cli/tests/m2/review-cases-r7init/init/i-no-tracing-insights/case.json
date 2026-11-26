@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init",
+    "--no-tracing",
+    "--application-insights"
+  ],
+  "stdin": "1\n1\ny\ny\nai\n",
+  "files": [
+    "ai/template.yaml"
+  ],
+  "app_templates_cache": true
+}

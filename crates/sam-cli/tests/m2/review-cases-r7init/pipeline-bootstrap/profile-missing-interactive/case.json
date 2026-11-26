@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--profile",
+    "nope"
+  ],
+  "aws": true,
+  "stdin": "dev\n",
+  "aws_config": "aws-config",
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ]
+}
