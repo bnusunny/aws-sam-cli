@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: No region information found. Please provide --region parameter or configure default region settings.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

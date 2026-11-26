@@ -1,0 +1,34 @@
+{
+  "exit_code": 120,
+  "stdout": "",
+  "stderr": "\nError: [Errno 32] Broken pipe\nTraceback:\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/core.py\", line 1082, in main\n    rv = self.invoke(ctx)\n         ^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/core.py\", line 1697, in invoke\n    return _process_result(sub_ctx.command.invoke(sub_ctx))\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/core.py\", line 1443, in invoke\n    return ctx.invoke(self.callback, **ctx.params)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/core.py\", line 788, in invoke\n    return __callback(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/cli/cli_config_file.py\", line 375, in wrapper\n    return func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/decorators.py\", line 92, in new_func\n    return ctx.invoke(f, obj, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/core.py\", line 788, in invoke\n    return __callback(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/lib/telemetry/metric.py\", line 190, in wrapped\n    raise exception  # pylint: disable=raising-bad-type\n    ^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/lib/telemetry/metric.py\", line 155, in wrapped\n    return_value = func(*args, **kwargs)\n                   ^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/lib/utils/version_checker.py\", line 43, in wrapped\n    actual_result = func(*args, **kwargs)\n                    ^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/cli/main.py\", line 95, in wrapper\n    return func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/commands/_utils/command_exception_handler.py\", line 89, in wrapper_command_exception_handler\n    raise ex\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/commands/_utils/command_exception_handler.py\", line 69, in wrapper_command_exception_handler\n    return func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/commands/publish/command.py\", line 78, in cli\n    do_cli(ctx, template_file, semantic_version, fail_on_same_version)  # pragma: no cover\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/local/home/sunhua/.kiro/crew/workspace-member-sam-rs/upstream/aws-sam-cli/samcli/commands/publish/command.py\", line 104, in do_cli\n    click.secho(\"Publish Succeeded\", fg=\"green\")\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/termui.py\", line 634, in secho\n    return echo(message, file=file, nl=nl, err=err, color=color)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/sunhua/.local/share/mise/installs/python/3.12.14/lib/python3.12/site-packages/click/utils.py\", line 319, in echo\n    file.flush()\n\nAn unexpected error was encountered while executing \"sam publish\".\nSearch for an existing issue:\nhttps://github.com/aws/aws-sam-cli/issues?q=is%3Aissue+is%3Aopen+Bug%3A%20sam%20publish%20-%20BrokenPipeError\nOr create a bug report:\nhttps://github.com/aws/aws-sam-cli/issues/new?template=Bug_report.md&title=Bug%3A%20sam%20publish%20-%20BrokenPipeError\nException ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>\nBrokenPipeError: [Errno 32] Broken pipe\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "serverlessrepo POST /applications {\"author\":\"m2-author\",\"description\":\"An m2 app\",\"homePageUrl\":\"https://github.com/example/m2\",\"labels\":[\"m2\",\"test\"],\"name\":\"m2-app\",\"semanticVersion\":\"0.0.1\",\"sourceCodeUrl\":\"https://github.com/example/m2\",\"spdxLicenseId\":\"Apache-2.0\",\"templateBody\":\"AWSTemplateFormatVersion: '2010-09-09'\\nTransform: AWS::Serverless-2016-10-31\\nDescription: m2 publish app\\nResources:\\n  HelloFunction:\\n    Type: AWS::Serverless::Function\\n    Properties:\\n      CodeUri: s3://m2-bucket/abc123\\n      Handler: app.handler\\n      Runtime: python3.12\\nOutputs:\\n  HelloArn:\\n    Value:\\n      Fn::GetAtt:\\n      - HelloFunction\\n      - Arn\\n\"}"
+  ],
+  "service_state": {
+    "serverlessrepo": {
+      "applications": [
+        {
+          "ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/m2-app",
+          "Author": "m2-author",
+          "Description": "An m2 app",
+          "HomePageUrl": "https://github.com/example/m2",
+          "Labels": [
+            "m2",
+            "test"
+          ],
+          "Name": "m2-app",
+          "SourceCodeUrl": "https://github.com/example/m2",
+          "SpdxLicenseId": "Apache-2.0",
+          "Versions": [
+            "0.0.1"
+          ]
+        }
+      ]
+    }
+  }
+}

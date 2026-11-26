@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"a\": 1, \"id\": 123456789012345678901234567890, \"neg\": -98765432109876543210, \"u64\": 18446744073709551615, \"f\": 1.5e+300}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ]
+}

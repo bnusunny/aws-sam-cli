@@ -1,0 +1,3 @@
+Resources:
+  HelloFunction:
+    Type: AWS::Lambda::Function

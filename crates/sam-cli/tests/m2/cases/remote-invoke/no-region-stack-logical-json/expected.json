@@ -1,0 +1,11 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: You must specify a region.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  }
+}

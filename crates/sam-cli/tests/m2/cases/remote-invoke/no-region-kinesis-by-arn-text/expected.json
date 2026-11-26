@@ -1,0 +1,18 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Putting record to Kinesis data stream MyStream\nError: You must specify a region.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "service_state": {
+    "kinesis": {
+      "streams": {
+        "MyStream": {}
+      }
+    }
+  }
+}
