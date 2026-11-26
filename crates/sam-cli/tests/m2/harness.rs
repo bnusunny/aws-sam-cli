@@ -1181,7 +1181,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
 /// in the args or the input names a real registry (a push from the host daemon, outside the
 /// netns, must only ever reach the 127.0.0.1 `<REGISTRY>`).
 fn docker_preflight(case: &Case) -> Result<(), String> {
-    let real = |s: &str| s.contains("amazonaws.com");
+    let real = names_aws_endpoint;
     if let Some(a) = case.args().iter().find(|a| real(a)) {
         return Err(format!(
             "{}: Docker case names a real registry ({a}); use <REGISTRY>",
@@ -1876,6 +1876,65 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+/// Whether `text` uses an AWS host as something a client would connect to: after a URL
+/// scheme (`https://s3.amazonaws.com`), with a port or path (`host:443`, an ECR
+/// `<acct>.dkr.ecr.<region>.amazonaws.com/repo`), any ECR registry host, or on an
+/// `*ENDPOINT*` key (`AWS_ENDPOINT_URL=...`). A bare `<svc>.amazonaws.com` value — an IAM
+/// service principal such as `"Service": "lambda.amazonaws.com"` — is not an endpoint.
+pub fn names_aws_endpoint(text: &str) -> bool {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r"[A-Za-z0-9.-]*\.amazonaws\.com(?:\.cn)?").expect("valid regex")
+    });
+    re.find_iter(text).any(|m| {
+        let before = &text[..m.start()];
+        let after = &text[m.end()..];
+        // The word the host is glued to (`AWS_ENDPOINT_URL=`), not the whole line: a
+        // one-line plan JSON may hold `endpoint_configuration` far away.
+        let word = before
+            .rsplit(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+            .next()
+            .unwrap_or("");
+        before.ends_with("://")
+            || after.starts_with(':')
+            || after.starts_with('/')
+            || m.as_str().contains(".dkr.ecr.")
+            || word.to_ascii_uppercase().contains("ENDPOINT")
+    })
+}
+
+#[cfg(test)]
+mod endpoint_guard_tests {
+    use super::names_aws_endpoint;
+
+    #[test]
+    fn endpoints_and_registries_are_flagged() {
+        for t in [
+            "https://s3.us-east-1.amazonaws.com/bucket",
+            "--endpoint-url http://lambda.us-east-1.amazonaws.com",
+            "AWS_ENDPOINT_URL=sts.amazonaws.com",
+            "host: dynamodb.us-west-2.amazonaws.com:443",
+            "123456789012.dkr.ecr.us-east-1.amazonaws.com/repo",
+            "F=1.dkr.ecr.us-east-1.amazonaws.com",
+        ] {
+            assert!(names_aws_endpoint(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn service_principals_are_allowed() {
+        for t in [
+            r#"{"Principal": {"Service": "lambda.amazonaws.com"}, "Effect": "Allow"}"#,
+            r#""assume_role_policy":"{\"Service\":\"lambda.amazonaws.com\"}""#,
+            "Service = [\"apigateway.amazonaws.com\", \"states.amazonaws.com\"]",
+            r#"{"endpoint_configuration": [], "Service": "lambda.amazonaws.com"}"#,
+            "no aws host at all",
+        ] {
+            assert!(!names_aws_endpoint(t), "{t}");
+        }
+    }
 }
 
 #[cfg(test)]
