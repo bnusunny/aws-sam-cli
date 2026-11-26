@@ -3,8 +3,9 @@
 //!
 //! State (case.json `seed.lambda`):
 //! `{"layers": {"<layer ARN without version>": {"<version>": {"files": {"path": "text"}}}}}`.
-//! `Content.Location` is `http://<fake>/m2-layer-zips/<version>/<url-encoded layer ARN>`,
-//! a zip of `files` built on each download.
+//! `Content.Location` is `http://127.0.0.1:<fake port>/m2-layer-zips/<version>/<url-encoded
+//! layer ARN>`, a zip of `files` built on each download: both sides fetch it from this fake,
+//! never from S3.
 
 use std::io::Write as _;
 
@@ -29,8 +30,22 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
         ));
     };
     let zip = build_zip(layer);
-    let host = req.header("host").unwrap_or("127.0.0.1");
-    let location = format!("http://{host}{ZIPS}{version}/{}", url_encode(&arn));
+    // The Location always names this fake on loopback (never a host the client chose).
+    let port = req
+        .header("host")
+        .and_then(|h| h.strip_prefix("127.0.0.1:"))
+        .filter(|p| p.parse::<u16>().is_ok());
+    let Some(port) = port else {
+        return Some(rest_json_err(
+            500,
+            "ServiceException",
+            "m2 fake: GetLayerVersion must be called on 127.0.0.1:<port>",
+        ));
+    };
+    let location = format!(
+        "http://127.0.0.1:{port}{ZIPS}{version}/{}",
+        url_encode(&arn)
+    );
     Some(json_ok(
         200,
         &json!({
