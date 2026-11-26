@@ -22,5 +22,8 @@
         }
       ]
     }
-  }
+  },
+  "covers": [
+    "mode:fail-on-same-version"
+  ]
 }

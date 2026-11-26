@@ -8,5 +8,8 @@
     "m2-bucket",
     "--no-dependency-layer"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:prompt-declined"
+  ]
 }

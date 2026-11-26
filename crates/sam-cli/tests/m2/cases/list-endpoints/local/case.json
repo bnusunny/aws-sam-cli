@@ -2,5 +2,10 @@
   "args": [
     "list",
     "endpoints"
+  ],
+  "covers": [
+    "mode:custom-domain",
+    "mode:function-url",
+    "mode:local"
   ]
 }

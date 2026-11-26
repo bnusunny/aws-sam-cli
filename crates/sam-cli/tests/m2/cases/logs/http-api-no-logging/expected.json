@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Access logging is disabled for HTTP API ID (h77p)\nError: No valid resources find to pull information\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-api CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "apigateway GET /v2/apis/h77p/stages/$default"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"33\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/json\",\n      \"x-amz-executed-version\": \"$LATEST\",\n      \"x-amz-log-result\": \"U1RBUlQgUmVxdWVzdElkOiAxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUgVmVyc2lvbjogJExBVEVTVApFTkQgUmVxdWVzdElkOiAxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUKUkVQT1JUIFJlcXVlc3RJZDogMTExMTExMTEtMjIyMi0zMzMzLTQ0NDQtNTU1NTU1NTU1NTU1CUR1cmF0aW9uOiAxLjAwIG1zCUJpbGxlZCBEdXJhdGlvbjogMiBtcwlNZW1vcnkgU2l6ZTogMTI4IE1CCU1heCBNZW1vcnkgVXNlZDogMzAgTUIJCg==\"\n    },\n    \"RetryAttempts\": 0\n  },\n  \"StatusCode\": 200,\n  \"LogResult\": \"U1RBUlQgUmVxdWVzdElkOiAxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUgVmVyc2lvbjogJExBVEVTVApFTkQgUmVxdWVzdElkOiAxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUKUkVQT1JUIFJlcXVlc3RJZDogMTExMTExMTEtMjIyMi0zMzMzLTQ0NDQtNTU1NTU1NTU1NTU1CUR1cmF0aW9uOiAxLjAwIG1zCUJpbGxlZCBEdXJhdGlvbjogMiBtcwlNZW1vcnkgU2l6ZTogMTI4IE1CCU1heCBNZW1vcnkgVXNlZDogMzAgTUIJCg==\",\n  \"ExecutedVersion\": \"$LATEST\",\n  \"Payload\": \"{\\\"statusCode\\\":200,\\\"body\\\":\\\"hello\\\"}\"\n}",
+  "stderr": "Invoking Lambda Function HelloFunction\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE",
+      "app-child CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/HelloFn/url",
+    "lambda POST /2015-03-31/functions/HelloFn/invocations {\"key\":\"value\",\"n\":[1,2]}"
+  ]
+}

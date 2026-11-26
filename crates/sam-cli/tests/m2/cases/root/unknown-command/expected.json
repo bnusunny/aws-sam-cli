@@ -1,5 +1,5 @@
 {
   "exit_code": 2,
   "stdout": "",
-  "stderr": "<TIME> Command frobnicate not available\n\nUsage: sam [OPTIONS] COMMAND [ARGS]...\nTry 'sam -h' for help.\n\nError: No such command 'frobnicate'.\n"
+  "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Command frobnicate not available\n\nUsage: sam [OPTIONS] COMMAND [ARGS]...\nTry 'sam -h' for help.\n\nError: No such command 'frobnicate'.\n"
 }

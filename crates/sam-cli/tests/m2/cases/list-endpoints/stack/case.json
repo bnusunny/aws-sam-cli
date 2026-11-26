@@ -41,5 +41,10 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:custom-domain",
+    "mode:function-url",
+    "mode:stack"
+  ]
 }

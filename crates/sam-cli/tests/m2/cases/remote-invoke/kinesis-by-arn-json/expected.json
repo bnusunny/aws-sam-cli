@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"ShardId\": \"shardId-000000000000\",\n  \"SequenceNumber\": \"49650000000000000000000000000000000000000000000000000001\",\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"110\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/json\"\n    },\n    \"RetryAttempts\": 0\n  }\n}",
+  "stderr": "Putting record to Kinesis data stream MyStream\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "kinesis POST / PutRecord {\"Data\":\"eyJhIjogMX0=\",\"PartitionKey\":\"pk\",\"StreamName\":\"MyStream\"}"
+  ],
+  "service_state": {
+    "kinesis": {
+      "streams": {
+        "MyStream": {
+          "records": [
+            {
+              "Data": "eyJhIjogMX0=",
+              "PartitionKey": "pk"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

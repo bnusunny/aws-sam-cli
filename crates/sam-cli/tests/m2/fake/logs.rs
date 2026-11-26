@@ -5,7 +5,8 @@
 //! `ingestionTime`, `eventId`); they are returned as given.
 //!
 //! - `FilterLogEvents`: the group's events with `startTime <= timestamp <= endTime` that
-//!   match `filterPattern` (every term, or the quoted phrase, as a substring); one page.
+//!   match `filterPattern` (every term, or the quoted phrase, as a substring); one page,
+//!   or pages of `seed.logs.page_size` events (`nextToken`).
 //!   An unknown group is `ResourceNotFoundException`; `startTime > endTime` is
 //!   `InvalidParameterException`.
 //! - `DescribeLogStreams`: the group's distinct stream names (`limit` honoured).
@@ -64,7 +65,21 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                 })
                 .cloned()
                 .collect();
-            json_ok(200, &json!({"events": out, "searchedLogStreams": []}))
+            // `seed.logs.page_size`: pages of that many events, `nextToken` = next index.
+            let size = state["page_size"]
+                .as_u64()
+                .map_or(out.len().max(1), |n| n as usize);
+            let from = body["nextToken"]
+                .as_str()
+                .and_then(|t| t.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(out.len());
+            let to = (from + size).min(out.len());
+            let mut resp = json!({"events": out[from..to], "searchedLogStreams": []});
+            if to < out.len() {
+                resp["nextToken"] = json!(to.to_string());
+            }
+            json_ok(200, &resp)
         }
         "DescribeLogStreams" => {
             let Some(events) = events else {

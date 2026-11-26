@@ -124,6 +124,23 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
+    // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
+    (
+        &["sync"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (&["sync"], "--watch"),
+    (&["sync"], "--code (code sync flows on an existing stack)"),
+    (
+        &["sync"],
+        "code changed, template unchanged (queued code syncs)",
+    ),
+    (
+        &["sync"],
+        "auto dependency layer (--dependency-layer, the default)",
+    ),
+    (&["sync"], "--use-container"),
+    (&["sync"], "PackageType: Image functions"),
 ];
 
 /// The refused modes of one command.

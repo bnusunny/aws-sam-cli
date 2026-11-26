@@ -143,7 +143,7 @@ fn format_trace(
             };
             format!(
                 "\nXRay Event {rev}at ({}) with id ({id}) and duration ({:.3}s){}",
-                iso_micros(secs_to_micros(ts), 'T'),
+                iso_micros(crate::deployer::to_local_micros(secs_to_micros(ts)).0, 'T'),
                 t.duration().unwrap_or(0.0),
                 format_segments(&segments, 0)
             )
@@ -281,14 +281,20 @@ pub fn trace_pullers(output: Output) -> [Puller; 2] {
     ]
 }
 
-/// `str(datetime)` of a botocore timestamp (UTC).
+/// `str(datetime)` of a botocore timestamp (an epoch number, parsed with `tzlocal()`).
 fn py_datetime(d: Option<&DateTime>) -> String {
     match d {
         None => "None".into(),
-        Some(d) => format!(
-            "{}+00:00",
-            iso_micros(d.secs() * 1_000_000 + (d.subsec_nanos() / 1000) as i64, ' ')
-        ),
+        Some(d) => {
+            let (local, off) = crate::deployer::to_local_micros(
+                d.secs() * 1_000_000 + (d.subsec_nanos() / 1000) as i64,
+            );
+            format!(
+                "{}{}",
+                iso_micros(local, ' '),
+                crate::deployer::utc_offset_text(off, true)
+            )
+        }
     }
 }
 

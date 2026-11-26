@@ -49,5 +49,8 @@
     }
   },
   "note": "no requests: UpdateSchema carries a random idempotency token (ClientTokenId) on both sides; 5 versions: the oldest is deleted first",
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:force-version-limit"
+  ]
 }

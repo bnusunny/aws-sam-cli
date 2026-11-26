@@ -1,0 +1,3 @@
+version = 0.1
+[default.remote_callback_fail.parameters]
+region = "eu-west-2"

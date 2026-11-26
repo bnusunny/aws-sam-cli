@@ -200,10 +200,15 @@ fn arn_parts(s: &str) -> Option<(String, String)> {
     )
     .expect("static regex");
     let c = re.captures(s)?;
-    Some((
-        c.get(2).map(|m| m.as_str().to_owned()).unwrap_or_default(),
-        c.get(6).map(|m| m.as_str().to_owned()).unwrap_or_default(),
-    ))
+    let service = c.get(2).map(|m| m.as_str().to_owned()).unwrap_or_default();
+    let rest = c.get(6).map_or("", |m| m.as_str());
+    // `resource-type:resource-id`, `resource-type/resource-id` (Kinesis `stream/<name>`),
+    // or a bare `resource-id`.
+    let id = match (c.get(5), rest.split_once('/')) {
+        (Some(_), _) | (None, None) => rest,
+        (None, Some((_, id))) => id,
+    };
+    Some((service, id.to_owned()))
 }
 
 /// `get_resource_summaries`: every resource of the stack (and its nested stacks, keyed
@@ -1088,10 +1093,49 @@ async fn send_sqs(
         })?),
         None => None,
     };
-    if params.contains_key("MessageAttributes") || params.contains_key("MessageSystemAttributes") {
-        // shortcut: MessageAttributes / MessageSystemAttributes (JSON maps) are not ported.
-        return err("sam-rs: SQS MessageAttributes/MessageSystemAttributes are not supported yet");
-    }
+    let attributes = match params.get("MessageAttributes") {
+        Some(v) => Some(sqs_attributes(
+            &json_parameter("MessageAttributes", v)?,
+            |v| {
+                let mut b = sqs::types::MessageAttributeValue::builder();
+                b = b.set_data_type(attr_str(v, "DataType"));
+                b = b.set_string_value(attr_str(v, "StringValue"));
+                b = b.set_binary_value(
+                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                );
+                b = b.set_string_list_values(attr_list(v, "StringListValues"));
+                b = b.set_binary_list_values(attr_list(v, "BinaryListValues").map(|l| {
+                    l.into_iter()
+                        .map(|s| aws_smithy_types::Blob::new(s.into_bytes()))
+                        .collect()
+                }));
+                b.build().ok()
+            },
+        )?),
+        None => None,
+    };
+    let system_attributes = match params.get("MessageSystemAttributes") {
+        Some(v) => Some(
+            sqs_attributes(&json_parameter("MessageSystemAttributes", v)?, |v| {
+                let mut b = sqs::types::MessageSystemAttributeValue::builder();
+                b = b.set_data_type(attr_str(v, "DataType"));
+                b = b.set_string_value(attr_str(v, "StringValue"));
+                b = b.set_binary_value(
+                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                );
+                b.build().ok()
+            })?
+            .into_iter()
+            .map(|(k, v)| {
+                (
+                    sqs::types::MessageSystemAttributeNameForSends::from(k.as_str()),
+                    v,
+                )
+            })
+            .collect(),
+        ),
+        None => None,
+    };
     let body = match input.payload_file.as_deref().or(input.payload.as_deref()) {
         Some(p) if !p.is_empty() => p.to_owned(),
         _ => "{}".to_owned(),
@@ -1104,6 +1148,8 @@ async fn send_sqs(
         .set_delay_seconds(delay)
         .set_message_deduplication_id(params.get("MessageDeduplicationId").cloned())
         .set_message_group_id(params.get("MessageGroupId").cloned())
+        .set_message_attributes(attributes)
+        .set_message_system_attributes(system_attributes)
         .send()
         .await
         .map_err(|e| RemoteError(client_error("SendMessage", &e)))?;
@@ -1119,10 +1165,91 @@ async fn send_sqs(
         if let Some(a) = resp.md5_of_message_attributes() {
             m.insert("MD5OfMessageAttributes".into(), json!(a));
         }
+        if let Some(a) = resp.md5_of_message_system_attributes() {
+            m.insert("MD5OfMessageSystemAttributes".into(), json!(a));
+        }
         Value::Object(m)
     };
     out(Out::Stdout(dumps_indent2(&value)));
     Ok(())
+}
+
+/// `json.loads(value)` of a JSON-valued SQS parameter, failing as
+/// `InvalidResourceBotoParameterException(f"Invalid value provided for parameter {key}", err)`.
+fn json_parameter(key: &str, value: &str) -> Result<Value> {
+    serde_json::from_str(value).map_err(|e| {
+        // `JSONDecodeError` wording for the common cases; single-line input, so
+        // `char` is `column - 1`.
+        let text = e.to_string();
+        let what = if text.starts_with("key must be a string") {
+            "Expecting property name enclosed in double quotes"
+        } else if text.starts_with("EOF while parsing") {
+            "Expecting value"
+        } else {
+            "Expecting value"
+        };
+        RemoteError(format!(
+            "('Invalid value provided for parameter {key}', JSONDecodeError('{what}: line {} column {} (char {})'))",
+            e.line(),
+            e.column(),
+            e.column().saturating_sub(1)
+        ))
+    })
+}
+
+/// A JSON map of message attributes, each converted by `f`.
+fn sqs_attributes<T>(
+    v: &Value,
+    f: impl Fn(&Value) -> Option<T>,
+) -> Result<std::collections::HashMap<String, T>> {
+    let Some(m) = v.as_object() else {
+        return err(format!(
+            "Invalid parameter key provided. Parameter validation failed:\nInvalid type for parameter MessageAttributes, value: {}, type: <class '{}'>, valid types: <class 'dict'>",
+            pyjson_repr(v),
+            py_type(v)
+        ));
+    };
+    m.iter()
+        .map(|(k, v)| match f(v) {
+            Some(t) => Ok((k.clone(), t)),
+            None => err(format!(
+                "Invalid parameter key provided. Parameter validation failed:\nMissing required parameter in MessageAttributes.{k}: \"DataType\""
+            )),
+        })
+        .collect()
+}
+
+fn attr_str(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn attr_list(v: &Value, k: &str) -> Option<Vec<String>> {
+    v.get(k).and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect()
+    })
+}
+
+fn py_type(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(n) if n.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
+    }
+}
+
+fn pyjson_repr(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "None".into(),
+        Value::Bool(b) => if *b { "True" } else { "False" }.into(),
+        other => other.to_string(),
+    }
 }
 
 const KINESIS_PUT_RECORD_KEYS: [&str; 8] = [
@@ -1167,9 +1294,11 @@ async fn put_kinesis(
         params.insert("PartitionKey".into(), uuid4());
     }
     unknown_key(&params, &KINESIS_PUT_RECORD_KEYS, ["StreamName", "Data"])?;
-    if params.contains_key("DryRun") || params.contains_key("StreamId") {
-        // shortcut: DryRun (boolean) / StreamId are not mapped.
-        return err("sam-rs: Kinesis DryRun/StreamId parameters are not supported yet");
+    if let Some(v) = params.get("DryRun") {
+        // botocore validates the string value against the boolean member.
+        return err(format!(
+            "Invalid parameter key provided. Parameter validation failed:\nInvalid type for parameter DryRun, value: {v}, type: <class 'str'>, valid types: <class 'bool'>"
+        ));
     }
     let payload = if payload.is_empty() {
         "{}".to_owned()
@@ -1185,6 +1314,7 @@ async fn put_kinesis(
         .set_explicit_hash_key(params.get("ExplicitHashKey").cloned())
         .set_sequence_number_for_ordering(params.get("SequenceNumberForOrdering").cloned())
         .set_stream_arn(params.get("StreamARN").cloned())
+        .set_stream_id(params.get("StreamId").cloned())
         .send()
         .await
         .map_err(|e| RemoteError(client_error("PutRecord", &e)))?;
@@ -1228,22 +1358,27 @@ fn uuid4() -> String {
     )
 }
 
-/// `datetime.strftime("%Y-%m-%d %H:%M:%S.%f%z")` of an awsJson epoch timestamp (UTC).
+/// `datetime.strftime("%Y-%m-%d %H:%M:%S.%f%z")` of an awsJson epoch timestamp (botocore
+/// parses it with `tzlocal()`).
 fn py_datetime(v: &Value) -> String {
     let secs = v.as_f64().unwrap_or(0.0);
     let whole = secs.floor() as i64;
     let micros = ((secs - whole as f64) * 1_000_000.0).round() as i64;
-    let (y, mo, d, h, mi, s) = civil(whole);
-    format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}.{micros:06}+0000")
+    let off = crate::deployer::local_offset_at(whole);
+    let (y, mo, d, h, mi, s) = civil(whole + off);
+    format!(
+        "{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}.{micros:06}{}",
+        crate::deployer::utc_offset_text(off, false)
+    )
 }
 
-/// `datetime.now().strftime("%Y%m%dT%H%M%S")` (UTC here).
+/// `datetime.now().strftime("%Y%m%dT%H%M%S")` (local time).
 fn local_timestamp() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or_default();
-    let (y, mo, d, h, mi, s) = civil(now);
+    let (y, mo, d, h, mi, s) = civil(now + crate::deployer::local_offset_at(now));
     format!("{y:04}{mo:02}{d:02}T{h:02}{mi:02}{s:02}")
 }
 
@@ -1307,6 +1442,18 @@ mod tests {
         assert_eq!(
             arn_parts("arn:aws:s3:::bucket"),
             Some(("s3".into(), "bucket".into()))
+        );
+        assert_eq!(
+            arn_parts("arn:aws:kinesis:us-east-1:123456789012:stream/MyStream"),
+            Some(("kinesis".into(), "MyStream".into()))
+        );
+        assert_eq!(
+            arn_parts("arn:aws:sqs:us-east-1:123456789012:my-queue"),
+            Some(("sqs".into(), "my-queue".into()))
+        );
+        assert_eq!(
+            arn_parts("arn:aws:states:us-east-1:123456789012:stateMachine:Sm"),
+            Some(("states".into(), "Sm".into()))
         );
         assert_eq!(arn_parts("HelloFn"), None);
     }

@@ -31,5 +31,8 @@
         "OtherFn": {}
       }
     }
-  }
+  },
+  "covers": [
+    "mode:lambda"
+  ]
 }

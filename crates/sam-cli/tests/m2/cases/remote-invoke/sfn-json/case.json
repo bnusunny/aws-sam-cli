@@ -34,5 +34,9 @@
         "arn:aws:states:us-east-1:123456789012:stateMachine:Machine": {}
       }
     }
-  }
+  },
+  "covers": [
+    "mode:output-json",
+    "mode:sfn"
+  ]
 }

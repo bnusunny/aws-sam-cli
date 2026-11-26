@@ -34,5 +34,8 @@
     }
   },
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "error:missing-resource"
+  ]
 }

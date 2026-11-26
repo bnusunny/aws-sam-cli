@@ -48,5 +48,8 @@
         }
       }
     }
-  }
+  },
+  "covers": [
+    "error:missing-event"
+  ]
 }

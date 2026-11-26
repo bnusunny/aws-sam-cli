@@ -18,5 +18,8 @@
     }
   },
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:lambda-stream"
+  ]
 }

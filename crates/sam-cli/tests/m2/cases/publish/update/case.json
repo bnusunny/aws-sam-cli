@@ -23,5 +23,8 @@
         }
       ]
     }
-  }
+  },
+  "covers": [
+    "mode:update"
+  ]
 }

@@ -1,0 +1,19 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Sending message to SQS queue Queue\nError: ('Invalid value provided for parameter MessageAttributes', JSONDecodeError('Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'))\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [],
+  "service_state": {
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {}
+      }
+    }
+  }
+}

@@ -53,5 +53,8 @@
       }
     }
   },
-  "note": "Python runs the trace and service-graph pullers concurrently: request order is not stable, so requests are not compared. The graph is empty, so stdout is stable."
+  "note": "Python runs the trace and service-graph pullers concurrently: request order is not stable, so requests are not compared. The graph is empty, so stdout is stable.",
+  "covers": [
+    "mode:time-range"
+  ]
 }

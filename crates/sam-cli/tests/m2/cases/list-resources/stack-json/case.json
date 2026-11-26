@@ -43,5 +43,9 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:output-json",
+    "mode:stack"
+  ]
 }

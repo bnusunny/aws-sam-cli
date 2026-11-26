@@ -261,9 +261,8 @@
     "profile",
     "region",
     "mode:by-id",
-    "mode:short-flags",
     "error:unknown-id",
-    "error:timed-out",
+    "error:already-done",
     "error:profile-missing"
   ],
   "remote callback heartbeat": [
@@ -273,7 +272,6 @@
     "profile",
     "region",
     "mode:by-id",
-    "mode:short-flags",
     "error:unknown-id",
     "error:timed-out",
     "error:profile-missing"
@@ -303,7 +301,8 @@
     "mode:local-time",
     "error:not-found",
     "error:bad-arn",
-    "error:profile-missing"
+    "error:profile-missing",
+    "error:bad-format"
   ],
   "remote execution history": [
     "success",

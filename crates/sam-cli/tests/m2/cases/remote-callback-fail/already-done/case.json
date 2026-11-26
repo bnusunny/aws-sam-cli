@@ -285,5 +285,8 @@
   "requests": true,
   "state": [
     "lambda"
+  ],
+  "covers": [
+    "error:already-done"
   ]
 }

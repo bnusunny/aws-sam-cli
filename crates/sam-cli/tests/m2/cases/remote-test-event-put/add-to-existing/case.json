@@ -55,5 +55,8 @@
       }
     }
   },
-  "note": "no requests: UpdateSchema carries a random idempotency token (ClientTokenId) on both sides"
+  "note": "no requests: UpdateSchema carries a random idempotency token (ClientTokenId) on both sides",
+  "covers": [
+    "mode:add"
+  ]
 }

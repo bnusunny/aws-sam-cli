@@ -17,5 +17,8 @@
     "m2-sync": "deployed.yaml"
   },
   "ignore_stderr": true,
-  "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir; sam-rs builds uncached (same artifacts). Both print the 'Template hasn't been changed' skip line."
+  "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir; sam-rs builds uncached (same artifacts). Both print the 'Template hasn't been changed' skip line.",
+  "covers": [
+    "mode:infra-skip-unchanged"
+  ]
 }

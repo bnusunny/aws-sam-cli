@@ -4,5 +4,9 @@
     "resources",
     "--output",
     "json"
+  ],
+  "covers": [
+    "mode:local",
+    "mode:output-json"
   ]
 }

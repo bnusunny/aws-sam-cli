@@ -60,5 +60,8 @@
       ]
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:trace-id"
+  ]
 }

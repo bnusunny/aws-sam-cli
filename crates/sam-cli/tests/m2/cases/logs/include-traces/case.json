@@ -40,5 +40,8 @@
     },
     "xray": {}
   },
-  "note": "Python runs the log and X-Ray pullers concurrently, so the request order is not stable: requests are not compared. X-Ray has nothing in the window, so stdout is."
+  "note": "Python runs the log and X-Ray pullers concurrently, so the request order is not stable: requests are not compared. X-Ray has nothing in the window, so stdout is.",
+  "covers": [
+    "mode:include-traces"
+  ]
 }

@@ -17,5 +17,8 @@
     "m2-sync": "deployed.yaml"
   },
   "ignore_stderr": true,
-  "note": "stderr not compared (Python's cached build logs a random .aws-sam/deps/<uuid>). sync.toml says the last infra sync was in 2001, so the unchanged template is deployed anyway (both print the 7-day line)."
+  "note": "stderr not compared (Python's cached build logs a random .aws-sam/deps/<uuid>). sync.toml says the last infra sync was in 2001, so the unchanged template is deployed anyway (both print the 7-day line).",
+  "covers": [
+    "mode:stale-infra-sync"
+  ]
 }
