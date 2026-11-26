@@ -1,0 +1,88 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop860": [
+    "Env",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Env}Loop860R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         "true",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop441": [
+    "Env",
+    [],
+    {
+     "${Env}Loop441R0": {
+      "Value": "&{Env}"
+     },
+     "${Env}Loop441R1": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Res",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": -0.0
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  }
+ }
+}

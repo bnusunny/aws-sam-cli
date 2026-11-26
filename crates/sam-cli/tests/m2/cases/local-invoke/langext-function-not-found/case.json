@@ -1,0 +1,14 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "CFunction",
+    "--language-extensions",
+    "--parameter-overrides",
+    "Names=A"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

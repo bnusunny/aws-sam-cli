@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Mappings": {"M": {"K": {"V": [1, 2, 3]}}}, "Resources": {"T": {"Type": "AWS::SNS::Topic", "Properties": {"N": {"Fn::Length": {"Fn::FindInMap": ["M", "K", "V"]}}}}}}, "expect": "ok"}

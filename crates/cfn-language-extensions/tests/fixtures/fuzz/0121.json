@@ -1,0 +1,94 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop25": [
+    "Item",
+    [
+     "c"
+    ],
+    {
+     "${Item}Loop25R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Item"
+       },
+       "P1": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P2": "b",
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": {
+          "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop987": [
+    "X",
+    [],
+    {
+     "${X}Loop987R0": {
+      "Value": {
+       "Fn::If": [
+        "C0",
+        49,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     },
+     "${X}Loop987R1": {
+      "Value": 46
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": "Orders",
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     1.5,
+     0.1
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Beta"
+  ]
+ }
+}

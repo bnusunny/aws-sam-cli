@@ -1,0 +1,240 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop18": [
+    "Name",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop18R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": 85,
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": {
+          "Fn::Join": [
+           ",",
+           [
+            "é",
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop390": [
+    "X",
+    [
+     1.5
+    ],
+    {
+     "${X}Loop390R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "P1": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": 93
+         }
+        ]
+       },
+       "P2": {
+        "Ref": "X"
+       }
+      }
+     },
+     "Fn::ForEach::Loop313": [
+      "Env",
+      {
+       "Fn::If": [
+        "C2",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Env}Loop313R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": 40,
+         "P1": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        },
+        "Condition": "C1"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": "my_item",
+     "P1": {
+      "Fn::If": [
+       "C3",
+       "Orders",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     },
+     "P2": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop94": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop94R0": {
+      "Value": [
+       0.1,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${X}Loop94R1": {
+      "Value": {
+       "Fn::Join": [
+        "",
+        [
+         "a b",
+         false,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": true
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     1e+20,
+     "é"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

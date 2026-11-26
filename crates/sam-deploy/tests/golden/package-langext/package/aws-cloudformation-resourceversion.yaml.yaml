@@ -1,0 +1,11 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Stack
+Resources:
+  MyResourceVersion:
+    Type: AWS::CloudFormation::ResourceVersion
+    Properties:
+      SchemaHandlerPackage: s3://sam-rs-bucket/prefix/f207c654590b31d63e492f169e611161
+      TypeName: Company::Service::Resource
+    Metadata:
+      SamResourceId: MyResourceVersion

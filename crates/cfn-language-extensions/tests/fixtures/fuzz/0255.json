@@ -1,0 +1,181 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop951": [
+    "Svc",
+    [],
+    {
+     "${Svc}Loop951R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": 16
+      },
+      "Condition": "C0"
+     },
+     "${Svc}Loop951R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": "&{Svc}",
+       "P1": {
+        "Fn::If": [
+         "C1",
+         1.5,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P2": {
+        "Fn::FindInMap": [
+         "M0",
+         "Orders",
+         "Other",
+         {
+          "DefaultValue": "a b"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop562": [
+    "Item",
+    [
+     2
+    ],
+    {
+     "${Item}Loop562R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        1e+20,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Ref": "AWS::Partition"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": false,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     },
+     "P1": {
+      "Fn::FindInMap": [
+       "M1",
+       "Users",
+       "Other",
+       {
+        "DefaultValue": "1"
+       }
+      ]
+     },
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": "true"
+      }
+     ]
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Select": [
+       1.5,
+       [
+        "a",
+        "b"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "Prod",
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "1",
+     "a"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,109 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop365": [
+    "Name",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Name}Loop365R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "true",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "id": "${Name}"
+        }
+       },
+       "P1": true
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Length": {
+       "Ref": "AWS::NotificationARNs"
+      }
+     }
+    },
+    "Condition": "C1"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "N": {
+      "Fn::Length": {
+       "a": 1,
+       "b": 2
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "c",
+   "Beta",
+   "b"
+  ]
+ }
+}

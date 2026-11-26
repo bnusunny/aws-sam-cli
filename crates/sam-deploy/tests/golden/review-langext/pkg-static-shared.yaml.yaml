@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Resources:
+  Fn::ForEach::Fns:
+  - Name
+  - - One
+    - Two
+    - Three
+  - ${Name}Fn:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+        CodeUri: s3://sam-rs-bucket/prefix/ff43863c0adacf1ae223a203ba3a609c
+        Environment:
+          Variables:
+            N: ${Name}

@@ -1,0 +1,211 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop183": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop183R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Other",
+         {
+          "DefaultValue": "my_item"
+         }
+        ]
+       },
+       "P1": [
+        "my_item",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop544": [
+    "Env",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Env}Loop544R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Ref": "P1"
+       },
+       "P2": [
+        "it's",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::ToJsonString": [
+           {
+            "k": "a",
+            "n": [
+             1,
+             2.5,
+             null,
+             true
+            ],
+            "ref": {
+             "Ref": "AWS::Region"
+            }
+           },
+           "é",
+           3
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "hello"
+     },
+     "P1": {
+      "Fn::ToJsonString": {
+       "k": "a",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     }
+    },
+    "Condition": "C1"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "List<String>"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P1": "Alpha,c,b"
+ }
+}

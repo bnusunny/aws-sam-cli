@@ -1,0 +1,109 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop34": [
+    "Env",
+    [
+     2,
+     1
+    ],
+    {
+     "${Env}Loop34R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "&{Env}",
+       "P1": {
+        "Fn::Base64": "é"
+       },
+       "P2": {
+        "Fn::ToJsonString": {
+         "k": -0.0,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop229": [
+      "EnvN",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${EnvN}Loop229R0${Env}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "é"
+         },
+         "P1": {
+          "Fn::Join": [
+           "-",
+           [
+            "q\"t",
+            "Users",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": [
+      1e+20,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": true
+    }
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

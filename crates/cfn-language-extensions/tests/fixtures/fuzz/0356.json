@@ -1,0 +1,122 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop589": [
+    "Env",
+    [
+     true
+    ],
+    {
+     "${Env}Loop589R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": false,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop581": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop581R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         30,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": [
+      "b",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "a",
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop744": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop744R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

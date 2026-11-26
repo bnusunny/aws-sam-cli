@@ -1,0 +1,161 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop778": [
+    "Name",
+    [
+     2,
+     3
+    ],
+    {
+     "${Name}Loop778R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": "${Name}-suffix",
+       "P2": "&{Name}"
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop286": [
+    "Env",
+    {
+     "Fn::If": [
+      "C3",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Env}Loop286R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C1",
+         "Prod",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "Fn::ForEach::PropX": [
+        "X",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${X}": {
+          "Fn::If": [
+           "C2",
+           false,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": false,
+     "P1": true
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": 5
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop526": [
+    "Item",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Item}Loop526R0": {
+      "Value": {
+       "Ref": "SomeResource"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "a b"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "List<String>",
+    "Default": [
+     "a"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "C3": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   }
+  }
+ }
+}

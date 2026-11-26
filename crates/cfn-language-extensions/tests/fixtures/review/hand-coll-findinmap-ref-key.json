@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Parameters": {"E": {"Type": "String", "Default": "prod"}}, "Mappings": {"M": {"prod": {"V": ["x", "y"]}}}, "Resources": {"Fn::ForEach::L": ["N", {"Fn::FindInMap": ["M", {"Ref": "E"}, "V"]}, {"T${N}": {"Type": "AWS::SNS::Topic"}}]}}, "expect": "ok"}

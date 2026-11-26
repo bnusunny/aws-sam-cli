@@ -1,0 +1,117 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop507": [
+    "Item",
+    [
+     "a",
+     "b"
+    ],
+    {
+     "Same": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": 0.1,
+     "P1": {
+      "Fn::Sub": "${!Literal}"
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     89,
+     "Ünï"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop382": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop382R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     },
+     "${Name}Loop382R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "a,c"
+ }
+}

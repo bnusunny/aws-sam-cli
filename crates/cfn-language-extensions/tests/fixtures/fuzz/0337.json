@@ -1,0 +1,226 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop587": [
+    "X",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${X}Loop587R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         "x-y",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": "&{X}",
+       "P2": {
+        "Ref": "SomeResource"
+       }
+      }
+     },
+     "${X}Loop587R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "Ünï",
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop595": [
+    "Item",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Item}Loop595R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M1",
+         "Missing",
+         "Other",
+         {
+          "DefaultValue": 0.1
+         }
+        ]
+       },
+       "P1": "&{Item}",
+       "P2": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "${Item}Loop595R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Ref": "AWS::URLSuffix"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P4"
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop470": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop470R0": {
+      "Value": {
+       "Fn::Join": [
+        "",
+        [
+         "Ünï",
+         1.5,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     },
+     "${X}Loop470R1": {
+      "Value": {
+       "Fn::Length": {
+        "Fn::Split": [
+         "-",
+         "a-b-c"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "é"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b",
+     "Alpha"
+    ]
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

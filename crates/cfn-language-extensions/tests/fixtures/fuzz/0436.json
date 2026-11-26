@@ -1,0 +1,71 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop367": [
+    "Name",
+    [
+     "Ünï",
+     "q\"t"
+    ],
+    {
+     "${Name}Loop367R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        -0.0,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop815": [
+    "Name",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Name}Loop815R0": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Other",
+        "Arn"
+       ]
+      }
+     },
+     "${Name}Loop815R1": {
+      "Value": {
+       "Ref": "AWS::Partition"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": false
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha"
+    ]
+   }
+  }
+ }
+}

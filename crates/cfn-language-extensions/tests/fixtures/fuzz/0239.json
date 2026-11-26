@@ -1,0 +1,77 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop941": [
+    "Env",
+    [],
+    {
+     "${Env}Loop941R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": false,
+       "P1": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": [
+      "a",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": {
+      "Fn::ToJsonString": [
+       {
+        "k": 0,
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "AWS::AccountId"
+        }
+       },
+       "é",
+       3
+      ]
+     }
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

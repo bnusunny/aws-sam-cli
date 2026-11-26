@@ -1,0 +1,314 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop266": [
+    "X",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop266R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop266R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{X}"
+      }
+     },
+     "Fn::ForEach::Loop539": [
+      "XN",
+      [
+       "c"
+      ],
+      {
+       "${XN}Loop539R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::URLSuffix"
+         },
+         "Fn::ForEach::PropEnv": [
+          "Env",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Env}": {
+            "Fn::Base64": "é"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop822": [
+    "X",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop822R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          0.1,
+          "Users",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": [
+         {
+          "k": false,
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "ref": {
+           "Ref": "P1"
+          },
+          "att": {
+           "Fn::GetAtt": [
+            "Res",
+            "Arn"
+           ]
+          }
+         },
+         "é",
+         3
+        ]
+       },
+       "P2": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     },
+     "${X}Loop822R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "a",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         }
+        }
+       },
+       "P2": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop925": [
+      "Item",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${Item}Loop925R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "x-y"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "x-${Res.Arn}"
+     },
+     "P1": {
+      "Fn::Length": [
+       "my_item"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": "4"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, Beta, a"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop127": [
+    "Env",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Env}Loop127R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-gov-west-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

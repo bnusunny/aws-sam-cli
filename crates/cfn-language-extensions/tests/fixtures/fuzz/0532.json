@@ -1,0 +1,63 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop268": [
+    "Env",
+    [
+     false
+    ],
+    [
+     "l"
+    ]
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop383": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop383R0": {
+      "Value": {
+       "Fn::If": [
+        "C0",
+        56,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": -0.0
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

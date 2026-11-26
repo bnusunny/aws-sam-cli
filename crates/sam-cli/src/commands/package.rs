@@ -51,6 +51,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         resolve_s3,
         region: inv.str("region").map(str::to_owned),
         signing_profiles,
+        language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     };
     let aws = common::aws(inv).await;

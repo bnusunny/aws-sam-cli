@@ -25,7 +25,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let doc = yaml::load_template(&text, LoadMode::Cli)
         .map_err(|e| user(format!("Failed to parse template: {e}")))?;
     let region = common::region(inv);
-    match translate_for_validate(doc, region.as_deref()) {
+    let enabled = super::language_extensions_enabled(inv);
+    match translate_for_validate(doc, region.as_deref(), enabled) {
         Ok(_) => {
             println!(
                 "{shown} is a valid SAM Template. This is according to basic SAM Validation, for additional validation, please run with \"--lint\" option"
@@ -40,6 +41,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "AWS Region was not found. Please configure your region through a profile or --region option",
         )),
         Err(ValidateError::Other(m)) => Err(user(m)),
+        Err(ValidateError::LanguageExtensions(m)) => {
+            println!("Template provided at '{shown}' was invalid SAM Template.");
+            Err(user(m))
+        }
     }
 }
 
@@ -59,14 +64,25 @@ pub enum ValidateError {
     Invalid(InvalidDocument),
     NoRegion,
     Other(String),
+    /// `expand_language_extensions` raised `InvalidSamDocumentException` (its text).
+    LanguageExtensions(String),
 }
 
 /// `SamTemplateValidator.get_translated_template_if_valid`: local code locations replaced
-/// by a dummy S3 URI, then the transform with no parameter values.
+/// by a dummy S3 URI, then the transform with no parameter values. With
+/// `language_extensions` the template is first expanded with the default pseudo
+/// parameters (`sam validate` takes no `--parameter-overrides`).
 pub fn translate_for_validate(
-    mut doc: Value,
+    doc: Value,
     region: Option<&str>,
+    language_extensions: bool,
 ) -> Result<Value, ValidateError> {
+    let mut doc = sam_translator::language_extensions::expand_before_transform(
+        doc,
+        &Map::new(),
+        language_extensions,
+    )
+    .map_err(ValidateError::LanguageExtensions)?;
     replace_local_codeuri(&mut doc);
     replace_local_image(&mut doc);
     let Some(region) = region else {

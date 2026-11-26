@@ -1,0 +1,96 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": null,
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a"
+    ]
+   },
+   "P3": {
+    "Type": "List<String>",
+    "Default": [
+     "a"
+    ]
+   },
+   "P4": {
+    "Type": "Number",
+    "Default": "4"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "Users",
+     0
+    ]
+   },
+   "Fn::ForEach::Loop541": [
+    "Svc",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Svc}Loop541R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     },
+     "${Svc}Loop541R1": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

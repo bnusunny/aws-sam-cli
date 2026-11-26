@@ -1,0 +1,292 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop961": [
+    "Env",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Env}Loop961R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P1": "&{Env}",
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::If": [
+           "C0",
+           false,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop374": [
+      "Svc",
+      {
+       "Ref": "P2"
+      },
+      {
+       "${Svc}Loop374R0${Env}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "${Env}-suffix",
+         "P1": {
+          "Fn::Sub": "${!Literal}"
+         },
+         "P2": {
+          "Fn::ToJsonString": {
+           "k": "Ünï",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "id": "${Env}"
+          }
+         }
+        },
+        "DeletionPolicy": "Retain"
+       },
+       "Fn::ForEach::Loop408": [
+        "Item",
+        [
+         3
+        ],
+        {
+         "${Item}Loop408R0${Env}${Svc}": {
+          "Type": "AWS::SQS::Queue",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": "hello"
+           },
+           "P1": {
+            "Ref": "Env"
+           }
+          },
+          "Condition": "C1"
+         },
+         "${Item}Loop408R1${Env}${Svc}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M0",
+             "Missing",
+             "Other",
+             {
+              "DefaultValue": 16
+             }
+            ]
+           }
+          },
+          "Condition": "C2"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop353": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop353R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       },
+       "P1": "&{Svc}"
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "Fn::ForEach::Loop63": [
+      "SvcN",
+      [],
+      {
+       "${SvcN}Loop63R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::URLSuffix"
+         }
+        }
+       },
+       "${SvcN}Loop63R1${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": {
+       "s": {
+        "Fn::Split": [
+         ",",
+         {
+          "Ref": "Res"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList"
+   },
+   "P3": {
+    "Type": "String"
+   },
+   "P4": {
+    "Type": "List<String>"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     42,
+     "Users"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop772": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Svc}Loop772R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     },
+     "${Svc}Loop772R1": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "Beta,Alpha",
+  "P3": "prod",
+  "P4": "a,Beta"
+ }
+}

@@ -18,21 +18,21 @@
   ],
   "local invoke": [
     "success", "error", "samconfig", "profile", "region",
-    "mode:zip", "mode:image", "mode:sts-account", "mode:sts-failed", "mode:profile-credentials",
+    "mode:zip", "mode:image", "mode:sts-account", "mode:language-extensions", "mode:sts-failed", "mode:profile-credentials",
     "error:function-not-found", "error:missing-event", "error:missing-template",
     "error:bad-overrides", "error:profile-missing"
   ],
   "package": [
     "success", "error", "samconfig", "profile", "region",
     "mode:to-file", "mode:to-stdout", "mode:use-json", "mode:resolve-s3",
-    "mode:profile-credentials", "mode:signing-profiles", "mode:image",
+    "mode:profile-credentials", "mode:signing-profiles", "mode:image", "mode:language-extensions",
     "error:no-bucket", "error:missing-template", "error:profile-missing"
   ],
   "deploy": [
     "success", "error", "samconfig", "profile", "region",
     "mode:create", "mode:update", "mode:no-execute", "mode:output-json",
     "mode:overrides-tags", "mode:resolve-s3", "mode:profile-credentials", "mode:guided",
-    "mode:signing-profiles", "mode:resolve-image-repos",
+    "mode:signing-profiles", "mode:resolve-image-repos", "mode:language-extensions",
     "error:missing-stack-name", "error:missing-template", "error:bad-capability",
     "error:profile-missing"
   ],

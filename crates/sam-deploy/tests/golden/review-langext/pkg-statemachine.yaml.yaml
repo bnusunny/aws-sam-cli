@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Resources:
+  Fn::ForEach::Sms:
+  - Name
+  - - alpha
+    - beta
+  - ${Name}Sm:
+      Type: AWS::Serverless::StateMachine
+      Properties:
+        DefinitionUri:
+          Fn::FindInMap:
+          - SAMDefinitionUriSms
+          - Ref: Name
+          - DefinitionUri
+        Policies: []
+Mappings:
+  SAMDefinitionUriSms:
+    alpha:
+      DefinitionUri: s3://sam-rs-bucket/prefix/02d709a6ef08ca34c6668dc21b44e4cb
+    beta:
+      DefinitionUri: s3://sam-rs-bucket/prefix/d1040f16766ab0d78e47596dba166721

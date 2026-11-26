@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: A hello world application.
+Resources:
+  FunctionA:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: main_a.handler
+      Runtime: python3.11
+      CodeUri: s3://sam-rs-bucket/prefix/1632a227d502b13cc8c0cf8fa639d994
+      Timeout: 600
+    Metadata:
+      SamResourceId: FunctionA
+  StackSetA:
+    Type: AWS::CloudFormation::StackSet
+    Properties:
+      StackSetName: StackSetA
+      Description: Test Stack Set
+      PermissionModel: SELF_MANAGED
+      Capabilities:
+      - CAPABILITY_AUTO_EXPAND
+      TemplateURL: https://s3.us-east-1.amazonaws.com/sam-rs-bucket/prefix/1f1a545e24d1ad410fab79640a31fbe1.template
+    Metadata:
+      SamResourceId: StackSetA

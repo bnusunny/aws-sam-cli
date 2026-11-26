@@ -1,0 +1,156 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop27": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Item}Loop27R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        false,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Base64": "é"
+       },
+       "P2": {
+        "Fn::Join": [
+         "-",
+         [
+          0.1,
+          "my_item",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop262": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop262R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": [
+        5,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "${Item}Loop262R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "Orders",
+       "P1": -0.0,
+       "P2": {
+        "Ref": "SomeResource"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "x-${Res.Arn}"
+     }
+    },
+    "Condition": "C0"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": [
+     "c",
+     "Alpha",
+     "b"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "Fn::ForEach::Loop343": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Name}Loop343R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop343R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

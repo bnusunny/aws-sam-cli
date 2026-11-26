@@ -22,6 +22,11 @@ and `zip-tree.zip`: `make_zip_with_lambda_permissions` of a fixed tree (see belo
 
 does the same for the adversarial corpus, once per `VARIANTS` entry (`<out>/<variant>/`).
 
+    PYTHONPATH=<upstream>/aws-sam-cli python3 package_oracle.py --language-extensions \
+        <upstream>/aws-sam-cli <crate>/tests/golden/package-langext
+
+packages with `language_extensions=True` (see `LANGEXT_BUILDCMD`).
+
 Do not run it with `python3 -I`: isolated mode ignores PYTHONPATH and imports whatever
 samcli is installed; the script refuses anything but 1.174.1.
 """
@@ -140,16 +145,21 @@ def make_tree(root):
 
 
 def export_all(
-    data_dir, out_dir, prefix=PREFIX, use_json=False, force=False, skip=(), placeholder=False
+    data_dir, out_dir, prefix=PREFIX, use_json=False, force=False, skip=(), placeholder=False,
+    names=None, language_extensions=False, parameter_overrides=None,
 ):
-    """`PackageContext._export` every template in `data_dir` into `out_dir`."""
+    """`PackageContext._export` every template in `data_dir` into `out_dir`.
+
+    `names` (paths relative to `data_dir`) overrides the top-level listing; a `/` in a
+    name is spelled `__` in the golden file name."""
     os.makedirs(out_dir, exist_ok=True)
     os.chdir(data_dir)
-    names = sorted(
-        n
-        for n in os.listdir(data_dir)
-        if n.endswith((".yaml", ".json")) and os.path.isfile(n) and n not in skip
-    )
+    if names is None:
+        names = sorted(
+            n
+            for n in os.listdir(data_dir)
+            if n.endswith((".yaml", ".json")) and os.path.isfile(n) and n not in skip
+        )
     # The client PackageContext.run builds (region inside the s3v4 config, so the
     # endpoint is regional), with dummy credentials. It is never called.
     s3_client = boto3.client(
@@ -169,10 +179,11 @@ def export_all(
             template_file=name, s3_bucket=BUCKET, image_repository=IMAGE_REPO, image_repositories=None,
             s3_prefix=prefix, kms_key_id=None, output_template_file=None, use_json=use_json,
             force_upload=force, no_progressbar=True, metadata=None, region=REGION, profile=None,
+            language_extensions=language_extensions, parameter_overrides=parameter_overrides,
         )
         ctx.uploaders = Uploaders(s3, ecr)
         ctx.code_signer = CodeSigner(None, None)
-        base = os.path.join(out_dir, name)
+        base = os.path.join(out_dir, name.replace("/", "__"))
         for ext in (".yaml", ".error"):
             if os.path.exists(base + ext):
                 os.remove(base + ext)
@@ -225,7 +236,39 @@ def prepare_adversarial(fixture, dest):
         f.write("def h(e,c): pass\n")
 
 
+# `--language-extensions`: `sam package --language-extensions` over every package
+# template (top level and `<dir>/template.yaml`) and the buildcmd Language Extensions
+# projects. Goldens in `<out>/{package,buildcmd}/`.
+LANGEXT_BUILDCMD = [
+    "language-extensions.yaml",
+    "language-extensions-dynamic-codeuri/template.yaml",
+    "language-extensions-foreach-zipfile-dynamic/template.yaml",
+    "language-extensions-foreach-zipfile-static/template.yaml",
+    "language-extensions-nested-foreach-dynamic-codeuri/template.yaml",
+    "language-extensions-zipfile-fnsub/template.yaml",
+    "microvm-image-foreach/template.yaml",
+]
+
+
+def langext_package_names(data):
+    names = [n for n in os.listdir(data) if n.endswith((".yaml", ".json")) and os.path.isfile(os.path.join(data, n))]
+    names += [
+        f"{d}/template.yaml" for d in os.listdir(data) if os.path.isfile(os.path.join(data, d, "template.yaml"))
+    ]
+    return sorted(names)
+
+
 def main():
+    if sys.argv[1] == "--language-extensions":
+        upstream, out_dir = sys.argv[2], os.path.abspath(sys.argv[3])
+        testdata = os.path.join(upstream, "tests", "integration", "testdata")
+        data = os.path.join(testdata, "package")
+        export_all(data, os.path.join(out_dir, "package"), names=langext_package_names(data), language_extensions=True)
+        export_all(
+            os.path.join(testdata, "buildcmd"), os.path.join(out_dir, "buildcmd"), names=LANGEXT_BUILDCMD,
+            language_extensions=True,
+        )
+        return
     if sys.argv[1] == "--adversarial":
         fixture, out_dir = os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
         # realpath: upstream reports resolved paths, and `<DATA>` must match them.

@@ -1,0 +1,262 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop32": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop32R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::If": [
+         "C0",
+         0.1,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P2": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": [
+          false,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       ]
+      }
+     },
+     "${Svc}Loop32R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": false,
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "Users",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         },
+         "id": "${Svc}"
+        }
+       },
+       "P2": "Orders"
+      },
+      "Condition": "C1"
+     },
+     "Fn::ForEach::Loop807": [
+      "Env",
+      [],
+      {
+       "${Env}Loop807R0${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           ",",
+           [
+            "it's",
+            true,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": "${Env}-suffix",
+         "P2": "${Svc}-suffix"
+        },
+        "UpdateReplacePolicy": "Delete"
+       },
+       "${Env}Loop807R1${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": "a b",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "id": "${Env}"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop979": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop979R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Missing",
+        "Size",
+        {
+         "DefaultValue": "1"
+        }
+       ]
+      }
+     },
+     "${Item}Loop979R1": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Other",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Length": []
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "c, Beta, Alpha"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

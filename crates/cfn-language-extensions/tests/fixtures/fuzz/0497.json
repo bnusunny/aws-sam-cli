@@ -1,0 +1,140 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Statica": {
+    "Type": "AWS::SQS::Queue"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": true,
+     "P1": {
+      "Fn::Join": [
+       ",",
+       [
+        2.0,
+        true,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P2": "a b",
+     "Fn::ForEach::PropX": [
+      "X",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${X}": {
+        "Fn::Join": [
+         "-",
+         [
+          false,
+          "Orders",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    "Condition": "C1"
+   },
+   "Fn::ForEach::Loop673": [
+    "Item",
+    [
+     "a"
+    ],
+    {
+     "Static${Item}": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop751": [
+    "Env",
+    [
+     false,
+     true
+    ],
+    {
+     "${Env}Loop751R0": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Other",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Sub": "x-${Res.Arn}"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P4"
+     },
+     "prod"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P3": [
+   "a",
+   "Beta",
+   "b"
+  ],
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ },
+ "api": "expand"
+}

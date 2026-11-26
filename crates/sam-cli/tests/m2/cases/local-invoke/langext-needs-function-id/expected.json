@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: You must provide a function logical ID when there are more than one functions in your template. Possible options in your template: ['AFunction', 'BFunction']\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

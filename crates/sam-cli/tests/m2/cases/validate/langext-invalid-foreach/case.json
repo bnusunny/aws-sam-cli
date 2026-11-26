@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate",
+    "--language-extensions"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

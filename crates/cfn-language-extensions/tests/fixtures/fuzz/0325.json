@@ -1,0 +1,179 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop703": [
+    "Svc",
+    [
+     false
+    ],
+    {
+     "${Svc}Loop703R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P1": [
+        18,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop11": [
+    "Env",
+    [],
+    {
+     "${Env}Loop11R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Env}-suffix"
+      }
+     },
+     "${Env}Loop11R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "b",
+       "P1": [
+        "Ünï",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": "it's",
+     "P1": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P2": {
+      "Fn::Length": [
+       false
+      ]
+     }
+    },
+    "Condition": "C0"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop572": [
+    "Name",
+    [],
+    {
+     "${Name}Loop572R0": {
+      "Value": "x-y"
+     },
+     "${Name}Loop572R1": {
+      "Value": -0.0
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      3.25,
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha,b,Beta"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "C2": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop364": [
+    "Item",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop364R0": {
+      "Fn::Equals": [
+       "${Item}",
+       "a"
+      ]
+     },
+     "${Item}Loop364R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

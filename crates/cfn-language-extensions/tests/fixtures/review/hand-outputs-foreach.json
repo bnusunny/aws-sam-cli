@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Resources": {"Fn::ForEach::R": ["N", ["a", "b"], {"T${N}": {"Type": "AWS::SNS::Topic"}}]}, "Outputs": {"Fn::ForEach::O": ["N", ["a", "b"], {"${N}Arn": {"Value": {"Ref": {"Fn::Sub": "T${N}"}}, "Export": {"Name": {"Fn::Sub": "${AWS::StackName}-${N}"}}}}]}}, "expect": "ok"}

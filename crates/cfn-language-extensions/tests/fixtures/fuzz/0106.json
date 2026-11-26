@@ -1,0 +1,189 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop879": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop879R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "Users",
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "é",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "att": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "id": "${X}"
+        }
+       },
+       "P2": "q\"t"
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "${X}Loop879R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "x-${Res.Arn}"
+       },
+       "P1": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::Join": [
+         ",",
+         [
+          false,
+          "Prod",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      }
+     },
+     "Fn::ForEach::Loop194": [
+      "Item",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${Item}Loop194R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": "Users",
+         "P1": {
+          "Fn::Join": [
+           ",",
+           [
+            0.1,
+            "it's",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": "Ünï"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop72": [
+    "Item",
+    [],
+    {
+     "${Item}Loop72R0": {
+      "Value": 1.5
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": false,
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ],
+      "ref": {
+       "Ref": "AWS::AccountId"
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod",
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ },
+ "api": "expand"
+}

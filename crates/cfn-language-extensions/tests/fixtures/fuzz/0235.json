@@ -1,0 +1,105 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop949": [
+    "Svc",
+    [
+     "a",
+     "b"
+    ],
+    {
+     "${Svc}Loop949R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Svc}-suffix",
+       "P1": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop794": [
+      "Name",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Name}Loop794R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           "",
+           [
+            "a b",
+            false,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Res",
+           "Arn"
+          ]
+         },
+         "P2": [
+          "q\"t",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop588": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop588R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": [
+        "Prod",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   }
+  }
+ }
+}

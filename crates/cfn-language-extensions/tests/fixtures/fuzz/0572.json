@@ -1,0 +1,92 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop727": {
+    "a": 1
+   },
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": [
+       {
+        "k": false,
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "att": {
+         "Fn::GetAtt": [
+          "Res",
+          "Arn"
+         ]
+        }
+       },
+       "é",
+       3
+      ]
+     },
+     "P1": {
+      "Fn::Sub": [
+       "${a}-${b}",
+       {
+        "a": "A",
+        "b": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      ]
+     },
+     "P2": 26
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop539": [
+    "Item",
+    [
+     "a",
+     "d"
+    ],
+    {
+     "${Item}Loop539R0": {
+      "Value": [
+       38,
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      1,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "c"
+  ]
+ }
+}

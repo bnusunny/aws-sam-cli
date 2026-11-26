@@ -1,0 +1,168 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop974": [
+    "Svc",
+    [
+     1,
+     2
+    ],
+    {
+     "${Svc}Loop974R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": [
+        3.25,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Join": [
+         "",
+         [
+          "Ünï",
+          true,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P2": true
+      }
+     },
+     "${Svc}Loop974R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Svc}-suffix",
+       "P1": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "P2": {
+        "Fn::Base64": "é"
+       }
+      },
+      "DeletionPolicy": "Retain",
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop748": [
+      "Name",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${Name}Loop748R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "&{Svc}",
+         "P1": 2.0
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop911": [
+    "Name",
+    [],
+    {
+     "${Name}Loop911R0": {
+      "Value": "${Name}-suffix"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      -0.0,
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   },
+   "Fn::ForEach::Loop465": [
+    "Name",
+    [
+     2,
+     "A"
+    ],
+    {
+     "${Name}Loop465R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

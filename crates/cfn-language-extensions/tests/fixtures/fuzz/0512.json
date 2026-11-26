@@ -1,0 +1,199 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop463": [
+    "Item",
+    [
+     false
+    ],
+    {
+     "${Item}Loop463R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": {
+        "Fn::Base64": "é"
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop628": [
+    "X",
+    [
+     "a b",
+     "Users"
+    ],
+    {
+     "${X}Loop628R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": [
+        "é",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Base64": "é"
+       }
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop628R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop690": [
+      "XN",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${XN}Loop690R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::FindInMap": [
+           "M0",
+           "Orders",
+           "Size",
+           {
+            "DefaultValue": 63
+           }
+          ]
+         }
+        }
+       },
+       "${XN}Loop690R1${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "&{X}",
+         "P1": -0.0
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": 61,
+     "P1": {
+      "Fn::Length": [
+       "b",
+       "x-y",
+       "é"
+      ]
+     },
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Fn::If": [
+         "C2",
+         78,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a",
+     "Beta"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "it's",
+     "b"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod"
+ }
+}

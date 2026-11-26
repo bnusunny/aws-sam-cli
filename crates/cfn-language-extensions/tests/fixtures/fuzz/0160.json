@@ -1,0 +1,277 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop618": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop618R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       }
+      }
+     },
+     "${Name}Loop618R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": "it's",
+       "P1": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P2": {
+        "Fn::Length": {
+         "Ref": "AWS::NotificationARNs"
+        }
+       }
+      }
+     },
+     "Fn::ForEach::Loop25": [
+      "X",
+      [
+       false
+      ],
+      {
+       "${X}Loop25R0${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Fn::Split": [
+            "-",
+            "a-b-c"
+           ]
+          }
+         },
+         "P1": [
+          false,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        },
+        "Condition": "C0"
+       },
+       "${X}Loop25R1${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": [
+          "é",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       },
+       "Fn::ForEach::Loop940": [
+        "Svc",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Orders",
+          "List"
+         ]
+        },
+        {
+         "${Svc}Loop940R0${Name}${X}": {
+          "Type": "AWS::SQS::Queue",
+          "Properties": {
+           "P0": {
+            "Fn::Length": {
+             "Fn::Split": [
+              "-",
+              "a-b-c"
+             ]
+            }
+           },
+           "P1": {
+            "Fn::If": [
+             "C1",
+             "é",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           },
+           "P2": {
+            "Fn::If": [
+             "C2",
+             "a",
+             {
+              "Ref": "AWS::NoValue"
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Select": [
+       1,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "Fn::ForEach::PropX": [
+      "X",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${X}": {
+        "Fn::Join": [
+         "",
+         [
+          false,
+          "1",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    "Condition": "C3"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "N": {
+      "Fn::Length": "str"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "b,Alpha"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "Orders",
+     "b"
+    ]
+   },
+   "C2": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C3": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "Fn::ForEach::Loop696": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop696R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     },
+     "${X}Loop696R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

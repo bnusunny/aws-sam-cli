@@ -1,0 +1,134 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop849": [
+    "X",
+    [
+     true
+    ],
+    {
+     "${X}Loop849R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      },
+      "Condition": "C0"
+     },
+     "${X}Loop849R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "é"
+      },
+      "Condition": "C1"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Ref": "P2"
+     },
+     "P1": {
+      "Ref": "P3"
+     }
+    },
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop182": [
+    "Item",
+    {
+     "Ref": "P5"
+    },
+    {
+     "${Item}Loop182R0": {
+      "Value": {
+       "Fn::Base64": "hello"
+      }
+     },
+     "${Item}Loop182R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": "x-y",
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "ref": {
+         "Ref": "AWS::Region"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "1"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P5": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "b"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "Retain"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P3": "prod"
+ }
+}

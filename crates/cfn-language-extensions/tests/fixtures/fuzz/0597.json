@@ -1,0 +1,251 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop865": [
+    "X",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop865R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P2": {
+        "Fn::Select": [
+         1,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop697": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop697R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "1",
+       "P1": "a",
+       "P2": {
+        "Fn::Sub": "x-${Res.Arn}"
+       }
+      }
+     },
+     "Fn::ForEach::Loop587": [
+      "Name",
+      {
+       "Ref": "P1"
+      },
+      {
+       "${Name}Loop587R0${Svc}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Length": [
+           "d",
+           "a"
+          ]
+         },
+         "P1": {
+          "Fn::Join": [
+           "",
+           [
+            3.25,
+            "true",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       },
+       "${Name}Loop587R1${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "${Svc}-suffix",
+         "P1": {
+          "Fn::If": [
+           "C1",
+           83,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P2": {
+          "Fn::Length": {
+           "Fn::Split": [
+            "-",
+            "a-b-c"
+           ]
+          }
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P2"
+        }
+       },
+       "Fn::ForEach::Loop13": [
+        "Item",
+        [
+         true,
+         false
+        ],
+        {
+         "${Item}Loop13R0${Svc}${Name}": {
+          "Type": "AWS::S3::Bucket",
+          "Properties": {
+           "P0": {
+            "Fn::Base64": {
+             "Ref": "AWS::StackName"
+            }
+           },
+           "P1": {
+            "Fn::Length": [
+             true
+            ]
+           }
+          },
+          "DeletionPolicy": "Retain"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": "é"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P3": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "Fn::ForEach::Loop230": [
+    "X",
+    [],
+    {
+     "${X}Loop230R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     },
+     "${X}Loop230R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "X"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "a,Alpha",
+  "P3": "prod"
+ }
+}

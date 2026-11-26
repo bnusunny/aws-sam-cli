@@ -104,6 +104,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         express: inv.flag("express"),
         signing_profiles,
         output,
+        language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     };
     if let Some(g) = &guided_ctx {
@@ -264,6 +265,7 @@ mod tests {
             location: "template.yaml".into(),
             parameters: Default::default(),
             template,
+            original_template: None,
             metadata: Default::default(),
         };
         let t = signer_config_per_function(vec![stack]).unwrap();

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "--language-extensions"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Parameters": {"Names": {"Type": "CommaDelimitedList", "Default": "Alpha, Beta,Gamma"}}, "Resources": {"Fn::ForEach::L": ["N", {"Ref": "Names"}, {"${N}": {"Type": "AWS::SNS::Topic"}}]}}, "expect": "ok", "parameters": {"Names": "x, y ,z"}}

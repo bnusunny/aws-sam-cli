@@ -1,0 +1,120 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop852": [
+    "Item",
+    [],
+    [
+     "l"
+    ]
+   ],
+   "Fn::ForEach::Loop619": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${X}Loop619R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "&{X}",
+       "P1": {
+        "Ref": "X"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop968": [
+    "Name",
+    [
+     true
+    ],
+    {
+     "${Name}Loop968R0": {
+      "Value": {
+       "Fn::Length": {
+        "Ref": "P0"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "b"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Beta"
+  ]
+ }
+}

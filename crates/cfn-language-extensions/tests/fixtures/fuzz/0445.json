@@ -1,0 +1,215 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop85": [
+    "Svc",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Svc}Loop85R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": [
+        "true",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P2": "&{Svc}"
+      }
+     },
+     "${Svc}Loop85R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       },
+       "P1": "${Svc}-suffix"
+      }
+     },
+     "Fn::ForEach::Loop201": [
+      "SvcN",
+      [],
+      {
+       "${SvcN}Loop201R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": "&{Svc}"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop990": [
+    "Name",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Name}Loop990R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::Partition"
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P2"
+      }
+     },
+     "${Name}Loop990R1": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "a",
+          "x-y",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       ",",
+       [
+        "é",
+        28,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::If": [
+       "C1",
+       "Orders",
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": 5
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop368": [
+    "Item",
+    [
+     "q\"t"
+    ],
+    {
+     "${Item}Loop368R0": {
+      "Value": [
+       "b",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${Item}Loop368R1": {
+      "Value": {
+       "Ref": "AWS::Partition"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": "a b"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P5": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P3": "c,Beta",
+  "P5": "c,Alpha"
+ }
+}
