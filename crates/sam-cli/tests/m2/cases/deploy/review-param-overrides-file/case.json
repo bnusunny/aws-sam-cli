@@ -1,0 +1,16 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-param-file",
+    "--resolve-s3",
+    "--parameter-overrides",
+    "file://params.yaml",
+    "--no-execute-changeset"
+  ],
+  "aws": true,
+  "covers": [
+    "review:r8"
+  ],
+  "gap": "review r8 F: --parameter-overrides file:// is refused (not listed in REFUSED_MODES); upstream reads the YAML file"
+}

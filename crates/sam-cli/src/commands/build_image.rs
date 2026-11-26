@@ -318,3 +318,59 @@ fn collect(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod review_r8_tests {
+    use super::*;
+
+    /// Review r8 (modes-a) finding: docker-py's `utils.tar` stores a symlink in the build
+    /// context as a symlink (`TarFile.gettarinfo` lstat's it). `tar_context` follows it, so a
+    /// link to a file outside the context (e.g. a host secret) is sent to the daemon as a
+    /// regular file and can be `COPY`'d into an image that is later pushed.
+    #[test]
+    #[ignore = "review r8 finding: fails until tar_context keeps symlinks as symlinks"]
+    fn context_symlink_is_not_followed() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let outside = root.path().join("outside-secret");
+        std::fs::write(&outside, b"host secret").unwrap();
+        let ctx = root.path().join("ctx");
+        std::fs::create_dir(&ctx).unwrap();
+        std::fs::write(ctx.join("Dockerfile"), b"FROM scratch\nCOPY . /\n").unwrap();
+        std::os::unix::fs::symlink(&outside, ctx.join("link")).unwrap();
+        let bytes = tar_context(&ctx).unwrap();
+        let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
+        let mut seen = false;
+        for e in a.entries().unwrap() {
+            let mut e = e.unwrap();
+            if e.path().unwrap().to_string_lossy() == "link" {
+                seen = true;
+                let mut body = String::new();
+                std::io::Read::read_to_string(&mut e, &mut body).unwrap();
+                assert!(
+                    e.header().entry_type().is_symlink(),
+                    "symlink followed: {body:?} sent as a regular file"
+                );
+            }
+        }
+        assert!(seen);
+    }
+
+    /// Review r8 finding: `.dockerignore` globs are not honoured (only plain names and dir
+    /// prefixes), so `*.pem` still sends `key.pem` to the daemon; docker-py excludes it.
+    #[test]
+    #[ignore = "review r8 finding: fails until .dockerignore globs are honoured"]
+    fn dockerignore_glob_is_honoured() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        std::fs::write(root.path().join("Dockerfile"), b"FROM scratch\n").unwrap();
+        std::fs::write(root.path().join(".dockerignore"), b"*.pem\n").unwrap();
+        std::fs::write(root.path().join("key.pem"), b"secret").unwrap();
+        let bytes = tar_context(root.path()).unwrap();
+        let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
+        let names: Vec<String> = a
+            .entries()
+            .unwrap()
+            .map(|e| e.unwrap().path().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert!(!names.contains(&"key.pem".to_owned()), "{names:?}");
+    }
+}

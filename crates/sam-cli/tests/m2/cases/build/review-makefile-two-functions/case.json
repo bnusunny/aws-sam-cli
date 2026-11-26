@@ -1,0 +1,13 @@
+{
+  "args": [
+    "build"
+  ],
+  "files": [
+    ".aws-sam/build/AFunction/which.txt",
+    ".aws-sam/build/BFunction/which.txt"
+  ],
+  "covers": [
+    "review:r8"
+  ],
+  "gap": "review r8 F: two makefile functions with one CodeUri are merged into one build (upstream never merges BuildMethod: makefile definitions); BFunction gets AFunction's artifacts"
+}

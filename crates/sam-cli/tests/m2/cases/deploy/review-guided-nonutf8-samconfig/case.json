@@ -1,0 +1,15 @@
+{
+  "args": [
+    "deploy",
+    "--guided"
+  ],
+  "aws": true,
+  "stdin": "\n\n\n\n\n\n\n\n\n\n\n\n",
+  "files": [
+    "samconfig.toml"
+  ],
+  "covers": [
+    "review:r8"
+  ],
+  "gap": "review r8 F: a samconfig.toml that is not UTF-8 is read as empty and overwritten by guided (upstream fails with UnicodeDecodeError and writes nothing)"
+}
