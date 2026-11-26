@@ -952,7 +952,7 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 /// - every entry in `~/.aws-sam`, `~/.cookiecutters` and `~/.cookiecutter_replay`, with
 ///   size and mtime (the dirs sam init writes);
 /// - the entry names directly in `~/.kiro/crew`, as `+name` (added entries only, ignoring
-///   lock / temp / rotated-log / persistence-probe / SQLite-sidecar names, which the crew's
+///   lock / temp / rotated-log / persistence-probe / SQLite-sidecar / session-file names, which the crew's
 ///   own processes churn).
 ///
 /// Only stat'ed and listed, never read. shortcut: deeper levels of `~/.kiro` are not
@@ -999,11 +999,14 @@ fn real_home_state() -> BTreeMap<String, String> {
     for n in names(&crew) {
         // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe;
         // `-journal` / `-wal` / `-shm`: SQLite sidecars of the crew's own databases
-        // (`memory_index.db-journal`).
+        // (`memory_index.db-journal`); `session_pid_*` / `session_token_*`: written whenever
+        // any crew session starts.
         let churn = n.ends_with(".lock")
             || n.contains(".tmp")
             || n.ends_with(".pid")
             || n.starts_with(".persistence-probe-")
+            || n.starts_with("session_pid_")
+            || n.starts_with("session_token_")
             || n.ends_with("-journal")
             || n.ends_with("-wal")
             || n.ends_with("-shm")
