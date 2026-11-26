@@ -25,6 +25,7 @@
     ".aws-sam/build/template.yaml"
   ],
   "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir. Empty answer takes the prompt's default (yes).",
+  "cfn_requests": true,
   "covers": [
     "mode:infra-create"
   ]

@@ -8,5 +8,6 @@
     "m2-bucket"
   ],
   "aws": true,
-  "stdin": "y\n"
+  "stdin": "y\n",
+  "cfn_requests": true
 }

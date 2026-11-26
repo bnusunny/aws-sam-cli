@@ -659,7 +659,10 @@ fn held(line: &str, state: &Mutex<State>) -> Option<Response> {
         return None;
     }
     std::thread::sleep(std::time::Duration::from_secs(15));
-    Some(cfn_err("RequestHeld", "m2 fake: request held (case.json hang)"))
+    Some(cfn_err(
+        "RequestHeld",
+        "m2 fake: request held (case.json hang)",
+    ))
 }
 
 /// `CFN <Action> <k>=<v>&...`: the form parameters sorted by key (both SDKs order them
@@ -678,7 +681,9 @@ fn cfn_request_line(action: &str, form: &[(String, String)]) -> String {
         })
         .collect();
     ps.sort();
-    format!("CFN {action} {}", ps.join("&")).trim_end().to_owned()
+    format!("CFN {action} {}", ps.join("&"))
+        .trim_end()
+        .to_owned()
 }
 
 fn parse_form(s: &str) -> Vec<(String, String)> {

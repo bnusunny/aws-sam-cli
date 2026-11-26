@@ -9,6 +9,7 @@
     "--no-dependency-layer"
   ],
   "aws": true,
+  "cfn_requests": true,
   "covers": [
     "error:prompt-declined"
   ]

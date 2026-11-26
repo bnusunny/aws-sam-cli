@@ -1,0 +1,33 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "hang": "S3 PUT",
+  "interrupt_on": "S3 PUT",
+  "interrupt_after_ms": 1000,
+  "env": {
+    "TMPDIR": "<CASE>/tmp"
+  },
+  "files": [
+    ".aws-sam/sync.toml"
+  ],
+  "stderr_tail": 2,
+  "covers": [
+    "mode:infra-create",
+    "mode:interrupt"
+  ],
+  "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir; sam-rs builds uncached (same artifacts). Ctrl-C (SIGINT) while the code upload is held by the fake: sync.toml is written, 'Aborted!' and exit 1. The TMPDIR contents differ (see sync/tmpdir-leak) and are not compared here."
+}

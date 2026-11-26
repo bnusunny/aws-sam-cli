@@ -9,6 +9,7 @@
   ],
   "aws": true,
   "stdin": "n\n",
+  "cfn_requests": true,
   "covers": [
     "error:prompt-declined"
   ]

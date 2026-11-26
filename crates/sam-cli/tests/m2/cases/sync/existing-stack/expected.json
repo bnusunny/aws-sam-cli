@@ -9,5 +9,10 @@
     "stacks": [
       "m2-sync UPDATE_COMPLETE"
     ]
-  }
+  },
+  "cfn_requests": [
+    "CFN GetTemplate StackName=m2-sync&TemplateStage=Original",
+    "CFN GetTemplateSummary StackName=m2-sync",
+    "CFN UpdateStack Capabilities.member.1=CAPABILITY_NAMED_IAM&Capabilities.member.2=CAPABILITY_AUTO_EXPAND&DeploymentConfig.DisableRollback=false&DeploymentConfig.Mode=EXPRESS&Parameters=&StackName=m2-sync&Tags=&TemplateURL=http://<FAKE>/m2-bucket/fa7514f1958ff4692c31dddbb24f48ee.template"
+  ]
 }

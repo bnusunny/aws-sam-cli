@@ -12,5 +12,9 @@
     "stacks": [
       "m2-sync-cfg CREATE_COMPLETE"
     ]
-  }
+  },
+  "cfn_requests": [
+    "CFN GetTemplate StackName=m2-sync-cfg&TemplateStage=Original",
+    "CFN CreateStack Capabilities.member.1=CAPABILITY_NAMED_IAM&Capabilities.member.2=CAPABILITY_AUTO_EXPAND&DeploymentConfig.DisableRollback=false&DeploymentConfig.Mode=EXPRESS&Parameters.member.1.ParameterKey=Suffix&Parameters.member.1.ParameterValue=cfg&StackName=m2-sync-cfg&Tags=&TemplateURL=http://<FAKE>/m2-bucket/fa7514f1958ff4692c31dddbb24f48ee.template"
+  ]
 }

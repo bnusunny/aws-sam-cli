@@ -129,6 +129,8 @@
     "mode:use-container",
     "mode:image",
     "mode:nested-stack",
+    "mode:web-function-code-bucket",
+    "mode:interrupt",
     "error:missing-stack-name",
     "error:prompt-declined",
     "error:profile-missing"

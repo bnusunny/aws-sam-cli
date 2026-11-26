@@ -1,0 +1,35 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn"
+      }
+    }
+  },
+  "interrupt_after_ms": 180000,
+  "gap": "sam sync --code (code sync flows)",
+  "covers": [
+    "mode:code"
+  ],
+  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. Python code-syncs HelloFunction through Lambda (UpdateFunctionCode), which the fake does not serve."
+}

@@ -4,6 +4,7 @@
     "--no-watch"
   ],
   "aws": true,
+  "cfn_requests": true,
   "covers": [
     "error:missing-stack-name"
   ]
