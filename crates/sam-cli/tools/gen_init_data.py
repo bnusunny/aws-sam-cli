@@ -30,3 +30,10 @@ print("pub const SAM_TEMPLATE_FILE_NAMES: &[&str] = &[" + ", ".join(s(r) for r i
 from samcli.lib.utils.configuration import get_app_template_repo_commit
 print("/// `app_template_repo_commit` of runtime_config.json.")
 print(f"pub const APP_TEMPLATE_REPO_COMMIT: &str = {s(get_app_template_repo_commit())};")
+print("/// `INIT_RUNTIMES`.")
+print("pub const INIT_RUNTIMES: &[&str] = &[" + ", ".join(s(r) for r in INIT_RUNTIMES) + "];")
+print("/// `LAMBDA_IMAGES_RUNTIMES_MAP`: (runtime, base image).")
+print("pub const LAMBDA_IMAGES_RUNTIMES_MAP: &[(&str, &str)] = &[\n    " + ",\n    ".join(f"({s(k)}, {s(v)})" for k, v in LAMBDA_IMAGES_RUNTIMES_MAP.items()) + ",\n];")
+from samcli.commands.init.interactive_init_flow import _get_latest_python_runtime
+print("/// `_get_latest_python_runtime()` (the latest python of `SUPPORTED_RUNTIMES`).")
+print(f"pub const LATEST_PYTHON_RUNTIME: &str = {s(_get_latest_python_runtime())};")

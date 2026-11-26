@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nChoose an AWS Quick Start application template\n\t1 - Hello World Example\n\t2 - Data processing\n\t3 - Hello World Example with Powertools for AWS Lambda\n\t4 - Multi-step workflow\n\t5 - Scheduled task\n\t6 - Standalone function\n\t7 - Serverless API\n\t8 - Infrastructure event management\n\t9 - Lambda Response Streaming\n\t10 - GraphQLApi Hello World Example\n\t11 - Full Stack\n\t12 - Durable Functions\n\t13 - Lambda EFS example\n\t14 - Serverless Connector Hello World Example\n\t15 - Multi-step workflow with Connectors\n\t16 - Hello World Durable Function Example\n\t17 - DynamoDB Example\n\t18 - Machine Learning\nTemplate: \nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: ",
+  "stderr": "Aborted!\n"
+}

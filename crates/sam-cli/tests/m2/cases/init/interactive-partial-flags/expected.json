@@ -1,0 +1,24 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBased on your selections, the only Template available is Hello World Example.\nWe will proceed to selecting the Template as Hello World Example.\n\nBased on your selections, the only Package type available is Zip.\nWe will proceed to selecting the Package type as Zip.\n\nBased on your selections, the only dependency manager available is pip.\nWe will proceed copying the template using pip.\n\n    -----------------------\n    Generating application:\n    -----------------------\n    Name: flag-app\n    Runtime: python3.12\n    Architectures: x86_64\n    Dependency Manager: pip\n    Application Template: hello-world\n    Output Directory: .\n    Configuration file: flag-app/samconfig.toml\n    \n    Next steps can be found in the README file at flag-app/README.md\n        \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd flag-app && sam pipeline init --bootstrap\n[*] Validate SAM template: cd flag-app && sam validate\n[*] Test Function in the Cloud: cd flag-app && sam sync --stack-name {stack-name} --watch\n\n",
+  "stderr": "",
+  "tree": {
+    "flag-app": {
+      ".gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "README.md": "- 6bacde525d72df22880467364d9aaab62e8bbd52b4c1c0bacc84bdc6e285c6b1",
+      "__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "events/event.json": "- d8d8de8db39d176d1bd68ab3f9210e5bb082c17a4b688636c99363a7ff240a14",
+      "hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hello_world/app.py": "- a7aba51a902d207057807d58930f38d52e8ed5349c68a1245f75c72f4ff57808",
+      "hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "samconfig.toml": "- ebe66ba8ff585dcbd75297d0c254dc757cf304e9e4adb750c6688913abeab7d2",
+      "template.yaml": "- b824f6a01cc58f0af24ace0173c70538367a7f8098a6aa0d9aae836731776d35",
+      "tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/integration/test_api_gateway.py": "- 09608304878f62b2830478c833e0eb5ff423d997d11e8aa3a918539a63776c6b",
+      "tests/requirements.txt": "- ba12e780efa37e39494977eecfbca2d9dcfb9f54fac34fd97bdac58314c9b69d",
+      "tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests/unit/test_handler.py": "- 7cd405da7d2fbd6ed9aed6ce27b59374ee2630dc98d591d3deabccba8756fc93"
+    }
+  }
+}

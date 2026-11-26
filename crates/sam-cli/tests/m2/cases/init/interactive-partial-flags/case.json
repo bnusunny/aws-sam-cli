@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--app-template",
+    "hello-world",
+    "-r",
+    "python3.12",
+    "-n",
+    "flag-app",
+    "--no-tracing",
+    "--no-application-insights",
+    "--no-structured-logging"
+  ],
+  "tree": [
+    "flag-app"
+  ],
+  "covers": [
+    "mode:interactive-partial"
+  ],
+  "app_templates_cache": true
+}
