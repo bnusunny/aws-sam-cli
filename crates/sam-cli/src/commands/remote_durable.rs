@@ -167,7 +167,9 @@ async fn execution(inv: &Invocation, client: &DurableClient, leaf: &str, arn: &s
 
 #[cfg(test)]
 mod tests {
-    use crate::cli::wrapped_usage;
+    fn wrapped_usage(prog: &str, args: &str) -> String {
+        crate::cli::wrap_usage(&format!("Usage: {prog} "), args)
+    }
 
     #[test]
     fn usage_wraps_like_samcli() {

@@ -1210,10 +1210,11 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     if let Some(e) = endpoint {
         s = s.replace(e, "<FAKE>");
     }
-    // Python `tempfile.NamedTemporaryFile()` names (`sam sync`'s packaged template).
+    // Python `tempfile.NamedTemporaryFile()` names (`sam sync`'s packaged template), under
+    // the case's own TMPDIR (`<ROOT>/tmp`, set by `run_case`) or the harness's.
     let tmp = std::env::temp_dir().display().to_string();
     let tmp_re = format!(
-        r"{}/tmp[A-Za-z0-9_]{{8}}\b",
+        r"(<ROOT>/tmp|{})/tmp[A-Za-z0-9_]{{8}}\b",
         regex::escape(tmp.trim_end_matches('/'))
     );
     s = regex::Regex::new(&tmp_re)
