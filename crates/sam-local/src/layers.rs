@@ -355,7 +355,8 @@ fn unzip(bytes: &[u8], dir: &Path, mount_symlinks: bool, max: u64) -> Result<(),
             std::fs::create_dir_all(parent)?;
             let _ = std::fs::remove_file(&target);
             std::os::unix::fs::symlink(&link, &target)?;
-            links.push(target);
+            let via = rel_parent.join(&link);
+            links.push((target, via));
             continue;
         }
         if f.is_dir() || rel.as_os_str().is_empty() {
@@ -381,14 +382,16 @@ fn unzip(bytes: &[u8], dir: &Path, mount_symlinks: bool, max: u64) -> Result<(),
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o700))?;
         extracted = true;
     }
-    for l in &links {
-        if let Ok(real) = std::fs::canonicalize(l) {
-            if !real.starts_with(&root) {
-                for l in &links {
-                    let _ = std::fs::remove_file(l);
-                }
-                return Err(bad("A symlink points outside the extraction directory"));
+    for (l, via) in &links {
+        // A dangling link does not canonicalize: re-check its path through the links
+        // written after it (review r10 W5 F1).
+        let out = std::fs::canonicalize(l).is_ok_and(|real| !real.starts_with(&root))
+            || through_link(&root, via);
+        if out {
+            for (l, _) in &links {
+                let _ = std::fs::remove_file(l);
             }
+            return Err(bad("A symlink points outside the extraction directory"));
         }
     }
     if extracted {
@@ -703,7 +706,6 @@ mod tests {
     /// cached layer is never re-validated, so once that path exists its content is copied
     /// into the image.
     #[test]
-    #[ignore = "review r10 W5 F1: dangling link chain escapes the layer dir (fix: next commit)"]
     fn review_dangling_link_chain_escapes() {
         let outer = tempfile::tempdir().unwrap();
         let root = outer.path().join("cache").join("layer");
