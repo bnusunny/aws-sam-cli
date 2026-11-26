@@ -20,8 +20,31 @@ fn read_line() -> CmdResult<Option<String>> {
     Ok(Some(line))
 }
 
+thread_local! {
+    static ABORT_AS_USER_ERROR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While alive, end of input at a prompt is `UserException("")` (`Error: `) instead of
+/// click's `Aborted!`: samcli's `Template.run_interactive_flows` wraps every exception.
+pub struct AbortAsUserError(bool);
+
+impl AbortAsUserError {
+    pub fn set() -> Self {
+        AbortAsUserError(ABORT_AS_USER_ERROR.with(|c| c.replace(true)))
+    }
+}
+
+impl Drop for AbortAsUserError {
+    fn drop(&mut self) {
+        ABORT_AS_USER_ERROR.with(|c| c.set(self.0));
+    }
+}
+
 fn abort() -> CmdError {
     let _ = std::io::stdout().flush();
+    if ABORT_AS_USER_ERROR.with(|c| c.get()) {
+        return super::user("");
+    }
     eprintln!("Aborted!");
     CmdError::Exit(1)
 }

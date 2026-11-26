@@ -1,0 +1,11 @@
+{
+  "exit_code": 1,
+  "stdout": "\nsam pipeline init generates a pipeline configuration file that your CI/CD system\ncan use to deploy serverless applications using AWS SAM.\nWe will guide you through the process to bootstrap resources for each stage,\nthen walk through the details necessary for creating the pipeline config file.\n\nPlease ensure you are in the root folder of your SAM application before you begin.\n\nSelect a pipeline template to get started:\n\t1 - AWS Quick Start Pipeline Templates\n\t2 - Custom Pipeline Template Location\nChoice: ",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-pipeline-init-templates.git (process may take a moment)\nError: Cloning into 'aws-sam-cli-app-pipeline-templates'...\nfatal: '/nonexistent-m2-offline/github.com/aws/aws-sam-cli-pipeline-init-templates.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n\n",
+  "tree": {
+    ".": {
+      ".aws-sam/pipeline/pipelineconfig.toml": "- fd024639a8c64212d170528e44e91d764eb99096b58131de9920ceffb0813bae",
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

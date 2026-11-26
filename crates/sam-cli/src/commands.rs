@@ -29,6 +29,7 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["deploy"],
     &["delete"],
     &["pipeline", "bootstrap"],
+    &["pipeline", "init"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {

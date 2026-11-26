@@ -296,3 +296,105 @@ bootstrap(
     sts_fails=True,
 )
 bootstrap("interactive-eof", [], ["mode:interactive", "error:prompt-eof"], stdin="")
+
+
+# ---- pipeline init
+TWO_STAGES = f'''version = 0.1
+
+[default.pipeline_bootstrap.parameters]
+pipeline_user = "{USER}"
+permissions_provider = "AWS IAM"
+
+[dev.pipeline_bootstrap.parameters]
+pipeline_execution_role = "{EXEC_ROLE}"
+cloudformation_execution_role = "{CFN_ROLE}"
+artifacts_bucket = "my-artifacts"
+image_repository = ""
+region = "us-east-1"
+
+[prod.pipeline_bootstrap.parameters]
+pipeline_execution_role = "arn:aws:iam::{ACCOUNT}:role/prod-exec"
+cloudformation_execution_role = "arn:aws:iam::{ACCOUNT}:role/prod-cfn"
+artifacts_bucket = "prod-artifacts"
+image_repository = "{ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/prod-repo"
+region = "eu-west-1"
+'''
+# One stage, ending in a single newline as bootstrap writes it. (A trailing blank line is
+# kept at EOF by sam-common samconfig writes, where tomlkit folds it: not ported.)
+ONE_STAGE = TWO_STAGES.split("[prod.")[0].rstrip("\n") + "\n"
+JENKINS_TEMPLATE = os.path.join(
+    os.environ.get("SAM_UPSTREAM_DIR", os.path.join(HERE, "..", "..", "..", "..", "..", "..", "upstream")),
+    "aws-sam-cli-pipeline-init-templates", "Jenkins", "two-stage-pipeline-template",
+)
+
+
+def init(name, args, covers, stdin, files=None, copy_template=None, **extra):
+    spec = {"args": ["pipeline", "init"] + args, "stdin": stdin, "tree": ["."], "covers": covers}
+    spec.update(extra)
+    if "note" in extra:
+        spec.pop("tree")
+        spec["files"] = ["Jenkinsfile"]
+    case("pipeline-init", name, spec, files=files)
+    if copy_template:
+        shutil.copytree(JENKINS_TEMPLATE, os.path.join(CASES, "pipeline-init", name, "input", copy_template))
+
+
+cfg = {CONFIG: TWO_STAGES}
+# Jenkins: credential id, branch, template, stage 1 by index, stack, stage 2 by name, stack.
+JENKINS = "cred-id\n\n\n1\n\nprod\nprod-app\n"
+init("jenkins", [], ["mode:quick-start", "mode:jenkins"], "1\n1\n" + JENKINS, files=cfg)
+init("gitlab", [], ["mode:quick-start", "mode:gitlab"], "1\n2\n\n\n\n\n1\n\n2\n\n", files=cfg)
+init("github-actions", [], ["mode:quick-start", "mode:github-actions"], "1\n3\n\n\nrelease\n\n1\n\n2\n\n", files=cfg)
+init("bitbucket", [], ["mode:quick-start", "mode:bitbucket"], "1\n4\n\n\n\n\n1\n\n2\n\n", files=cfg)
+init("codepipeline-codecommit", [], ["mode:quick-start", "mode:codepipeline"], "1\n5\n1\n2\nmy-repo\n\n\n1\n\n2\n\n", files=cfg)
+init("codepipeline-github", [], ["mode:quick-start", "mode:codepipeline"], "1\n5\n1\n3\nowner/repo\n\n\ndev\n\nprod\n\n", files=cfg)
+init("codepipeline-monorepo", [], ["mode:quick-start", "mode:codepipeline"], "1\n5\n2\n" + "\n" * 30, files=cfg)
+init("custom-local-dir", [], ["mode:custom-location", "mode:custom-local"], "2\nmy-template\n" + JENKINS, files=cfg, copy_template="my-template")
+init(
+    "custom-git-url", [], ["mode:custom-location", "mode:custom-git"],
+    "2\nhttps://github.com/aws/aws-sam-cli-pipeline-init-templates.git\n1\n" + JENKINS, files=cfg,
+)
+init("custom-git-missing", [], ["mode:custom-location", "error:clone-failed"], "2\nhttps://example.invalid/none.git\n", files=cfg)
+init("existing-files-keep", [], ["mode:existing-files"], "1\n1\n" + JENKINS + "n\n", files={**cfg, "Jenkinsfile": "old\n"})
+init("existing-files-override", [], ["mode:existing-files"], "1\n1\n" + JENKINS + "y\n", files={**cfg, "Jenkinsfile": "old\n"})
+init("no-stages", [], ["mode:no-stages"], "1\n1\n\ncred-id\n\n\ndev\n\nrole1\nrole2\nbucket\n\nus-east-1\nprod\n\nrole3\nrole4\nbucket2\n\nus-west-2\n")
+init("one-stage", [], ["mode:no-stages"], "1\n1\n\ncred-id\n\n\n1\n\nprod\n\nrole3\nrole4\nbucket2\n\nus-west-2\n", files={CONFIG: ONE_STAGE})
+init("bootstrap-declined", ["--bootstrap"], ["mode:bootstrap"], "1\n1\nn\ncred-id\n\n\n1\n\nprod\n\nrole3\nrole4\nbucket2\n\nus-west-2\n", files={CONFIG: ONE_STAGE})
+init(
+    "bootstrap-stage",
+    ["--bootstrap"],
+    ["mode:bootstrap"],
+    "1\n1\ny\nprod\n1\n\n\n\n\n\nn\n\ny\n" + JENKINS,
+    files={CONFIG: ONE_STAGE},
+    aws=True,
+)
+init(
+    "samconfig-bootstrap",
+    [],
+    ["mode:bootstrap"],
+    "1\n1\nn\ncred-id\n\n\n1\n\nprod\n\nrole3\nrole4\nbucket2\n\nus-west-2\n",
+    files={CONFIG: ONE_STAGE, "samconfig.toml": "version = 0.1\n[default.pipeline_init.parameters]\nbootstrap = true\n"},
+)
+init("eof", [], ["error:prompt-eof"], "", files=cfg)
+init("eof-in-questions", [], ["error:prompt-eof"], "1\n1\n", files=cfg)
+init("bad-choice", [], ["mode:quick-start"], "3\n1\n1\n" + JENKINS, files=cfg)
+
+# The clone fails (the URL is no longer rewritten to the snapshot, so the harness's
+# catch-all sends it to a nonexistent path): upstream falls back to the previous clone in
+# the shared dir, here `__SAM_CLI_APP_DIR`.
+init(
+    "clone-fallback",
+    [],
+    ["mode:clone-fallback", "mode:jenkins"],
+    "1\n1\n" + JENKINS,
+    files={**cfg, "samdir/aws-sam-cli-app-pipeline-templates/manifest.yaml": open(
+        os.path.join(os.path.dirname(JENKINS_TEMPLATE), "..", "manifest.yaml")).read()},
+    env={"__SAM_CLI_APP_DIR": "<CASE>/samdir", "GIT_CONFIG_VALUE_1": "https://m2.invalid/no-rewrite"},
+    note="no tree: Python also writes samdir/metadata.json (telemetry installation id)",
+)
+shutil.copytree(
+    JENKINS_TEMPLATE,
+    os.path.join(CASES, "pipeline-init", "clone-fallback", "input", "samdir", "aws-sam-cli-app-pipeline-templates",
+                 "Jenkins", "two-stage-pipeline-template"),
+)
+init("clone-failed", [], ["error:clone-failed"], "1\n", files=cfg, env={"GIT_CONFIG_VALUE_1": "https://m2.invalid/no-rewrite"})

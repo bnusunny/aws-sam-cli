@@ -1,0 +1,15 @@
+{
+  "args": [
+    "pipeline",
+    "init",
+    "--bootstrap"
+  ],
+  "stdin": "1\n1\ny\nprod\n1\n\n\n\n\n\nn\n\ny\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:bootstrap"
+  ],
+  "aws": true
+}
