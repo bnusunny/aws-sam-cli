@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "{\"type\": \"result\", \"status\": \"failure\", \"error\": {\"type\": \"UserException\", \"message\": \"Building '<CASE>/src' inside a container requires mounting the source directory with write permissions, which cannot be confirmed interactively with --output json. Re-run with `--mount-with WRITE`.\", \"resources\": null}}\n",
+  "stderr": "Starting Build inside a container\nError: Building '<CASE>/src' inside a container requires mounting the source directory with write permissions, which cannot be confirmed interactively with --output json. Re-run with `--mount-with WRITE`.\n"
+}

@@ -75,6 +75,16 @@ impl Prompter {
 
     /// `click.confirm(text, default=default)`.
     pub fn confirm(&mut self, text: &str, default: Option<bool>) -> CmdResult<bool> {
+        self.confirm_to(text, default, false)
+    }
+
+    /// `click.confirm(text, default=default, err=True)`: the prompt and `Error: invalid
+    /// input` go to stderr (`input`'s space still goes to stdout).
+    pub fn confirm_err(&mut self, text: &str, default: Option<bool>) -> CmdResult<bool> {
+        self.confirm_to(text, default, true)
+    }
+
+    fn confirm_to(&mut self, text: &str, default: Option<bool>, err: bool) -> CmdResult<bool> {
         let hint = match default {
             None => "y/n",
             Some(true) => "Y/n",
@@ -82,7 +92,14 @@ impl Prompter {
         };
         let shown = build_prompt(text, Some(hint));
         loop {
-            echo_prompt(&shown, true);
+            if err {
+                let mut e = std::io::stderr();
+                let _ = write!(e, "{}", shown.trim_end_matches(' '));
+                let _ = e.flush();
+                echo_prompt("", true);
+            } else {
+                echo_prompt(&shown, true);
+            }
             let line = {
                 let _reading = super::interrupt::prompting(false);
                 read_stdin_line()?
@@ -93,9 +110,8 @@ impl Prompter {
                 "y" | "yes" => return Ok(true),
                 "n" | "no" => return Ok(false),
                 "" if default.is_some() => return Ok(default.unwrap_or(false)),
-                _ => {
-                    println!("Error: invalid input");
-                }
+                _ if err => eprintln!("Error: invalid input"),
+                _ => println!("Error: invalid input"),
             }
         }
     }

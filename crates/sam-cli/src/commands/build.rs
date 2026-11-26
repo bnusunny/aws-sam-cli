@@ -494,16 +494,46 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         mk(&cache_dir)?;
         mk(Path::new(graph::DEPENDENCIES_DIR))?;
     }
+    // `BuildContext.run`: a workflow that needs a writable mount asks first (or, with
+    // `--output json`, fails up front) unless `--mount-with WRITE`.
+    let mut mount_with_write = inv
+        .str("mount_with")
+        .is_some_and(|m| m.eq_ignore_ascii_case("WRITE"));
+    if use_container && !mount_with_write {
+        if let Some((config, code_dir)) =
+            resource_requiring_mount_with_write(&selected, &selected_layers, &base_dir)
+        {
+            let code_dir = code_dir.display();
+            if json_output {
+                let msg = format!(
+                    "Building '{code_dir}' inside a container requires mounting the source directory with write permissions, which cannot be confirmed interactively with --output json. Re-run with `--mount-with WRITE`."
+                );
+                // `do_cli`: `build_failure_json(ex)` on stdout, then the error.
+                println!(
+                    "{}",
+                    sam_template::pyjson::dumps(
+                        &json!({"type": "result", "status": "failure",
+                            "error": {"type": "UserException", "message": msg, "resources": null}}),
+                        &Default::default()
+                    )
+                );
+                return Err(user(msg));
+            }
+            mount_with_write = super::prompt::Prompter::new().confirm_err(
+                &format!(
+                    "\nBuilding functions with {} inside containers needs mounting with write permissions to the source code directory {code_dir}. Some files in this directory may be changed or added by the build process. Pass `--mount-with WRITE` to `sam build` CLI to avoid this confirmation. \nWould you like to enable mounting with write permissions? ",
+                    config.language
+                ),
+                Some(false),
+            )?;
+        }
+    }
     let strategy = Strategy {
         container: use_container.then(|| ContainerOpts {
             images,
             skip_pull_image: inv.flag("skip_pull_image"),
             docker_network: inv.str("docker_network").map(str::to_owned),
-            // shortcut: no `prompt_user_to_enable_mount_with_write_if_needed` (the workflows
-            // that need a writable mount ask before building upstream; READ is used here).
-            mount_with_write: inv
-                .str("mount_with")
-                .is_some_and(|m| m.eq_ignore_ascii_case("WRITE")),
+            mount_with_write,
             mount_symlinks: inv.flag("mount_symlinks"),
         }),
         cached,
@@ -759,6 +789,39 @@ fn fail(json_output: bool, msg: String) -> CmdResult {
         println!("\nBuild Failed");
     }
     Err(user(msg))
+}
+
+/// `resource_requiring_mount_with_write`: the first function, then layer, whose workflow
+/// must mount its source writable in a container (`DOTNET_CLIPACKAGE_CONFIG`).
+fn resource_requiring_mount_with_write(
+    functions: &[&Function],
+    layers: &[&Layer],
+    base_dir: &Path,
+) -> Option<(Config, PathBuf)> {
+    let needs = |runtime: Option<&str>, codeuri: &str, method: Option<&str>| {
+        let code_dir = resolve_codeuri(base_dir, codeuri);
+        match workflow_config(runtime, &code_dir, base_dir, method) {
+            Ok(c) if c == DOTNET => Some((c, code_dir)),
+            _ => None,
+        }
+    };
+    functions
+        .iter()
+        .filter_map(|f| {
+            let codeuri = f.codeuri.as_deref()?;
+            let method = f
+                .metadata
+                .as_ref()
+                .and_then(|m| m.get("BuildMethod"))
+                .and_then(Value::as_str);
+            needs(f.runtime.as_deref(), codeuri, method)
+        })
+        .chain(
+            layers
+                .iter()
+                .filter_map(|l| needs(None, &l.codeuri, l.build_method.as_deref())),
+        )
+        .next()
 }
 
 /// `function_build_info.is_buildable()`: Zip with local code (no inline code, no S3 URI),
