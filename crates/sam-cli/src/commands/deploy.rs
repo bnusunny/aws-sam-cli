@@ -201,6 +201,42 @@ fn layer_name(layer: &sam_local::providers::LayerVersion) -> String {
     format!("{name}-{version}-{}", &digest[..10])
 }
 
+/// The companion stack's account ID: STS `GetCallerIdentity` through the session (upstream
+/// `boto3.client("sts").get_caller_identity()` in `CompanionStackManager.__init__`).
+struct StsAccount {
+    region: String,
+    profile: Option<String>,
+}
+
+impl sam_deploy::companion_stack::AccountIdSource for StsAccount {
+    fn account_id(
+        &self,
+    ) -> sam_common::aws::s3::BoxFuture<'_, Result<String, sam_common::aws::AwsError>> {
+        Box::pin(async move {
+            let cfg =
+                sam_deploy::sdk::load_config(Some(self.region.clone()), self.profile.clone()).await;
+            match aws_sdk_sts::Client::new(&cfg)
+                .get_caller_identity()
+                .send()
+                .await
+            {
+                Ok(out) => Ok(out.account().unwrap_or_default().to_owned()),
+                Err(e) => {
+                    use aws_sdk_sts::error::ProvideErrorMetadata;
+                    tracing::debug!("GetCallerIdentity failed: {e:?}");
+                    Err(match e.code() {
+                        Some(code) => sam_common::aws::AwsError::Service {
+                            code: code.to_owned(),
+                            message: e.message().unwrap_or_default().to_owned(),
+                        },
+                        None => sam_common::aws::AwsError::Client(e.to_string()),
+                    })
+                }
+            }
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,41 +273,5 @@ mod tests {
             t.layers["Shared"].iter().collect::<Vec<_>>(),
             vec!["Signed"]
         );
-    }
-}
-
-/// The companion stack's account ID: STS `GetCallerIdentity` through the session (upstream
-/// `boto3.client("sts").get_caller_identity()` in `CompanionStackManager.__init__`).
-struct StsAccount {
-    region: String,
-    profile: Option<String>,
-}
-
-impl sam_deploy::companion_stack::AccountIdSource for StsAccount {
-    fn account_id(
-        &self,
-    ) -> sam_common::aws::s3::BoxFuture<'_, Result<String, sam_common::aws::AwsError>> {
-        Box::pin(async move {
-            let cfg =
-                sam_deploy::sdk::load_config(Some(self.region.clone()), self.profile.clone()).await;
-            match aws_sdk_sts::Client::new(&cfg)
-                .get_caller_identity()
-                .send()
-                .await
-            {
-                Ok(out) => Ok(out.account().unwrap_or_default().to_owned()),
-                Err(e) => {
-                    use aws_sdk_sts::error::ProvideErrorMetadata;
-                    tracing::debug!("GetCallerIdentity failed: {e:?}");
-                    Err(match e.code() {
-                        Some(code) => sam_common::aws::AwsError::Service {
-                            code: code.to_owned(),
-                            message: e.message().unwrap_or_default().to_owned(),
-                        },
-                        None => sam_common::aws::AwsError::Client(e.to_string()),
-                    })
-                }
-            }
-        })
     }
 }
