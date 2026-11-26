@@ -2,7 +2,7 @@
 //! `sam_deploy::observability`. Also the pieces `sam traces` shares (time options,
 //! console sink, error mapping).
 
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 
 use sam_deploy::observability::{self as obs, ObsError, Output, Sink};
 
@@ -24,14 +24,14 @@ impl Console {
 }
 
 impl Sink for Console {
+    /// A closed reader (`sam logs --tail | head`) ends the process with exit 1, as click's
+    /// `main` does on `BrokenPipeError`, instead of polling on.
     fn echo(&mut self, text: &str) {
-        let mut out = std::io::stdout().lock();
-        let _ = if self.tty {
-            out.write_all(text.as_bytes())
+        if self.tty {
+            sam_deploy::console::stdout_write(text);
         } else {
-            out.write_all(obs::pyfmt::strip_ansi(text).as_bytes())
-        };
-        let _ = out.flush();
+            sam_deploy::console::stdout_write(&obs::pyfmt::strip_ansi(text));
+        }
     }
 
     fn warn(&mut self, msg: &str) {
@@ -66,10 +66,10 @@ pub(super) fn output(inv: &Invocation) -> Output {
     }
 }
 
-pub(super) async fn clients(inv: &Invocation) -> obs::Clients {
-    let region = common::region(inv).unwrap_or_else(|| "us-east-1".into());
+pub(super) async fn clients(inv: &Invocation) -> CmdResult<obs::Clients> {
+    let region = common::require_region(inv, common::NO_REGION)?;
     let cfg = sam_deploy::sdk::load_config(Some(region), common::profile(inv)).await;
-    obs::Clients::from_config(&cfg)
+    Ok(obs::Clients::from_config(&cfg))
 }
 
 /// `command_exception_handler`: `ClientError` -> `AWSServiceClientError` (with the
@@ -115,13 +115,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ));
     }
     if names.len() == 1 {
-        println!(
-            "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack."
+        sam_deploy::console::stdout_write(
+            "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack.\n",
         );
     }
     let start_ms = parse_time(inv.str("start_time"), "start-time")?;
     let end_ms = parse_time(inv.str("end_time"), "end-time")?.unwrap_or_else(obs::now_ms);
-    let c = clients(inv).await;
+    let c = clients(inv).await?;
     let opts = obs::logs::LogsOptions {
         names,
         stack_name: stack_name.map(str::to_owned),

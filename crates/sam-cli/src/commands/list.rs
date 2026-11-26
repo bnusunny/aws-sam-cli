@@ -48,10 +48,10 @@ fn stack_name(inv: &Invocation) -> Option<String> {
 }
 
 /// `ListContext.init_clients`: `--region`, else the boto session region.
-async fn clients(inv: &Invocation) -> (Option<String>, ListClients) {
-    let region = common::region(inv);
-    let c = ListClients::new(region.clone(), common::profile(inv)).await;
-    (region, c)
+async fn clients(inv: &Invocation) -> CmdResult<(Option<String>, ListClients)> {
+    let region = common::require_region(inv, common::NO_REGION)?;
+    let c = ListClients::new(Some(region.clone()), common::profile(inv)).await;
+    Ok((Some(region), c))
 }
 
 fn list_error(e: ListError, stack: &str, region: Option<&str>) -> CmdError {
@@ -69,7 +69,7 @@ fn list_error(e: ListError, stack: &str, region: Option<&str>) -> CmdError {
 
 async fn stack_outputs(inv: &Invocation) -> CmdResult {
     let stack = stack_name(inv).unwrap_or_default();
-    let (region, aws) = clients(inv).await;
+    let (region, aws) = clients(inv).await?;
     let outputs = aws
         .stack_outputs(&stack)
         .await
@@ -149,7 +149,7 @@ fn local_resources(inv: &Invocation) -> CmdResult<Map<String, Value>> {
 /// `--parameter-overrides` callback, the clients, the missing-stack-name warning.
 async fn prepare(inv: &Invocation) -> CmdResult<(Option<String>, Option<String>, ListClients)> {
     common::parameter_overrides(inv)?;
-    let (region, aws) = clients(inv).await;
+    let (region, aws) = clients(inv).await?;
     let stack = stack_name(inv);
     if stack.is_none() {
         eprintln!("{STACK_NAME_WARNING}");
@@ -163,7 +163,8 @@ async fn prepare(inv: &Invocation) -> CmdResult<(Option<String>, Option<String>,
 async fn resources(inv: &Invocation) -> CmdResult {
     let (stack, region, aws) = prepare(inv).await?;
     let local = local_resources(inv)?;
-    let mut rows: Vec<(String, String)> = Vec::new();
+    // A deployed resource without a physical id is `None` (JSON `null`) upstream.
+    let mut rows: Vec<(String, Option<String>)> = Vec::new();
     if let Some(stack) = &stack {
         let deployed = aws
             .stack_resources(stack)
@@ -174,11 +175,11 @@ async fn resources(inv: &Invocation) -> CmdResult {
         }
         for lid in local.keys() {
             if !deployed.iter().any(|r| &r.logical_id == lid) {
-                rows.push((lid.clone(), "-".into()));
+                rows.push((lid.clone(), Some("-".into())));
             }
         }
     } else {
-        rows.extend(local.keys().map(|k| (k.clone(), "-".to_owned())));
+        rows.extend(local.keys().map(|k| (k.clone(), Some("-".to_owned()))));
     }
     if json_output(inv) {
         let v: Vec<Value> = rows
@@ -188,7 +189,10 @@ async fn resources(inv: &Invocation) -> CmdResult {
         print_json(&Value::Array(v));
         return Ok(());
     }
-    let rows: Vec<Vec<String>> = rows.into_iter().map(|(l, p)| vec![l, p]).collect();
+    let rows: Vec<Vec<String>> = rows
+        .into_iter()
+        .map(|(l, p)| vec![l, p.unwrap_or_else(|| "None".into())])
+        .collect();
     print_table("Resources", &["Logical ID", "Physical ID"], &rows);
     Ok(())
 }
@@ -272,7 +276,12 @@ fn custom_domains(
                 AWS_APIGATEWAY_DOMAIN_NAME | AWS_APIGATEWAY_V2_DOMAIN_NAME
             )
         })
-        .map(|r| (r.logical_id.clone(), format!("https://{}", r.physical_id)))
+        .map(|r| {
+            (
+                r.logical_id.clone(),
+                format!("https://{}", physical_or_empty(r)),
+            )
+        })
         .collect();
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for r in deployed {
@@ -297,6 +306,11 @@ fn custom_domains(
     out
 }
 
+/// The endpoints producer reads a missing physical id as `""`.
+fn physical_or_empty(r: &sam_deploy::list::StackResource) -> &str {
+    r.physical_id.as_deref().unwrap_or_default()
+}
+
 async fn endpoints(inv: &Invocation) -> CmdResult {
     let (stack, region, aws) = prepare(inv).await?;
     let local = local_resources(inv)?;
@@ -314,17 +328,24 @@ async fn endpoints(inv: &Invocation) -> CmdResult {
             let mut cloud = json!("-");
             let mut methods = json!("-");
             if r.resource_type == AWS_LAMBDA_FUNCTION {
-                cloud = Value::String(aws.function_url(&r.physical_id).await.map_err(err)?);
+                // Cloud Control `GetResource(Identifier="")`: botocore refuses it before
+                // sending (`SDKError`).
+                if physical_or_empty(r).is_empty() {
+                    return Err(user(
+                        "Parameter validation failed:\nInvalid length for parameter Identifier, value: 0, valid min length: 1",
+                    ));
+                }
+                cloud = Value::String(aws.function_url(physical_or_empty(r)).await.map_err(err)?);
             } else {
                 let v2 = r.resource_type == AWS_APIGATEWAY_V2_API;
-                let stages = aws.stages(&r.physical_id, v2).await.map_err(err)?;
+                let stages = aws.stages(physical_or_empty(r), v2).await.map_err(err)?;
                 cloud = match domains.iter().find(|(a, _)| *a == r.logical_id) {
                     Some((_, urls)) => json!(urls),
                     None => json!(stages
                         .iter()
                         .map(|s| format!(
                             "https://{}.execute-api.{region_s}.amazonaws.com/{s}",
-                            r.physical_id
+                            physical_or_empty(r)
                         ))
                         .collect::<Vec<_>>()),
                 };
@@ -332,7 +353,7 @@ async fn endpoints(inv: &Invocation) -> CmdResult {
             }
             list.push(Endpoint {
                 logical_id: r.logical_id.clone(),
-                physical_id: r.physical_id.clone(),
+                physical_id: physical_or_empty(r).to_owned(),
                 cloud,
                 methods,
             });
@@ -430,7 +451,7 @@ fn print_table(title: &str, names: &[&str], rows: &[Vec<String>]) {
 
 /// `click.echo(json.dumps(data, indent=2))`.
 fn print_json(v: &Value) {
-    println!("{}", json_text(v));
+    sam_deploy::console::stdout_write(&format!("{}\n", json_text(v)));
 }
 
 /// `json.dumps(data, indent=2)` (`ensure_ascii`: non-ASCII as `\uXXXX`).
@@ -478,7 +499,7 @@ mod tests {
     fn custom_domains_follow_base_path_mappings() {
         let res = |l: &str, p: &str, t: &str| StackResource {
             logical_id: l.into(),
-            physical_id: p.into(),
+            physical_id: Some(p.into()),
             resource_type: t.into(),
         };
         let deployed = vec![

@@ -30,7 +30,15 @@ pub const SUPPORTED_RESOURCES: &[&str] = &[
 pub struct ResourceSummary {
     pub resource_type: String,
     pub logical_id: String,
-    pub physical_id: String,
+    /// `None` while the resource has no physical id yet; upstream formats it as `None`.
+    pub physical_id: Option<String>,
+}
+
+impl ResourceSummary {
+    /// The physical id as upstream's f-strings show it (`None` when there is none).
+    pub fn physical_text(&self) -> &str {
+        self.physical_id.as_deref().unwrap_or("None")
+    }
 }
 
 type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -59,7 +67,7 @@ pub fn resource_summaries<'a>(
                 all.push(ResourceSummary {
                     resource_type: s.resource_type().unwrap_or_default().to_owned(),
                     logical_id: s.logical_resource_id().unwrap_or_default().to_owned(),
-                    physical_id: s.physical_resource_id().unwrap_or_default().to_owned(),
+                    physical_id: s.physical_resource_id().map(str::to_owned),
                 });
             }
             token = out.next_token().map(str::to_owned);
@@ -74,7 +82,7 @@ pub fn resource_summaries<'a>(
                     Some(p) => format!("{p}/{}", r.logical_id),
                     None => r.logical_id.clone(),
                 };
-                let nested = resource_summaries(c, &r.physical_id, types, Some(p)).await?;
+                let nested = resource_summaries(c, r.physical_text(), types, Some(p)).await?;
                 res.extend(nested);
             }
             if types.is_some_and(|t| !t.contains(&r.resource_type.as_str())) {
@@ -96,22 +104,27 @@ pub async fn log_group_for(
     r: &ResourceSummary,
     sink: &mut dyn Sink,
 ) -> Result<Option<String>, ObsError> {
-    let name = r.physical_id.as_str();
+    let name = r.physical_text();
     Ok(match r.resource_type.as_str() {
         AWS_LAMBDA_FUNCTION => {
-            let configured = c
-                .lambda
-                .get_function_configuration()
-                .function_name(name)
-                .send()
-                .await
-                .ok()
-                .and_then(|o| {
-                    o.logging_config()
-                        .and_then(|l| l.log_group())
-                        .map(str::to_owned)
-                })
-                .filter(|g| !g.is_empty());
+            // Without a physical id botocore refuses `FunctionName=None` before sending, and
+            // upstream falls back to `/aws/lambda/None`.
+            let configured = match &r.physical_id {
+                Some(id) => c
+                    .lambda
+                    .get_function_configuration()
+                    .function_name(id)
+                    .send()
+                    .await
+                    .ok(),
+                None => None,
+            }
+            .and_then(|o| {
+                o.logging_config()
+                    .and_then(|l| l.log_group())
+                    .map(str::to_owned)
+            })
+            .filter(|g| !g.is_empty());
             Some(configured.unwrap_or_else(|| format!("/aws/lambda/{name}")))
         }
         AWS_APIGATEWAY_RESTAPI => Some(format!("API-Gateway-Execution-Logs_{name}/Prod")),

@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: s3 is not supported service, please use an ARN for following services, {'lambda': 'AWS::Lambda::Function', 'states': 'AWS::StepFunctions::StateMachine', 'sqs': 'AWS::SQS::Queue', 'kinesis': 'AWS::Kinesis::Stream'}\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

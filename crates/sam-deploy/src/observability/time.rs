@@ -21,13 +21,38 @@ pub fn parse_date(s: &str, now_ms: i64) -> Option<i64> {
         _ => {}
     }
     if let Some(ms) = relative(&t, now_ms) {
-        return Some(ms);
+        // Python's `datetime` spans years 1..=9999; dateparser gives up beyond that.
+        return Some(ms).filter(|ms| (DATETIME_MIN_MS..=DATETIME_MAX_MS).contains(ms));
     }
-    if t.chars().all(|c| c.is_ascii_digit()) && t.len() >= 9 {
-        return t.parse::<i64>().ok().map(|s| s * 1000);
+    if let Some(ms) = timestamp(&t) {
+        return Some(ms);
     }
     absolute(&t)
 }
+
+/// dateparser's `get_date_from_timestamp` (`^(\d{10})(\d{3})?(\d{3})?(?![^.])`): ten
+/// digits of epoch seconds, then optional milliseconds and microseconds, then the end or a
+/// `.` (what follows the `.` is ignored). `to_timestamp` keeps whole milliseconds.
+// shortcut: dateparser reads the seconds as local wall time and samcli then treats that
+// naive time as UTC, so off UTC the result moves by the zone offset; here it is UTC.
+fn timestamp(t: &str) -> Option<i64> {
+    let digits = t.bytes().take_while(u8::is_ascii_digit).count();
+    let tail = &t[digits..];
+    if !(tail.is_empty() || tail.starts_with('.')) {
+        return None;
+    }
+    let d = &t[..digits];
+    let (secs, millis) = match digits {
+        10 => (d, "0"),
+        13 | 16 => (&d[..10], &d[10..13]),
+        _ => return None,
+    };
+    Some(secs.parse::<i64>().ok()? * 1000 + millis.parse::<i64>().ok()?)
+}
+
+/// `datetime.min` / `datetime.max` (as UTC) in epoch milliseconds.
+const DATETIME_MIN_MS: i64 = -62_135_596_800_000;
+const DATETIME_MAX_MS: i64 = 253_402_300_799_999;
 
 fn unit_ms(u: &str) -> Option<i64> {
     let u = u.trim_end_matches('.');
@@ -66,6 +91,7 @@ fn relative(t: &str, now_ms: i64) -> Option<i64> {
     if tokens.is_empty() || tokens.len() % 2 != 0 {
         return None;
     }
+    // Checked: a huge count is user input, and refused like any other unparsable time.
     let mut total = 0i64;
     for pair in tokens.chunks(2) {
         let n: i64 = if pair[0] == "a" || pair[0] == "an" {
@@ -73,9 +99,9 @@ fn relative(t: &str, now_ms: i64) -> Option<i64> {
         } else {
             pair[0].parse().ok()?
         };
-        total += n * unit_ms(&pair[1])?;
+        total = total.checked_add(n.checked_mul(unit_ms(&pair[1])?)?)?;
     }
-    Some(now_ms + sign * total)
+    now_ms.checked_add(sign * total)
 }
 
 /// `YYYY-MM-DD[( |T)HH:MM[:SS[.ffffff]]][Z|(+|-)HH[:]MM]`.
@@ -138,5 +164,33 @@ mod tests {
         assert_eq!(parse_date("5mins ago", now), Some(now - 300_000));
         assert_eq!(parse_date("1 hour ago", now), Some(now - 3_600_000));
         assert_eq!(parse_date("not a time at all", now), None);
+    }
+
+    #[test]
+    fn epoch_timestamps_like_dateparser() {
+        let now = 1_704_067_200_000;
+        assert_eq!(parse_date("1700000000", now), Some(1_700_000_000_000));
+        assert_eq!(parse_date("1700000000123", now), Some(1_700_000_000_123));
+        assert_eq!(parse_date("1700000000123456", now), Some(1_700_000_000_123));
+        assert_eq!(parse_date("1700000000.75", now), Some(1_700_000_000_000));
+        for s in [
+            "170000000",
+            "17000000001",
+            "170000000012",
+            "17000000001234567",
+        ] {
+            assert_eq!(parse_date(s, now), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn huge_relative_times_do_not_overflow() {
+        let now = 1_704_067_200_000;
+        assert_eq!(parse_date("99999999999999 weeks ago", now), None);
+        assert_eq!(parse_date("9223372036854775807 seconds ago", now), None);
+        assert_eq!(parse_date("in 15250 weeks", i64::MAX - 1), None);
+        assert_eq!(parse_date("100000000000 days ago", now), None);
+        assert_eq!(parse_date("1000000 days ago", now), None);
+        assert!(parse_date("700000 days ago", now).is_some());
     }
 }

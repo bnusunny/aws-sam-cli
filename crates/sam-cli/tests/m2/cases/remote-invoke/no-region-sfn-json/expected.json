@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Invoking Step Function arn:aws:states:us-east-1:123456789012:stateMachine:Machine\nError: You must specify a region.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

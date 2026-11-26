@@ -25,6 +25,10 @@
 //! - `request_headers`: compare the JSON services' x-amz-* request headers and SigV4
 //!   signing region per request (the `requests` lines show neither).
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//! - `no_region`: no `AWS_DEFAULT_REGION` on either side (the region comes only from
+//!   `--region`, samconfig or the case's `aws_config`, else there is none).
+//! - `stdout_closed`: stdout is a pipe whose reader is already closed (every write gets
+//!   EPIPE); stdout is then recorded as empty.
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -272,6 +276,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             if let Some(cfg) = case.spec["aws_config"].as_str() {
                 c.arg("--aws-config").arg(cwd.join(cfg));
             }
+            if case.flag("no_region") {
+                c.arg("--no-region");
+            }
             c.arg("--");
             c.env_clear();
             c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
@@ -284,7 +291,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             // the caller's AWS setup, and every AWS call goes to the fake.
             c.env("AWS_ACCESS_KEY_ID", "testing");
             c.env("AWS_SECRET_ACCESS_KEY", "testing");
-            c.env("AWS_DEFAULT_REGION", "us-east-1");
+            if !case.flag("no_region") {
+                c.env("AWS_DEFAULT_REGION", "us-east-1");
+            }
             match case.spec["aws_config"].as_str() {
                 Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
                 None => c.env("AWS_CONFIG_FILE", "/dev/null"),
@@ -321,10 +330,21 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             cmd.env(k, v);
         }
     }
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
+    if case.flag("stdout_closed") {
+        // A reader that went away before the first write (`sam logs --tail | head -0`):
+        // every write to stdout fails with EPIPE. A socket pair, not `std::io::pipe`
+        // (Rust 1.87, above the MSRV): a write whose peer is closed also fails with EPIPE.
+        let (reader, writer) =
+            std::os::unix::net::UnixStream::pair().map_err(|e| format!("pipe: {e}"))?;
+        drop(reader);
+        cmd.stdout(std::os::fd::OwnedFd::from(writer));
+    } else {
+        cmd.stdout(Stdio::piped());
+    }
     let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
+    // The parent's copy of the write end goes with `cmd`.
+    drop(cmd);
     {
         let mut stdin = child.stdin.take().expect("piped stdin");
         if let Some(s) = case.spec["stdin"].as_str() {

@@ -18,6 +18,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
         None => prompt("\tEnter stack name you want to delete")?,
     };
+    // `DeleteContext.init_clients`: botocore's `NoRegionError` as delete words it.
+    common::require_region(
+        inv,
+        "Unable to resolve a region. Please provide a region via the --region, via --profile or by the AWS_DEFAULT_REGION environment variable.",
+    )?;
     let aws = common::aws(inv).await;
     let opts = sam_deploy::DeleteOptions {
         stack_name,

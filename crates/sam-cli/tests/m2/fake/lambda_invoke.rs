@@ -5,11 +5,14 @@
 //!
 //! State (case.json `seed.lambda`):
 //! `{"functions": {"<name>": {"payload": <value>, "log": "<text>", "function_error": "Unhandled",
-//!   "durable": true, "invoke_mode": "BUFFERED", "stream_chunks": ["..."]}}}`. A function is found by name or by its
+//!   "durable": true, "invoke_mode": "BUFFERED", "stream_chunks": ["..."],
+//!   "tail_unsupported": true}}}`. A function is found by name or by its
 //! ARN (`arn:aws:lambda:<region>:<account>:function:<name>[:<qualifier>]`). Without
 //! `payload` an invocation answers with the request payload (an echo); `payload` that is a
 //! string is sent as-is, anything else as JSON. Without `invoke_mode` the function has no
-//! function URL (`GetFunctionUrlConfig` is a 404).
+//! function URL (`GetFunctionUrlConfig` is a 404). `tail_unsupported` (a function on a
+//! capacity provider) refuses `LogType=Tail` with Lambda's 400
+//! `InvalidParameterValueException` on both invoke calls.
 
 use super::super::*;
 
@@ -72,6 +75,18 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
             ),
             None => not_found(),
         },
+        ("2015-03-31" | "2021-11-15", "POST", "invocations" | "response-streaming-invocations")
+            if func
+                .as_ref()
+                .is_some_and(|f| f["tail_unsupported"].as_bool() == Some(true))
+                && req.header("x-amz-log-type") == Some("Tail") =>
+        {
+            rest_json_err(
+                400,
+                "InvalidParameterValueException",
+                "Tail logs are not supported for functions with a capacity provider configuration.",
+            )
+        }
         ("2015-03-31", "POST", "invocations") => match func {
             Some(f) => invoke(req, &f),
             None => not_found(),

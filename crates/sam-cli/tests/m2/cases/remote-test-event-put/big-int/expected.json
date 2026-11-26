@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "Put remote event 'third' completed successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1, \"id\": 123456789012345678901234567890, \"neg\": -98765432109876543210, \"u64\": 18446744073709551615, \"f\": 1.5e+300}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1, \"id\": 123456789012345678901234567890, \"neg\": -98765432109876543210, \"u64\": 18446744073709551615, \"f\": 1.5e+300}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"third\": {\"value\": {\"order\": 340282366920938463463374607431768211456, \"small\": 7, \"s\": \"99999999999999999999999\"}, \"x-metadata\": {\"invocationType\": \"Event\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

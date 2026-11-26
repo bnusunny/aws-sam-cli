@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Parameter validation failed:\nInvalid length for parameter Identifier, value: 0, valid min length: 1\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": []
+}

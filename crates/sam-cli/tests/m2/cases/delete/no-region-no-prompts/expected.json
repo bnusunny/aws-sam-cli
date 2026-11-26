@@ -1,0 +1,11 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Unable to resolve a region. Please provide a region via the --region, via --profile or by the AWS_DEFAULT_REGION environment variable.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

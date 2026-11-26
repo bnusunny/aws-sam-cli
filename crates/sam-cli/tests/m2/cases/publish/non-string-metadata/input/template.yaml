@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: m2 publish app
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: m2-app
+    Description: An m2 app
+    Author: 42
+    SpdxLicenseId: Apache-2.0
+    Labels: ['m2', 7, true]
+    HomePageUrl: {url: x}
+    SemanticVersion: 1.5
+    SourceCodeUrl: https://github.com/example/m2
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://m2-bucket/abc123
+      Handler: app.handler
+      Runtime: python3.12
+Outputs:
+  HelloArn:
+    Value: !GetAtt HelloFunction.Arn

@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:HelloFn\nError: You must specify a region.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

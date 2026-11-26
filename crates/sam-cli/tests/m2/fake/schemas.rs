@@ -5,7 +5,7 @@
 //! `{"registries": {"<registry>": {"schemas": {"<schema>": {"Type": "OpenApi3",
 //!   "Versions": {"1": <content>, ...}}}}}}`. Content is stored as sent (a string); a seed
 //! may give it as a JSON object, which is served compactly serialized. The latest version
-//! is the highest number. `GetDiscoveredSchema` answers a fixed OpenAPI 3 document.
+//! is the highest number; `ListSchemaVersions` lists the versions in stored order. `GetDiscoveredSchema` answers a fixed OpenAPI 3 document.
 
 use super::*;
 
@@ -34,6 +34,11 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
             json_ok(201, &registry(r))
         }
         (m, ["v1", "registries", "name", r, "schemas", "name", s, rest @ ..]) => {
+            // `seed.schemas.page_size`: ListSchemaVersions pages (`NextToken` = next index).
+            let page = state["page_size"]
+                .as_u64()
+                .filter(|n| *n > 0)
+                .map(|n| n as usize);
             let Some(reg) = state["registries"].get_mut(*r) else {
                 return not_found(&format!("Registry with name {r} does not exist."));
             };
@@ -84,7 +89,15 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                 ("GET", ["versions"]) => match schemas.get(*s) {
                     Some(sc) => {
                         let ty = sc["Type"].as_str().unwrap_or("OpenApi3");
-                        let list: Vec<Value> = versions(sc)
+                        // In stored (seed, then creation) order, not sorted: what
+                        // `limit_versions` takes as "oldest" is the first one listed.
+                        let stored: Vec<String> = sc["Versions"]
+                            .as_object()
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, _)| k.clone())
+                            .collect();
+                        let list: Vec<Value> = stored
                             .into_iter()
                             .map(|v| {
                                 json!({
@@ -95,7 +108,17 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                                 })
                             })
                             .collect();
-                        json_ok(200, &json!({"SchemaVersions": list}))
+                        let q = parse_form(&req.query);
+                        let from = get(&q, "nextToken")
+                            .and_then(|t| t.parse::<usize>().ok())
+                            .unwrap_or(0)
+                            .min(list.len());
+                        let to = page.map_or(list.len(), |n| (from + n).min(list.len()));
+                        let mut resp = json!({"SchemaVersions": list[from..to]});
+                        if to < list.len() {
+                            resp["NextToken"] = json!(to.to_string());
+                        }
+                        json_ok(200, &resp)
                     }
                     None => missing(),
                 },

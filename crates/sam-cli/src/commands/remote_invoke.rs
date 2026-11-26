@@ -15,11 +15,7 @@ use crate::params::Invocation;
 /// What upstream's consumers and `LOG` write, as they write it.
 pub(crate) fn emit(o: Out) {
     match o {
-        Out::Stdout(s) => {
-            let mut w = std::io::stdout();
-            let _ = w.write_all(s.as_bytes());
-            let _ = w.flush();
-        }
+        Out::Stdout(s) => sam_deploy::console::stdout_write(&s),
         Out::Stderr(s) => {
             let mut w = std::io::stderr();
             let _ = w.write_all(s.as_bytes());
@@ -51,10 +47,11 @@ pub(crate) fn require_target(stack: Option<&str>, resource: Option<&str>) -> Cmd
     Ok(())
 }
 
-pub(crate) async fn remote(inv: &Invocation) -> Remote {
-    let region = common::region(inv).unwrap_or_else(|| "us-east-1".into());
+/// The clients, or `no_region` (how the command words botocore's `NoRegionError`).
+pub(crate) async fn remote(inv: &Invocation, no_region: &str) -> CmdResult<Remote> {
+    let region = common::require_region(inv, no_region)?;
     let cfg = sam_deploy::sdk::load_config(Some(region), common::profile(inv)).await;
-    Remote::from_config(&cfg)
+    Ok(Remote::from_config(&cfg))
 }
 
 /// `RemoteInvokeContext.__enter__` + the `resource_summary` check.
@@ -150,8 +147,33 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         None => None,
     };
 
-    let r = remote(inv).await;
+    // `remote invoke` reports `str(NoRegionError)` itself, when it creates its first client:
+    // in the resolution (CloudFormation, SQS), else in the executor after its log line.
+    let region = common::region(inv);
+    if region.is_none() && !invoke::resolves_offline(stack.as_deref(), resource.as_deref()) {
+        return Err(user(common::NO_REGION_BOTOCORE));
+    }
+    let r = match &region {
+        Some(_) => remote(inv, common::NO_REGION_BOTOCORE).await?,
+        // Only the offline ARN parse runs with these clients; nothing is sent.
+        None => {
+            Remote::from_config(&sam_deploy::sdk::load_config(None, common::profile(inv)).await)
+        }
+    };
     let summary = resolve(&r, stack.as_deref(), resource.as_deref()).await?;
+    if region.is_none() {
+        let lambda = summary.resource_type == invoke::AWS_LAMBDA_FUNCTION;
+        if test_event_name.is_some() && !lambda {
+            emit(Out::Info(
+                "Note: remote event is only supported for AWS Lambda Function resource.".into(),
+            ));
+        }
+        // A function's test event needs the schemas client first.
+        if !(test_event_name.is_some() && lambda) {
+            emit(Out::Info(invoke::executor_message(&summary)));
+        }
+        return Err(user(common::NO_REGION_BOTOCORE));
+    }
     let mut payload = event;
     if let Some(name) = test_event_name.as_deref() {
         if summary.resource_type == invoke::AWS_LAMBDA_FUNCTION {

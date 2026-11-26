@@ -4,8 +4,7 @@
 use std::io::{Read, Write};
 
 use sam_deploy::remote::invoke::Out;
-use sam_deploy::remote::test_event::SharedTestEvents;
-use sam_template::pyjson::{self, DumpOptions};
+use sam_deploy::remote::test_event::{self, SharedTestEvents};
 
 use super::remote_invoke::{emit, io_reason, remote, require_target, resolve, resource_id};
 use super::{common, user, CmdError, CmdResult};
@@ -45,7 +44,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let resource = resource_id(inv);
     require_target(stack.as_deref(), resource.as_deref())?;
 
-    let r = remote(inv).await;
+    let r = remote(inv, common::NO_REGION).await?;
     let function = resolve(&r, stack.as_deref(), resource.as_deref()).await?;
     let events = SharedTestEvents { remote: &r };
     match sub {
@@ -57,7 +56,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .list_events(&function, &mut emit)
                 .await
                 .map_err(|e| user(e.0))?;
-            println!("{names}");
+            sam_deploy::console::stdout_write(&format!("{names}\n"));
         }
         "get" => {
             emit(Out::Debug(format!(
@@ -69,8 +68,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .map_err(|e| user(e.0))?;
             match inv.str("output_file").unwrap_or("-") {
                 "-" => {
-                    print!("{json}");
-                    println!();
+                    sam_deploy::console::stdout_write(&format!("{json}\n"));
                 }
                 path => {
                     std::fs::write(path, json.as_bytes()).map_err(|e| {
@@ -80,7 +78,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                             &format!("'{path}': {}", io_reason(&e)),
                         )
                     })?;
-                    println!("Remote test event saved in '{path}'");
+                    sam_deploy::console::stdout_write(&format!(
+                        "Remote test event saved in '{path}'\n"
+                    ));
                 }
             }
         }
@@ -92,7 +92,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .delete_event(&name, &function)
                 .await
                 .map_err(|e| user(e.0))?;
-            println!("Delete remote event '{name}' completed successfully");
+            sam_deploy::console::stdout_write(&format!(
+                "Delete remote event '{name}' completed successfully\n"
+            ));
         }
         _ => {
             let (file, text) = contents.unwrap_or_default();
@@ -103,7 +105,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             }
             let data = parse_event(&text)
                 .map_err(|ex| user(format!("File {file} doesn't contain a valid JSON:\n {ex}")))?;
-            let event_data = pyjson::dumps(&data, &DumpOptions::default());
+            let event_data = test_event::dumps(&data);
             emit(Out::Debug(format!(
                 "Creating remote event {name} from resource: {function:?}"
             )));
@@ -118,7 +120,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 )
                 .await
                 .map_err(|e| user(e.0))?;
-            println!("Put remote event '{name}' completed successfully");
+            sam_deploy::console::stdout_write(&format!(
+                "Put remote event '{name}' completed successfully\n"
+            ));
         }
     }
     let _ = std::io::stdout().flush();
@@ -138,7 +142,8 @@ fn read_file(inv: &Invocation, file: &str) -> CmdResult<String> {
 
 /// `samcli.yamlhelper.yaml_parse`: JSON first, then YAML.
 fn parse_event(text: &str) -> Result<serde_json::Value, String> {
-    if let Ok(v) = serde_json::from_str(text) {
+    // Integers beyond 64 bits stay exact through `test_event::dumps` (Python's `int`).
+    if let Ok(v) = test_event::loads_exact(text) {
         return Ok(v);
     }
     // shortcut: PyYAML's error text (`while parsing a flow sequence ...`) is not

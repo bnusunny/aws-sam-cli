@@ -24,7 +24,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if let Some(v) = inv.str("semantic_version").filter(|v| !v.is_empty()) {
         publish::override_semantic_version(&mut template, v);
     }
-    let region = common::region(inv);
+    // `boto3.client("serverlessrepo")` without a region: `NoRegionError`, which
+    // `command_exception_handler` words as a `RegionError` (no "Publish Failed").
+    let region = Some(common::require_region(inv, common::NO_REGION)?);
     let cfg = sam_deploy::sdk::load_config(region.clone(), common::profile(inv)).await;
     let client = publish::client(&cfg);
     let out = match publish::publish_application(
@@ -36,13 +38,15 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     .await
     {
         Ok(o) => o,
+        // Not a `ServerlessRepoError`: no "Publish Failed", `SDKError(str(ex))`.
+        Err(PublishError::ParamValidation(m)) => return Err(user(m)),
         Err(e) => {
             console.echo("Publish Failed");
             return Err(user(match e {
                 PublishError::InvalidS3Uri(_) => format!(
                     "Your SAM template contains invalid S3 URIs. Please make sure that you have uploaded application artifacts to S3 by packaging the template. See more details in {SAM_PACKAGE_DOC}"
                 ),
-                PublishError::Repo(m) => {
+                PublishError::Repo(m) | PublishError::ParamValidation(m) => {
                     format!("{m}\nPlease follow the instructions in {SAM_PUBLISH_DOC}")
                 }
             }));

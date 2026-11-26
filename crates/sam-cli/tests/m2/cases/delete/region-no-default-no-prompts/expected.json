@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "stdout": "\t- Deleting Cloudformation stack m2-stack\n\nWarning: Cannot resolve s3 bucket information from command options , local config file or cloudformation template. Please use --s3-bucket next time and delete s3 files manually if required.\n\nDeleted successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "request_headers": []
+}

@@ -7,8 +7,8 @@ use aws_sdk_apigateway as apigw;
 use aws_sdk_apigatewayv2 as apigwv2;
 use aws_sdk_cloudcontrol as cloudcontrol;
 use aws_sdk_cloudformation as cfn;
+use aws_sdk_cloudformation::error::DisplayErrorContext;
 use aws_sdk_cloudformation::error::{ProvideErrorMetadata, SdkError};
-use aws_smithy_types::error::display::DisplayErrorContext;
 
 /// `AWS_LAMBDA_FUNCTION_URL`.
 const LAMBDA_URL_TYPE: &str = "AWS::Lambda::Url";
@@ -27,7 +27,8 @@ pub enum ListError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StackResource {
     pub logical_id: String,
-    pub physical_id: String,
+    /// `None` while the resource has no physical id yet (`.get("PhysicalResourceId")`).
+    pub physical_id: Option<String>,
     pub resource_type: String,
 }
 
@@ -98,7 +99,7 @@ impl ListClients {
             for s in resp.stack_resource_summaries() {
                 out.push(StackResource {
                     logical_id: s.logical_resource_id().unwrap_or_default().to_owned(),
-                    physical_id: s.physical_resource_id().unwrap_or_default().to_owned(),
+                    physical_id: s.physical_resource_id().map(str::to_owned),
                     resource_type: s.resource_type().unwrap_or_default().to_owned(),
                 });
             }

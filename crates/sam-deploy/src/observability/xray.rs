@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use aws_sdk_xray::config::interceptors::AfterDeserializationInterceptorContextRef;
 use aws_sdk_xray::config::{ConfigBag, Intercept, RuntimeComponents};
-use aws_smithy_types::DateTime;
+use aws_sdk_xray::primitives::DateTime;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 

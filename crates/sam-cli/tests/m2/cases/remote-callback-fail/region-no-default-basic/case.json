@@ -1,0 +1,305 @@
+{
+  "args": [
+    "remote",
+    "callback",
+    "fail",
+    "cb-1",
+    "--error-type",
+    "Rejected",
+    "--error-message",
+    "Manager said no",
+    "--error-data",
+    "{\"reason\": \"budget\"}",
+    "--stack-trace",
+    "at approve()",
+    "--stack-trace",
+    "at main()",
+    "--region",
+    "eu-west-2"
+  ],
+  "aws": true,
+  "seed": {
+    "lambda": {
+      "callbacks": {
+        "cb-1": {
+          "Status": "STARTED"
+        },
+        "cb-timeout": {
+          "Status": "TIMED_OUT"
+        },
+        "cb-done": {
+          "Status": "SUCCEEDED"
+        }
+      },
+      "executions": {
+        "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60": {
+          "Execution": {
+            "DurableExecutionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST/durable-execution/order-42/0f3c9a1e-7d2b-4c5e-9a8f-1b2c3d4e5f60",
+            "DurableExecutionName": "order-42",
+            "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST",
+            "InputPayload": "{\"orderId\": 42, \"customer\": \"Renée\"}",
+            "Result": "{\"status\": \"shipped\"}",
+            "StartTimestamp": 1735732800,
+            "Status": "SUCCEEDED",
+            "EndTimestamp": 1735732841.5,
+            "Version": "$LATEST",
+            "TraceHeader": {
+              "XAmznTraceId": "Root=1-5759e988-bd862e3fe1be46a994272793"
+            },
+            "ExecutionDataIncluded": true,
+            "DurableConfig": {
+              "RetentionPeriodInDays": 14,
+              "ExecutionTimeout": 900
+            }
+          },
+          "History": {
+            "Events": [
+              {
+                "EventType": "ExecutionStarted",
+                "EventId": 1,
+                "Id": "exec",
+                "Name": "order-42",
+                "EventTimestamp": 1735732800,
+                "ExecutionStartedDetails": {
+                  "Input": {
+                    "Payload": "{\"orderId\": 42,  \"items\": [1, 2]}",
+                    "Truncated": false
+                  },
+                  "ExecutionTimeout": 900
+                }
+              },
+              {
+                "EventType": "StepStarted",
+                "SubType": "Step",
+                "EventId": 2,
+                "Id": "s1",
+                "Name": "validate",
+                "EventTimestamp": 1735732801,
+                "ParentId": "exec",
+                "StepStartedDetails": {}
+              },
+              {
+                "EventType": "StepSucceeded",
+                "SubType": "Step",
+                "EventId": 3,
+                "Id": "s1",
+                "Name": "validate",
+                "EventTimestamp": 1735732802.25,
+                "ParentId": "exec",
+                "StepSucceededDetails": {
+                  "Result": {
+                    "Payload": "true"
+                  },
+                  "RetryDetails": {
+                    "CurrentAttempt": 3
+                  }
+                }
+              },
+              {
+                "EventType": "WaitStarted",
+                "SubType": "Wait",
+                "EventId": 4,
+                "Id": "w1",
+                "Name": "cool-off",
+                "EventTimestamp": 1735732803,
+                "WaitStartedDetails": {
+                  "Duration": 30,
+                  "ScheduledEndTimestamp": 1735732833
+                }
+              },
+              {
+                "EventType": "WaitSucceeded",
+                "SubType": "Wait",
+                "EventId": 5,
+                "Id": "w1",
+                "Name": "cool-off",
+                "EventTimestamp": 1735732833,
+                "WaitSucceededDetails": {
+                  "Duration": 30
+                }
+              },
+              {
+                "EventType": "CallbackStarted",
+                "SubType": "Callback",
+                "EventId": 6,
+                "Id": "c1",
+                "Name": "approval",
+                "EventTimestamp": 1735732834,
+                "CallbackStartedDetails": {
+                  "CallbackId": "cb-1",
+                  "HeartbeatTimeout": 60,
+                  "Timeout": 3600
+                }
+              },
+              {
+                "EventType": "CallbackSucceeded",
+                "SubType": "Callback",
+                "EventId": 7,
+                "Id": "c1",
+                "Name": "approval",
+                "EventTimestamp": 1735732840,
+                "CallbackSucceededDetails": {
+                  "Result": {
+                    "Payload": "\"approved\"",
+                    "Truncated": false
+                  }
+                }
+              },
+              {
+                "EventType": "InvocationCompleted",
+                "EventId": 8,
+                "EventTimestamp": 1735732841,
+                "InvocationCompletedDetails": {
+                  "StartTimestamp": 1735732800,
+                  "EndTimestamp": 1735732841,
+                  "RequestId": "req-0001"
+                }
+              },
+              {
+                "EventType": "ExecutionSucceeded",
+                "EventId": 9,
+                "Id": "exec",
+                "Name": "order-42",
+                "EventTimestamp": 1735732841.5,
+                "ExecutionSucceededDetails": {
+                  "Result": {
+                    "Payload": "{\"items\": [{\"sku\": \"SKU-0000\", \"qty\": 0}, {\"sku\": \"SKU-0001\", \"qty\": 1}, {\"sku\": \"SKU-0002\", \"qty\": 2}, {\"sku\": \"SKU-0003\", \"qty\": 3}, {\"sku\": \"SKU-0004\", \"qty\": 4}, {\"sku\": \"SKU-0005\", \"qty\": 5}, {\"sku\": \"SKU-0006\", \"qty\": 6}, {\"sku\": \"SKU-0007\", \"qty\": 7}, {\"sku\": \"SKU-0008\", \"qty\": 8}, {\"sku\": \"SKU-0009\", \"qty\": 9}, {\"sku\": \"SKU-0010\", \"qty\": 10}, {\"sku\": \"SKU-0011\", \"qty\": 11}], \"note\": \"caf\\u00e9\"}",
+                    "Truncated": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "arn:aws:lambda:us-east-1:123456789012:function:order-fn:3/durable-execution/order-43/run-1": {
+          "Execution": {
+            "DurableExecutionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:3/durable-execution/order-43/run-1",
+            "DurableExecutionName": "order-43",
+            "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:3",
+            "StartTimestamp": 1735732800,
+            "Status": "RUNNING",
+            "Version": "3"
+          },
+          "History": {
+            "Events": [],
+            "NextMarker": "m-2"
+          }
+        },
+        "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1": {
+          "Execution": {
+            "DurableExecutionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED/durable-execution/order-44/fail-1",
+            "DurableExecutionName": "order-44",
+            "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:order-fn:$LATEST.PUBLISHED",
+            "InputPayload": "not json at all",
+            "Error": {
+              "ErrorMessage": "Execution timed out",
+              "ErrorType": "States.Timeout",
+              "StackTrace": [
+                "a",
+                "b"
+              ]
+            },
+            "StartTimestamp": 1735732800,
+            "Status": "FAILED",
+            "EndTimestamp": 1735732861
+          },
+          "History": {
+            "Events": [
+              {
+                "EventType": "ExecutionStarted",
+                "EventId": 1,
+                "Id": "exec",
+                "Name": "order-44",
+                "EventTimestamp": 1735732800,
+                "ExecutionStartedDetails": {
+                  "Input": {
+                    "Payload": "not json at all"
+                  },
+                  "ExecutionTimeout": 60
+                }
+              },
+              {
+                "EventType": "StepFailed",
+                "SubType": "Step",
+                "EventId": 2,
+                "Id": "s1",
+                "Name": "charge",
+                "EventTimestamp": 1735732805,
+                "StepFailedDetails": {
+                  "Error": {
+                    "Payload": {
+                      "ErrorType": "PaymentDeclined",
+                      "ErrorMessage": "Card declined by issuer after three attempts at authorization; contact bank",
+                      "StackTrace": [
+                        "at charge()",
+                        "at main()"
+                      ]
+                    }
+                  },
+                  "RetryDetails": {
+                    "CurrentAttempt": 1
+                  }
+                }
+              },
+              {
+                "EventType": "InvocationCompleted",
+                "EventId": 3,
+                "EventTimestamp": 1735732806,
+                "InvocationCompletedDetails": {
+                  "StartTimestamp": 1735732800,
+                  "EndTimestamp": 1735732806,
+                  "RequestId": "req-0002",
+                  "Error": {
+                    "Payload": {
+                      "ErrorMessage": "Unhandled"
+                    }
+                  }
+                }
+              },
+              {
+                "EventType": "ExecutionTimedOut",
+                "EventId": 4,
+                "Id": "exec",
+                "Name": "order-44",
+                "EventTimestamp": 1735732860,
+                "ExecutionTimedOutDetails": {
+                  "Error": {
+                    "Payload": {
+                      "ErrorType": "Timeout"
+                    },
+                    "Truncated": false
+                  }
+                }
+              },
+              {
+                "EventType": "ExecutionFailed",
+                "EventId": 5,
+                "Id": "exec",
+                "Name": "order-44",
+                "EventTimestamp": 1735732861,
+                "ExecutionFailedDetails": {
+                  "Error": {
+                    "Payload": {
+                      "ErrorType": "States.Timeout",
+                      "ErrorMessage": "Execution timed out"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "requests": true,
+  "state": [
+    "lambda"
+  ],
+  "no_region": true,
+  "request_headers": true,
+  "covers": [
+    "mode:by-id"
+  ],
+  "note": "generated by cloud_cases_gen.py from cases/remote-callback-fail/basic"
+}

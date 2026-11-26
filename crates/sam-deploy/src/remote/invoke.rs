@@ -423,6 +423,32 @@ pub struct InvokeInput {
     pub output_json: bool,
 }
 
+/// Whether `resolve` needs no AWS client: a Lambda, Step Functions or Kinesis ARN (or an
+/// ARN of an unsupported service) without `--stack-name`. Upstream then creates its first
+/// client (and meets a missing region) only in the executor, after [`executor_message`].
+pub fn resolves_offline(stack_name: Option<&str>, resource_id: Option<&str>) -> bool {
+    if stack_name.is_some_and(|s| !s.is_empty()) {
+        return false;
+    }
+    resource_id.and_then(arn_parts).is_some_and(|(service, _)| {
+        SUPPORTED_SERVICES
+            .iter()
+            .find(|(s, _)| *s == service)
+            .is_none_or(|(_, ty)| *ty != AWS_SQS_QUEUE)
+    })
+}
+
+/// The executor factory's `LOG.info` line, logged just before it creates its client.
+pub fn executor_message(summary: &ResourceSummary) -> String {
+    let what = match summary.resource_type.as_str() {
+        AWS_LAMBDA_FUNCTION => "Invoking Lambda Function",
+        AWS_STEPFUNCTIONS_STATEMACHINE => "Invoking Step Function",
+        AWS_SQS_QUEUE => "Sending message to SQS queue",
+        _ => "Putting record to Kinesis data stream",
+    };
+    format!("{what} {}", summary.logical_id)
+}
+
 /// `RemoteInvokeContext.run`.
 pub async fn run(
     r: &Remote,
@@ -518,10 +544,7 @@ async fn invoke_lambda(
     mut input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Invoking Lambda Function {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let fname = summary.physical_id.as_str();
     // `_is_durable_function`
     match r
@@ -586,32 +609,65 @@ async fn invoke_lambda(
         return invoke_lambda_stream(r, fname, payload, &params, input.output_json, out).await;
     }
     unknown_key(&params, &LAMBDA_INVOKE_KEYS, ["FunctionName", "Payload"])?;
-    let p = |k: &str| params.get(k).cloned();
-    let req = r
-        .lambda
-        .invoke()
-        .function_name(fname)
-        .payload(aws_smithy_types::Blob::new(payload.into_bytes()))
-        .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
-        .set_log_type(p("LogType").map(|v| v.as_str().into()))
-        .set_client_context(p("ClientContext"))
-        .set_qualifier(p("Qualifier"))
-        .set_tenant_id(p("TenantId"))
-        .set_durable_execution_name(p("DurableExecutionName"));
-    let resp = match req.send().await {
+    let send = |params: &IndexMap<String, String>| {
+        let p = |k: &str| params.get(k).cloned();
+        r.lambda
+            .invoke()
+            .function_name(fname)
+            .payload(lambda::primitives::Blob::new(payload.clone().into_bytes()))
+            .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
+            .set_log_type(p("LogType").map(|v| v.as_str().into()))
+            .set_client_context(p("ClientContext"))
+            .set_qualifier(p("Qualifier"))
+            .set_tenant_id(p("TenantId"))
+            .set_durable_execution_name(p("DurableExecutionName"))
+            .send()
+    };
+    let resp = match send(&params).await {
         Ok(r) => r,
         Err(e) => {
-            let s = client_error("Invoke", &e);
-            return match error_code(&e).as_deref() {
-                Some("ValidationException") => err(format!(
-                    "Invalid parameter value provided. {}",
-                    s.replace("(ValidationException) ", "")
-                )),
-                _ => err(s),
-            };
+            let text = client_error("Invoke", &e);
+            let mut code = error_code(&e);
+            if is_tail_logs_unsupported(code.as_deref(), &text) {
+                params.shift_remove("LogType");
+                match send(&params).await {
+                    Ok(resp) => return finish_invoke(r, resp, input.output_json, out),
+                    Err(retry) => code = error_code(&retry),
+                }
+            }
+            return boto_call_error(code.as_deref(), text);
         }
     };
-    if input.output_json {
+    finish_invoke(r, resp, input.output_json, out)
+}
+
+/// `_execute_boto_call`'s retry condition: Lambda refuses `LogType=Tail` for a function on
+/// a capacity provider (Lambda Managed Instances).
+fn is_tail_logs_unsupported(code: Option<&str>, text: &str) -> bool {
+    code == Some("InvalidParameterValueException")
+        && text.contains("Tail logs are not supported for functions")
+}
+
+/// `_execute_boto_call`'s error mapping. After a failed retry the code is the retry's while
+/// the text stays the first `ClientError`'s, as upstream words it.
+fn boto_call_error<T>(code: Option<&str>, text: String) -> Result<T> {
+    match code {
+        Some("ValidationException") => err(format!(
+            "Invalid parameter value provided. {}",
+            text.replace("(ValidationException) ", "")
+        )),
+        _ => err(text),
+    }
+}
+
+/// The buffered `Invoke` response, as `--output json` or text.
+fn finish_invoke(
+    r: &Remote,
+    resp: lambda::operation::invoke::InvokeOutput,
+    output_json: bool,
+    out: &mut dyn FnMut(Out),
+) -> Result<()> {
+    if output_json {
         let raw = r.last_raw();
         let mut m = Map::new();
         m.insert("ResponseMetadata".into(), response_metadata(&raw));
@@ -668,34 +724,42 @@ async fn invoke_lambda_stream(
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
     use lambda::types::InvokeWithResponseStreamResponseEvent as Ev;
-    let p = |k: &str| params.get(k).cloned();
-    let mut resp = match r
-        .lambda
-        .invoke_with_response_stream()
-        .function_name(fname)
-        .payload(aws_smithy_types::Blob::new(payload.into_bytes()))
-        .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
-        .set_log_type(p("LogType").map(|v| v.as_str().into()))
-        .set_client_context(p("ClientContext"))
-        .set_qualifier(p("Qualifier"))
-        .set_tenant_id(p("TenantId"))
-        .send()
-        .await
-    {
+    let send = |params: &IndexMap<String, String>| {
+        let p = |k: &str| params.get(k).cloned();
+        r.lambda
+            .invoke_with_response_stream()
+            .function_name(fname)
+            .payload(lambda::primitives::Blob::new(payload.clone().into_bytes()))
+            .set_invocation_type(p("InvocationType").map(|v| v.as_str().into()))
+            .set_log_type(p("LogType").map(|v| v.as_str().into()))
+            .set_client_context(p("ClientContext"))
+            .set_qualifier(p("Qualifier"))
+            .set_tenant_id(p("TenantId"))
+            .send()
+    };
+    let mut params = params.clone();
+    let mut resp = match send(&params).await {
         Ok(r) => r,
         Err(e) => {
-            let s = client_error("InvokeWithResponseStream", &e);
-            return match error_code(&e).as_deref() {
-                Some("ValidationException") => err(format!(
-                    "Invalid parameter value provided. {}",
-                    s.replace("(ValidationException) ", "")
-                )),
-                _ => err(s),
-            };
+            let text = client_error("InvokeWithResponseStream", &e);
+            let mut code = error_code(&e);
+            let mut retried = None;
+            if is_tail_logs_unsupported(code.as_deref(), &text) {
+                params.shift_remove("LogType");
+                match send(&params).await {
+                    Ok(r) => retried = Some(r),
+                    Err(retry) => code = error_code(&retry),
+                }
+            }
+            match retried {
+                Some(r) => r,
+                None => return boto_call_error(code.as_deref(), text),
+            }
         }
     };
     let raw = r.last_raw();
     let mut events: Vec<Value> = Vec::new();
+    let mut utf8 = Utf8Chunks::default();
     loop {
         let ev = resp
             .event_stream
@@ -705,10 +769,7 @@ async fn invoke_lambda_stream(
         let Some(ev) = ev else { break };
         match ev {
             Ev::PayloadChunk(c) => {
-                let text = c
-                    .payload()
-                    .map(|b| String::from_utf8_lossy(b.as_ref()).into_owned())
-                    .unwrap_or_default();
+                let text = utf8.push(c.payload().map(|b| b.as_ref()).unwrap_or_default());
                 if output_json {
                     events.push(json!({"PayloadChunk": {"Payload": text}}));
                 } else {
@@ -716,6 +777,14 @@ async fn invoke_lambda_stream(
                 }
             }
             Ev::InvokeComplete(c) => {
+                let rest = utf8.finish();
+                if !rest.is_empty() {
+                    if output_json {
+                        events.push(json!({"PayloadChunk": {"Payload": rest}}));
+                    } else {
+                        out(Out::Stdout(rest));
+                    }
+                }
                 if output_json {
                     let mut m = Map::new();
                     if let Some(v) = c.error_code() {
@@ -735,6 +804,14 @@ async fn invoke_lambda_stream(
             _ => {}
         }
     }
+    let rest = utf8.finish();
+    if !rest.is_empty() {
+        if output_json {
+            events.push(json!({"PayloadChunk": {"Payload": rest}}));
+        } else {
+            out(Out::Stdout(rest));
+        }
+    }
     if output_json {
         let mut m = Map::new();
         m.insert("ResponseMetadata".into(), response_metadata(&raw));
@@ -749,6 +826,62 @@ async fn invoke_lambda_stream(
         out(Out::Stdout(dumps_indent2(&Value::Object(m))));
     }
     Ok(())
+}
+
+/// Decodes a payload chunk stream as UTF-8, holding back a character split across chunks
+/// until the rest of it arrives (each chunk is decoded on its own upstream, which raises
+/// `UnicodeDecodeError` on a split character). Bytes that can never be UTF-8 become U+FFFD.
+#[derive(Default)]
+struct Utf8Chunks {
+    pending: Vec<u8>,
+}
+
+impl Utf8Chunks {
+    /// The text of `chunk` up to the last complete character.
+    fn push(&mut self, chunk: &[u8]) -> String {
+        self.pending.extend_from_slice(chunk);
+        let keep = match std::str::from_utf8(&self.pending) {
+            Ok(_) => 0,
+            Err(e) if e.error_len().is_none() => self.pending.len() - e.valid_up_to(),
+            Err(_) => incomplete_tail(&self.pending),
+        };
+        let tail = self.pending.split_off(self.pending.len() - keep);
+        let text = String::from_utf8_lossy(&self.pending).into_owned();
+        self.pending = tail;
+        text
+    }
+
+    /// Whatever is still held back (an incomplete character at the end of the stream).
+    fn finish(&mut self) -> String {
+        let text = String::from_utf8_lossy(&self.pending).into_owned();
+        self.pending.clear();
+        text
+    }
+}
+
+/// The length of an incomplete (but so far valid) UTF-8 sequence at the end of `b`.
+fn incomplete_tail(b: &[u8]) -> usize {
+    for back in 1..=3.min(b.len()) {
+        let lead = b[b.len() - back];
+        let need = match lead {
+            0xC2..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF4 => 4,
+            0x80..=0xBF => continue,
+            _ => return 0,
+        };
+        let tail = &b[b.len() - back..];
+        return if need > back
+            && std::str::from_utf8(tail)
+                .err()
+                .is_some_and(|e| e.error_len().is_none())
+        {
+            back
+        } else {
+            0
+        };
+    }
+    0
 }
 
 /// `_process_log_result`.
@@ -804,10 +937,7 @@ async fn start_sfn(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Invoking Step Function {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let payload = convert_to_json(&input, out);
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
@@ -955,10 +1085,7 @@ async fn send_sqs(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Sending message to SQS queue {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
         match k.as_str() {
@@ -991,12 +1118,13 @@ async fn send_sqs(
                 b = b.set_data_type(attr_str(v, "DataType"));
                 b = b.set_string_value(attr_str(v, "StringValue"));
                 b = b.set_binary_value(
-                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                    attr_str(v, "BinaryValue")
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes())),
                 );
                 b = b.set_string_list_values(attr_list(v, "StringListValues"));
                 b = b.set_binary_list_values(attr_list(v, "BinaryListValues").map(|l| {
                     l.into_iter()
-                        .map(|s| aws_smithy_types::Blob::new(s.into_bytes()))
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes()))
                         .collect()
                 }));
                 b.build().ok()
@@ -1011,7 +1139,8 @@ async fn send_sqs(
                 b = b.set_data_type(attr_str(v, "DataType"));
                 b = b.set_string_value(attr_str(v, "StringValue"));
                 b = b.set_binary_value(
-                    attr_str(v, "BinaryValue").map(|s| aws_smithy_types::Blob::new(s.into_bytes())),
+                    attr_str(v, "BinaryValue")
+                        .map(|s| lambda::primitives::Blob::new(s.into_bytes())),
                 );
                 b.build().ok()
             })?
@@ -1071,10 +1200,9 @@ fn json_parameter(key: &str, value: &str) -> Result<Value> {
         // `JSONDecodeError` wording for the common cases; single-line input, so
         // `char` is `column - 1`.
         let text = e.to_string();
+        // Anything else (EOF while parsing, an invalid token) is "Expecting value".
         let what = if text.starts_with("key must be a string") {
             "Expecting property name enclosed in double quotes"
-        } else if text.starts_with("EOF while parsing") {
-            "Expecting value"
         } else {
             "Expecting value"
         };
@@ -1160,10 +1288,7 @@ async fn put_kinesis(
     input: InvokeInput,
     out: &mut dyn FnMut(Out),
 ) -> Result<()> {
-    out(Out::Info(format!(
-        "Putting record to Kinesis data stream {}",
-        summary.logical_id
-    )));
+    out(Out::Info(executor_message(summary)));
     let payload = convert_to_json(&input, out);
     let mut params: IndexMap<String, String> = IndexMap::new();
     for (k, v) in &input.parameters {
@@ -1199,7 +1324,7 @@ async fn put_kinesis(
         .kinesis
         .put_record()
         .stream_name(&summary.physical_id)
-        .data(aws_smithy_types::Blob::new(payload.into_bytes()))
+        .data(lambda::primitives::Blob::new(payload.into_bytes()))
         .set_partition_key(params.get("PartitionKey").cloned())
         .set_explicit_hash_key(params.get("ExplicitHashKey").cloned())
         .set_sequence_number_for_ordering(params.get("SequenceNumberForOrdering").cloned())
@@ -1297,6 +1422,31 @@ fn civil(t: i64) -> (i64, u32, u32, u32, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_chunks_keep_split_utf8_characters() {
+        let text = "caf\u{e9} \u{1f600}!";
+        let bytes = text.as_bytes();
+        for cut in 0..=bytes.len() {
+            let mut d = Utf8Chunks::default();
+            let mut got = d.push(&bytes[..cut]);
+            got += &d.push(&bytes[cut..]);
+            got += &d.finish();
+            assert_eq!(got, text, "cut at {cut}");
+        }
+        // One byte at a time.
+        let mut d = Utf8Chunks::default();
+        let got: String = bytes.iter().map(|b| d.push(&[*b])).collect();
+        assert_eq!(got + &d.finish(), text);
+        // Invalid bytes stay U+FFFD; a split character after them is still held back.
+        let mut d = Utf8Chunks::default();
+        assert_eq!(d.push(b"a\xffb\xc3"), "a\u{fffd}b");
+        assert_eq!(d.push(b"\xa9"), "\u{e9}");
+        // A stream that ends mid-character.
+        let mut d = Utf8Chunks::default();
+        assert_eq!(d.push(b"x\xe2\x82"), "x");
+        assert_eq!(d.finish(), "\u{fffd}");
+    }
 
     #[test]
     fn arn_parts_like_upstream() {

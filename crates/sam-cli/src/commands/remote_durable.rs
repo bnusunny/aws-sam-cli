@@ -16,12 +16,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     match inv.spec.path {
         ["remote", "callback", leaf] => {
             let callback_id = argument(inv, "callback_id");
-            let client = client(inv).await;
+            let client = client(inv).await?;
             callback(inv, &client, leaf, &callback_id).await
         }
         ["remote", "execution", leaf] => {
             let arn = execution_arn(inv)?;
-            let client = client(inv).await;
+            let client = client(inv).await?;
             execution(inv, &client, leaf, &arn).await
         }
         _ => Err(CmdError::Sam(sam_common::Error::NotImplemented(format!(
@@ -53,9 +53,11 @@ fn execution_arn(inv: &Invocation) -> CmdResult<String> {
 }
 
 /// `Session(profile_name, region_name).client("lambda")`.
-async fn client(inv: &Invocation) -> DurableClient {
-    let cfg = sam_deploy::sdk::load_config(common::region(inv), common::profile(inv)).await;
-    DurableClient::from_config(&cfg)
+/// Without a region botocore's `NoRegionError` text is the error.
+async fn client(inv: &Invocation) -> CmdResult<DurableClient> {
+    let region = common::require_region(inv, common::NO_REGION_BOTOCORE)?;
+    let cfg = sam_deploy::sdk::load_config(Some(region), common::profile(inv)).await;
+    Ok(DurableClient::from_config(&cfg))
 }
 
 fn error_fields(inv: &Invocation) -> ErrorFields {
@@ -123,7 +125,7 @@ async fn callback(
             format::format_callback_heartbeat_message(callback_id)
         }
     };
-    println!("{msg}");
+    sam_deploy::console::stdout_write(&format!("{msg}\n"));
     Ok(())
 }
 
@@ -159,7 +161,7 @@ async fn execution(inv: &Invocation, client: &DurableClient, leaf: &str, arn: &s
             )
         }
     };
-    println!("{msg}");
+    sam_deploy::console::stdout_write(&format!("{msg}\n"));
     Ok(())
 }
 

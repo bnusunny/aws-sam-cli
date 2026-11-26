@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack.\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/hello-fn/configuration",
+    "logs POST / FilterLogEvents {\"endTime\":1704067200000,\"interleaved\":true,\"logGroupName\":\"/aws/lambda/hello-fn\",\"startTime\":1700000000123}"
+  ]
+}

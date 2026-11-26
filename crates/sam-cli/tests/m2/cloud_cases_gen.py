@@ -72,7 +72,7 @@ def load(base):
 OLD = {}
 
 
-def write(base, name, spec, extra_files=None, covers=()):
+def write(base, name, spec, extra_files=None, covers=(), divergence=None):
     group = base.split("/")[0]
     d = os.path.join(CASES, group, name)
     if os.path.isdir(d):
@@ -89,6 +89,8 @@ def write(base, name, spec, extra_files=None, covers=()):
     keep = [c for c in spec.get("covers", []) if c.startswith("mode:")]
     for m in MARKERS:
         spec.pop(m, None)
+    if divergence:
+        spec["divergence"] = divergence
     if keep or covers:
         spec["covers"] = sorted(set(keep) | set(covers))
     spec["note"] = f"{GENERATED} from cases/{base}"
@@ -288,6 +290,8 @@ def main():
         cfg = f'version = 0.1\n[default.{section}.parameters]\n{toml}'
         write(base, f"samconfig-{base.split('/')[1]}", s, {"samconfig.toml": cfg})
 
+    fix_remote_cases()
+
     # Time zones: seeded timestamps must print as Python prints them in TZ.
     for exp in sorted(glob.glob(os.path.join(CASES, "*", "*", "expected.json"))):
         d = os.path.dirname(exp)
@@ -303,6 +307,128 @@ def main():
             s.setdefault("env", {})["TZ"] = tz
             covers = ["mode:local-time"] if group != "logs" else []
             write(f"{group}/{name}", f"{name}-{suffix}", s, covers=covers)
+
+
+# A stored test-event schema with integers beyond 64 bits (review-r7 M4).
+BIG_INT_SCHEMA = json.dumps({
+    "openapi": "3.0.0", "info": {"version": "1.0.0", "title": "Event"}, "paths": {},
+    "components": {"schemas": {"Event": {"type": "object"}}, "examples": {
+        "first": {"value": {"a": 1, "id": "@ID@", "neg": "@NEG@", "u64": "@U64@", "f": 1.5e300},
+                  "x-metadata": {"invocationType": "RequestResponse"}},
+        "second": {"value": {"b": [True, None]},
+                   "x-metadata": {"invocationType": "RequestResponse"}}}}}).replace(
+    '"@ID@"', "123456789012345678901234567890").replace(
+    '"@NEG@"', "-98765432109876543210").replace('"@U64@"', "18446744073709551615")
+
+
+def fix_remote_cases():
+    """review-r7-cli-cloud §6 fixes on r7/fix-remote: M5 (closed stdout), M7 (no region),
+    M4 (big integers in test events) and the missing-PhysicalResourceId Low."""
+    # M7: without a region every regional client fails with botocore's NoRegionError (no
+    # us-east-1 fallback); --region alone is enough. sync is r7/fix-sync's.
+    for base in [b for b in BASES if not b.startswith("sync/")] + ["delete/no-prompts"]:
+        leaf = base.split("/")[1]
+        s = load(base)
+        s["no_region"] = True
+        s.pop("requests", None)
+        s.pop("state", None)
+        write(base, f"no-region-{leaf}", s, covers=["error:no-region"])
+        s = load(base)
+        s["no_region"] = True
+        s["args"] = s["args"] + ["--region", "eu-west-2"]
+        s["request_headers"] = True
+        write(base, f"region-no-default-{leaf}", s)
+
+    # remote invoke meets the missing region at its first client: CloudFormation or SQS in
+    # the resolution, else the executor's (after its "Invoking ..." line).
+    for leaf in ("stack-logical-json", "physical-id-only", "sfn-json", "sqs-json-arn",
+                 "kinesis-by-arn-text", "test-event-name", "unsupported-arn"):
+        s = load(f"remote-invoke/{leaf}")
+        s["no_region"] = True
+        s.pop("requests", None)
+        write(f"remote-invoke/{leaf}", f"no-region-{leaf}", s, covers=["error:no-region"])
+
+    # PhysicalResourceId missing from ListStackResources (a resource still creating).
+    s = load("logs/stack-name")
+    phys = s["seed"]["cloudformation"]["physical"]
+    phys["HelloFunction"] = None
+    groups = s["seed"]["logs"]["groups"]
+    groups["/aws/lambda/None"] = groups.pop("/aws/lambda/hello-fn")
+    s["requests"] = True
+    write("logs/stack-name", "no-physical-id", s, covers=["mode:stack-resources"])
+    for group in ("list-resources", "list-endpoints"):
+        for out in ("text", "json"):
+            s = load(f"{group}/stack")
+            s["seed"]["cloudformation"]["physical"]["HelloFunction"] = None
+            div = None
+            if out == "json":
+                s["args"] = s["args"] + ["--output", "json"]
+            elif group == "list-resources":
+                div = ("upstream crashes (AttributeError in table_print's textwrap on None) "
+                       "after the first row; sam-rs prints Physical ID None")
+            write(f"{group}/stack", f"no-physical-id-{out}", s, covers=["mode:stack"],
+                  divergence=div)
+
+    # M4: integers beyond 64 bits stay exact, in the stored schema and in a new event.
+    s = load("remote-test-event-get/basic")
+    s["args"] = [a if a != "second" else "first" for a in s["args"]]
+    s["seed"]["schemas"]["registries"]["lambda-testevent-schemas"]["schemas"][
+        "_HelloFn-schema"]["Versions"] = {"1": BIG_INT_SCHEMA}
+    write("remote-test-event-get/basic", "big-int", s, covers=["mode:big-int"])
+    s = load("remote-test-event-put/add-to-existing")
+    s["seed"]["schemas"]["registries"]["lambda-testevent-schemas"]["schemas"][
+        "_HelloFn-schema"]["Versions"] = {"1": BIG_INT_SCHEMA}
+    write("remote-test-event-put/add-to-existing", "big-int", s, {
+        "event.json": '{"order": 340282366920938463463374607431768211456, "small": 7, '
+                      '"s": "99999999999999999999999"}'}, covers=["mode:big-int", "mode:add"])
+
+    # Paging the fakes never did: ListStackResources (one resource per page) and
+    # ListSchemaVersions (one version per page).
+    for base in ("list-resources/stack", "list-endpoints/stack", "logs/all-resources",
+                 "remote-invoke/lambda-priority", "remote-invoke/stack-logical-json"):
+        s = load(base)
+        s.setdefault("seed", {}).setdefault("cloudformation", {})["page_size"] = 1
+        write(base, f"cfn-pages-{base.split('/')[1]}", s, covers=["mode:pagination"])
+    for base in ("remote-test-event-put/version-order", "remote-test-event-put/force-replace-limit",
+                 "remote-test-event-delete/one-of-two", "remote-test-event-list/basic"):
+        s = load(base)
+        s["seed"]["schemas"]["page_size"] = 1
+        write(base, f"schema-pages-{base.split('/')[1]}", s, covers=["mode:pagination"])
+
+    # A stored schema whose `components` is not an object: upstream dies with a TypeError.
+    s = load("remote-test-event-put/add-to-existing")
+    s["seed"]["schemas"]["registries"]["lambda-testevent-schemas"]["schemas"][
+        "_HelloFn-schema"]["Versions"] = {"1": json.dumps({
+            "openapi": "3.0.0", "info": {"version": "1.0.0", "title": "Event"}, "paths": {},
+            "components": []})}
+    write("remote-test-event-put/add-to-existing", "components-not-object", s,
+          covers=["mode:add"], divergence=(
+              "upstream crashes (TypeError: list indices must be integers) on a stored schema "
+              "whose components is not an object; sam-rs reports 'Schema ... is not valid'"))
+
+    # M5: a reader that went away (`| head`). Upstream crashes: sam's exception handler
+    # prints the BrokenPipeError traceback, then the interpreter's stdout flush fails (exit
+    # 120). sam-rs exits 1 silently, as click's main does for EPIPE, and `logs --tail` stops
+    # instead of polling on (the case would hang otherwise).
+    broken = ("upstream crashes: BrokenPipeError traceback from sam's exception handler, "
+              "then exit 120 from the interpreter's stdout flush; sam-rs exits 1 silently")
+    for base in ["logs/stack-name", "traces/trace-id", "list-resources/stack",
+                 "list-stack-outputs/outputs", "list-endpoints/stack", "publish/create",
+                 "remote-invoke/arn-text", "remote-invoke/stream-text",
+                 "remote-callback-succeed/basic", "remote-execution-get/summary",
+                 "remote-test-event-get/basic", "remote-test-event-list/basic"]:
+        s = load(base)
+        s["stdout_closed"] = True
+        write(base, f"stdout-closed-{base.split('/')[1]}", s, divergence=broken)
+    s = load("logs/stack-name")
+    s["args"] = ["logs", "--stack-name", "m2-stack", "-n", "HelloFunction", "--tail",
+                 "-s", "2024-01-01 00:00:00"]
+    s["stdout_closed"] = True
+    write("logs/stack-name", "stdout-closed-tail", s, covers=["mode:tail"], divergence=broken)
+    s = load("list-resources/stack")
+    s["args"] = s["args"] + ["--output", "json"]
+    s["stdout_closed"] = True
+    write("list-resources/stack", "stdout-closed-json", s, divergence=broken)
 
 
 if __name__ == "__main__":
