@@ -1,0 +1,20 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Resources:
+  Fn::ForEach::A:
+    - X
+    - [a1, a2]
+    - Fn::ForEach::B:
+        - Y
+        - [b1]
+        - Fn::ForEach::C:
+            - Z
+            - [c1, c2]
+            - Fn${X}${Y}${Z}:
+                Type: AWS::Serverless::Function
+                Properties:
+                  Runtime: python3.12
+                  Handler: main.handler
+                  CodeUri: code/${X}-${Z}

@@ -1,0 +1,22 @@
+{
+  "args": [
+    "build",
+    "--parameter-overrides",
+    "Envs=qa,prod",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/qaUsersApi/main.py",
+    ".aws-sam/build/prodOrdersApi/main.py",
+    ".aws-sam/build/qaOrdersWorker/main.py",
+    ".aws-sam/build/prodUsersShared/main.py"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "note": "review r9/langext-build: extra case beyond upstream testdata"
+}

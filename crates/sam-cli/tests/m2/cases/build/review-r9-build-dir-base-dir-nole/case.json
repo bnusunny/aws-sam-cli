@@ -1,0 +1,21 @@
+{
+  "args": [
+    "build",
+    "-t",
+    "tmpl/template.yaml",
+    "--base-dir",
+    "code",
+    "--build-dir",
+    "out/build"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    "out/build/template.yaml",
+    "out/build/AlphaFn/main.py"
+  ],
+  "covers": [],
+  "note": "review r9/langext-build: extra case beyond upstream testdata",
+  "gap": "review r9 finding: --base-dir is ignored for function CodeUri (sam-local providers resolve it against the template dir; upstream build uses raw CodeUri + base_dir)"
+}
