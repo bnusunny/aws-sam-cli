@@ -31,8 +31,8 @@ aws-credential-types.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-ecr.workspace = true
-# AWS Signer for `--signing-profiles` (crate-level: only sam-deploy signs).
-aws-sdk-signer = "1"
+# AWS Signer for `--signing-profiles`.
+aws-sdk-signer.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time", "test-util"] }
