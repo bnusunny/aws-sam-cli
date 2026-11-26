@@ -9,6 +9,8 @@
 # - every AWS client points at the 127.0.0.1 fake (a case without the fake gets a closed
 #   loopback port, http://127.0.0.1:9), so no request can reach real AWS;
 # - image pushes go to the case's local registry on 127.0.0.1 (see harness `registry`).
+# - sam_oracle.py turns off upstream's pypi.org version check (check_newer_version).
+# Not isolated: the Docker daemon itself (image pulls, unless --skip-pull-image).
 #
 # Usage: SAM_UPSTREAM_DIR=<dir with aws-sam-cli> crates/sam-cli/tests/m2/oracle_docker.sh [FILTER]
 set -euo pipefail
