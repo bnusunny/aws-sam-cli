@@ -204,20 +204,6 @@ fn dyn_json(p: &DynamicArtifactProperty) -> Value {
     Value::Object(m)
 }
 
-/// A one-key mapping with an intrinsic key anywhere below `v` (`v` itself excluded).
-fn has_nested_intrinsic(v: &Value, top: bool) -> bool {
-    match v {
-        Value::Object(m) => {
-            if !top && m.len() == 1 && m.keys().next().is_some_and(|k| utils::is_intrinsic_key(k)) {
-                return true;
-            }
-            m.values().any(|x| has_nested_intrinsic(x, false))
-        }
-        Value::Array(a) => a.iter().any(|x| has_nested_intrinsic(x, false)),
-        _ => false,
-    }
-}
-
 type Outcome = Result<Value, String>;
 
 fn err(e: Error) -> String {
@@ -396,13 +382,6 @@ fn replay(rec: &Value) -> Replay {
         "resolve_value" | "resolver.resolve" => {
             let r = match &a["resolver"] {
                 Value::Null => {
-                    if has_nested_intrinsic(&a["value"], true)
-                        || a["ctx"]["parsed"]["conditions"]
-                            .as_object()
-                            .is_some_and(|c| c.values().any(|v| has_nested_intrinsic(v, false)))
-                    {
-                        return Replay::Skip("parent=None resolver with nested intrinsics");
-                    }
                     let mut r = IntrinsicResolver::default();
                     r.register(kind(s(&a["class"])));
                     r
@@ -540,6 +519,12 @@ fn upstream_unit_tests_replay() {
         eprintln!("{file}: {ok} calls identical, {skipped} skipped");
     }
     eprintln!("skipped: {reasons:?}");
+    // A truncated fixture must fail: 1314 recorded calls, of which only the 7 calls of
+    // the two mock-patched tests are skipped.
+    let total: usize = tally.values().map(|[ok, sk]| ok + sk).sum();
+    let skipped: usize = tally.values().map(|[_, sk]| sk).sum();
+    assert_eq!(total, 1314, "recorded calls replayed");
+    assert_eq!(skipped, 7, "skipped calls: {reasons:?}");
     assert!(
         failures.is_empty(),
         "{} differ:\n{}",

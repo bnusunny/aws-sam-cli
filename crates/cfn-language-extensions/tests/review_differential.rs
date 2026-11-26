@@ -152,6 +152,7 @@ fn review_cases_match_python() {
         }
     }
     eprintln!("review: {same}/{n} identical ({errs} identical errors)");
+    assert_eq!(n, 917, "review cases run (a truncated golden must fail)");
     assert!(
         failures.is_empty(),
         "{} differ:\n{}",

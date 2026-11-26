@@ -215,6 +215,14 @@ fn parity_with_upstream_python() {
     for (corpus, [n, same, errs, meant]) in &stats {
         eprintln!("{corpus}: {same}/{n} identical ({errs} identical errors, {meant} of them meant to fail)");
     }
+    // A truncated golden must fail: every corpus has its full count (compat and integ
+    // need the upstream checkout, which strict mode requires).
+    let count = |c: &str| stats.get(c).map_or(0, |s| s[0]);
+    assert_eq!(count("fuzz"), 600, "fuzz cases run");
+    if upstream.is_some() {
+        assert_eq!(count("compat"), 252, "compat cases run");
+        assert_eq!(count("integ"), 14, "integ cases run");
+    }
     assert!(
         failures.is_empty(),
         "{} differ:\n{}",
