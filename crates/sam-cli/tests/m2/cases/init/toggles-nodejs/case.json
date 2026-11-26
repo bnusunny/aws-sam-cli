@@ -1,0 +1,25 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "nodejs22.x",
+    "-d",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "app",
+    "--tracing",
+    "--application-insights",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "covers": [
+    "mode:tracing"
+  ],
+  "gap": "--tracing/--application-insights/--structured-logging refused (ruamel rewrite)",
+  "app_templates_cache": true
+}

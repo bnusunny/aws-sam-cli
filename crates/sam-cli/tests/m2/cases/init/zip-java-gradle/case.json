@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "java21",
+    "-d",
+    "gradle",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "java-app"
+  ],
+  "tree": [
+    "java-app"
+  ],
+  "covers": [
+    "mode:zip"
+  ],
+  "app_templates_cache": true
+}

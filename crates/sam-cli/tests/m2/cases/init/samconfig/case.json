@@ -1,0 +1,10 @@
+{
+  "args": [
+    "init",
+    "--no-interactive"
+  ],
+  "tree": [
+    "cfg-app"
+  ],
+  "app_templates_cache": true
+}

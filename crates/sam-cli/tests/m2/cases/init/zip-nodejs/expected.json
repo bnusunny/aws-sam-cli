@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    "node-app": {
+      ".gitignore": "- e62523205af135496b27c969aaabd945138f6f605707c089dbf4f074dac2a70d",
+      "README.md": "- 60db86b18c460832a20707c24f646e7001964a1cd6c5c38268ad588a371a515b",
+      "events/event.json": "- 3b6cad562e6acad711eebc45d9d66cc10f1bf5d93bd13bbe5b78fa1cb972d453",
+      "hello-world/.npmignore": "- c0aac7d8ba7fc785b1771071043aa9aa1b28bed6c45f6d4fd89c30d1be0ccb50",
+      "hello-world/app.mjs": "- 683789710d0e050295138ec16be8ff97394a597ce2b7234ab09352ced7eaa4a9",
+      "hello-world/package.json": "- d86a76034491f1718c8227b570d9521a4f02b4d925c2301c438e5ae1447e78a4",
+      "hello-world/tests/unit/test-handler.mjs": "- bb3ca3ff23a4c5f2c9d66da274cb4816ee3e9c93907ec4aefac784c4a0bd8746",
+      "samconfig.toml": "- 9089fc97b23b0deb8cc4b1fb0a2a83560a6e19effa32e845101f51b219d1d060",
+      "template.yaml": "- 6e3663f043c3262b3f6ae3f6cb9b2b88925a4dfb59c3911c1ed7522edbf7f64f"
+    }
+  }
+}

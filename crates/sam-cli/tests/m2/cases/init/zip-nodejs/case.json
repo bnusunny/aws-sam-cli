@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "nodejs22.x",
+    "-d",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "node-app"
+  ],
+  "tree": [
+    "node-app"
+  ],
+  "covers": [
+    "mode:zip"
+  ],
+  "app_templates_cache": true
+}

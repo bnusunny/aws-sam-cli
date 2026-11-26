@@ -1,0 +1,11 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "does-not-exist",
+    "--no-input"
+  ],
+  "covers": [
+    "error:invalid-location"
+  ]
+}

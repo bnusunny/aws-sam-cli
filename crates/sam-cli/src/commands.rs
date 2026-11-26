@@ -27,6 +27,7 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["package"],
     &["deploy"],
     &["delete"],
+    &["init"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -101,6 +102,10 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
+    (&["init"], "interactive flow (no --no-interactive and no complete parameter set)"),
+    (&["init"], "--tracing / --application-insights / --structured-logging (ruamel round-trip rewrite of template.yaml)"),
+    (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
+    (&["init"], "--location http(s) zip URL"),
 ];
 
 /// The refused modes of one command.

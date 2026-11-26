@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: You must not provide both the --location and --runtime parameters.\nYou can run 'sam init' without any options for an interactive initialization flow, or you can provide one of the following required parameter combinations:\n\t--name, --location, or\n\t--name, --package-type, --base-image, or\n\t--name, --runtime, --dependency-manager, --app-template\n\n"
+}

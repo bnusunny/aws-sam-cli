@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python2.0",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x"
+  ],
+  "covers": [
+    "error:bad-runtime"
+  ]
+}
