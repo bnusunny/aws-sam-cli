@@ -1,0 +1,22 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "sqs",
+  "receive-message",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--queue-name",
+  "r7&<>'é-queue-name",
+  "--body",
+  "r7&<>'é-body"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

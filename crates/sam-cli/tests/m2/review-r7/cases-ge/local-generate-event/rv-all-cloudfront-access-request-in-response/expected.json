@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"cf\": {\n        \"config\": {\n          \"distributionId\": \"EXAMPLE\"\n        },\n        \"request\": {\n          \"headers\": {\n            \"host\": [\n              {\n                \"key\": \"Host\",\n                \"value\": \"d123.cf.net\"\n              }\n            ],\n            \"user-name\": [\n              {\n                \"key\": \"User-Name\",\n                \"value\": \"CloudFront\"\n              }\n            ]\n          },\n          \"clientIp\": \"2001:cdba::3257:9652\",\n          \"uri\": \"r7&<>'\\u00e9-uri\",\n          \"method\": \"r7&<>'\\u00e9-method\"\n        },\n        \"response\": {\n          \"status\": \"200\",\n          \"statusDescription\": \"OK\",\n          \"headers\": {\n            \"x-cache\": [\n              {\n                \"key\": \"X-Cache\",\n                \"value\": \"Hello from Cloudfront\"\n              }\n            ]\n          }\n        }\n      }\n    }\n  ]\n}\n",
+  "stderr": ""
+}

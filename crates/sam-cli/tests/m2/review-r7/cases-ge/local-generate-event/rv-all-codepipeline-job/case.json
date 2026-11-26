@@ -1,0 +1,22 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "codepipeline",
+  "job",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--input-bucket",
+  "r7&<>'é-input-bucket",
+  "--input-key",
+  "r7&<>'é-input-key",
+  "--output-bucket",
+  "r7&<>'é-output-bucket",
+  "--output-key",
+  "r7&<>'é-output-key"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

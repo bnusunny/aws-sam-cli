@@ -1,0 +1,31 @@
+{
+  "args": ["local", "start-api", "--port", "<PORT>", "--skip-pull-image"],
+  "docker": true,
+  "note": "Reviewer case (r7 review): REST stage + stage variables, TOKEN authorizer with ValidationExpression, multi-value query strings and headers. stderr compared.",
+  "server": {
+    "requests": [
+      {"method": "GET", "path": "/echo/1?x=1"},
+      {"method": "GET", "path": "/echo/a%20b?x=1&x=2&y=&z", "headers": {"Authorization": "allow", "X-Dup": "one"}},
+      {"method": "GET", "path": "/echo/2", "headers": {"Authorization": "deny"}},
+      {"method": "GET", "path": "/echo/3", "headers": {"Authorization": "bad token"}}
+    ],
+    "ignore_headers": ["connection"]
+  },
+  "normalize": [
+    ["\\\\\"requestId\\\\\": \\\\\"[0-9a-f-]{36}\\\\\"", "\\\"requestId\\\": \\\"<ID>\\\""],
+    ["\"requestId\": \"[0-9a-f-]{36}\"", "\"requestId\": \"<ID>\""],
+    ["\"requestTimeEpoch\": \\d+", "\"requestTimeEpoch\": <EPOCH>"],
+    ["\"timeEpoch\": \\d+", "\"timeEpoch\": <EPOCH>"],
+    ["\"(requestTime|time)\": \"[^\"]+\"", "\"$1\": \"<RTIME>\""],
+    ["\"X-Forwarded-Port\": (\\[?)\"\\d+\"", "\"X-Forwarded-Port\": $1\"<PORT>\""],
+    ["\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+Z)?", "<TS>"],
+    ["\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]", "[<DATE>]"],
+    ["[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<UUID>"],
+    ["[0-9a-f]{64}", "<ID>"],
+    ["(Init )?Duration: [0-9.]+ ms", "Duration: <N> ms"],
+    ["Billed Duration: \\d+ ms", "Billed Duration: <N> ms"],
+    ["Max Memory Used: \\d+ MB", "Max Memory Used: <N> MB"],
+    ["127\\.0\\.0\\.1:\\d+", "127.0.0.1:<PORT>"]
+  ],
+  "covers": ["mode:rest", "mode:authorizer-token", "mode:stage-variables"]
+}

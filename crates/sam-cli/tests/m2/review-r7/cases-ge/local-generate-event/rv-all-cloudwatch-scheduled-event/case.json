@@ -1,0 +1,20 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "cloudwatch",
+  "scheduled-event",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--rule",
+  "r7&<>'é-rule"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"invocationId\": \"invocationIdExample\",\n  \"region\": \"r7&<>'\\u00e9-region\",\n  \"records\": [\n    {\n      \"recordId\": \"49546986683135544286507457936321625675700192471156785154\",\n      \"approximateArrivalTimestamp\": 1495072949453,\n      \"data\": \"r7&<>'\\u00e9-data\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

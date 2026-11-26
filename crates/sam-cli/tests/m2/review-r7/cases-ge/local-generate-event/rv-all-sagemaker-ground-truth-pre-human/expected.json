@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"version\": \"2018-10-16\",\n  \"labelingJobArn\": \"arn:r7&<>'\\u00e9-partition:sagemaker:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:labeling-job/r7&<>'\\u00e9-labeling-job-name\",\n  \"dataObject\": {\n    \"source-ref\": \"r7&<>'\\u00e9-source-ref\"\n  }\n}\n",
+  "stderr": ""
+}

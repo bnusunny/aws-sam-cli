@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"header\": {\n    \"messageId\": \"E2D17F2F-EBD0-4B1F-BB1E-8CEE81ADCBBC\",\n    \"name\": \"TurnOffRequest\",\n    \"namespace\": \"Alexa.ConnectedHome.Control\",\n    \"payloadVersion\": \"2\"\n  },\n  \"payload\": {\n    \"accessToken\": \"1\",\n    \"appliance\": {\n      \"additionalApplianceDetails\": {},\n      \"applianceId\": \"unique-id-for-non-dimmable-bulb-specific-to-user1\"\n    }\n  }\n}\n",
+  "stderr": ""
+}

@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.hello
+      Events:
+        Hello:
+          Type: Api
+          Properties:
+            Path: /hello
+            Method: any
+  SlowFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.slow
+      Events:
+        Slow:
+          Type: Api
+          Properties:
+            Path: /slow
+            Method: get
+  InjectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.inject
+      Events:
+        Inject:
+          Type: Api
+          Properties:
+            Path: /inject
+            Method: get
+  EnvFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.env
+      Events:
+        Env:
+          Type: Api
+          Properties:
+            Path: /env
+            Method: get
