@@ -6,6 +6,8 @@
 //!   `DeletionPolicy` / `UpdateReplacePolicy`, resolving the other intrinsics it can.
 //! * [`IntrinsicResolver`]: the condition and intrinsic resolvers used for partial
 //!   resolution (PARTIAL keeps what needs the cloud: `Fn::GetAtt`, resource `Ref`s, ...).
+//! * [`packaging`]: `language_extensions_packaging` (artifact URIs merged back into the
+//!   `Fn::ForEach` form, `SAM<Prop><Loop>` mappings); the uploads stay in `sam-deploy`.
 //! * [`sam_integration`]: what SAM CLI commands call before the SAM transform
 //!   ([`expand_language_extensions`]) and the `--language-extensions` /
 //!   `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS` switch.
@@ -19,6 +21,7 @@
 pub mod api;
 pub mod error;
 pub mod models;
+pub mod packaging;
 pub mod pipeline;
 pub mod processors;
 pub mod pyval;
