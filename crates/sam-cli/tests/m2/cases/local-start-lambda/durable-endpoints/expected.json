@@ -1,0 +1,67 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Starting the Local Lambda Service. You can now invoke your Lambda Functions defined in your template through the endpoint.\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[33mPress CTRL+C to quit\u001b[0m\nException on /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:DurableFunction:$LATEST/durable-execution/missing/0 [GET]\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mGET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:DurableFunction:$LATEST%2Fdurable-execution%2Fmissing%2F0 HTTP/1.1\u001b[0m\" 500 -\nException on /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:DurableFunction:$LATEST/durable-execution/missing/0/history [GET]\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mGET /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:DurableFunction:$LATEST%2Fdurable-execution%2Fmissing%2F0/history?IncludeExecutionData=true HTTP/1.1\u001b[0m\" 500 -\nFailed to stop durable execution: DurableFunctionsClient.stop_durable_execution() got an unexpected keyword argument 'error'\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /2025-12-01/durable-executions/arn:aws:lambda:us-east-1:123456789012:function:DurableFunction:$LATEST%2Fdurable-execution%2Fmissing%2F0/stop HTTP/1.1\u001b[0m\" 500 -\nFailed to send callback success: An error occurred (404) when calling the SendDurableExecutionCallbackSuccess operation: Failed to process callback success: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /2025-12-01/durable-execution-callbacks/missing-cb/succeed HTTP/1.1\u001b[0m\" 500 -\nFailed to send callback failure: An error occurred (404) when calling the SendDurableExecutionCallbackFailure operation: Failed to process callback failure: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /2025-12-01/durable-execution-callbacks/missing-cb/fail HTTP/1.1\u001b[0m\" 500 -\nFailed to send callback heartbeat: An error occurred (404) when calling the SendDurableExecutionCallbackHeartbeat operation: Failed to process callback heartbeat: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /2025-12-01/durable-execution-callbacks/missing-cb/heartbeat HTTP/1.1\u001b[0m\" 500 -\n",
+  "responses": [
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-length": "50",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    }
+  ]
+}

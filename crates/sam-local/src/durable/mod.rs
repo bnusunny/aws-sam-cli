@@ -7,11 +7,14 @@
 //!   (`samcli/local/docker/durable_functions_emulator_container.py`,
 //!   `samcli/commands/local/cli_common/durable_context.py`).
 //! - [`format`][format]: `samcli/lib/utils/durable_formatters.py`.
+//! - [`invoke`][invoke]: `DurableLambdaContainer` and `DurableCallbackHandler` (durable
+//!   `sam local invoke`, start-api and start-lambda).
 //! - [`shapes`][shapes], [`pytime`][pytime]: botocore's response parse and Python datetime text.
 
 pub mod client;
 pub mod emulator;
 pub mod format;
+pub mod invoke;
 pub mod pytime;
 pub mod shapes;
 

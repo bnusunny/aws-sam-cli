@@ -247,6 +247,12 @@ impl DurableFunctionsClient {
 
     /// Send `req`; the parsed body of a 2xx, else upstream's error.
     pub async fn call(&self, req: &Request) -> Result<Value, DurableError> {
+        Ok(self.call_with_metadata(req).await?.0)
+    }
+
+    /// [`Self::call`] plus botocore's `ResponseMetadata` (`RequestId` when the emulator sends
+    /// `x-amzn-requestid`, `HTTPStatusCode`, `HTTPHeaders` lower-cased, `RetryAttempts`).
+    pub async fn call_with_metadata(&self, req: &Request) -> Result<(Value, Value), DurableError> {
         let url = format!("{}{}", self.endpoint, req.path);
         let mut attempt = 1;
         loop {
@@ -276,8 +282,16 @@ impl DurableFunctionsClient {
                         .get("x-amzn-errortype")
                         .and_then(|v| v.to_str().ok())
                         .map(str::to_owned);
+                    let headers: Map<String, Value> = resp
+                        .headers()
+                        .iter()
+                        .map(|(k, v)| {
+                            let v = String::from_utf8_lossy(v.as_bytes()).into_owned();
+                            (k.as_str().to_owned(), Value::String(v))
+                        })
+                        .collect();
                     match resp.bytes().await {
-                        Ok(body) => Some((status, header, body.to_vec())),
+                        Ok(body) => Some((status, header, body.to_vec(), headers)),
                         Err(e) => {
                             tracing::debug!("{} read failed: {e}", req.operation);
                             None
@@ -293,7 +307,7 @@ impl DurableFunctionsClient {
                     )))
                 }
                 None => {}
-                Some((status, _, body)) if status < 300 => {
+                Some((status, _, body, headers)) if status < 300 => {
                     let v: Value = if body.is_empty() {
                         Value::Object(Map::new())
                     } else {
@@ -304,9 +318,16 @@ impl DurableFunctionsClient {
                             ))
                         })?
                     };
-                    return Ok(v);
+                    let mut meta = Map::new();
+                    if let Some(id) = headers.get("x-amzn-requestid") {
+                        meta.insert("RequestId".into(), id.clone());
+                    }
+                    meta.insert("HTTPStatusCode".into(), Value::from(status));
+                    meta.insert("HTTPHeaders".into(), Value::Object(headers));
+                    meta.insert("RetryAttempts".into(), Value::from(attempt - 1));
+                    return Ok((v, Value::Object(meta)));
                 }
-                Some((status, header, body)) => {
+                Some((status, header, body, _)) => {
                     let (code, message) = parse_error(status, header.as_deref(), &body);
                     if !retryable(status, &code) || last {
                         let retry = if retryable(status, &code) {

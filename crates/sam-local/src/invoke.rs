@@ -14,6 +14,7 @@ use bollard::Docker;
 use serde_json::{Map, Value};
 
 use crate::docker::{self, ContainerSpec, ImageRequest, LambdaContainer, LogSink};
+use crate::durable::DurableEmulator;
 use crate::env_vars::{self, AwsCreds};
 use crate::providers::{self, Function, FunctionProvider, StackOptions, IMAGE, ZIP};
 use crate::runtime::{self, DebugOptions};
@@ -108,6 +109,10 @@ pub struct LocalInvokeOptions {
     /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
     /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
     pub language_extensions: bool,
+    /// `--durable-execution-name` (durable functions only; start-lambda takes it per request
+    /// from `X-Amz-Durable-Execution-Name`, see
+    /// [`LocalLambdaRunner::set_durable_execution_name`]).
+    pub durable_execution_name: Option<String>,
 }
 
 impl Default for LocalInvokeOptions {
@@ -141,6 +146,7 @@ impl Default for LocalInvokeOptions {
             warm_containers: None,
             debug_function: None,
             language_extensions: false,
+            durable_execution_name: None,
         }
     }
 }
@@ -157,6 +163,8 @@ pub struct InvokeOutput {
     pub function: String,
     /// SIGINT/SIGTERM aborted the invoke; its containers were removed (stdout is empty).
     pub interrupted: bool,
+    /// A durable function's execution ARN (the `X-Amz-Durable-Execution-Arn` header).
+    pub durable_execution_arn: Option<String>,
 }
 
 /// Read a `--container-env-vars` JSON file into a flat string map.
@@ -219,6 +227,14 @@ pub struct LocalLambdaRunner {
     live: Vec<String>,
     /// [`Self::invoke`] aborts on SIGINT/SIGTERM (off for servers, which own the signals).
     signal_abort: bool,
+    /// The durable functions emulator, started for the first durable function
+    /// (`LambdaRuntime.get_or_create_emulator_container`) and stopped by [`Self::shutdown`].
+    emulator: Option<DurableEmulator>,
+    /// `DurableLambdaContainer._is_cli_context`: `sam local invoke` (summary and callback
+    /// prompts on the terminal), not a start-api / start-lambda request.
+    cli_context: bool,
+    /// Durable `Event` invokes still polling their execution, with their cold container's id.
+    durable_tasks: Vec<(tokio::task::JoinHandle<()>, Option<String>)>,
 }
 
 impl LocalLambdaRunner {
@@ -272,6 +288,9 @@ impl LocalLambdaRunner {
             warm: HashMap::new(),
             live: Vec::new(),
             signal_abort: true,
+            emulator: None,
+            cli_context: true,
+            durable_tasks: Vec::new(),
         };
         // InvokeContext.__enter__: with warm containers the debug options apply to one
         // function only; a single-function template picks it implicitly.
@@ -323,6 +342,17 @@ impl LocalLambdaRunner {
     /// threads do.
     pub fn set_signal_abort(&mut self, on: bool) {
         self.signal_abort = on;
+    }
+
+    /// Invokes come from start-api / start-lambda requests: a durable function's result is
+    /// the invoke's stdout, and nothing is printed or prompted on the terminal.
+    pub fn set_service_context(&mut self) {
+        self.cli_context = false;
+    }
+
+    /// The durable execution name of the next invokes (`X-Amz-Durable-Execution-Name`).
+    pub fn set_durable_execution_name(&mut self, name: Option<String>) {
+        self.opts.durable_execution_name = name;
     }
 
     /// The tenant id sent with the next invokes (`X-Amz-Tenant-Id` per request in
@@ -624,16 +654,54 @@ impl LocalLambdaRunner {
                 network: self.opts.docker_network.clone(),
                 container_host: self.opts.container_host.clone(),
                 container_host_interface: self.opts.container_host_interface.clone(),
+                durable_network: None,
+                network_host: None,
             },
             timeout,
         ))
+    }
+
+    /// `get_or_create_emulator_container`: the emulator, started (or attached) once.
+    async fn emulator(&mut self) -> Result<&mut DurableEmulator, LocalError> {
+        if self.emulator.is_none() {
+            let mut e = DurableEmulator::new(self.opts.skip_pull_image)?;
+            e.start_or_attach().await?;
+            tracing::debug!("Created and started durable functions emulator container");
+            self.emulator = Some(e);
+        }
+        Ok(self.emulator.as_mut().expect("set above"))
+    }
+
+    /// `DurableLambdaContainer.__init__` / `create`: the container calls the emulator for
+    /// its checkpoints (`AWS_ENDPOINT_URL_LAMBDA`) and, with a containerized emulator, is
+    /// created on the emulator's network under a name the emulator invokes it by.
+    async fn durable_spec(&mut self, spec: &mut ContainerSpec) -> Result<(), LocalError> {
+        let cfg = self.emulator().await?.cfg.clone();
+        let endpoint = if cfg.external {
+            format!("http://host.docker.internal:{}", cfg.port)
+        } else {
+            cfg.network_endpoint()
+        };
+        spec.env.insert("AWS_ENDPOINT_URL_LAMBDA".into(), endpoint);
+        spec.extra_hosts
+            .retain(|h| h.split(':').next() != Some("host.docker.internal"));
+        spec.extra_hosts
+            .push("host.docker.internal:host-gateway".into());
+        if !cfg.external {
+            spec.durable_network = Some(crate::durable::emulator::NETWORK_NAME.into());
+            spec.network_host = Some(crate::durable::invoke::network_host());
+        }
+        Ok(())
     }
 
     async fn start_container(
         &mut self,
         f: &Function,
     ) -> Result<(LambdaContainer, i64), LocalError> {
-        let (spec, timeout) = self.container_spec(f).await?;
+        let (mut spec, timeout) = self.container_spec(f).await?;
+        if f.durable_config.is_some() {
+            self.durable_spec(&mut spec).await?;
+        }
         // ContainerManager.create / Container.create log lines.
         if self.opts.skip_pull_image {
             tracing::info!("Requested to skip pulling images ...\n");
@@ -714,7 +782,6 @@ impl LocalLambdaRunner {
         event: &str,
         invocation_type: &str,
     ) -> Result<InvokeOutput, LocalError> {
-        refuse_durable(std::slice::from_ref(&f))?;
         if !self.signal_abort {
             return self.invoke_function(f, event, invocation_type).await;
         }
@@ -727,6 +794,9 @@ impl LocalLambdaRunner {
         self.live.clear();
         // Every container of this process, including one whose create the signal interrupted.
         docker::cleanup_all().await;
+        if let Some(mut e) = self.emulator.take() {
+            e.stop().await;
+        }
         Ok(InvokeOutput {
             interrupted: true,
             function: f.full_path(),
@@ -740,6 +810,9 @@ impl LocalLambdaRunner {
         event: &str,
         invocation_type: &str,
     ) -> Result<InvokeOutput, LocalError> {
+        if f.durable_config.is_some() {
+            return self.invoke_durable(f, event, invocation_type).await;
+        }
         let path = f.full_path();
         let warm = self.opts.warm_containers.is_some();
         let (mut cold, timeout) = if warm {
@@ -816,6 +889,129 @@ impl LocalLambdaRunner {
             timed_out,
             function: path,
             interrupted: false,
+            durable_execution_arn: None,
+        })
+    }
+
+    /// `DurableLambdaContainer.wait_for_result`: start the container, start the execution on
+    /// the emulator (which invokes the container), then wait for it to finish (`Event`: on a
+    /// task of its own). The container is removed once the execution is done, unless warm.
+    async fn invoke_durable(
+        &mut self,
+        f: Function,
+        event: &str,
+        invocation_type: &str,
+    ) -> Result<InvokeOutput, LocalError> {
+        let path = f.full_path();
+        let warm = self.opts.warm_containers.is_some();
+        let mut cold = if warm {
+            self.warm_container(&path).await?;
+            None
+        } else {
+            Some(self.start_container(&f).await?.0)
+        };
+        let emulator = self.emulator().await?;
+        emulator.start_or_attach().await?;
+        let (cfg, client) = (emulator.cfg.clone(), emulator.client.clone());
+        let started = {
+            let c = match cold.as_ref() {
+                Some(c) => c,
+                None => &self.warm[&path],
+            };
+            match c.wait_for_socket().await {
+                Err(e) => Err(e),
+                Ok(()) => {
+                    tracing::debug!("Starting durable execution");
+                    let endpoint = match (&c.network_host, cfg.external) {
+                        (Some(h), false) => format!("http://{h}:{}", docker::RAPID_PORT_CONTAINER),
+                        _ => format!("http://localhost:{}", c.host_port),
+                    };
+                    let config = f.durable_config.clone().unwrap_or(Value::Null);
+                    crate::durable::invoke::start_durable_execution(
+                        cfg.port,
+                        self.opts.durable_execution_name.as_deref(),
+                        event,
+                        &endpoint,
+                        &config,
+                    )
+                    .await
+                }
+            }
+        };
+        let arn = match started {
+            Ok(a) => a,
+            Err(e) => {
+                if let Some(c) = cold.take() {
+                    let _ = self.discard(c).await;
+                }
+                return match e {
+                    LocalError::ConnectionTimeout(m) => {
+                        tracing::info!("{m}");
+                        Ok(InvokeOutput {
+                            function: path,
+                            ..Default::default()
+                        })
+                    }
+                    e => Err(e),
+                };
+            }
+        };
+        let client = client.ok_or_else(|| {
+            LocalError::User("Durable functions emulator client not initialized".into())
+        })?;
+        if self.cli_context {
+            if let Some(a) = &arn {
+                eprintln!("{}", crate::durable::format::format_execution_started(a));
+            }
+        }
+        let arn_s = arn.clone().unwrap_or_else(|| "None".into());
+        if invocation_type == EVENT {
+            // The completion runs in the background; like upstream's thread (no request
+            // context), it counts as the CLI for callback announcements.
+            let id = cold.as_ref().map(|c| c.id.clone());
+            if let Some(i) = &id {
+                self.live.retain(|l| l != i);
+            }
+            let docker = self.docker.clone();
+            let task = tokio::spawn(async move {
+                crate::durable::invoke::wait_for_execution(&client, &arn_s, true).await;
+                if let Some(mut c) = cold {
+                    if let Err(e) = c.stop_and_remove(&docker).await {
+                        tracing::error!("Error stopping/deleting lambda container: {e}");
+                    }
+                }
+            });
+            self.durable_tasks.retain(|(t, _)| !t.is_finished());
+            self.durable_tasks.push((task, id));
+            return Ok(InvokeOutput {
+                function: path,
+                durable_execution_arn: arn,
+                ..Default::default()
+            });
+        }
+        let details =
+            crate::durable::invoke::wait_for_execution(&client, &arn_s, self.cli_context).await;
+        if let Some(c) = cold.take() {
+            if let Err(e) = self.discard(c).await {
+                tracing::error!("Error stopping/deleting lambda container: {e}");
+            }
+        }
+        let mut stdout = Vec::new();
+        if let Some(d) = &details {
+            if self.cli_context {
+                crate::durable::invoke::show_completion_commands(&arn_s, d)?;
+            } else if d.get("Status").and_then(Value::as_str) == Some("SUCCEEDED") {
+                // `_write_execution_result_to_stdout`: only a non-empty result.
+                if let Some(r) = d.get("Result").and_then(Value::as_str) {
+                    stdout = r.as_bytes().to_vec();
+                }
+            }
+        }
+        Ok(InvokeOutput {
+            stdout,
+            function: path,
+            durable_execution_arn: arn,
+            ..Default::default()
         })
     }
 
@@ -856,26 +1052,19 @@ impl LocalLambdaRunner {
         let docker = &self.docker;
         futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker))).await;
         self.live.retain(|id| !warm.iter().any(|c| c.id == *id));
+        // `clean_runtime_containers`: durable executions still polled in the background lose
+        // their container, and the emulator is stopped.
+        for (task, id) in self.durable_tasks.drain(..) {
+            task.abort();
+            if let Some(id) = id {
+                let _ = docker::remove(&self.docker, &id).await;
+            }
+        }
+        if let Some(mut e) = self.emulator.take() {
+            tracing::debug!("Stopping durable functions emulator container");
+            e.stop().await;
+        }
     }
-}
-
-/// Refuse functions with `DurableConfig`, by name (exit 2). Upstream invokes them through
-/// `DurableLambdaContainer` and the durable-execution emulator
-/// (`samcli/local/lambdafn/runtime.py`); sam-rs has not ported that path, and running the
-/// handler once as a plain Lambda would silently give a different answer.
-pub fn refuse_durable(functions: &[Function]) -> Result<(), LocalError> {
-    let durable: Vec<&str> = functions
-        .iter()
-        .filter(|f| f.durable_config.is_some())
-        .map(|f| f.name.as_str())
-        .collect();
-    if durable.is_empty() {
-        return Ok(());
-    }
-    Err(LocalError::NotImplemented(format!(
-        "durable function invocation (DurableConfig on {})",
-        durable.join(", ")
-    )))
 }
 
 /// Resolves on the next SIGINT/SIGTERM (Ctrl-C elsewhere) and names it; never if no handler
@@ -919,7 +1108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn durable_functions_are_refused_by_name() {
+    fn durable_config_marks_durable_functions() {
         let stack = crate::providers::Stack {
             parent_stack_path: String::new(),
             name: String::new(),
@@ -936,18 +1125,13 @@ mod tests {
             original_template: None,
         };
         let p = FunctionProvider::new(vec![stack]).unwrap();
-        let plain: Vec<Function> = p
+        let durable: Vec<&str> = p
             .get_all()
             .iter()
-            .filter(|f| f.name == "Plain")
-            .cloned()
+            .filter(|f| f.durable_config.is_some())
+            .map(|f| f.name.as_str())
             .collect();
-        assert!(refuse_durable(&plain).is_ok());
-        let err = refuse_durable(p.get_all()).unwrap_err();
-        assert!(
-            matches!(&err, LocalError::NotImplemented(m) if m.contains("DurableConfig on Durable")),
-            "{err}"
-        );
+        assert_eq!(durable, ["Durable"]);
     }
 
     #[test]

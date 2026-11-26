@@ -1,5 +1,0 @@
-{
-  "exit_code": 2,
-  "stdout": "",
-  "stderr": "No current session found, using default AWS::AccountId\nInvoking app.handler (python3.13)\nError: `durable function invocation (DurableConfig on DurableFunction)` is not yet implemented in sam-rs\n"
-}

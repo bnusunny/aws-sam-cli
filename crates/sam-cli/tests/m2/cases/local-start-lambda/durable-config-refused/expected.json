@@ -1,6 +1,0 @@
-{
-  "exit_code": 2,
-  "stdout": "",
-  "stderr": "No current session found, using default AWS::AccountId\nError: `durable function invocation (DurableConfig on DurableFunction)` is not yet implemented in sam-rs\n",
-  "responses": []
-}

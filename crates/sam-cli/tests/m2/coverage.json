@@ -65,7 +65,8 @@
     "error:missing-template",
     "error:bad-overrides",
     "error:profile-missing",
-    "mode:image"
+    "mode:image",
+    "mode:durable"
   ],
   "package": [
     "success",
@@ -205,7 +206,8 @@
     "error:no-apis",
     "error:bad-lambda-output",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:durable"
   ],
   "local start-lambda": [
     "success",
@@ -224,7 +226,8 @@
     "error:function-not-found",
     "error:invocation-type",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:durable"
   ],
   "docs": [
     "success",
