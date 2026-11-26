@@ -4,17 +4,19 @@
 //! arithmetic).
 //!
 //! [`check`] walks the text through the same recursive-descent parser and returns the
-//! first error. Values are not built. Container semantics (`Key "x" already exists.`, table
-//! redefinitions, out-of-order tables) are not ported: a document that only breaks those
-//! passes here and is then rejected by `toml_edit` with its own text.
-// shortcut: KeyAlreadyPresent and the other container errors keep toml_edit's wording;
-// port tomlkit's container.py append rules if a case needs them.
+//! first error. Values are not built, only the table structure [`container`] needs for
+//! tomlkit's container errors (`Key "x" already exists.`, `Redefinition of an existing
+//! table`): positioned like a `ParseError` where `parse()` wraps the append, bare where
+//! upstream raises them unwrapped (inside a table or an inline table).
 //
 // The input is the decoded text with universal newlines (`Path.read_text()`).
 
 use std::sync::LazyLock;
 
 use regex::Regex;
+
+mod container;
+use container::{Item, Tbl, C, K};
 
 const EOF: char = '\0';
 const MAX_NESTING_DEPTH: usize = 100;
@@ -271,30 +273,38 @@ impl P {
 
     // parser.py
     fn parse(&mut self) -> R<()> {
+        let mut body = C::default();
         while !self.end() {
             if self.current == '[' {
                 break;
             }
-            if !self.parse_item()? {
-                break;
+            match self.parse_item()? {
+                None => break,
+                Some(Some(key)) => body
+                    .append_kv(&key, Item::Value, true)
+                    .map_err(|e| self.error(e))?,
+                Some(None) => {}
             }
             self.mark();
         }
         while !self.end() {
-            self.parse_table(None)?;
+            let (key, value) = self.parse_table(None)?;
+            body.append(K::new(&key), value, true)
+                .map_err(|e| self.error(e))?;
         }
         Ok(())
     }
 
-    /// `_parse_item`: `false` where upstream returns `None` (a table header).
-    fn parse_item(&mut self) -> R<bool> {
+    /// `_parse_item`: `None` where upstream returns `None` (a table header),
+    /// `Some(None)` for whitespace or a comment, else the key-value pair's key.
+    fn parse_item(&mut self) -> R<Option<Option<Vec<String>>>> {
         self.mark();
         let st = self.save();
         loop {
             let c = self.current;
             if c == '\n' {
                 self.inc();
-                return Ok(true);
+                return Ok(Some(None));
             } else if " \t\r".contains(c) && c != EOF {
                 if c == '\r' {
                     let s2 = self.save();
@@ -304,20 +314,19 @@ impl P {
                     self.restore(s2, false);
                 }
                 if !self.inc() {
-                    return Ok(true);
+                    return Ok(Some(None));
                 }
             } else if c == '#' {
                 self.parse_comment_trail(true)?;
-                return Ok(true);
+                return Ok(Some(None));
             } else if c == '[' {
-                return Ok(false);
+                return Ok(None);
             } else {
                 self.restore(st, false);
                 break;
             }
         }
-        self.parse_key_value(true)?;
-        Ok(true)
+        self.parse_key_value(true).map(|k| Some(Some(k)))
     }
 
     fn parse_comment_trail(&mut self, parse_trail: bool) -> R<()> {
@@ -376,10 +385,11 @@ impl P {
         Ok(())
     }
 
-    fn parse_key_value(&mut self, parse_comment: bool) -> R<()> {
+    /// `_parse_key_value`: the key's parts (the value is never a `Table`).
+    fn parse_key_value(&mut self, parse_comment: bool) -> R<Vec<String>> {
         self.mark();
         self.advance_while(" \t");
-        self.parse_key()?;
+        let key = self.parse_key()?;
         self.mark();
         let mut found_equals = self.current == '=';
         while "= \t".contains(self.current) && self.current != EOF && self.inc() {
@@ -397,7 +407,7 @@ impl P {
         if parse_comment {
             self.parse_comment_trail(true)?;
         }
-        Ok(())
+        Ok(key)
     }
 
     /// `_parse_key`: the key's parts.
@@ -587,6 +597,8 @@ impl P {
 
     fn parse_inline_table(&mut self) -> R<()> {
         self.inc_eof()?;
+        // `elems.add(key, val)`: its errors are not wrapped in a ParseError.
+        let mut elems = C::default();
         let mut expect_key = true;
         loop {
             loop {
@@ -604,7 +616,8 @@ impl P {
                 if self.current == ',' {
                     return Err(self.unexpected(','));
                 }
-                self.parse_key_value(false)?;
+                let key = self.parse_key_value(false)?;
+                elems.append_kv(&key, Item::Value, true)?;
                 expect_key = false;
                 continue;
             }
@@ -777,8 +790,9 @@ impl P {
         }
     }
 
-    /// `_parse_table`: the header's key parts.
-    fn parse_table(&mut self, parent: Option<&[String]>) -> R<Vec<String>> {
+    /// `_parse_table`: the key to append the result under (the first name part below
+    /// `parent`), and the table (or array of tables).
+    fn parse_table(&mut self, parent: Option<&[String]>) -> R<(String, Item)> {
         self.inc();
         if self.end() {
             return Err(self.error("Unexpected end of file"));
@@ -808,27 +822,62 @@ impl P {
             self.inc();
         }
         self.parse_comment_trail(true)?;
+        let name_parts = full_key[parent_len.min(full_key.len())..].to_vec();
+        // The innermost table: the one the body below fills. Upstream raw-appends it to
+        // its fresh parents first; here the parents are built once it is complete.
+        let mut table = Tbl::new(is_aot, Some(false));
         while !self.end() {
-            // `_parse_item` returns `None` only on a `[`.
-            if !self.parse_item()? {
-                let (_, next) = self.peek_table()?;
-                if is_child(&full_key, &next) {
-                    self.parse_table(Some(&full_key))?;
-                    while !self.end() {
-                        let (_, next) = self.peek_table()?;
-                        if !is_child(&full_key, &next) {
-                            break;
+            match self.parse_item()? {
+                Some(Some(key)) => table.raw_append(&key, Item::Value)?,
+                Some(None) => {}
+                // `_parse_item` returns `None` only on a `[`.
+                None => {
+                    let (_, next) = self.peek_table()?;
+                    if is_child(&full_key, &next) {
+                        let (k, v) = self.parse_table(Some(&full_key))?;
+                        table.raw_append(&[k], v)?;
+                        while !self.end() {
+                            let (_, next) = self.peek_table()?;
+                            if !is_child(&full_key, &next) {
+                                break;
+                            }
+                            let (k, v) = self.parse_table(Some(&full_key))?;
+                            table.raw_append(&[k], v)?;
                         }
-                        self.parse_table(Some(&full_key))?;
                     }
+                    break;
                 }
-                break;
             }
         }
-        if name_len <= 1 && is_aot && self.aot_stack.last().is_none_or(|top| *top != full_key) {
-            self.parse_aot(&full_key)?;
+        table.c.finish()?;
+        let key = name_parts.first().cloned().unwrap_or_default();
+        if name_len > 1 {
+            // `[a.b.c]` below `parent`: a super table per missing level.
+            let n = name_parts.len();
+            let mut inner = if is_aot {
+                Item::Aot(vec![table])
+            } else {
+                Item::Table(table)
+            };
+            let mut child_key = name_parts[n - 1].clone();
+            for j in (1..n - 1).rev() {
+                let mut t = Tbl::new(false, Some(true));
+                t.raw_append(&[child_key], inner)?;
+                inner = Item::Table(t);
+                child_key = name_parts[j].clone();
+            }
+            let first_in_aot = self
+                .aot_stack
+                .iter()
+                .any(|k| k.len() == 1 && k[0] == name_parts[0]);
+            let mut outer = Tbl::new(is_aot && first_in_aot, Some(true));
+            outer.raw_append(&[child_key], inner)?;
+            return Ok((key, Item::Table(outer)));
         }
-        Ok(full_key)
+        if is_aot && self.aot_stack.last().is_none_or(|top| *top != full_key) {
+            return Ok((key, self.parse_aot(table, &full_key)?));
+        }
+        Ok((key, Item::Table(table)))
     }
 
     /// `_parse_key` in a table header (`EmptyKeyError` becomes `Empty table name`).
@@ -855,18 +904,21 @@ impl P {
         Ok((is_aot, key?))
     }
 
-    fn parse_aot(&mut self, name: &[String]) -> R<()> {
+    fn parse_aot(&mut self, first: Tbl, name: &[String]) -> R<Item> {
+        let mut payload = vec![first];
         self.aot_stack.push(name.to_vec());
         while !self.end() {
             let (is_aot, next) = self.peek_table()?;
             if is_aot && next == name {
-                self.parse_table(Some(name))?;
+                if let (_, Item::Table(t)) = self.parse_table(Some(name))? {
+                    payload.push(t);
+                }
             } else {
                 break;
             }
         }
         self.aot_stack.pop();
-        Ok(())
+        Ok(Item::Aot(payload))
     }
 }
 
@@ -1001,6 +1053,45 @@ mod tests {
             "Unexpected character: '\\x00' at line 1 col 0"
         );
         assert_eq!(check("version = 0.1\n[default]\nx = 1\n"), Ok(()));
+    }
+
+    /// `tests/data/tomlkit_container.json`: random duplicate-key / table / AoT / dotted-key
+    /// shapes with tomlkit's verdict (`tests/data/tomlkit_container_gen.py`). A
+    /// `<semantic:...>` row is a container error tomlkit raises outside a `ParseError`
+    /// (so without a position); `<lazy:...>` rows fail only once the document is read.
+    #[test]
+    fn container_errors_match_tomlkit() {
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../tests/data/tomlkit_container.json")).unwrap();
+        let mut failures = Vec::new();
+        for c in &cases {
+            let want = c["tomlkit"].as_str();
+            if want.is_some_and(|w| w.starts_with("<lazy:") || w.starts_with("<crash:")) {
+                continue;
+            }
+            let want = want.map(|w| {
+                w.strip_prefix("<semantic:")
+                    .and_then(|w| w.strip_suffix('>'))
+                    .unwrap_or(w)
+            });
+            let text = c["toml"].as_str().unwrap();
+            let got = check(text).err();
+            if got.as_deref() != want {
+                failures.push(format!("{text:?}\n  rust:    {got:?}\n  tomlkit: {want:?}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {} differ:\n{}",
+            failures.len(),
+            cases.len(),
+            failures
+                .iter()
+                .take(30)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
     }
 
     /// `tests/data/tomlkit_errors.json`: tomlkit's own result for hand-written and mutated

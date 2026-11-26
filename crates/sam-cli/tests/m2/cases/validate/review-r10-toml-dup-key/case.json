@@ -5,6 +5,5 @@
   "covers": [
     "review:r10"
   ],
-  "note": "tomlkit container error for a repeated key",
-  "gap": "review-r10-w1 F2: tomlkit container errors (KeyAlreadyPresent) are not ported; toml_edit's text is printed"
+  "note": "tomlkit container error for a repeated key"
 }

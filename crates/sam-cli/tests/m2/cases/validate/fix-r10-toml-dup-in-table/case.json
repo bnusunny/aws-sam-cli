@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "fix-r10-w1 F2: a repeated key inside a table; tomlkit raises KeyAlreadyPresent there without a ParseError position"
+}
