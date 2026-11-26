@@ -11,14 +11,16 @@
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
-//! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
+//! - `ignore_stderr`: stderr is not compared (debug logs, tool output); with
+//!   `stderr_tail: N` its last N lines still are.
 //! - `stdin`: text fed to stdin (default: none, closed).
 //! - `seed`: JSON state of the fake's JSON services before the run, by signing name
 //!   (`logs`, `xray`, `serverlessrepo`, `lambda`, `schemas`, `states`, `apigateway` (v1 and v2), `cloudcontrolapi`, `kinesis`, `sqs`), plus
 //!   `cloudformation.physical.<LogicalId>` physical ids for stack resources.
 //! - `requests`: compare the JSON services' requests (method, path, query, sorted body).
 //! - `state`: JSON services whose end state is compared (`["schemas"]`).
-//! - `env`: extra environment variables for both sides (`AWS_*` refused).
+//! - `env`: extra environment variables for both sides (`AWS_*` refused; `<CASE>` in a
+//!   value is the work dir).
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
@@ -29,6 +31,16 @@
 //!   `--region`, samconfig or the case's `aws_config`, else there is none).
 //! - `stdout_closed`: stdout is a pipe whose reader is already closed (every write gets
 //!   EPIPE); stdout is then recorded as empty.
+//! - `installation_id`: `~/.aws-sam/metadata.json` starts with this `installationId`, so
+//!   the managed stack template (which embeds it) is the same on both sides.
+//! - `cfn_requests`: compare the CloudFormation requests: action and key-sorted form
+//!   parameters (Parameters, Capabilities, Tags, RoleARN, NotificationARNs, TemplateURL, ...),
+//!   in call order, polling reads left out. S3 uploads are compared by `aws_state.objects`.
+//! - `hang`: requests whose fake log line starts with this (`CFN CreateStack`, `S3 PUT`)
+//!   are held unanswered for 15 s, then refused (with `interrupt_*`).
+//! - `interrupt_after_ms`: send SIGINT (Ctrl-C) to the child after this many ms; with
+//!   `interrupt_on`, counted from the first fake request line containing that text.
+//! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -55,6 +67,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::SystemTime;
 
 use serde_json::{json, Map, Value};
 
@@ -246,6 +259,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    if let Some(id) = case.spec["installation_id"].as_str() {
+        let dir = home.join(".aws-sam");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let meta = json!({ "installationId": id }).to_string();
+        std::fs::write(dir.join("metadata.json"), meta).map_err(|e| e.to_string())?;
+    }
 
     let fake = if case.flag("aws") {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
@@ -262,6 +281,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         f.seed(&case.spec["seed"]);
         if case.flag("sts_fails") {
             f.fail_sts();
+        }
+        if let Some(a) = case.spec["hang"].as_str() {
+            f.hang(a);
         }
         Some(f)
     } else {
@@ -315,22 +337,27 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     cmd.args(case.args());
     cmd.current_dir(&cwd);
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+    // GlobalConfig.config_dir (`metadata.json`: installation id, accelerate opt-ins) is
+    // `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`: both point into the case's temp home.
     cmd.env("HOME", &home);
+    cmd.env("__SAM_CLI_APP_DIR", home.join(".aws-sam"));
     cmd.env("LANG", "C.UTF-8");
     cmd.env("SAM_CLI_TELEMETRY", "0");
     cmd.env("SAM_CLI_POLL_DELAY", "0.1");
     // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
     // set only by the harness and sam_oracle.py.
-    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
-        if k.starts_with("AWS_") {
-            return Err(format!("case env may not set {k}"));
-        }
-        cmd.env(k, v.as_str().unwrap_or(""));
-    }
     for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
         if let Ok(v) = std::env::var(k) {
             cmd.env(k, v);
         }
+    }
+    // The case's own environment wins (a case may point TMPDIR into its work dir).
+    for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
+        if k.starts_with("AWS_") || k == "HOME" || k == "__SAM_CLI_APP_DIR" {
+            return Err(format!("case env may not set {k}"));
+        }
+        let v = v.as_str().unwrap_or("");
+        cmd.env(k, v.replace("<CASE>", &cwd.display().to_string()));
     }
     cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
     if case.flag("stdout_closed") {
@@ -344,6 +371,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         cmd.stdout(Stdio::piped());
     }
+    let real_app_dir = real_app_dir_state();
     let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
     // The parent's copy of the write end goes with `cmd`.
     drop(cmd);
@@ -353,7 +381,24 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let _ = stdin.write_all(s.as_bytes());
         }
     }
+    let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
+        let pid = child.id();
+        let on = case.spec["interrupt_on"].as_str().map(str::to_owned);
+        let fake = fake.clone();
+        std::thread::spawn(move || interrupt(pid, ms, on.as_deref(), fake.as_ref()))
+    });
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if let Some(t) = interrupter {
+        t.join()
+            .map_err(|_| "interrupt thread panicked".to_owned())?
+            .map_err(|e| format!("interrupt: {e}"))?;
+    }
+    if real_app_dir_state() != real_app_dir {
+        return Err(format!(
+            "{}: the real ~/.aws-sam changed during the run (it must stay untouched)",
+            case.id
+        ));
+    }
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
     let norm = |s: &str| normalize(s, &root, endpoint.as_deref());
@@ -372,9 +417,33 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     });
     if !case.flag("ignore_stderr") {
         result["stderr"] = Value::String(norm(&String::from_utf8_lossy(&out.stderr)));
+    } else if let Some(n) = case.spec["stderr_tail"].as_u64() {
+        let all = norm(&String::from_utf8_lossy(&out.stderr));
+        let lines: Vec<&str> = all.lines().collect();
+        let tail = &lines[lines.len().saturating_sub(n as usize)..];
+        result["stderr_tail"] = json!(tail);
     }
     if !files.is_empty() {
         result["files"] = Value::Object(files);
+    }
+    let mut dirs = Map::new();
+    for d in case.spec["list_dirs"].as_array().into_iter().flatten() {
+        let rel = d.as_str().unwrap_or("");
+        let v = match std::fs::read_dir(cwd.join(rel)) {
+            Ok(rd) => {
+                let mut names: Vec<String> = rd
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                json!(names)
+            }
+            Err(_) => Value::Null,
+        };
+        dirs.insert(rel.to_owned(), v);
+    }
+    if !dirs.is_empty() {
+        result["dirs"] = Value::Object(dirs);
     }
     if let Some(f) = &fake {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
@@ -395,6 +464,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         if case.flag("aws_access_keys") {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
+        if case.flag("cfn_requests") {
+            result["cfn_requests"] =
+                json!(f.cfn_requests().iter().map(|l| norm(l)).collect::<Vec<_>>());
+        }
         if case.flag("request_headers") {
             result["request_headers"] = json!(f
                 .request_headers()
@@ -404,6 +477,53 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
     }
     Ok(result)
+}
+
+/// The real `~/.aws-sam` of the harness's own HOME (both sides run with a temp HOME and
+/// `__SAM_CLI_APP_DIR`): whether it exists and the mtimes of the dir and `metadata.json`.
+/// Only stat'ed, never read, so a run that creates or rewrites it is caught.
+fn real_app_dir_state() -> (bool, Option<SystemTime>, Option<SystemTime>) {
+    let dir = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".aws-sam");
+    let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    (dir.exists(), mtime(&dir), mtime(&dir.join("metadata.json")))
+}
+
+/// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
+/// after the start, or after the fake first logs a request line containing `on` (the
+/// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
+/// interrupt lands at the same point on both sides however slow the start is. Nothing is
+/// sent once the child has exited.
+fn interrupt(
+    pid: u32,
+    ms: u64,
+    on: Option<&str>,
+    fake: Option<&fake_aws::FakeAws>,
+) -> Result<(), String> {
+    let alive = || Path::new(&format!("/proc/{pid}")).exists();
+    if let Some(on) = on {
+        let fake = fake.ok_or("interrupt_on needs \"aws\": true")?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+        loop {
+            if fake.log().iter().any(|l| l.contains(on)) {
+                break;
+            }
+            if !alive() {
+                return Ok(());
+            }
+            if std::time::Instant::now() > deadline {
+                return Err(format!("no request matching {on:?} within 600 s"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    std::thread::sleep(std::time::Duration::from_millis(ms));
+    if alive() {
+        Command::new("kill")
+            .args(["-INT", &pid.to_string()])
+            .status()
+            .map_err(|e| format!("kill: {e}"))?;
+    }
+    Ok(())
 }
 
 pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {

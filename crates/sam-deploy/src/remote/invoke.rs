@@ -1346,7 +1346,7 @@ async fn put_kinesis(
 }
 
 /// `str(uuid.uuid4())`, from the clock and process id (no RNG crate here).
-fn uuid4() -> String {
+pub(crate) fn uuid4() -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())

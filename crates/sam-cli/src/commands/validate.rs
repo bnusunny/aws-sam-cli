@@ -25,7 +25,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let doc = yaml::load_template(&text, LoadMode::Cli)
         .map_err(|e| user(format!("Failed to parse template: {e}")))?;
     let region = common::region(inv);
-    match translate_for_validate(doc, region.as_deref()) {
+    match translate_for_validate(doc, region.as_deref(), &Map::new()) {
         Ok(_) => {
             println!(
                 "{shown} is a valid SAM Template. This is according to basic SAM Validation, for additional validation, please run with \"--lint\" option"
@@ -66,6 +66,7 @@ pub enum ValidateError {
 pub fn translate_for_validate(
     mut doc: Value,
     region: Option<&str>,
+    parameter_values: &Map<String, Value>,
 ) -> Result<Value, ValidateError> {
     replace_local_codeuri(&mut doc);
     replace_local_image(&mut doc);
@@ -81,7 +82,7 @@ pub fn translate_for_validate(
         passthrough_metadata: false,
         non_string_keys: None,
     };
-    match sam_translator::transform(doc, &Map::new(), &ctx) {
+    match sam_translator::transform(doc, parameter_values, &ctx) {
         Ok(v) => Ok(v),
         Err(TransformError::InvalidDocument(d)) => Err(ValidateError::Invalid(d)),
         Err(e @ TransformError::NotImplemented(_)) => Err(ValidateError::Other(e.to_string())),

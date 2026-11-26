@@ -140,7 +140,18 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         "auto dependency layer (--dependency-layer, the default)",
     ),
     (&["sync"], "--use-container"),
-    (&["sync"], "PackageType: Image functions"),
+    (
+        &["sync"],
+        "PackageType: Image functions (with or without --image-repository)",
+    ),
+    (
+        &["sync"],
+        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
+    ),
+    (
+        &["sync"],
+        "AWS::Serverless::WebFunction local code without --s3-bucket (per-stack code bucket)",
+    ),
 ];
 
 /// The refused modes of one command.

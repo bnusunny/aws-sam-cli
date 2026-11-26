@@ -1,0 +1,41 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "hang": "S3 PUT",
+  "interrupt_on": "S3 PUT",
+  "interrupt_after_ms": 1000,
+  "env": {
+    "TMPDIR": "<CASE>/tmp"
+  },
+  "list_dirs": [
+    "tmp"
+  ],
+  "files": [
+    ".aws-sam/sync.toml"
+  ],
+  "stderr_tail": 2,
+  "note": "Same run as sync/interrupt, comparing the TMPDIR entries.",
+  "divergence": "upstream leaves the empty tempfile.mkdtemp() dir of each zipped artifact in $TMPDIR (package utils.zip_folder removes only the zip); sam-rs leaves nothing",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "dirs": {
+      "tmp": [
+        ".keep"
+      ]
+    }
+  }
+}

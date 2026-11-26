@@ -5,5 +5,8 @@
   "aws_state": {
     "objects": [],
     "stacks": []
-  }
+  },
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
 }

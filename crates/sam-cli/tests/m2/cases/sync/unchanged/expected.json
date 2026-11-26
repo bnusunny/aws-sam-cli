@@ -8,5 +8,8 @@
     "stacks": [
       "m2-sync CREATE_COMPLETE"
     ]
-  }
+  },
+  "cfn_requests": [
+    "CFN GetTemplate StackName=m2-sync&TemplateStage=Original"
+  ]
 }
