@@ -1,5 +1,15 @@
 {
-  "args": ["list", "stack-outputs", "--stack-name", "m2-stack"],
+  "args": [
+    "list",
+    "stack-outputs",
+    "--stack-name",
+    "m2-stack"
+  ],
   "aws": true,
-  "stacks": {"m2-stack": "deployed.yaml"}
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "covers": [
+    "mode:outputs"
+  ]
 }

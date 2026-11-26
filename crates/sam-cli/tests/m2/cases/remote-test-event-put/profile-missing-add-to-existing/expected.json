@@ -1,0 +1,28 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: The config profile (nope) could not be found\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

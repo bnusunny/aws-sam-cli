@@ -8,6 +8,7 @@
 //! - `POST /TraceSummaries`: one summary per trace whose id time (`1-<hex secs>-...`) is in
 //!   `[StartTime, EndTime]` (`Revision` from `revisions`, default 1; `IsPartial` for ids in
 //!   `partial`); a window over 24 hours is `InvalidRequestException`, as X-Ray limits it.
+//!   `page_size` pages the summaries (`NextToken`).
 //!   With `"any_window": true` every trace is summarized whatever the window (`--tail`
 //!   cases: the tail window runs to the real clock, the seeded traces are fixed).
 //! - `POST /Traces`: the requested traces in request order; unknown ids are
@@ -61,10 +62,21 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                     })
                 })
                 .collect();
-            json_ok(
-                200,
-                &json!({"TraceSummaries": summaries, "ApproximateTime": body["EndTime"], "TracesProcessedCount": summaries.len()}),
-            )
+            // `seed.xray.page_size`: pages of that many summaries, `NextToken` = next index.
+            let size = state["page_size"]
+                .as_u64()
+                .map_or(summaries.len().max(1), |n| n as usize);
+            let from = body["NextToken"]
+                .as_str()
+                .and_then(|t| t.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(summaries.len());
+            let to = (from + size).min(summaries.len());
+            let mut resp = json!({"TraceSummaries": summaries[from..to], "ApproximateTime": body["EndTime"], "TracesProcessedCount": to - from});
+            if to < summaries.len() {
+                resp["NextToken"] = json!(to.to_string());
+            }
+            json_ok(200, &resp)
         }
         ("POST", "/Traces") => {
             let mut found = Vec::new();

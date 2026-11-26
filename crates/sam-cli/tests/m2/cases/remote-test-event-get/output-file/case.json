@@ -44,5 +44,8 @@
       }
     }
   },
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:output-file"
+  ]
 }

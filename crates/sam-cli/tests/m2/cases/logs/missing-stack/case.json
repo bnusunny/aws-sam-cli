@@ -11,5 +11,8 @@
     "2024-01-01 01:00:00"
   ],
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "error:missing-stack"
+  ]
 }

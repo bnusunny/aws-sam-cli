@@ -293,5 +293,8 @@
   "requests": true,
   "state": [
     "lambda"
+  ],
+  "covers": [
+    "mode:stop-with-error"
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Putting record to Kinesis data stream Stream\nError: Invalid parameter key provided. Parameter validation failed:\nInvalid type for parameter DryRun, value: true, type: <class 'str'>, valid types: <class 'bool'>\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [],
+  "service_state": {
+    "kinesis": {
+      "streams": {
+        "MyStream": {}
+      }
+    }
+  }
+}

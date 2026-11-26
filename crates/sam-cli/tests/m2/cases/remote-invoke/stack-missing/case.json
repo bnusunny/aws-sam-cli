@@ -27,5 +27,8 @@
         "OtherFn": {}
       }
     }
-  }
+  },
+  "covers": [
+    "error:missing-stack"
+  ]
 }

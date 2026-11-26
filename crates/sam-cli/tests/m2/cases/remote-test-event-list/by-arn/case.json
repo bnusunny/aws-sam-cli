@@ -32,5 +32,8 @@
       }
     }
   },
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:by-arn"
+  ]
 }

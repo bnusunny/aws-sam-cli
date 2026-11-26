@@ -282,5 +282,9 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:failed",
+    "mode:output-json"
+  ]
 }

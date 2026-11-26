@@ -61,5 +61,8 @@
       ]
     }
   },
-  "note": "Only the service graph has data (text). Requests not compared (concurrent pullers)."
+  "note": "Only the service graph has data (text). Requests not compared (concurrent pullers).",
+  "covers": [
+    "mode:service-graph"
+  ]
 }

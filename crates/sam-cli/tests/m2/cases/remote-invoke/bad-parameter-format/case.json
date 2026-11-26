@@ -31,5 +31,8 @@
     }
   },
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "error:bad-parameter"
+  ]
 }

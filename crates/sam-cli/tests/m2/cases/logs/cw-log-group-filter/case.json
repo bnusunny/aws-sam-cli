@@ -40,5 +40,9 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:cw-log-group",
+    "mode:filter"
+  ]
 }

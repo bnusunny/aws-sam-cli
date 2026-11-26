@@ -16,6 +16,29 @@ const STOP: i64 = START + 2;
 pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
     let body = body_json(req);
     match target_op(req).as_str() {
+        // `seed.states.stateMachines.<arn>.loggingConfiguration`, for `sam logs`.
+        "DescribeStateMachine" => {
+            let sm = body["stateMachineArn"].as_str().unwrap_or("").to_owned();
+            let Some(m) = state["stateMachines"].get(&sm) else {
+                return aws_json_err(
+                    400,
+                    "StateMachineDoesNotExist",
+                    &format!("State Machine Does Not Exist: '{sm}'"),
+                );
+            };
+            let mut out = json!({
+                "stateMachineArn": sm,
+                "name": sm.rsplit(':').next().unwrap_or(""),
+                "definition": "{}",
+                "roleArn": format!("arn:aws:iam::{ACCOUNT}:role/m2"),
+                "type": "STANDARD",
+                "creationDate": START,
+            });
+            if let Some(l) = m.get("loggingConfiguration") {
+                out["loggingConfiguration"] = l.clone();
+            }
+            json_ok(200, &out)
+        }
         "StartExecution" => {
             let sm = body["stateMachineArn"].as_str().unwrap_or("").to_owned();
             if state["stateMachines"].get(&sm).is_none() {

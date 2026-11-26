@@ -29,5 +29,9 @@
         }
       }
     }
-  }
+  },
+  "covers": [
+    "mode:lambda",
+    "mode:output-json"
+  ]
 }

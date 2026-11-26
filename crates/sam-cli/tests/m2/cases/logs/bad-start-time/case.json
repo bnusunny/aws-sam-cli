@@ -36,5 +36,8 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "error:bad-time"
+  ]
 }

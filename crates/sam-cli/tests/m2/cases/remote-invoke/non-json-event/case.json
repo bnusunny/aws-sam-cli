@@ -26,5 +26,8 @@
         "HelloFn": {}
       }
     }
-  }
+  },
+  "covers": [
+    "mode:lambda"
+  ]
 }
