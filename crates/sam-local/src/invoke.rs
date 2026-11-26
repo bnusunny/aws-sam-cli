@@ -723,11 +723,9 @@ impl LocalLambdaRunner {
         };
         tracing::info!("{sig} received. Aborting Lambda execution");
         self.warm.clear();
-        for id in std::mem::take(&mut self.live) {
-            if let Err(e) = docker::remove(&self.docker, &id).await {
-                tracing::warn!("Could not remove container {id}: {e}");
-            }
-        }
+        self.live.clear();
+        // Every container of this process, including one whose create the signal interrupted.
+        docker::cleanup_all().await;
         Ok(InvokeOutput {
             interrupted: true,
             function: f.full_path(),
@@ -850,12 +848,13 @@ impl LocalLambdaRunner {
         Ok(Some(python_json_roundtrip(&body)))
     }
 
-    /// Stop and remove every warm container.
+    /// Stop and remove every warm container, all at once (one stop timeout in total, not one
+    /// per container).
     pub async fn shutdown(&mut self) {
-        let warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
-        for c in warm {
-            let _ = self.discard(c).await;
-        }
+        let mut warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
+        let docker = &self.docker;
+        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker))).await;
+        self.live.retain(|id| !warm.iter().any(|c| c.id == *id));
     }
 }
 

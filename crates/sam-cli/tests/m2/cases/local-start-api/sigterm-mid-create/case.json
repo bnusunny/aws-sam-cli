@@ -1,0 +1,52 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "server": {
+    "signal": "TERM",
+    "signal_after_ms": 0,
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/slow"
+      }
+    ],
+    "count_containers": true,
+    "signal_on_stderr": "SAM_CONTAINER_ID: "
+  },
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "All (\\d+) containers running after [0-9.]+ seconds",
+      "All \\1 containers running after <N> seconds"
+    ]
+  ],
+  "covers": [],
+  "note": "H1c: SIGTERM while GET /slow has just created its container (before it starts); none may be left (containers_left).",
+  "ignore_stderr": true,
+  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides"
+}

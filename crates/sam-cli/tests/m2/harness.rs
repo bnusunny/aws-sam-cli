@@ -19,6 +19,10 @@
 //!   HTTP/1.1 with `Connection: close`), then SIGINT, and records every response's status,
 //!   headers (lower-cased names, sorted; `Date`, `Server` and `server.ignore_headers`
 //!   dropped) and body under `responses`. `server.ready_timeout` (seconds, default 120).
+//!   Signal tests: `server.signal` (`INT`/`TERM`), `server.signal_on_stderr` (signal once
+//!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
+//!   `server.count_containers` (record `containers_left`: containers mounting the work dir
+//!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
 //! - `durable`: start the 127.0.0.1 durable-emulator fake (`fake_durable.rs`, state from this
@@ -361,11 +365,24 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let _ = stdin.write_all(s.as_bytes());
         }
     }
+    let stdout = capture(child.stdout.take().expect("piped stdout"));
+    let stderr = capture(child.stderr.take().expect("piped stderr"));
     let responses = case
         .spec
         .get("server")
-        .map(|server| drive_server(&mut child, port, server));
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        .map(|server| drive_server(&mut child, port, server, &stderr.0));
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let out = std::process::Output {
+        status,
+        stdout: stdout.join(),
+        stderr: stderr.join(),
+    };
+    // `server.count_containers`: Docker containers left behind that mount this case's work
+    // dir (each side must remove all of its own). Counted, then removed.
+    let containers_left = case.spec["server"]["count_containers"]
+        .as_bool()
+        .unwrap_or(false)
+        .then(|| remove_case_containers(&root));
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
     let extra: Vec<(regex::Regex, String)> = case.spec["normalize"]
@@ -438,7 +455,74 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(d) = &durable {
         result["durable_requests"] = Value::Array(d.requests());
     }
+    if let Some(n) = containers_left {
+        result["containers_left"] = json!(n);
+    }
     Ok(result)
+}
+
+/// A pipe read to its end on a thread; the bytes so far are readable while it runs.
+struct Captured(
+    std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    std::thread::JoinHandle<()>,
+);
+
+impl Captured {
+    fn join(self) -> Vec<u8> {
+        let _ = self.1.join();
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
+    let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let b = buf.clone();
+    let h = std::thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        while let Ok(n) = r.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            b.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .extend_from_slice(&chunk[..n]);
+        }
+    });
+    Captured(buf, h)
+}
+
+/// Count and force-remove the Docker containers (any state) with a mount under `root`.
+fn remove_case_containers(root: &Path) -> usize {
+    let ids = Command::new("docker")
+        .args(["ps", "-aq", "--no-trunc"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let root = root.to_string_lossy().into_owned();
+    let mut left = Vec::new();
+    for id in ids.split_whitespace() {
+        let mounts = Command::new("docker")
+            .args([
+                "inspect",
+                "--format",
+                "{{range .Mounts}}{{.Source}}\n{{end}}",
+                id,
+            ])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        if mounts.lines().any(|m| m.starts_with(&root)) {
+            left.push(id.to_owned());
+        }
+    }
+    for id in &left {
+        let _ = Command::new("docker")
+            .args(["rm", "-f", id])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    left.len()
 }
 
 fn free_port() -> std::io::Result<u16> {
@@ -449,19 +533,31 @@ fn free_port() -> std::io::Result<u16> {
 
 /// Wait for the server's port, send the case's requests, then SIGINT the server. A server
 /// that exits before its port opens yields an empty list (its stderr says why).
+///
+/// Signal tests: `server.signal` (`"INT"` default, or `"TERM"`) is the signal sent.
+/// `server.signal_on_stderr`: send it once stderr contains this text (with no requests the
+/// port is not awaited: EAGER warm-up). `server.signal_after_ms`: wait this long more (after
+/// that text, or after the requests went out). With either key the requests run on a thread
+/// and their responses are not recorded (a signal while an invoke is in flight).
 fn drive_server(
     child: &mut std::process::Child,
     port: u16,
     server: &Value,
+    stderr: &std::sync::Mutex<Vec<u8>>,
 ) -> Result<Vec<Value>, String> {
-    use std::io::Read;
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     let timeout = Duration::from_secs(server["ready_timeout"].as_u64().unwrap_or(120));
+    let sig = format!("-{}", server["signal"].as_str().unwrap_or("INT"));
     let start = Instant::now();
     let mut up = false;
-    while start.elapsed() < timeout {
+    let on_stderr = server["signal_on_stderr"].as_str();
+    let requests = server["requests"].as_array().cloned().unwrap_or_default();
+    // Without requests, `signal_on_stderr` does not wait for the port (EAGER warm-up runs
+    // before the server listens).
+    let wait_port = on_stderr.is_none() || !requests.is_empty();
+    while wait_port && start.elapsed() < timeout {
         if child.try_wait().map_err(|e| e.to_string())?.is_some() {
             return Ok(Vec::new());
         }
@@ -479,47 +575,92 @@ fn drive_server(
         .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
         .chain(["date".to_owned(), "server".to_owned()])
         .collect();
+    let signal_after = server["signal_after_ms"].as_u64();
+    let request_timeout = server["request_timeout"].as_u64().unwrap_or(120);
+    let mut background = None;
     if up {
         // Let the server finish its startup banner before the first request.
         std::thread::sleep(Duration::from_millis(500));
-        for r in server["requests"].as_array().into_iter().flatten() {
-            let method = r["method"].as_str().unwrap_or("GET");
-            let path = r["path"].as_str().unwrap_or("/");
-            let body = r["body"].as_str().unwrap_or("");
-            let mut req = format!(
-                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n"
-            );
-            for (k, v) in r["headers"].as_object().into_iter().flatten() {
-                req.push_str(&format!("{k}: {}\r\n", v.as_str().unwrap_or("")));
+        if signal_after.is_some() || on_stderr.is_some() {
+            let ign = ignore.clone();
+            let reqs = requests.clone();
+            background = Some(std::thread::spawn(move || {
+                for r in &reqs {
+                    let _ = send_request(addr, port, r, request_timeout, &ign);
+                }
+            }));
+        } else {
+            for r in &requests {
+                out.push(send_request(addr, port, r, request_timeout, &ignore)?);
             }
-            if !body.is_empty() || matches!(method, "POST" | "PUT" | "PATCH") {
-                req.push_str(&format!("Content-Length: {}\r\n", body.len()));
-            }
-            req.push_str("\r\n");
-            req.push_str(body);
-            let mut s = TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
-            s.set_read_timeout(Some(Duration::from_secs(
-                server["request_timeout"].as_u64().unwrap_or(120),
-            )))
-            .ok();
-            s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-            let mut raw = Vec::new();
-            let _ = s.read_to_end(&mut raw);
-            out.push(parse_response(&raw, &ignore));
         }
     }
+    if let Some(text) = on_stderr {
+        while start.elapsed() < timeout {
+            if child.try_wait().map_err(|e| e.to_string())?.is_some() {
+                return Ok(out);
+            }
+            let seen = String::from_utf8_lossy(&stderr.lock().unwrap_or_else(|e| e.into_inner()))
+                .contains(text);
+            if seen {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    if let Some(ms) = signal_after.filter(|_| on_stderr.is_some() || up) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
     let _ = Command::new("kill")
-        .args(["-INT", &child.id().to_string()])
+        .args([sig.as_str(), &child.id().to_string()])
         .status();
     let stop = Instant::now();
+    let mut exited = false;
     while stop.elapsed() < Duration::from_secs(30) {
         if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            return Ok(out);
+            exited = true;
+            break;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    let _ = child.kill();
+    if !exited {
+        let _ = child.kill();
+    }
+    if let Some(h) = background {
+        let _ = h.join();
+    }
     Ok(out)
+}
+
+/// One HTTP/1.1 request (`Connection: close`); the parsed response.
+fn send_request(
+    addr: std::net::SocketAddr,
+    port: u16,
+    r: &Value,
+    timeout: u64,
+    ignore: &[String],
+) -> Result<Value, String> {
+    use std::io::Read;
+    let method = r["method"].as_str().unwrap_or("GET");
+    let path = r["path"].as_str().unwrap_or("/");
+    let body = r["body"].as_str().unwrap_or("");
+    let mut req =
+        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    for (k, v) in r["headers"].as_object().into_iter().flatten() {
+        req.push_str(&format!("{k}: {}\r\n", v.as_str().unwrap_or("")));
+    }
+    if !body.is_empty() || matches!(method, "POST" | "PUT" | "PATCH") {
+        req.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    req.push_str("\r\n");
+    req.push_str(body);
+    let mut s = std::net::TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
+    s.set_read_timeout(Some(std::time::Duration::from_secs(timeout)))
+        .ok();
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut raw = Vec::new();
+    let _ = s.read_to_end(&mut raw);
+    Ok(parse_response(&raw, ignore))
 }
 
 fn parse_response(raw: &[u8], ignore: &[String]) -> Value {
@@ -682,13 +823,29 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
     let Ok(text) = std::fs::read_to_string(case.expected_path()) else {
         return Outcome::Skip("no expected.json (run the oracle)".into());
     };
-    let expected: Value = serde_json::from_str(&text).expect("expected.json parses");
+    let mut expected: Value = serde_json::from_str(&text).expect("expected.json parses");
     match run_case(case, &Side::Rust { bin: bin.into() }) {
-        Ok(actual) => {
+        Ok(mut actual) => {
             if std::env::var_os("M2_SHOW_ACTUAL").is_some() {
                 eprintln!("{}: {actual:#}", case.id);
             }
-            let d = diff(&expected, &actual);
+            // `containers_left` is not compared with Python's count (Python sam leaks on some
+            // signals): sam-rs must leave none, whatever upstream does.
+            let mut d = Vec::new();
+            if let Some(obj) = expected.as_object_mut() {
+                obj.remove("containers_left");
+            }
+            if let Some(n) = actual
+                .as_object_mut()
+                .and_then(|o| o.remove("containers_left"))
+            {
+                if n != json!(0) {
+                    d.push(format!(
+                        "containers_left: {n} (sam-rs must remove every container it creates)"
+                    ));
+                }
+            }
+            d.extend(diff(&expected, &actual));
             if d.is_empty() {
                 Outcome::Pass
             } else {

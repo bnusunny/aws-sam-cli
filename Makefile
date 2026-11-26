@@ -50,8 +50,7 @@ m2-oracle:
 # 1.174.1. Docker does not work inside the netns, so this runs outside it; the harness points
 # Python sam's AWS endpoint at the 127.0.0.1 fake (needs SAM_UPSTREAM_DIR, Docker).
 m2-oracle-docker:
-	cargo build -q --locked -p sam-cli --example m2
-	target/debug/examples/m2 record --docker $(FILTER)
+	crates/sam-cli/tests/m2/oracle_docker.sh $(FILTER)
 
 # M3: lambda-builders parity against the Python reference (needs network for npm, pip, go,
 # maven, gradle and nuget). Toolchains, all user-local so nothing is reclaimed with a session:

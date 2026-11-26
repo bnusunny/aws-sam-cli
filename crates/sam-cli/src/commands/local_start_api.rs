@@ -133,10 +133,21 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         Some(b) => b.clone(),
         None => template.parent().map(Path::to_path_buf).unwrap_or_default(),
     };
-    let runner = LocalLambdaRunner::new(opts).await.map_err(local_error)?;
+    // Signal handlers before EAGER warm-up (see start-lambda).
+    let runner = tokio::select! {
+        r = LocalLambdaRunner::new(opts) => r.map_err(local_error)?,
+        sig = sam_local::invoke::interrupted() => {
+            return super::local_start_lambda::interrupted_during_startup(sig)
+        }
+    };
     let runner = Arc::new(tokio::sync::Mutex::new(runner));
     let result = serve(inv, &host, port, &stacks, &cwd, runner.clone()).await;
-    runner.lock().await.shutdown().await;
+    // Idle: stop the warm containers. An invoke still running (the signal came mid-request):
+    // do not wait for it; remove every container now, including one being created.
+    match runner.try_lock() {
+        Ok(mut r) => r.shutdown().await,
+        Err(_) => sam_local::docker::shutdown_all().await,
+    }
     match result? {
         Stop::Interrupt => {
             print!("{NEXT_COMMANDS}");

@@ -168,6 +168,14 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "sam build --language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: writing built artifacts back into Fn::ForEach templates is not ported",
         ));
     }
+    let r = dispatch(inv).await;
+    // Every exit path (normal, error, signal) removes the Lambda containers this process
+    // created and still has (none registered: no Docker call).
+    sam_local::docker::shutdown_all().await;
+    r
+}
+
+async fn dispatch(inv: &Invocation) -> CmdResult {
     match inv.spec.path {
         ["validate"] => validate::run(inv).await,
         ["build"] => build::run(inv).await,

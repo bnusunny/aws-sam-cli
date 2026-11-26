@@ -54,7 +54,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     opts.warm_containers = warm;
     opts.debug_function = inv.str("debug_function").map(str::to_owned);
 
-    let runner = LocalLambdaRunner::new(opts).await.map_err(local_error)?;
+    // The signal handlers go in before EAGER warm-up creates containers: a Ctrl-C or
+    // SIGTERM there stops the warm-up, and `commands::run` removes what it created.
+    let runner = tokio::select! {
+        r = LocalLambdaRunner::new(opts) => r.map_err(local_error)?,
+        sig = sam_local::invoke::interrupted() => return interrupted_during_startup(sig),
+    };
     if !functions.is_empty() {
         check_function_ids(&runner, &functions)?;
     }
@@ -104,13 +109,27 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     Ok(())
 }
 
-/// Finish what is in flight and stop warm containers; a second signal stops waiting.
+/// Finish what is in flight and stop warm containers; a second signal stops waiting and
+/// force-removes every container at once.
 async fn drain(service: &Arc<LambdaService>) {
     tokio::select! {
         _ = service.shutdown() => {}
         _ = sam_local::invoke::interrupted() => {
-            tracing::warn!("Interrupted again: not waiting for running invocations; their containers may be left behind");
+            tracing::warn!("Interrupted again: not waiting for running invocations; removing their containers");
+            sam_local::docker::cleanup_all().await;
         }
+    }
+}
+
+/// A signal before the server started (EAGER warm-up): SIGINT is click's `Abort` (exit 1),
+/// SIGTERM `ProcessSigTermException` (exit 0). The caller removes the containers.
+pub(crate) fn interrupted_during_startup(sig: &str) -> CmdResult {
+    tracing::debug!("{sig} received during start-up");
+    if sig == "SIGTERM" {
+        Ok(())
+    } else {
+        eprintln!("\nAborted!");
+        Err(CmdError::Exit(1))
     }
 }
 
