@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Can't find application template hello-world - check valid values in interactive init.\n"
+}

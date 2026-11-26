@@ -1,0 +1,36 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Environment:
+        Variables:
+          A: '@at'
+          B: '`tick'
+          C: '%pct'
+          D: '- dash'
+          E: '? q'
+          F: ': colon'
+          G: 'yes'
+          H: '123'
+          I: ''
+          J: ' lead space'
+          K: 'trail space '
+          L: 'a # not comment'
+          M: '#hash'
+          N: '!bang'
+          O: '&amp'
+          P: '*star'
+          Q: '|pipe'
+          R: '>gt'
+          S: "'"
+          T: '"'
+          U: '{brace'
+          V: '[bracket'
+          W: '~'
+          X: 'null'
+          Y: '1.5'
+          Z: '0x1F'

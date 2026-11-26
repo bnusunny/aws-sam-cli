@@ -1,0 +1,1 @@
+{"args": ["docs", "sync"], "env": {"BROWSER": "<CASE>/fail.sh"}, "covers": ["mode:browser-exit-nonzero"]}

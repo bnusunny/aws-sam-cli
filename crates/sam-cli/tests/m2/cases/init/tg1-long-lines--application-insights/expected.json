@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nDescription: word word word word word word word word word word word word word \n  word word word word word word word word word word word word word word word \n  word word word word word word word word word word word word\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n      Policies:\n      - Statement:\n        - Effect: Allow\n          Action: '*'\n          Resource: \n            arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n  ApplicationResourceGroup:\n    Type: AWS::ResourceGroups::Group\n    Properties:\n      Name:\n        Fn::Sub: ApplicationInsights-SAM-${AWS::StackName}\n      ResourceQuery:\n        Type: CLOUDFORMATION_STACK_1_0\n  ApplicationInsightsMonitoring:\n    Type: AWS::ApplicationInsights::Application\n    Properties:\n      ResourceGroupName:\n        Ref: ApplicationResourceGroup\n      AutoConfigurationEnabled: 'true'\n"
+  }
+}

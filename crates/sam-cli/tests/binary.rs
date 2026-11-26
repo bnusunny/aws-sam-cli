@@ -54,12 +54,7 @@ fn groups_without_subcommand_print_help_and_exit_0() {
 #[test]
 fn unported_commands_exit_2_with_not_implemented() {
     let d = tempfile::tempdir().unwrap();
-    for args in [
-        &["traces"][..],
-        &["list", "resources"],
-        &["pipeline", "init"],
-        &["docs"],
-    ] {
+    for args in [&["traces"][..], &["list", "resources"], &["logs"]] {
         let out = sam(args, d.path());
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(stderr(&out).contains("not yet implemented"), "{args:?}");

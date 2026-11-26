@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--package-type",
+    "Zip",
+    "--base-image",
+    "amazon/python3.12-base",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x"
+  ],
+  "app_templates_cache": true
+}

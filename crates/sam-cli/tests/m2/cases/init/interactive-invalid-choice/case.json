@@ -1,0 +1,13 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "3\n\n1\n1\nmaybe\ny\nN\nN\nN\n\n",
+  "tree": [
+    "sam-app"
+  ],
+  "covers": [
+    "mode:interactive-reprompt"
+  ],
+  "app_templates_cache": true
+}

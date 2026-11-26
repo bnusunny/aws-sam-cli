@@ -1,0 +1,1 @@
+{"args": ["docs", "build", "--foo"], "env": {"BROWSER": "<CASE>/browser.sh"}, "covers": ["error:unknown-option"]}

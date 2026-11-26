@@ -29,6 +29,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -55,6 +56,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -79,6 +81,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -103,6 +106,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -154,6 +158,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -178,6 +183,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -200,6 +206,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -246,6 +253,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -283,6 +291,7 @@
      "short": [
       "-a"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -321,6 +330,7 @@
      "short": [
       "-l"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "text"
     },
@@ -392,6 +402,7 @@
      "short": [
       "-r"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -431,6 +442,7 @@
      "short": [
       "-p"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -501,6 +513,7 @@
      "short": [
       "-i"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -545,6 +558,7 @@
      "short": [
       "-d"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -571,6 +585,7 @@
      "short": [
       "-o"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "path"
     },
@@ -597,6 +612,7 @@
      "short": [
       "-n"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "text"
     },
@@ -629,6 +645,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -653,6 +670,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -677,6 +695,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -703,6 +722,7 @@
       "--no-tracing"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -729,6 +749,7 @@
       "--no-application-insights"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -755,6 +776,7 @@
       "--no-structured-logging"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -784,6 +806,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": true,
      "type": "choice"
     },
@@ -810,6 +833,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -836,6 +860,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -860,6 +885,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -896,6 +922,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -920,6 +947,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -942,6 +970,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -971,6 +1000,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -995,6 +1025,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1019,6 +1050,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1045,6 +1077,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1071,6 +1104,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1095,6 +1129,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1121,6 +1156,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1145,6 +1181,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -1188,6 +1225,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1212,6 +1250,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1234,6 +1273,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1258,6 +1298,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -1280,6 +1321,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1304,6 +1346,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1330,6 +1373,7 @@
       "--prepare-infra"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1358,6 +1402,7 @@
      "short": [
       "-u"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1384,6 +1429,7 @@
       "--no-use-buildkit"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1419,6 +1465,7 @@
       "--no-build-in-source"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1445,6 +1492,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1473,6 +1521,7 @@
      "short": [
       "-e"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1501,6 +1550,7 @@
      "short": [
       "-ef"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -1529,6 +1579,7 @@
      "short": [
       "-bi"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1555,6 +1606,7 @@
      "short": [
       "-x"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1581,6 +1633,7 @@
      "short": [
       "-p"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1614,6 +1667,7 @@
      "short": [
       "-mw"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -1640,6 +1694,7 @@
       "--no-mount-symlinks"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1666,6 +1721,7 @@
      "short": [
       "-b"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -1692,6 +1748,7 @@
      "short": [
       "-cd"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -1718,6 +1775,7 @@
      "short": [
       "-s"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -1744,6 +1802,7 @@
      "short": [
       "-m"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -1772,6 +1831,7 @@
      "short": [
       "-c"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1801,6 +1861,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -1825,6 +1886,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -1851,6 +1913,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1877,6 +1940,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -1906,6 +1970,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": true,
      "type": "choice"
     },
@@ -1932,6 +1997,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1958,6 +2024,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -1982,6 +2049,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2006,6 +2074,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2030,6 +2099,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -2109,6 +2179,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2133,6 +2204,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2157,6 +2229,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2181,6 +2254,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2207,6 +2281,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2233,6 +2308,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -2280,6 +2356,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2306,6 +2383,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -2353,6 +2431,7 @@
      "short": [
       "-r"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2379,6 +2458,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2405,6 +2485,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -2469,6 +2550,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2495,6 +2577,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2524,6 +2607,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     }
@@ -2571,6 +2655,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2597,6 +2682,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2626,6 +2712,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     }
@@ -2673,6 +2760,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2699,6 +2787,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -2723,6 +2812,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2747,6 +2837,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2771,6 +2862,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2795,6 +2887,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     }
@@ -2852,6 +2945,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2876,6 +2970,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2898,6 +2993,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2922,6 +3018,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -2944,6 +3041,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2968,6 +3066,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -2994,6 +3093,7 @@
       "--prepare-infra"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3020,6 +3120,7 @@
      "short": [
       "-e"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -3044,6 +3145,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3106,6 +3208,7 @@
      "short": [
       "-r"
      ],
+     "short_first": true,
      "structured_output": false,
      "type": "choice"
     },
@@ -3130,6 +3233,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -3154,6 +3258,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3180,6 +3285,7 @@
       "--no-mount-symlinks"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3206,6 +3312,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3235,6 +3342,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -3261,6 +3369,7 @@
      "short": [
       "-n"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -3285,6 +3394,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -3313,6 +3423,7 @@
      "short": [
       "-d"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -3337,6 +3448,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3363,6 +3475,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3387,6 +3500,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -3415,6 +3529,7 @@
      "short": [
       "-v"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3441,6 +3556,7 @@
      "short": [
       "-l"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3469,6 +3585,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -3495,6 +3612,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3521,6 +3639,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3547,6 +3666,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3571,6 +3691,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3595,6 +3716,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3619,6 +3741,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3643,6 +3766,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -3667,6 +3791,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3693,6 +3818,7 @@
      "short": [
       "-ii"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3717,6 +3843,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3743,6 +3870,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3769,6 +3897,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -3793,6 +3922,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3817,6 +3947,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3841,6 +3972,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -3878,6 +4010,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3902,6 +4035,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3924,6 +4058,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3948,6 +4083,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -3970,6 +4106,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -3994,6 +4131,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4020,6 +4158,7 @@
       "--prepare-infra"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4044,6 +4183,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4070,6 +4210,7 @@
      "short": [
       "-p"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -4096,6 +4237,7 @@
      "short": [
       "-s"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4120,6 +4262,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4154,6 +4297,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -4188,6 +4332,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -4214,6 +4359,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4243,6 +4389,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -4269,6 +4416,7 @@
      "short": [
       "-n"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -4293,6 +4441,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -4321,6 +4470,7 @@
      "short": [
       "-d"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -4345,6 +4495,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4371,6 +4522,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4395,6 +4547,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -4423,6 +4576,7 @@
      "short": [
       "-v"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4449,6 +4603,7 @@
      "short": [
       "-l"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4477,6 +4632,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -4503,6 +4659,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4529,6 +4686,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4555,6 +4713,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4584,6 +4743,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -4608,6 +4768,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4632,6 +4793,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4656,6 +4818,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4680,6 +4843,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4704,6 +4868,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4728,6 +4893,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -4752,6 +4918,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4778,6 +4945,7 @@
      "short": [
       "-ii"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4802,6 +4970,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4828,6 +4997,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4854,6 +5024,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -4878,6 +5049,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4902,6 +5074,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4926,6 +5099,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -4970,6 +5144,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -4994,6 +5169,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5016,6 +5192,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5040,6 +5217,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -5062,6 +5240,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5086,6 +5265,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5112,6 +5292,7 @@
       "--prepare-infra"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5136,6 +5317,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5162,6 +5344,7 @@
      "short": [
       "-p"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -5188,6 +5371,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5217,6 +5401,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -5243,6 +5428,7 @@
      "short": [
       "-n"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -5267,6 +5453,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -5295,6 +5482,7 @@
      "short": [
       "-d"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -5319,6 +5507,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5345,6 +5534,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5369,6 +5559,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -5397,6 +5588,7 @@
      "short": [
       "-v"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5423,6 +5615,7 @@
      "short": [
       "-l"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5451,6 +5644,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -5477,6 +5671,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5503,6 +5698,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5529,6 +5725,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5558,6 +5755,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -5582,6 +5780,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5606,6 +5805,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5630,6 +5830,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5654,6 +5855,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5678,6 +5880,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5702,6 +5905,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -5726,6 +5930,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5752,6 +5957,7 @@
      "short": [
       "-ii"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5776,6 +5982,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5802,6 +6009,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5828,6 +6036,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -5852,6 +6061,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5876,6 +6086,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5900,6 +6111,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -5937,6 +6149,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5961,6 +6174,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -5983,6 +6197,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6012,6 +6227,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -6036,6 +6252,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -6060,6 +6277,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6084,6 +6302,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -6108,6 +6327,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -6132,6 +6352,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6156,6 +6377,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6180,6 +6402,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6204,6 +6427,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6230,6 +6454,7 @@
       "--no-resolve-s3"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6254,6 +6479,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6278,6 +6504,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -6302,6 +6529,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -6326,6 +6554,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6352,6 +6581,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6378,6 +6608,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6404,6 +6635,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6428,6 +6660,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6452,6 +6685,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6476,6 +6710,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -6512,6 +6747,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6536,6 +6772,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6558,6 +6795,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6584,6 +6822,7 @@
      "short": [
       "-g"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6613,6 +6852,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -6637,6 +6877,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6663,6 +6904,7 @@
       "--no-fail-on-empty-changeset"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6689,6 +6931,7 @@
       "--no-confirm-changeset"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6723,6 +6966,7 @@
       "--no-disable-rollback"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6762,6 +7006,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -6786,6 +7031,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "integer"
     },
@@ -6812,6 +7058,7 @@
       "--no-express"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6836,6 +7083,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6860,6 +7108,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6884,6 +7133,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -6908,6 +7158,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -6932,6 +7183,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -6956,6 +7208,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -6980,6 +7233,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7004,6 +7258,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7028,6 +7283,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7054,6 +7310,7 @@
       "--no-resolve-s3"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7078,6 +7335,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7102,6 +7360,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -7126,6 +7385,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,string"
     },
@@ -7150,6 +7410,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string,list"
     },
@@ -7174,6 +7435,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -7198,6 +7460,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -7222,6 +7485,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7246,6 +7510,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,string"
     },
@@ -7272,6 +7537,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7301,6 +7567,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": true,
      "type": "choice"
     },
@@ -7325,6 +7592,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7349,6 +7617,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7375,6 +7644,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7401,6 +7671,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7425,6 +7696,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -7461,6 +7733,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7485,6 +7758,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7507,6 +7781,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7531,6 +7806,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7555,6 +7831,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7579,6 +7856,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7603,6 +7881,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7629,6 +7908,7 @@
       "--no-express"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7653,6 +7933,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7677,6 +7958,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7703,6 +7985,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7729,6 +8012,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7753,6 +8037,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -7789,6 +8074,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7813,6 +8099,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7835,6 +8122,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7861,6 +8149,7 @@
      "short": [
       "-n"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7885,6 +8174,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7909,6 +8199,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -7935,6 +8226,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7961,6 +8253,7 @@
      "short": [
       "-i"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -7985,6 +8278,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8014,6 +8308,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -8040,6 +8335,7 @@
      "short": [
       "-e"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8066,6 +8362,7 @@
      "short": [
       "-s"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8092,6 +8389,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8118,6 +8416,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8142,6 +8441,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8166,6 +8466,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8190,6 +8491,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -8226,6 +8528,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8250,6 +8553,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8272,6 +8576,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8301,6 +8606,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -8325,6 +8631,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8349,6 +8656,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8373,6 +8681,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8397,6 +8706,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8423,6 +8733,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8449,6 +8760,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8473,6 +8785,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -8509,6 +8822,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8533,6 +8847,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8555,6 +8870,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8581,6 +8897,7 @@
      "short": [
       "-ti"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8607,6 +8924,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8636,6 +8954,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -8662,6 +8981,7 @@
      "short": [
       "-e"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8688,6 +9008,7 @@
      "short": [
       "-s"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8714,6 +9035,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8740,6 +9062,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8764,6 +9087,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8788,6 +9112,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8812,6 +9137,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -8848,6 +9174,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8872,6 +9199,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8894,6 +9222,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -8923,6 +9252,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -8953,6 +9283,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -8985,6 +9316,7 @@
       "--no-watch"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9009,6 +9341,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9046,6 +9379,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -9072,6 +9406,7 @@
       "--no-dependency-layer"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9098,6 +9433,7 @@
       "--no-skip-deploy-sync"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9124,6 +9460,7 @@
       "--no-express"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9152,6 +9489,7 @@
      "short": [
       "-ef"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -9176,6 +9514,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -9200,6 +9539,7 @@
      "required": true,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9226,6 +9566,7 @@
      "short": [
       "-s"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "directory"
     },
@@ -9254,6 +9595,7 @@
      "short": [
       "-u"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9289,6 +9631,7 @@
       "--no-build-in-source"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9317,6 +9660,7 @@
      "short": [
       "-bi"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9341,6 +9685,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -9365,6 +9710,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -9389,6 +9735,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9413,6 +9760,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9437,6 +9785,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9461,6 +9810,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9485,6 +9835,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -9511,6 +9862,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9537,6 +9889,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9561,6 +9914,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9585,6 +9939,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9609,6 +9964,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -9633,6 +9989,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,string"
     },
@@ -9657,6 +10014,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string,list"
     },
@@ -9684,6 +10042,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,string"
     },
@@ -9710,6 +10069,7 @@
       "--no-language-extensions"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9734,6 +10094,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -9785,6 +10146,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9809,6 +10171,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9831,6 +10194,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9857,6 +10221,7 @@
       "--no-interactive"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -9881,6 +10246,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9905,6 +10271,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9929,6 +10296,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9953,6 +10321,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -9977,6 +10346,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10003,6 +10373,7 @@
       "--no-create-image-repository"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10027,6 +10398,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10053,6 +10425,7 @@
       "--no-confirm-changeset"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10082,6 +10455,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -10106,6 +10480,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10130,6 +10505,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10164,6 +10540,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10198,6 +10575,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10222,6 +10600,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10270,6 +10649,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -10304,6 +10684,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10338,6 +10719,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10373,6 +10755,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10397,6 +10780,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10423,6 +10807,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10449,6 +10834,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10473,6 +10859,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10497,6 +10884,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10521,6 +10909,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -10558,6 +10947,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10582,6 +10972,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10604,6 +10995,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10628,6 +11020,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10654,6 +11047,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10680,6 +11074,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -10704,6 +11099,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -10757,6 +11153,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10781,6 +11178,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10803,6 +11201,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10827,6 +11226,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -10851,6 +11251,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10880,6 +11281,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -10909,6 +11311,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -10933,6 +11336,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10957,6 +11361,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -10983,6 +11388,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11009,6 +11415,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11033,6 +11440,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -11070,6 +11478,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11094,6 +11503,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11116,6 +11526,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11140,6 +11551,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list,object,string"
     },
@@ -11164,6 +11576,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11193,6 +11606,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -11222,6 +11636,7 @@
      "short": [
       "-t"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "path"
     },
@@ -11246,6 +11661,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11270,6 +11686,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11296,6 +11713,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11322,6 +11740,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11346,6 +11765,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -11383,6 +11803,7 @@
      "required": true,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11407,6 +11828,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11431,6 +11853,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11453,6 +11876,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11482,6 +11906,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -11506,6 +11931,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11530,6 +11956,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11556,6 +11983,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11582,6 +12010,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11606,6 +12035,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -11695,6 +12125,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11719,6 +12150,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11741,6 +12173,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11765,6 +12198,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11789,6 +12223,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11813,6 +12248,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11837,6 +12273,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11863,6 +12300,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11889,6 +12327,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -11913,6 +12352,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11937,6 +12377,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -11961,6 +12402,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -12006,6 +12448,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12030,6 +12473,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12052,6 +12496,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12078,6 +12523,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12104,6 +12550,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12128,6 +12575,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12152,6 +12600,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12176,6 +12625,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -12221,6 +12671,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12245,6 +12696,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12267,6 +12719,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12293,6 +12746,7 @@
      "short": [
       "-r"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12319,6 +12773,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12345,6 +12800,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12369,6 +12825,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12393,6 +12850,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12417,6 +12875,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -12479,6 +12938,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12503,6 +12963,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12525,6 +12986,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12554,6 +13016,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -12580,6 +13043,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12606,6 +13070,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12630,6 +13095,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12654,6 +13120,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12678,6 +13145,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -12723,6 +13191,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12747,6 +13216,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12769,6 +13239,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12798,6 +13269,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -12824,6 +13296,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12850,6 +13323,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -12874,6 +13348,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12898,6 +13373,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12922,6 +13398,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -12967,6 +13444,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -12991,6 +13469,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13013,6 +13492,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13037,6 +13517,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13061,6 +13542,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13085,6 +13567,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13109,6 +13592,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13135,6 +13619,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -13161,6 +13646,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -13185,6 +13671,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13209,6 +13696,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13233,6 +13721,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -13278,6 +13767,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13302,6 +13792,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13324,6 +13815,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13348,6 +13840,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13374,6 +13867,7 @@
      "short": [
       "-e"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13398,6 +13892,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "filename"
     },
@@ -13422,6 +13917,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "string"
     },
@@ -13446,6 +13942,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13470,6 +13967,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13499,6 +13997,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -13523,6 +14022,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "list"
     },
@@ -13549,6 +14049,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -13575,6 +14076,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -13599,6 +14101,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13623,6 +14126,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13647,6 +14151,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -13709,6 +14214,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13733,6 +14239,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13755,6 +14262,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13779,6 +14287,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13803,6 +14312,7 @@
      "required": true,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13827,6 +14337,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13851,6 +14362,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13877,6 +14389,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -13903,6 +14416,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -13948,6 +14462,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13972,6 +14487,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -13994,6 +14510,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14018,6 +14535,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14042,6 +14560,7 @@
      "required": true,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14066,6 +14585,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "filename"
     },
@@ -14090,6 +14610,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14114,6 +14635,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14140,6 +14662,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -14166,6 +14689,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -14211,6 +14735,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14235,6 +14760,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14257,6 +14783,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14281,6 +14808,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14305,6 +14833,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14329,6 +14858,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14355,6 +14885,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -14381,6 +14912,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }
@@ -14426,6 +14958,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14450,6 +14983,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14472,6 +15006,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14496,6 +15031,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14520,6 +15056,7 @@
      "required": true,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14544,6 +15081,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "filename"
     },
@@ -14579,6 +15117,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "choice"
     },
@@ -14605,6 +15144,7 @@
      "short": [
       "-f"
      ],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -14629,6 +15169,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14653,6 +15194,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "text"
     },
@@ -14679,6 +15221,7 @@
       "--no-beta-features"
      ],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     },
@@ -14705,6 +15248,7 @@
      "required": false,
      "secondary": [],
      "short": [],
+     "short_first": false,
      "structured_output": false,
      "type": "boolean"
     }

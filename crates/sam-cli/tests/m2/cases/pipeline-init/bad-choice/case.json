@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "3\n1\n1\ncred-id\n\n\n1\n\nprod\nprod-app\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:quick-start"
+  ]
+}

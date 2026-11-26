@@ -1,0 +1,9 @@
+Globals:
+  Function:
+  Api:
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12

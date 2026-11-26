@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "--package-type",
+    "Image",
+    "--base-image",
+    "amazon/java21-base",
+    "-d",
+    "maven",
+    "-n",
+    "jimg"
+  ],
+  "tree": [
+    "jimg"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "app_templates_cache": true
+}

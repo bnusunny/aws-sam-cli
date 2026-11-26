@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "\nAll required resources for the prod configuration exist, skipping creation.\nView the definition in .aws-sam/pipeline/pipelineconfig.toml,\nrun sam pipeline bootstrap to generate another set of resources, or proceed to\nsam pipeline init to create your pipeline configuration file.\n\n",
+  "stderr": "",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": "version = 0.1\n\n[default.pipeline_bootstrap.parameters]\npipeline_user = \"arn:aws:iam::123456789012:user/my-user\"\npermissions_provider = \"AWS IAM\"\n\n[prod.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/my-pipeline-exec\"\ncloudformation_execution_role = \"arn:aws:iam::123456789012:role/my-cfn-exec\"\nartifacts_bucket = \"my-artifacts\"\nimage_repository = \"123456789012.dkr.ecr.us-east-1.amazonaws.com/my-repo\"\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "1\n",
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "error:clone-failed"
+  ],
+  "env": {
+    "GIT_CONFIG_VALUE_1": "https://m2.invalid/no-rewrite"
+  }
+}

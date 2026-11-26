@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nParameters:\n  P: {Type: String, Default: ''}\nConditions:\n  C: !Equals [!Ref P, '']\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Condition: C\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n      Environment:\n        Variables:\n          A: !Sub '${AWS::Region}-x'\n          B: !GetAtt Q.Arn\n          N: 012\n          Y: yes\n          E: ''\n          T: null\n# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    LoggingConfig:\n      LogFormat: JSON\n"
+  }
+}

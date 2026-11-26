@@ -1,0 +1,10 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\n5\n2\nN\nN\nN\nimg\n",
+  "tree": [
+    "img"
+  ],
+  "app_templates_cache": true
+}

@@ -34,6 +34,8 @@ if args[:1] == ["--aws-config"]:
     args = args[2:]
 if args[:1] == ["--"]:
     args = args[1:]
+# As the real `sam` entry point sees it (`sam docs` reads its sub-commands from sys.argv[2:]).
+sys.argv = ["sam"] + args
 
 import samcli  # noqa: E402
 

@@ -1,0 +1,12 @@
+{
+  "args": [
+    "init",
+    "--package-type",
+    "Image"
+  ],
+  "stdin": "1\n5\n1\nN\nN\nN\nimg\n",
+  "tree": [
+    "."
+  ],
+  "app_templates_cache": true
+}

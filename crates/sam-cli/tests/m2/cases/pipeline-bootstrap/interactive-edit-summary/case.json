@@ -1,0 +1,14 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive"
+  ],
+  "stdin": "dev\n1\neu-west-1\n1\n\n\n\n\nn\n2\nstaging\n9\nx\n0\ny\n"
+}

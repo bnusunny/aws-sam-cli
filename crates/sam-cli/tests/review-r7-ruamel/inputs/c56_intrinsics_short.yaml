@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Role: !GetAtt Role.Arn
+      Description: !Sub "${AWS::StackName}-fn"
+      CodeUri: !If [IsProd, prod/, dev/]
+      Layers:
+        - !Ref Layer
+        - !Select [0, !Split [",", !Ref Csv]]
+      Tags:
+        a: !Join ["-", [!Ref AWS::Region, x]]
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+  NotProd: !Not [!Condition IsProd]

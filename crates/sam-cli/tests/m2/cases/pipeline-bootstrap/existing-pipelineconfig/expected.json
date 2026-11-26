@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "This will create the following required resources for the 'prod' configuration: \n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\tCreating the required resources...\n\tSuccessfully created!\nThe following resources were created in your account:\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\nView the definition in .aws-sam/pipeline/pipelineconfig.toml,\nrun sam pipeline bootstrap to generate another set of resources, or proceed to\nsam pipeline init to create your pipeline configuration file.\n\n",
+  "stderr": "",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": "version = 0.1\n[default.pipeline_bootstrap.parameters]\npipeline_user = \"arn:aws:iam::123456789012:user/my-user\"\npermissions_provider = \"AWS IAM\"\n\n[dev.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/my-pipeline-exec\"\nregion = \"us-east-1\"\n\n[prod.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-prod-pipeline-resources-PipelineExecutionRole-M2\"\ncloudformation_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-prod-pipeline-resources-CloudFormationExecutionRole-M2\"\nartifacts_bucket = \"aws-sam-cli-managed-prod-pipeline-resources-artifactsbucket-m2\"\nimage_repository = \"\"\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-prod-pipeline-resources CREATE_COMPLETE"
+    ]
+  }
+}

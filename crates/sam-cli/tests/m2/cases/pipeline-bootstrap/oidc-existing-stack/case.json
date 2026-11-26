@@ -1,0 +1,55 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "github-actions",
+    "--oidc-provider-url",
+    "https://token.actions.githubusercontent.com",
+    "--oidc-client-id",
+    "sts.amazonaws.com",
+    "--github-org",
+    "my-org",
+    "--github-repo",
+    "my-repo",
+    "--deployment-branch",
+    "main"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:oidc-github",
+    "mode:update-stack"
+  ],
+  "oidc_providers": [
+    "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+  ],
+  "managed_stacks": {
+    "aws-sam-cli-managed-dev-pipeline-resources": {
+      "template": "stage_resources.yaml",
+      "parameters": {
+        "PipelineUserArn": "",
+        "PipelineExecutionRoleArn": "",
+        "CloudFormationExecutionRoleArn": "",
+        "ArtifactsBucketArn": "",
+        "CreateImageRepository": "false",
+        "ImageRepositoryArn": "",
+        "IdentityProviderThumbprint": "0123",
+        "OidcClientId": "sts.amazonaws.com",
+        "OidcProviderUrl": "https://token.actions.githubusercontent.com",
+        "UseOidcProvider": "true",
+        "SubjectClaim": "repo:my-org/my-repo:ref:refs/heads/main",
+        "CreateNewOidcProvider": "true"
+      }
+    }
+  },
+  "gap": "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)"
+}

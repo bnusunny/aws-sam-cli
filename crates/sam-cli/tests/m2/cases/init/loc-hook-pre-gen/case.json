@@ -1,0 +1,15 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "env": {
+    "M2_HOOK_DIR": "<CASE>"
+  },
+  "tree": [
+    "."
+  ],
+  "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
+}

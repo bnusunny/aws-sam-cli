@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "This will create the following required resources for the 'beta' configuration: \n\t- Pipeline execution role\n\t- CloudFormation execution role\n\tCreating the required resources...\n\tSuccessfully created!\nThe following resources were created in your account:\n\t- Pipeline execution role\n\t- CloudFormation execution role\nView the definition in .aws-sam/pipeline/pipelineconfig.toml,\nrun sam pipeline bootstrap to generate another set of resources, or proceed to\nsam pipeline init to create your pipeline configuration file.\n\n",
+  "stderr": "",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": "version = 0.1\n\n[default.pipeline_bootstrap.parameters]\npipeline_user = \"arn:aws:iam::123456789012:user/my-user\"\npermissions_provider = \"AWS IAM\"\n\n[beta.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-beta-pipeline-resources-PipelineExecutionRole-M2\"\ncloudformation_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-beta-pipeline-resources-CloudFormationExecutionRole-M2\"\nartifacts_bucket = \"my-artifacts\"\nimage_repository = \"\"\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-beta-pipeline-resources CREATE_COMPLETE"
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+{"args": ["docs", "local", "invoke"], "env": {"BROWSER": "<CASE>/browser.sh"}, "covers": ["mode:nested-sub-command"]}

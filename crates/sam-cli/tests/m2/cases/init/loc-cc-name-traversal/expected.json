@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    "out": {
+      "escaped/README.md": "- 448ef0e738c078b035a6987eba99c75169bf96d8a2733cbde46f8b90e4189c3c"
+    }
+  }
+}

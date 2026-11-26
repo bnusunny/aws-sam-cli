@@ -1,0 +1,11 @@
+{
+  "args": [
+    "init",
+    "--tracing"
+  ],
+  "stdin": "1\n1\ny\nN\nN\ntr\n",
+  "files": [
+    "tr/template.yaml"
+  ],
+  "app_templates_cache": true
+}

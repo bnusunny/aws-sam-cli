@@ -1,0 +1,9 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "gap": "known difference: Python json's JSONDecodeError text for a malformed cookiecutter.json (sam-rs prints serde_json's)"
+}

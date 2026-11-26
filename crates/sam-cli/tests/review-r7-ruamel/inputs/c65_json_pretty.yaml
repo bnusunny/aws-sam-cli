@@ -1,0 +1,9 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {
+    "A": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {"TopicName": "t"}
+    }
+  }
+}

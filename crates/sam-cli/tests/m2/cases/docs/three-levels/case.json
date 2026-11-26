@@ -1,0 +1,11 @@
+{
+  "args": [
+    "docs",
+    "local",
+    "invoke",
+    "extra"
+  ],
+  "env": {
+    "BROWSER": "<CASE>/browser.sh"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl.zip",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:location-zip"
+  ]
+}

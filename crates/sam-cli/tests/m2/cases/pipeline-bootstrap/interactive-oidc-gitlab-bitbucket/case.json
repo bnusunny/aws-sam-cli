@@ -1,0 +1,21 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--cicd-provider",
+    "bitbucket-pipelines"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "mode:interactive",
+    "mode:oidc-bitbucket",
+    "mode:cicd-provider"
+  ],
+  "stdin": "dev\n1\n\n2\nhttps://api.bitbucket.org/2.0/workspaces/ws/pipelines-config/identity/oidc\nclient\n{uuid}\n\n\n\nn\n\ny\n",
+  "oidc_providers": [
+    "arn:aws:iam::123456789012:oidc-provider/api.bitbucket.org/2.0/workspaces/ws/pipelines-config/identity/oidc"
+  ]
+}

@@ -30,6 +30,8 @@ pub struct OptSpec {
     pub long: &'static [&'static str],
     /// Short names as click spells them, dash included; may be multi-character (`-ef`).
     pub short: &'static [&'static str],
+    /// click declared a short name first (`-r`, `--runtime`); error hints follow that order.
+    pub short_first: bool,
     /// The negative half of a `--x/--no-x` boolean pair.
     pub secondary: &'static [&'static str],
     pub flag: bool,
@@ -164,9 +166,14 @@ impl OptSpec {
 
     /// click `Option.get_error_hint`: every spelling quoted, `'--port' / '-p'`.
     pub fn error_hint(&self) -> String {
-        self.long
+        let (first, second) = if self.short_first {
+            (self.short, self.long)
+        } else {
+            (self.long, self.short)
+        };
+        first
             .iter()
-            .chain(self.short)
+            .chain(second)
             .map(|n| format!("'{n}'"))
             .collect::<Vec<_>>()
             .join(" / ")

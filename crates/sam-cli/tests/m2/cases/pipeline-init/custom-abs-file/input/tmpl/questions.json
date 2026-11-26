@@ -1,0 +1,1 @@
+{"questions": [{"key": "fname", "question": "File name?", "default": "f.txt"}, {"key": "dname", "question": "Dir name?", "default": "d"}]}
