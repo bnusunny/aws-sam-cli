@@ -376,10 +376,43 @@ fn truthy(v: &Value) -> bool {
 
 // ---- TOML ----
 
+/// `FileManager.read`'s `filepath.read_text()`: an `OSError` is logged at debug level and
+/// the file treated as empty; a file that is not UTF-8 raises `UnicodeDecodeError` (never
+/// read as empty, so a later write cannot replace it).
+fn read_text(path: &Path) -> Result<Option<String>> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::debug!("could not read {}: {e}", path.display());
+            return Ok(None);
+        }
+    };
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))
+}
+
+/// CPython's `UnicodeDecodeError` text for a UTF-8 decode error.
+fn unicode_decode_error(bytes: &[u8], e: std::str::Utf8Error) -> String {
+    let start = e.valid_up_to();
+    let first = bytes[start];
+    let (len, reason) = match e.error_len() {
+        None => (bytes.len() - start, "unexpected end of data"),
+        Some(n) if (0x80..=0xc1).contains(&first) || first >= 0xf5 => (n, "invalid start byte"),
+        Some(n) => (n, "invalid continuation byte"),
+    };
+    if len == 1 {
+        format!("'utf-8' codec can't decode byte 0x{first:02x} in position {start}: {reason}")
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            start + len - 1
+        )
+    }
+}
+
 fn read_toml(path: &Path) -> Result<DocumentMut> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        // Upstream logs OSError at debug level and treats the file as empty.
-        tracing::debug!("could not read {}", path.display());
+    let Some(text) = read_text(path)? else {
         return Ok(DocumentMut::new());
     };
     text.parse::<DocumentMut>()
@@ -512,8 +545,7 @@ fn json_to_toml(v: &Value) -> Item {
 // ---- YAML ----
 
 fn read_yaml(path: &Path) -> Result<Map<String, Value>> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        tracing::debug!("could not read {}", path.display());
+    let Some(text) = read_text(path)? else {
         return Ok(Map::new());
     };
     match yaml::load(&text).map_err(|e| config_error(path, e))? {

@@ -632,3 +632,43 @@ fn schema_failing_cases_are_rejected() {
         assert!(validate_schema(&doc).is_err(), "{name} should not validate");
     }
 }
+
+/// Review r8 H4: a samconfig that is not UTF-8 is an error (upstream's
+/// `UnicodeDecodeError`), never an empty document a later flush would overwrite.
+#[test]
+fn non_utf8_samconfig_is_an_error_and_untouched() {
+    for name in ["samconfig.toml", "samconfig.yaml"] {
+        let d = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let p = d.path().join(name);
+        let bytes = b"# caf\xe9\nversion = 0.1\n[default.build.parameters]\ncached = true\n";
+        std::fs::write(&p, bytes).unwrap();
+        let Err(e) = SamConfig::new(d.path(), Some(name)) else {
+            panic!("{name} should not load");
+        };
+        let err = e.to_string();
+        assert!(
+            err.contains(
+                "'utf-8' codec can't decode byte 0xe9 in position 5: invalid continuation byte"
+            ),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn unicode_decode_error_messages() {
+    let msg = |b: &[u8]| unicode_decode_error(b, std::str::from_utf8(b).unwrap_err());
+    assert_eq!(
+        msg(b"ab\x80"),
+        "'utf-8' codec can't decode byte 0x80 in position 2: invalid start byte"
+    );
+    assert_eq!(
+        msg(b"\xe2\x82x"),
+        "'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte"
+    );
+    assert_eq!(
+        msg(b"a\xe2\x82"),
+        "'utf-8' codec can't decode bytes in position 1-2: unexpected end of data"
+    );
+}

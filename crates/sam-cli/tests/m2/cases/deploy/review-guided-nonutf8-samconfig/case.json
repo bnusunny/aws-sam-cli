@@ -11,5 +11,5 @@
   "covers": [
     "review:r8"
   ],
-  "gap": "review r8 F: a samconfig.toml that is not UTF-8 is read as empty and overwritten by guided (upstream fails with UnicodeDecodeError and writes nothing)"
+  "divergence": "upstream crashes with a UnicodeDecodeError traceback (exit 1, file untouched); sam-rs prints the same decode error as a config error (exit 1, file untouched)"
 }
