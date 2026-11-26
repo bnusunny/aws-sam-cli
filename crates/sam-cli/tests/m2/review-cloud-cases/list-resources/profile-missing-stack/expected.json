@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: The config profile (nope) could not be found\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": []
+}

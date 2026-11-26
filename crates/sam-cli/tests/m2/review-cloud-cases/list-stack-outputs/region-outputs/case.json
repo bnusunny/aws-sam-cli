@@ -1,0 +1,16 @@
+{
+  "args": [
+    "list",
+    "stack-outputs",
+    "--stack-name",
+    "m2-stack",
+    "--region",
+    "eu-west-2"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "request_headers": true,
+  "note": "review probe from cases/list-stack-outputs/outputs"
+}

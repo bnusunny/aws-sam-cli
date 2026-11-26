@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "part one, part two",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:StreamFn\nstreamed log line\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/url",
+    "lambda POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/response-streaming-invocations {\"q\":1}"
+  ],
+  "request_headers": [
+    "lambda us-east-1 GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/configuration | ",
+    "lambda us-east-1 GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/url | ",
+    "lambda us-east-1 POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:StreamFn/response-streaming-invocations | x-amz-invocation-type: RequestResponse ; x-amz-log-type: Tail"
+  ]
+}

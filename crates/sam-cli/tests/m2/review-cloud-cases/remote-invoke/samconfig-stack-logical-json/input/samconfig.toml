@@ -1,0 +1,3 @@
+version = 0.1
+[default.remote_invoke.parameters]
+output = "text"

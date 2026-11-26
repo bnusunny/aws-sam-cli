@@ -22,6 +22,8 @@
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
+//! - `request_headers`: compare the JSON services' x-amz-* request headers and SigV4
+//!   signing region per request (the `requests` lines show neither).
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
@@ -370,6 +372,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         if case.flag("aws_access_keys") {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
+        if case.flag("request_headers") {
+            result["request_headers"] = json!(f
+                .request_headers()
+                .iter()
+                .map(|l| norm(l))
+                .collect::<Vec<_>>());
+        }
     }
     Ok(result)
 }
@@ -397,7 +406,13 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
             "<TIME>",
         ),
     ];
+    // Review knob: `M2_NO_TIME_NORM=1` keeps timestamps (r7 outputs print seeded,
+    // deterministic times that `<TIME>` would otherwise hide).
+    let keep_time = std::env::var_os("M2_NO_TIME_NORM").is_some();
     for (re, to) in res {
+        if keep_time && to == "<TIME>" {
+            continue;
+        }
         s = regex::Regex::new(re)
             .expect("static regex")
             .replace_all(&s, to)
