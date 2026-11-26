@@ -1,0 +1,12 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  M2LocalImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: m2-li-image:v1
+      Timeout: 20
+      Environment:
+        Variables:
+          EXTRA: set-by-template

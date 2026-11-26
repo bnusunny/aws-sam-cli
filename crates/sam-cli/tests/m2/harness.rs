@@ -25,6 +25,7 @@
 //!   host. The container is removed after the run.
 //! - `cleanup_images`: image references (`m2-...`) removed before and after each run, so
 //!   both sides build from a cold cache and nothing is left behind.
+//! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
 //! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
 //!   image id on both sides; list their tags in `cleanup_images`).
 //!
@@ -247,6 +248,21 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     for f in case.spec["load_images"].as_array().into_iter().flatten() {
         let p = cwd.join(f.as_str().unwrap_or(""));
         docker_cli(&["load", "-q", "-i", &p.display().to_string()])?;
+    }
+    for b in case.spec["build_images"].as_array().into_iter().flatten() {
+        // `[tag, context dir in input]`: a runnable image the case needs (an Image function's
+        // `ImageUri`); list the tag in `cleanup_images`.
+        let (tag, dir) = (b[0].as_str().unwrap_or(""), b[1].as_str().unwrap_or("."));
+        if !tag.starts_with("m2") {
+            return Err(format!("build_images tag must be an m2 image: {tag}"));
+        }
+        docker_cli(&[
+            "build",
+            "-q",
+            "-t",
+            tag,
+            &cwd.join(dir).display().to_string(),
+        ])?;
     }
     let registry = if case.flag("registry") {
         if !case.docker() {
@@ -543,6 +559,15 @@ impl Registry {
 
 impl Drop for Registry {
     fn drop(&mut self) {
+        // The local tags the push created (`<addr>/<repo>:<tag>`).
+        if let Ok(list) = docker_cli(&["images", "--format", "{{.Repository}}:{{.Tag}}"]) {
+            for i in list
+                .lines()
+                .filter(|l| l.starts_with(&format!("{}/", self.addr)))
+            {
+                let _ = docker_cli(&["image", "rm", "-f", i]);
+            }
+        }
         let _ = docker_cli(&["rm", "-f", "-v", &self.id]);
     }
 }
@@ -574,13 +599,24 @@ pub fn normalize_docker(s: &str) -> String {
         (r"sha256:[0-9a-f]{64}", "sha256:<DIGEST>"),
         (r"(?m)^ ---> [0-9a-f]{12}$", " ---> <ID>"),
         (r" ---> Running in [0-9a-f]{12}", " ---> Running in <ID>"),
-        (r"Successfully built [0-9a-f]{12}", "Successfully built <ID>"),
+        (
+            r"Successfully built [0-9a-f]{12}",
+            "Successfully built <ID>",
+        ),
         (
             r"Removed intermediate container [0-9a-f]{12}",
             "Removed intermediate container <ID>",
         ),
     ];
-    let mut s = s.to_owned();
+    // Push progress: the intermediate `Pushing [====>] <bytes>` / `Waiting` frames of a
+    // layer (their number follows upload timing) are dropped; `Preparing`, `Pushed` and the
+    // digest line stay.
+    let mut s = regex::Regex::new(
+        r"\n\x1b\[0A\x1b\[0G\x1b\[0K\r[0-9a-f]{12}: (?:Pushing|Waiting) [^\x1b]*(?:\x1b\[\d+[AB]\x1b\[0G)*",
+    )
+    .expect("static regex")
+    .replace_all(s, "")
+    .into_owned();
     for (re, to) in res {
         s = regex::Regex::new(re)
             .expect("static regex")
