@@ -84,3 +84,28 @@ fn deep_nesting_does_not_overflow() {
     let out = run(original, modified, &[&expanded]);
     assert!(out["Mappings"].as_object().is_some_and(|m| m.len() == 1));
 }
+
+/// `Fn::Length` on a `CommaDelimitedList` parameter, as upstream 1.174.1 expands it
+/// (`review_r9_fn_length_oracle.py`): `{"Fn::Length": {"Ref": P}}` is the list length (2);
+/// `!Length [!Ref P]` is a one-element list (1), which is what the M2 Docker case uses.
+#[test]
+fn fn_length_of_comma_delimited_list_matches_upstream() {
+    use cfn_language_extensions::sam_integration::expand_for_sam_cli;
+    let t = json!({
+        "Transform": ["AWS::LanguageExtensions", "AWS::Serverless-2016-10-31"],
+        "Parameters": {"Names": {"Type": "CommaDelimitedList", "Default": "Alpha,Beta"}},
+        "Resources": {"Fn::ForEach::W": ["Name", {"Ref": "Names"}, {"${Name}F": {
+            "Type": "AWS::Serverless::Function",
+            "Properties": {"Environment": {"Variables": {
+                "REF": {"Fn::Length": {"Ref": "Names"}},
+                "WRAPPED": {"Fn::Length": [{"Ref": "Names"}]}}}}}}]}
+    });
+    for params in [json!({}), json!({"Names": "Alpha,Beta"})] {
+        let r =
+            expand_for_sam_cli(t.as_object().unwrap(), params.as_object().unwrap(), true).unwrap();
+        let v =
+            &r.expanded_template["Resources"]["AlphaF"]["Properties"]["Environment"]["Variables"];
+        assert_eq!(v["REF"], json!(2), "{params}");
+        assert_eq!(v["WRAPPED"], json!(1), "{params}");
+    }
+}
