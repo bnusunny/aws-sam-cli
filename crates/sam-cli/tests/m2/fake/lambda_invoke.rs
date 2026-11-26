@@ -46,6 +46,8 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
                     "LastModified": "2024-05-06T07:08:09.000+0000",
                     "Version": "$LATEST",
                     "State": "Active",
+                    // `sam sync`'s `function_updated` waiter polls this.
+                    "LastUpdateStatus": "Successful",
                     "PackageType": "Zip",
                 });
                 if f["durable"].as_bool() == Some(true) {

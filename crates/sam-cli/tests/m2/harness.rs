@@ -60,7 +60,8 @@
 //! - `hang`: requests whose fake log line starts with this (`CFN CreateStack`, `S3 PUT`)
 //!   are held unanswered for 15 s, then refused (with `interrupt_*`).
 //! - `interrupt_after_ms`: send SIGINT (Ctrl-C) to the child after this many ms; with
-//!   `interrupt_on`, counted from the first fake request line containing that text.
+//!   `interrupt_on`, counted from the first fake request line containing that text. A child
+//!   still running `interrupt_kill_after_ms` (default 30000) after the SIGINT is SIGKILLed.
 //! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
@@ -716,8 +717,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
         let pid = child.id();
         let on = case.spec["interrupt_on"].as_str().map(str::to_owned);
+        let kill_ms = case.spec["interrupt_kill_after_ms"]
+            .as_u64()
+            .unwrap_or(30_000);
         let fake = fake.clone();
-        std::thread::spawn(move || interrupt(pid, ms, on.as_deref(), fake.as_ref()))
+        std::thread::spawn(move || interrupt(pid, ms, kill_ms, on.as_deref(), fake.as_ref()))
     });
     let mut responses = None;
     let out = match case.spec.get("signal") {
@@ -972,10 +976,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
 /// after the start, or after the fake first logs a request line containing `on` (the
 /// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
 /// interrupt lands at the same point on both sides however slow the start is. Nothing is
-/// sent once the child has exited.
+/// sent once the child has exited. A child still alive `kill_ms` after the SIGINT
+/// (`interrupt_kill_after_ms`, default 30 s) is killed (SIGKILL): a side that ignores the
+/// interrupt (Python sam under strace, §16) ends deterministically instead of hanging.
 fn interrupt(
     pid: u32,
     ms: u64,
+    kill_ms: u64,
     on: Option<&str>,
     fake: Option<&fake_aws::FakeAws>,
 ) -> Result<(), String> {
@@ -997,11 +1004,23 @@ fn interrupt(
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(ms));
-    if alive() {
-        Command::new("kill")
-            .args(["-INT", &pid.to_string()])
-            .status()
-            .map_err(|e| format!("kill: {e}"))?;
+    if !alive() {
+        return Ok(());
+    }
+    Command::new("kill")
+        .args(["-INT", &pid.to_string()])
+        .status()
+        .map_err(|e| format!("kill: {e}"))?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
+    while alive() {
+        if std::time::Instant::now() > deadline {
+            Command::new("kill")
+                .args(["-KILL", &pid.to_string()])
+                .status()
+                .map_err(|e| format!("kill: {e}"))?;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
     Ok(())
 }
