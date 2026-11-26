@@ -83,9 +83,10 @@ impl LogStreamer {
             return Ok(());
         }
         if l.stream.is_empty() {
+            // The formatters' default count is 0 (`ESC[0A`, `ESC[0K`).
             self.write("\n");
-            self.write("\x1b[1A\x1b[0G");
-            self.write("\x1b[2K");
+            self.write("\x1b[0A\x1b[0G");
+            self.write("\x1b[0K");
         }
         if l.id.is_empty() {
             let (s, st) = (l.stream.clone(), l.status.clone());
@@ -124,7 +125,12 @@ pub async fn build_lambda_image(
     tracing::info!("Building image for {function_name} function");
     let empty = Value::Object(Default::default());
     let metadata = metadata.unwrap_or(&empty);
-    let s = |k: &str| metadata.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
+    let s = |k: &str| {
+        metadata
+            .get(k)
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+    };
     let tag = match metadata.get("DockerTag") {
         Some(Value::String(t)) => t.clone(),
         Some(v) => sam_translator::pyrepr::str_(v),
@@ -148,9 +154,7 @@ pub async fn build_lambda_image(
             || p.as_array()
                 .is_some_and(|a| a.iter().all(|x| x.is_string()));
         if !ok {
-            return Err(
-                "DockerBuildExtraParams must be a list of strings!".into(),
-            );
+            return Err("DockerBuildExtraParams must be a list of strings!".into());
         }
     }
     let context_dir = super::common::abspath(&base_dir.join(docker_context));
@@ -175,9 +179,7 @@ pub async fn build_lambda_image(
     let docker = sam_local::docker::connect().map_err(|e| e.to_string())?;
     let context = tar_context(&context_dir).map_err(|e| e.to_string())?;
     let opts = BuildImageOptions {
-        dockerfile: Path::new(dockerfile)
-            .to_string_lossy()
-            .replace('\\', "/"),
+        dockerfile: Path::new(dockerfile).to_string_lossy().replace('\\', "/"),
         t: Some(docker_tag.clone()),
         rm: true,
         buildargs: Some(build_args.into_iter().collect()),
@@ -215,9 +217,12 @@ pub async fn build_lambda_image(
                 message,
             }) => {
                 if status_code >= 500
-                    && ["Cannot locate specified Dockerfile", "failed to read dockerfile"]
-                        .iter()
-                        .any(|p| message.contains(p))
+                    && [
+                        "Cannot locate specified Dockerfile",
+                        "failed to read dockerfile",
+                    ]
+                    .iter()
+                    .any(|p| message.contains(p))
                 {
                     return Err(message);
                 }
@@ -245,7 +250,11 @@ pub async fn build_lambda_image(
         ls.finish();
         return Err(e);
     }
-    if !built && !lines.iter().any(|l| l.stream.starts_with("Successfully built ")) {
+    if !built
+        && !lines
+            .iter()
+            .any(|l| l.stream.starts_with("Successfully built "))
+    {
         return Err("Unknown".into());
     }
     let mut ls = LogStreamer::new(true);
@@ -286,7 +295,12 @@ fn tar_context(dir: &Path) -> std::io::Result<Vec<u8>> {
     b.into_inner()
 }
 
-fn collect(root: &Path, dir: &Path, ignore: &[String], out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn collect(
+    root: &Path,
+    dir: &Path,
+    ignore: &[String],
+    out: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
     for e in std::fs::read_dir(dir)?.flatten() {
         let p = e.path();
         let rel = p.strip_prefix(root).unwrap_or(&p).to_path_buf();

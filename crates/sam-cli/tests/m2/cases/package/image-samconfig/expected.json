@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "\nSuccessfully packaged artifacts and wrote output template to file out.yaml.\nExecute the following command to deploy the packaged template\nsam deploy --template-file <CASE>/out.yaml --stack-name <YOUR STACK NAME>\n\n",
+  "stderr": "",
+  "files": {
+    "out.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 image package\nResources:\n  M2PkgFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      ImageUri: <REGISTRY>/m2-cfg:m2-pkg-image-9d0ef31f4c54-v1\n      Timeout: 5\n    Metadata:\n      SamResourceId: M2PkgFunction\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "registry": [
+    "m2-cfg:m2-pkg-image-9d0ef31f4c54-v1"
+  ]
+}

@@ -1,0 +1,1 @@
+{"args": ["package", "--image-repositories", "M2PkgFunction"], "covers": ["mode:image", "error:image-repository"]}

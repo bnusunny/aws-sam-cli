@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{common, types, user, CmdError, CmdResult};
+use super::{common, image_repos, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
@@ -17,6 +17,16 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if !resolve_s3 && s3_bucket.is_none() && has_zip_artifacts(&template) {
         return Err(CmdError::Usage("Missing option '--s3-bucket'".into()));
     }
+    let image_repository = image_repos::image_repository(inv)?;
+    let image_repositories = image_repos::image_repositories(inv)?;
+    image_repos::validate(
+        inv,
+        &template,
+        image_repository.as_deref(),
+        &image_repositories,
+        inv.flag("resolve_image_repos"),
+        &common::overrides_map(&Default::default()),
+    )?;
     if inv.flag("resolve_image_repos") && s3_bucket.is_none() && !resolve_s3 {
         return Err(user(
             "Cannot skip both --resolve-s3 and --s3-bucket parameters. Please provide one of these arguments.",
@@ -25,9 +35,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let opts = sam_deploy::PackageOptions {
         template_file: template.display().to_string(),
         s3_bucket: if resolve_s3 { None } else { s3_bucket },
-        image_repository: inv.str("image_repository").map(str::to_owned),
-        image_repositories: types::image_repositories(inv.get("image_repositories"))
-            .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?,
+        image_repository,
+        image_repositories,
         s3_prefix: inv.str("s3_prefix").map(str::to_owned),
         kms_key_id: inv.str("kms_key_id").map(str::to_owned),
         output_template_file: inv.str("output_template_file").map(str::to_owned),
@@ -51,7 +60,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let clients = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
-        docker: None,
+        docker: Some(Arc::new(super::image_push::DockerImageClient::new(
+            inv.flag("no_progressbar"),
+        ))),
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
         signer: None,
     };

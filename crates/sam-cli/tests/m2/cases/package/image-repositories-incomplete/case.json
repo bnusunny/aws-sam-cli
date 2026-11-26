@@ -1,0 +1,1 @@
+{"args": ["package", "--image-repositories", "M2PkgFunction=123456789012.dkr.ecr.us-east-1.amazonaws.com/m2"], "covers": ["mode:image", "error:image-repository"]}

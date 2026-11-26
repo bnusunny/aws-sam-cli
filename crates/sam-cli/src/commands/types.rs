@@ -1,5 +1,5 @@
 //! samcli's custom click types (`samcli/cli/types.py`) for the options the ported commands
-//! read: `CfnParameterOverridesType`, `CfnTags`, `CfnMetadataType`, `ImageRepositoriesType`,
+//! read: `CfnParameterOverridesType`, `CfnTags`, `CfnMetadataType`,
 //! `SigningProfilesOptionType`. A value arrives either as the token list of a greedy option
 //! (command line) or as whatever samconfig held (usually one string).
 
@@ -218,27 +218,6 @@ pub fn metadata(v: &Value) -> Result<Option<BTreeMap<String, String>>, String> {
         }
     }
     Ok(Some(out))
-}
-
-/// `ImageRepositoriesType`: `FunctionId=uri` items.
-pub fn image_repositories(v: &Value) -> Result<BTreeMap<String, String>, String> {
-    let mut out = BTreeMap::new();
-    for item in items(v) {
-        let s = py_str(&item);
-        for tok in s.split_whitespace() {
-            match tok.split_once('=') {
-                Some((k, v)) => {
-                    out.insert(k.to_owned(), v.to_owned());
-                }
-                None => {
-                    return Err(format!(
-                        "{tok} is not a valid format. It must look something like 'Function1=ImageRepositoryURI1'"
-                    ))
-                }
-            }
-        }
-    }
-    Ok(out)
 }
 
 #[cfg(test)]
