@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 guided deploy, image function whose local image was never built
+Resources:
+  ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageUri: m2-never-built:v1
+      Architectures: [x86_64]
+    Metadata:
+      DockerContext: ./image
+      Dockerfile: Dockerfile
+      DockerTag: v1

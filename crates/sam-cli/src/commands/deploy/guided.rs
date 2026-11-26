@@ -545,11 +545,48 @@ async fn prompt_image_repository(
             updated.remove(&k);
         }
     }
-    // `verify_images_exist_locally`: ECR images are not local (`NonLocalImageException`).
-    // shortcut: a local image tag is not checked against the Docker daemon here; the push
-    // in the package step reports a missing image.
+    verify_images_exist_locally(ctx.template_dict)?;
     manager.sync_repos().await.map_err(common::deploy_error)?;
     Ok(updated)
+}
+
+/// `GuidedContext.verify_images_exist_locally`: every Image function's local `ImageUri`
+/// (not an ECR URI, `NonLocalImageException`) must be a Docker image here, before the
+/// companion stack or samconfig change.
+///
+/// shortcut: the root template's functions only (upstream's function provider also reads
+/// nested stacks).
+fn verify_images_exist_locally(template: &Map<String, Value>) -> CmdResult {
+    let resources = template.get("Resources").and_then(Value::as_object);
+    let mut images = Vec::new();
+    for r in resources.into_iter().flat_map(|r| r.values()) {
+        let props = r.get("Properties");
+        let uri = match r.get("Type").and_then(Value::as_str) {
+            Some("AWS::Serverless::Function") => props.and_then(|p| p.get("ImageUri")),
+            Some("AWS::Lambda::Function") => props
+                .and_then(|p| p.get("Code"))
+                .and_then(|c| c.get("ImageUri")),
+            _ => continue,
+        };
+        let image = props
+            .and_then(|p| p.get("PackageType"))
+            .and_then(Value::as_str)
+            == Some("Image");
+        match uri.and_then(Value::as_str) {
+            Some(u) if image && !sam_deploy::paths::is_ecr_url(u) => images.push(u.to_owned()),
+            _ => {}
+        }
+    }
+    if images.is_empty() {
+        return Ok(());
+    }
+    // `tag_translation` -> `images.get`: docker-py's `APIError` text
+    // (`DockerGetLocalImageFailedError`), e.g. a 404 for an image never built.
+    let client = super::super::image_push::DockerImageClient::new(true);
+    for image in images {
+        client.image_id_blocking(&image).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// `GuidedContext.prompt_create_all_repos`.

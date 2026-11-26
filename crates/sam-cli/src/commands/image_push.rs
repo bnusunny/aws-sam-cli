@@ -268,7 +268,7 @@ impl DockerImageClient {
         )
     }
 
-    fn image_id_blocking(&self, image: &str) -> Result<String, String> {
+    pub(crate) fn image_id_blocking(&self, image: &str) -> Result<String, String> {
         let path = format!("/images/{}/json", pct(image));
         let resp = self.request("GET", &path, &[], None)?;
         if resp.status != 200 {
