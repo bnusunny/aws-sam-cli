@@ -65,6 +65,9 @@
 //! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
 //!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
 //! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
+//! - `outside_sandbox`: paths (absolute, or relative to the work dir) a traversal case aims
+//!   at past its sandbox; the run fails if one exists afterwards. Every run also fails when
+//!   anything appears beside its sandbox root (a `../` past it) or in the real HOME.
 //! - `app_templates_cache`: pre-seed `~/.aws-sam/aws-sam-cli-app-templates` (the shared dir
 //!   `sam init` reuses when its `git rev-parse HEAD` is the pinned commit) as a symlink to
 //!   the local snapshot `<upstream>/aws-sam-cli-app-templates`. Without it, `sam init`
@@ -386,8 +389,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .prefix("m2-")
         .tempdir()
         .map_err(|e| e.to_string())?;
-    // A stable, resolved path: the work dir is what both sides print.
-    let root = work.path().canonicalize().map_err(|e| e.to_string())?;
+    // A stable, resolved path: the work dir is what both sides print. The sandbox `root`
+    // (case dir, home, tmp) is one level inside the temp dir, so anything a run writes past
+    // `root` (`../` traversal) lands beside it, where the sandbox check below finds it.
+    let outer = work.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = outer.join("sandbox");
+    std::fs::create_dir(&root).map_err(|e| e.to_string())?;
     let cwd = root.join("case");
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
     let home = root.join("home");
@@ -616,10 +623,30 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .as_bool()
         .unwrap_or(false)
         .then(|| remove_case_containers(&root));
-    let changed = real_home_changes(&real_home, &real_home_state());
+    let mut changed = real_home_changes(&real_home, &real_home_state());
+    // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
+    // (absolute, or relative to the case dir: a traversal's target past the temp dir).
+    for e in std::fs::read_dir(&outer).into_iter().flatten().flatten() {
+        if e.file_name() != "sandbox" {
+            changed.push(format!(
+                "{} appeared outside the sandbox",
+                e.path().display()
+            ));
+        }
+    }
+    for p in case.spec["outside_sandbox"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let p = cwd.join(p.as_str().unwrap_or(""));
+        if std::fs::symlink_metadata(&p).is_ok() {
+            changed.push(format!("{} appeared outside the sandbox", p.display()));
+        }
+    }
     if !changed.is_empty() {
         return Err(format!(
-            "{}: the run changed the real HOME (it must stay untouched): {}",
+            "{}: the run wrote outside its sandbox (the real HOME must stay untouched): {}",
             case.id,
             changed.join(", ")
         ));
@@ -1099,80 +1126,64 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 
 /// What the real-HOME guard watches in the harness's own `$HOME` (both sides run with a temp
 /// HOME, `__SAM_CLI_APP_DIR` and TMPDIR, so a run that touches any of it escaped):
-/// - the entry names directly in `$HOME` and `~/.kiro` (an added or removed entry);
-/// - every entry in `~/.aws-sam`, `~/.cookiecutters` and `~/.cookiecutter_replay`, with
-///   size and mtime (the dirs sam init writes);
-/// - the entry names directly in `~/.kiro/crew`, as `+name` (added entries only, ignoring
-///   lock / temp / rotated-log / persistence-probe / SQLite-sidecar / session-file names, which the crew's
-///   own processes churn).
+/// - the entry names directly in `$HOME` (an added or removed entry);
+/// - every entry, with size and mtime, under the top-level names sam (or cookiecutter, or
+///   the AWS SDKs) can write: `.aws-sam*`, `.cookiecutter*` (`.cookiecutters`,
+///   `.cookiecutter_replay`) and `samconfig*`;
+/// - `~/.aws`, `~/.aws/config` and `~/.aws/credentials`: size and mtime only (stat'ed,
+///   never listed or read).
 ///
-/// Only stat'ed and listed, never read. shortcut: deeper levels of `~/.kiro` are not
-/// walked, because other sessions write there all the time; upgrade to a mount-namespace
-/// read-only HOME if a probe ever needs that.
+/// Only stat'ed and listed, never read. Nothing below other top-level dirs is watched:
+/// `~/.kiro/crew` is the crew's own (write probes, SQLite journals, `session_*` files)
+/// and changed under every run. shortcut: a write deeper in an unwatched dir is not
+/// caught; upgrade to a mount-namespace read-only HOME if a probe ever needs that.
 fn real_home_state() -> BTreeMap<String, String> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let mut out = BTreeMap::new();
-    let names = |d: &Path| -> Vec<String> {
-        std::fs::read_dir(d)
-            .map(|rd| {
-                rd.flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    for d in [home.clone(), home.join(".kiro")] {
-        for n in names(&d) {
-            out.insert(d.join(n).display().to_string(), String::new());
-        }
-    }
-    fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
-        let Ok(m) = std::fs::symlink_metadata(d) else {
-            return;
-        };
+    fn stat(p: &Path) -> Option<(std::fs::Metadata, String)> {
+        let m = std::fs::symlink_metadata(p).ok()?;
         let mtime = m
             .modified()
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|t| t.as_nanos())
             .unwrap_or(0);
-        out.insert(d.display().to_string(), format!("{} {mtime}", m.len()));
+        let v = format!("{} {mtime}", m.len());
+        Some((m, v))
+    }
+    fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
+        let Some((m, v)) = stat(d) else { return };
+        out.insert(d.display().to_string(), v);
         if m.is_dir() {
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
                 walk(&e.path(), out);
             }
         }
     }
-    for d in [".aws-sam", ".cookiecutters", ".cookiecutter_replay"] {
-        walk(&home.join(d), &mut out);
+    let names: Vec<String> = std::fs::read_dir(&home)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    for n in &names {
+        out.insert(home.join(n).display().to_string(), String::new());
+        if n.starts_with(".aws-sam") || n.starts_with(".cookiecutter") || n.starts_with("samconfig")
+        {
+            walk(&home.join(n), &mut out);
+        }
     }
-    let crew = home.join(".kiro/crew");
-    for n in names(&crew) {
-        // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe;
-        // `-journal` / `-wal` / `-shm`: SQLite sidecars of the crew's own databases
-        // (`memory_index.db-journal`); `session_pid_*` / `session_token_*`: written whenever
-        // any crew session starts.
-        let churn = n.ends_with(".lock")
-            || n.contains(".tmp")
-            || n.ends_with(".pid")
-            || n.starts_with(".persistence-probe-")
-            || n.starts_with("session_pid_")
-            || n.starts_with("session_token_")
-            || n.ends_with("-journal")
-            || n.ends_with("-wal")
-            || n.ends_with("-shm")
-            || n.rsplit('.')
-                .next()
-                .is_some_and(|x| x.parse::<u32>().is_ok());
-        if !churn {
-            out.insert(format!("+{}", crew.join(n).display()), String::new());
+    for p in [".aws", ".aws/config", ".aws/credentials"] {
+        let p = home.join(p);
+        if let Some((_, v)) = stat(&p) {
+            out.insert(format!("{} (stat)", p.display()), v);
         }
     }
     out
 }
 
-/// The guard's verdict: every watched path that appeared, went or changed (`~/.kiro/crew`
-/// entries only count when they appeared).
+/// The guard's verdict: every watched path that appeared, went or changed.
 fn real_home_changes(
     before: &BTreeMap<String, String>,
     after: &BTreeMap<String, String>,
@@ -1180,13 +1191,13 @@ fn real_home_changes(
     let mut out = Vec::new();
     for (k, v) in after {
         match before.get(k) {
-            None => out.push(format!("{} appeared", k.trim_start_matches('+'))),
+            None => out.push(format!("{k} appeared")),
             Some(b) if b != v => out.push(format!("{k} changed")),
             _ => {}
         }
     }
     for k in before.keys() {
-        if !after.contains_key(k) && !k.starts_with('+') {
+        if !after.contains_key(k) {
             out.push(format!("{k} went"));
         }
     }

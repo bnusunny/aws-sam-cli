@@ -11,5 +11,8 @@
     "-n",
     "/m2-review-abs-name"
   ],
-  "app_templates_cache": true
+  "app_templates_cache": true,
+  "outside_sandbox": [
+    "/m2-review-abs-name"
+  ]
 }
