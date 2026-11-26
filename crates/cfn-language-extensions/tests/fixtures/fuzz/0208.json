@@ -1,0 +1,134 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop958": [
+    "Env",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Env}Loop958R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": [
+        "a b",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "${!Literal}"
+     },
+     "P1": -0.0,
+     "P2": [
+      "x-y",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": [
+       {
+        "Ref": "AWS::NotificationARNs"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop712": [
+    "Svc",
+    {
+     "Ref": "P1"
+    },
+    {
+     "${Svc}Loop712R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "b,a,Beta"
+ },
+ "pseudo": {
+  "region": "cn-north-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,155 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop782": [
+    "X",
+    [
+     2
+    ],
+    {
+     "${X}Loop782R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        56,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "Prod",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::Region"
+         }
+        }
+       },
+       "P2": [
+        "a b",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop627": [
+    "Name",
+    [
+     false
+    ],
+    {
+     "${Name}Loop627R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": [
+        "q\"t",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "Fn::ForEach::Loop119": [
+      "X",
+      [
+       "x-y",
+       "Orders",
+       "b"
+      ],
+      {
+       "${X}Loop119R0${Name}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": [
+          1e+20,
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        },
+        "DeletionPolicy": {
+         "Ref": "P2"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop931": [
+    "X",
+    [],
+    {
+     "${X}Loop931R0": {
+      "Value": 29
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Length": {
+      "Fn::Split": [
+       "-",
+       "a-b-c"
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "b,Alpha,c"
+   }
+  }
+ }
+}

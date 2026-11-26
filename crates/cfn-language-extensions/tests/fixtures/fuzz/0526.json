@@ -1,0 +1,66 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop53": [
+    "Env",
+    [
+     2,
+     10
+    ],
+    {
+     "${Env}Loop53R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "Env"
+       }
+      }
+     },
+     "Fn::ForEach::Loop929": [
+      "EnvN",
+      [
+       false,
+       true
+      ],
+      {
+       "${EnvN}Loop929R0${Env}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Ref": "EnvN"
+         },
+         "P1": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         },
+         "P2": 1.5,
+         "Fn::ForEach::PropItem": [
+          "Item",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${Item}": [
+            true,
+            {
+             "Ref": "AWS::NoValue"
+            },
+            null
+           ]
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

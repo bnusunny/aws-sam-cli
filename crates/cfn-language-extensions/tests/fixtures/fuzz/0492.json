@@ -1,0 +1,110 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop942": [
+    "X",
+    [
+     10
+    ],
+    {
+     "${X}Loop942R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     },
+     "${X}Loop942R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": false,
+       "P1": {
+        "Fn::Base64": "hello"
+       },
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Join": [
+           "-",
+           [
+            1e+20,
+            "é",
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "S": {
+      "Fn::Select": [
+       "x",
+       [
+        "a"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": [
+     "a",
+     "b",
+     "Beta"
+    ]
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop652": [
+    "Name",
+    [
+     "d"
+    ],
+    {
+     "${Name}Loop652R0": {
+      "Fn::Equals": [
+       "${Name}",
+       "a"
+      ]
+     },
+     "${Name}Loop652R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Name"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

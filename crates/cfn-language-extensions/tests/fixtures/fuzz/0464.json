@@ -1,0 +1,159 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop962": [
+    "X",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${X}Loop962R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Ref": "X"
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": [
+          "é",
+          {
+           "Ref": "AWS::NoValue"
+          },
+          null
+         ]
+        }
+       ]
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop108": [
+    "Env",
+    [],
+    {
+     "${Env}Loop108R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::If": [
+           "C0",
+           1.5,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "Condition": "C1"
+     },
+     "${Env}Loop108R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "Env"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     2.0,
+     39
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "Retain"
+    ]
+   },
+   "Fn::ForEach::Loop378": [
+    "Item",
+    [
+     1
+    ],
+    {
+     "${Item}Loop378R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "api": "expand",
+ "parameters": {
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ }
+}

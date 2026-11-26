@@ -1,0 +1,213 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop596": [
+    "Env",
+    [
+     "a"
+    ],
+    {
+     "${Env}Loop596R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         "é",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       }
+      }
+     },
+     "${Env}Loop596R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": {
+        "Ref": "P0"
+       },
+       "P2": 0.1
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop15": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Item}Loop15R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": false,
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Ref": "P1"
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop175": [
+    "Env",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Env}Loop175R0": {
+      "Value": {
+       "Fn::If": [
+        "C1",
+        -0.0,
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      }
+     },
+     "${Env}Loop175R1": {
+      "Value": "Orders"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::GetAtt": [
+      "Res",
+      "Arn"
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha,b"
+   },
+   "P1": {
+    "Type": "CommaDelimitedList"
+   },
+   "Env": {
+    "Type": "String",
+    "Default": "z"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     32,
+     true
+    ]
+   },
+   "Fn::ForEach::Loop728": [
+    "Env",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Env}Loop728R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Env"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "a"
+ }
+}

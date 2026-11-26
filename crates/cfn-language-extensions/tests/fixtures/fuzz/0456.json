@@ -1,0 +1,109 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Statica": {
+    "Type": "AWS::SQS::Queue"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": [
+      33,
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P1": {
+      "Fn::Base64": "hello"
+     },
+     "P2": {
+      "Fn::Length": [
+       false
+      ]
+     }
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Fn::ForEach::Loop560": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop560R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "-",
+         [
+          "1",
+          false,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": "${Svc}-suffix"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop628": [
+    "Name",
+    [
+     "a"
+    ],
+    {
+     "Static${Name}": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "c,a"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

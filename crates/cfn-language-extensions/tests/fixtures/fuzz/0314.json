@@ -1,0 +1,114 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop11": [
+    "Item",
+    [
+     10,
+     2,
+     3
+    ],
+    {
+     "${Item}Loop11R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         ",",
+         [
+          "Orders",
+          "q\"t",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::FindInMap": [
+       "M0",
+       "Users",
+       "Size",
+       {
+        "DefaultValue": true
+       }
+      ]
+     },
+     "P1": {
+      "Fn::FindInMap": [
+       "M1",
+       "Missing",
+       "Other",
+       {
+        "DefaultValue": "a"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

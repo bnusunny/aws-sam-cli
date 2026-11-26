@@ -1,0 +1,148 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop915": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop915R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${Item}-suffix",
+       "P1": {
+        "Fn::Length": [
+         "A"
+        ]
+       },
+       "P2": 94
+      }
+     },
+     "${Item}Loop915R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         0.1,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Length": [
+         "b"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop652": [
+    "Env",
+    [
+     1,
+     2
+    ],
+    {
+     "${Env}Loop652R0": {
+      "Value": {
+       "Fn::Select": [
+        "1",
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      0,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "c",
+   "Beta",
+   "a"
+  ]
+ }
+}

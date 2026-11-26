@@ -1,0 +1,77 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop523": [
+    "Svc",
+    [
+     1
+    ],
+    {
+     "${Svc}Loop523R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      },
+      "Condition": "C0"
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop348": [
+    "Item",
+    [
+     "Orders"
+    ],
+    {
+     "${Item}Loop348R0": {
+      "Value": {
+       "Ref": "SomeResource"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "P2"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, a, Beta"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "prod"
+    ]
+   }
+  }
+ }
+}

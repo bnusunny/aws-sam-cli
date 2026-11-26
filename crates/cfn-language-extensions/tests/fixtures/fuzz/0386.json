@@ -1,0 +1,138 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop632": [
+    "X",
+    [],
+    {
+     "${X}Loop632R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P2": "&{X}"
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop429": [
+      "XN",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${XN}Loop429R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "hello"
+         },
+         "P1": "&{XN}",
+         "P2": "${X}-suffix"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       1,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Join": [
+       "-",
+       [
+        true,
+        "Users",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P2": {
+      "Fn::If": [
+       "C0",
+       false,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     2.0,
+     1.5
+    ]
+   },
+   "Fn::ForEach::Loop540": [
+    "Env",
+    [
+     true
+    ],
+    {
+     "${Env}Loop540R0": {
+      "Fn::Equals": [
+       "${Env}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

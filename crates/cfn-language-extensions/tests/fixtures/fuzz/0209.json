@@ -1,0 +1,323 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop740": [
+    "X",
+    {
+     "Fn::If": [
+      "C1",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop740R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::Partition"
+       }
+      }
+     },
+     "Fn::ForEach::Loop909": [
+      "Name",
+      [
+       "my_item",
+       "Orders",
+       "Prod"
+      ],
+      {
+       "${Name}Loop909R0${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C0",
+           40,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P2": "${X}-suffix"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop586": [
+    "X",
+    {
+     "Fn::If": [
+      "C2",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${X}Loop586R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       },
+       "P1": "&{X}",
+       "P2": "it's"
+      },
+      "DeletionPolicy": {
+       "Ref": "P4"
+      }
+     },
+     "Fn::ForEach::Loop179": [
+      "XN",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${XN}Loop179R0${X}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "AWS::Partition"
+         },
+         "P1": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P2": "x-y"
+        }
+       },
+       "${XN}Loop179R1${X}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": "${X}-suffix",
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": "a",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ]
+          }
+         }
+        }
+       },
+       "Fn::ForEach::Loop124": [
+        "Svc",
+        [
+         3,
+         1
+        ],
+        {
+         "${Svc}Loop124R0${X}${XN}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": {
+            "Fn::Join": [
+             ",",
+             [
+              "x-y",
+              "Prod",
+              {
+               "Ref": "AWS::Region"
+              }
+             ]
+            ]
+           },
+           "P1": {
+            "Ref": "AWS::URLSuffix"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Sub": "x-${Res.Arn}"
+     },
+     "P1": {
+      "Fn::ToJsonString": {
+       "k": "1",
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "ref": {
+        "Ref": "AWS::Region"
+       }
+      }
+     },
+     "P2": "it's"
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": [
+       {
+        "Ref": "AWS::NotificationARNs"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop196": [
+    "Item",
+    [],
+    {
+     "${Item}Loop196R0": {
+      "Value": [
+       "Orders",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Ref": "SomeResource"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P5": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P6": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P7": {
+    "Type": "String"
+   },
+   "P8": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "dev"
+    ]
+   },
+   "C2": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "prod",
+  "P3": "c",
+  "P7": "prod"
+ }
+}

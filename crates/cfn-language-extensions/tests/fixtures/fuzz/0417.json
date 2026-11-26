@@ -1,0 +1,118 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": null,
+  "Outputs": {
+   "Fn::ForEach::Loop247": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Svc}Loop247R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "Size",
+        {
+         "DefaultValue": "true"
+        }
+       ]
+      }
+     },
+     "${Svc}Loop247R1": {
+      "Value": "&{Svc}"
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::FindInMap": [
+      "M1",
+      "Orders",
+      "Size",
+      {
+       "DefaultValue": "a"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "Number",
+    "Default": 5.5
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

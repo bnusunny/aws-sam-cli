@@ -1,0 +1,199 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop930": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Item}Loop930R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 3.25,
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "é",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "id": "${Item}"
+        }
+       },
+       "P2": {
+        "Fn::Sub": "${AWS::Region}-${AWS::AccountId}"
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop736": [
+    "Item",
+    [
+     true,
+     false
+    ],
+    {
+     "${Item}Loop736R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "x-y"
+      }
+     },
+     "${Item}Loop736R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         ",",
+         [
+          "Prod",
+          "Users",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": 2.0,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ],
+       "ref": {
+        "Ref": "P0"
+       }
+      }
+     },
+     "P1": {
+      "Fn::Select": [
+       1,
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P2": {
+      "Fn::If": [
+       "C1",
+       true,
+       {
+        "Ref": "AWS::NoValue"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop297": [
+    "X",
+    [
+     "a",
+     "a b"
+    ],
+    {
+     "${X}Loop297R0": {
+      "Value": "Orders"
+     },
+     "${X}Loop297R1": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M0",
+        "Missing",
+        "Other",
+        {
+         "DefaultValue": "Prod"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::GetAtt": [
+      "Other",
+      "Arn"
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

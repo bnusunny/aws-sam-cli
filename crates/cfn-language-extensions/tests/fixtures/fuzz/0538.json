@@ -1,0 +1,238 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop807": [
+    "X",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${X}Loop807R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        65,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Ref": "X"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop196": [
+    "Name",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Name}Loop196R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       }
+      },
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop182": [
+      "NameN",
+      [
+       "my_item"
+      ],
+      {
+       "${NameN}Loop182R0${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C1",
+           true,
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": {
+          "Fn::Base64": "é"
+         }
+        }
+       },
+       "Fn::ForEach::Loop399": [
+        "Svc",
+        [
+         false,
+         true
+        ],
+        {
+         "${Svc}Loop399R0${Name}${NameN}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::FindInMap": [
+             "M1",
+             "Missing",
+             "Other",
+             {
+              "DefaultValue": 4
+             }
+            ]
+           }
+          },
+          "UpdateReplacePolicy": "Delete"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop95": [
+    "Item",
+    [
+     1
+    ],
+    {
+     "${Item}Loop95R0": {
+      "Value": {
+       "Ref": "AWS::Partition"
+      }
+     },
+     "${Item}Loop95R1": {
+      "Value": {
+       "Ref": "SomeResource"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": -0.0
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": "b, Beta, a"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   },
+   "C1": {
+    "Fn::Not": [
+     {
+      "Condition": "C0"
+     }
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "a"
+ }
+}

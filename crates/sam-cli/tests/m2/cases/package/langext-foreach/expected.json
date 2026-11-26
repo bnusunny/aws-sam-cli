@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "AWSTemplateFormatVersion: '2010-09-09'\nTransform:\n- AWS::LanguageExtensions\n- AWS::Serverless-2016-10-31\nParameters:\n  Names:\n    Type: CommaDelimitedList\n    Default: A,B\nResources:\n  Fn::ForEach::Fns:\n  - Name\n  - Ref: Names\n  - ${Name}Function:\n      Type: AWS::Serverless::Function\n      Properties:\n        CodeUri:\n          Fn::FindInMap:\n          - SAMCodeUriFns\n          - Ref: Name\n          - CodeUri\n        Handler: app.lambda_handler\n        Runtime: python3.12\nMappings:\n  SAMCodeUriFns:\n    A:\n      CodeUri: s3://m2-bucket/pre/804c753921f6d1bfee756cf53f1af4f4\n    B:\n      CodeUri: s3://m2-bucket/pre/804c753921f6d1bfee756cf53f1af4f4\n\n",
+  "stderr": "\r\tUploading to pre/804c753921f6d1bfee756cf53f1af4f4  177 / 177  (100.00%)\n\n\tFile with same data already exists at pre/804c753921f6d1bfee756cf53f1af4f4, skipping upload\nWarning: Fn::ForEach 'Fns' uses dynamic CodeUri with a parameter-based collection (!Ref Names). Collection values are fixed at package time. If you change the parameter value at deploy time, you must re-package first.\n",
+  "aws_state": {
+    "objects": [
+      "m2-bucket/pre/804c753921f6d1bfee756cf53f1af4f4"
+    ],
+    "stacks": []
+  }
+}

@@ -1,0 +1,124 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop14": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop14R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": "&{Svc}",
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "Condition": "C0"
+     },
+     "${Svc}Loop14R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{Svc}",
+       "P1": {
+        "Fn::Join": [
+         "-",
+         [
+          "é",
+          "Users",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "-",
+       [
+        true,
+        false,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": {
+      "Fn::Join": [
+       "",
+       [
+        "Orders",
+        1e+20,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P0": "b,c,Alpha"
+ }
+}

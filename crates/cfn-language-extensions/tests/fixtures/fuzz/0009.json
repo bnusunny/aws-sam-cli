@@ -1,0 +1,79 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop518": [
+    "Env",
+    [
+     true,
+     false
+    ],
+    {
+     "${Env}Loop518R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "&{Env}",
+       "P1": "&{Env}",
+       "P2": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Other",
+       "Arn"
+      ]
+     },
+     "P1": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     },
+     "P2": {
+      "Ref": "AWS::URLSuffix"
+     }
+    },
+    "DeletionPolicy": "Retain"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "Alpha",
+     "b"
+    ]
+   },
+   "P1": {
+    "Type": "String"
+   },
+   "Env": {
+    "Type": "String",
+    "Default": "z"
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

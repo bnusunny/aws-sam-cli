@@ -1,0 +1,133 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop656": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "p,q"
+     ]
+    },
+    {
+     "${Svc}Loop656R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "my_item",
+       "P1": {
+        "Fn::Length": [
+         3,
+         10
+        ]
+       }
+      }
+     },
+     "${Svc}Loop656R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "",
+         [
+          "1",
+          "q\"t",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Ref": "P0"
+        }
+       },
+       "P2": {
+        "Fn::Base64": {
+         "Ref": "AWS::StackName"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop269": [
+    "X",
+    [],
+    {
+     "${X}Loop269R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "Prod",
+       "P1": "${X}-suffix",
+       "P2": {
+        "Ref": "X"
+       }
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": 42,
+     "P1": 85
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "Svc": {
+    "Type": "String",
+    "Default": "z"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "prod"
+    ]
+   },
+   "Fn::ForEach::Loop425": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop425R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     },
+     "${Item}Loop425R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "parameters": {
+  "P0": "b,Alpha"
+ }
+}

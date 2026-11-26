@@ -1,0 +1,14 @@
+{
+  "args": [
+    "package",
+    "--language-extensions",
+    "--s3-bucket",
+    "m2-bucket",
+    "--s3-prefix",
+    "pre"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:language-extensions"
+  ]
+}

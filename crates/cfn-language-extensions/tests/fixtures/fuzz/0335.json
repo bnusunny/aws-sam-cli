@@ -1,0 +1,309 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Statica": {
+    "Type": "AWS::SQS::Queue"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Length": {
+       "Ref": "AWS::NotificationARNs"
+      }
+     }
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Fn::ForEach::Loop604": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M3",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop604R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "P1": {
+        "Fn::Base64": "é"
+       },
+       "P2": {
+        "Fn::If": [
+         "C3",
+         "it's",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P3"
+      }
+     },
+     "Fn::ForEach::Loop318": [
+      "Name",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Name}Loop318R0${Item}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::If": [
+           "C4",
+           "q\"t",
+           {
+            "Ref": "AWS::NoValue"
+           }
+          ]
+         },
+         "P1": "&{Name}",
+         "P2": {
+          "Ref": "AWS::URLSuffix"
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P5"
+        }
+       },
+       "${Name}Loop318R1${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::ToJsonString": {
+           "k": "q\"t",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "att": {
+            "Fn::GetAtt": [
+             "Res",
+             "Arn"
+            ]
+           }
+          }
+         },
+         "P2": {
+          "Fn::ToJsonString": {
+           "k": false,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ]
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop266": [
+    "X",
+    [
+     "a"
+    ],
+    {
+     "Static${X}": {
+      "Type": "AWS::SNS::Topic"
+     }
+    }
+   ]
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a",
+     "c"
+    ]
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a"
+    ]
+   },
+   "P3": {
+    "Type": "String"
+   },
+   "P4": {
+    "Type": "Number",
+    "Default": 3
+   },
+   "P5": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     true,
+     "a b"
+    ]
+   },
+   "C2": {
+    "Fn::Not": [
+     {
+      "Condition": "C1"
+     }
+    ]
+   },
+   "C3": {
+    "Fn::Equals": [
+     72,
+     46
+    ]
+   },
+   "C4": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "true"
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M2": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M3": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P3": "prod",
+  "P5": "prod"
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,196 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop214": [
+    "Env",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Env}Loop214R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": [
+        "it's",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": {
+        "Fn::Select": [
+         "1",
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "Fn::ForEach::Loop474": [
+      "Svc",
+      {
+       "Fn::Split": [
+        ",",
+        "x"
+       ]
+      },
+      {
+       "${Svc}Loop474R0${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": {
+           "Ref": "AWS::StackName"
+          }
+         },
+         "P1": "&{Env}",
+         "P2": {
+          "Fn::FindInMap": [
+           "M0",
+           "Missing",
+           "Other",
+           {
+            "DefaultValue": true
+           }
+          ]
+         }
+        }
+       },
+       "${Svc}Loop474R1${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Sub": [
+           "${a}-${b}",
+           {
+            "a": "A",
+            "b": {
+             "Ref": "AWS::StackName"
+            }
+           }
+          ]
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P1"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Base64": {
+       "Ref": "AWS::StackName"
+      }
+     },
+     "P1": true
+    },
+    "DeletionPolicy": {
+     "Ref": "P2"
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop9": [
+    "Item",
+    {
+     "Ref": "P3"
+    },
+    {
+     "${Item}Loop9R0": {
+      "Fn::Equals": [
+       "${Item}",
+       "a"
+      ]
+     },
+     "${Item}Loop9R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

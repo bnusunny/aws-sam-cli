@@ -1,0 +1,245 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop687": [
+    "Svc",
+    [
+     "Prod",
+     "x-y"
+    ],
+    {
+     "${Svc}Loop687R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "Condition": "C0"
+     },
+     "${Svc}Loop687R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P0"
+      }
+     },
+     "Fn::ForEach::Loop794": [
+      "Env",
+      {
+       "Fn::If": [
+        "C1",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Env}Loop794R0${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Ref": "Env"
+         },
+         "P1": {
+          "Fn::Join": [
+           ",",
+           [
+            49,
+            1.5,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::ToJsonString": [
+           {
+            "k": "x-y",
+            "n": [
+             1,
+             2.5,
+             null,
+             true
+            ]
+           },
+           "é",
+           3
+          ]
+         }
+        }
+       },
+       "${Env}Loop794R1${Svc}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::Join": [
+           "",
+           [
+            "x-y",
+            56,
+            {
+             "Ref": "AWS::Region"
+            }
+           ]
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop454": [
+    "Name",
+    [
+     "c",
+     "b"
+    ],
+    {
+     "${Name}Loop454R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "&{Name}"
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "Fn::ForEach::Loop802": [
+      "Env",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Orders",
+        "List"
+       ]
+      },
+      {
+       "${Env}Loop802R0${Name}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "${Name}-suffix",
+         "P1": {
+          "Fn::Base64": "é"
+         }
+        }
+       },
+       "Fn::ForEach::Loop718": [
+        "Svc",
+        {
+         "Fn::If": [
+          "C2",
+          [
+           "a",
+           "b"
+          ],
+          [
+           "c"
+          ]
+         ]
+        },
+        {
+         "${Svc}Loop718R0${Name}${Env}": {
+          "Type": "AWS::SNS::Topic",
+          "Properties": {
+           "P0": "${Env}-suffix",
+           "P1": "a"
+          },
+          "DeletionPolicy": {
+           "Ref": "P1"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     },
+     "P1": true
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "a b",
+     0.1
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

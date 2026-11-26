@@ -1,0 +1,179 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop35": [
+    "Svc",
+    [
+     "q\"t",
+     "my_item"
+    ],
+    {
+     "${Svc}Loop35R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Ref": "SomeResource"
+       },
+       "P1": 2.0,
+       "P2": [
+        -0.0,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Fn::ToJsonString": [
+           {
+            "k": "é",
+            "n": [
+             1,
+             2.5,
+             null,
+             true
+            ],
+            "att": {
+             "Fn::GetAtt": [
+              "Res",
+              "Arn"
+             ]
+            }
+           },
+           "é",
+           3
+          ]
+         }
+        }
+       ]
+      },
+      "DeletionPolicy": "Retain"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop666": [
+    "Item",
+    [
+     "A",
+     1.5
+    ],
+    {
+     "${Item}Loop666R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "x-y",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         },
+         "id": "${Item}"
+        }
+       },
+       "Fn::ForEach::PropSvc": [
+        "Svc",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Svc}": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "DeletionPolicy": {
+       "Ref": "P3"
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop2": [
+    "Svc",
+    [
+     1,
+     2
+    ],
+    {
+     "${Svc}Loop2R0": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": true,
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "id": "${Svc}"
+       }
+      }
+     },
+     "${Svc}Loop2R1": {
+      "Value": {
+       "Fn::GetAtt": [
+        "Res",
+        "Arn"
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Select": [
+      0,
+      [
+       "p",
+       "q",
+       "r"
+      ]
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "Beta"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  }
+ }
+}

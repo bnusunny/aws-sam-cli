@@ -1,0 +1,141 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop913": [
+    "Env",
+    [
+     false
+    ],
+    {
+     "${Env}Loop913R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P2": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop672": [
+      "Svc",
+      [
+       2,
+       1
+      ],
+      {
+       "${Svc}Loop672R0${Env}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Base64": "é"
+         },
+         "P1": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         },
+         "P2": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "Fn::ForEach::PropX": [
+          "X",
+          [
+           "p1",
+           "p2"
+          ],
+          {
+           "Key${X}": {
+            "Fn::Select": [
+             "1",
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           }
+          }
+         ]
+        }
+       },
+       "${Svc}Loop672R1${Env}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": "&{Svc}",
+         "P1": {
+          "Ref": "AWS::URLSuffix"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Select": [
+       "1",
+       [
+        "p",
+        "q",
+        "r"
+       ]
+      ]
+     }
+    }
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": {
+     "Ref": "Missing"
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "List<String>",
+    "Default": "Alpha,Beta"
+   }
+  }
+ },
+ "parameters": {
+  "P0": [
+   "Alpha",
+   "b"
+  ]
+ }
+}

@@ -4,8 +4,10 @@
 //! location.
 //!
 //! Every exporter upstream registers is in [`SPECS`] with its property, artifact type and
-//! rewrite rule. Not ported: the `PackagePerformance` experimental upload cache, the
-//! language-extensions (`Fn::ForEach`) expansion path, and the Lambda Web Function code
+//! rewrite rule. With `--language-extensions` the template is expanded first and the
+//! URIs merged back into the `Fn::ForEach` form ([`crate::lang_ext`]); `Fn::ForEach`
+//! entries themselves are never exported, as upstream. Not ported: the
+//! `PackagePerformance` experimental upload cache and the Lambda Web Function code
 //! bucket (`--resolve-s3` with `AWS::Serverless::WebFunction`): Web Function code goes to
 //! the regular bucket, as upstream does when no code-bucket export is configured.
 
@@ -306,6 +308,9 @@ pub struct ExportContext {
     pub code_signer: CodeSigner,
     pub cwd: String,
     pub console: Console,
+    /// `--language-extensions` (resolved with `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`):
+    /// nested stack templates are expanded before export.
+    pub language_extensions: bool,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -372,9 +377,7 @@ fn is_local_folder(p: &str) -> bool {
     Path::new(p).is_dir()
 }
 
-fn is_foreach_key(k: &str) -> bool {
-    k.starts_with("Fn::ForEach::")
-}
+use cfn_language_extensions::utils::is_foreach_key;
 
 /// Regular (non-`Fn::ForEach`) resource logical IDs whose value is a mapping.
 pub fn regular_resource_ids(template: &Map<String, Value>) -> Vec<String> {
@@ -736,6 +739,7 @@ impl ExportContext {
         resource_id: &str,
         resource: &mut Map<String, Value>,
         parent_dir: &str,
+        params: Option<&Map<String, Value>>,
     ) -> Result<()> {
         if resource.get("InlineCode").is_some_and(|v| !v.is_null()) {
             return Ok(());
@@ -800,7 +804,7 @@ impl ExportContext {
                 }
             }
             Kind::Stack => {
-                self.stack_do_export(spec, resource_id, resource, parent_dir)
+                self.stack_do_export(spec, resource_id, resource, parent_dir, params)
                     .await
             }
             Kind::StackSet => {
@@ -823,6 +827,7 @@ impl ExportContext {
         resource_id: &str,
         resource: &mut Map<String, Value>,
         parent_dir: &str,
+        params: Option<&Map<String, Value>>,
     ) -> Result<()> {
         let Some(template_path) = resource.get(spec.property).cloned() else {
             return Ok(());
@@ -847,8 +852,20 @@ impl ExportContext {
                 template_path: abs,
             });
         }
-        let child = TemplateExport::from_file(self, template_path, parent_dir, resource_id)?;
-        let exported = child.export().await?;
+        let exported = if self.language_extensions {
+            self.stack_export_with_language_extensions(
+                template_path,
+                parent_dir,
+                &abs,
+                resource_id,
+                resource,
+                params,
+            )
+            .await?
+        } else {
+            let child = TemplateExport::from_file(self, template_path, parent_dir, resource_id)?;
+            child.export().await?
+        };
         let text = pyyaml::dump(&Value::Object(exported));
         let remote = object_name(&archive::md5_hex(text.as_bytes()), Some("template"));
         let url = self
@@ -1096,6 +1113,7 @@ impl ExportContext {
         resource_id: &str,
         resource: &mut Map<String, Value>,
         parent_dir: &str,
+        params: Option<&Map<String, Value>>,
     ) -> Result<()> {
         match spec.kind {
             Kind::EcrRepo => Ok(()),
@@ -1125,11 +1143,11 @@ impl ExportContext {
                         }
                     }
                 }
-                self.export_zip_like(spec, resource_id, resource, parent_dir)
+                self.export_zip_like(spec, resource_id, resource, parent_dir, params)
                     .await
             }
             _ => {
-                self.export_zip_like(spec, resource_id, resource, parent_dir)
+                self.export_zip_like(spec, resource_id, resource, parent_dir, params)
                     .await
             }
         }
@@ -1137,7 +1155,7 @@ impl ExportContext {
 
     /// `include_transform_export_handler` over the whole template
     /// (`_export_global_artifacts_pass`).
-    fn global_artifacts_pass<'a>(
+    pub(crate) fn global_artifacts_pass<'a>(
         &'a self,
         node: &'a mut Map<String, Value>,
         template_dir: &'a str,
@@ -1207,6 +1225,9 @@ pub struct TemplateExport<'c> {
     pub template: Map<String, Value>,
     pub template_dir: String,
     parent_stack_id: String,
+    /// `Template(parameter_values=...)`: passed to nested stack exporters so a child's
+    /// language extensions see the parent's pseudo parameters and rebindings.
+    pub parameter_values: Option<Map<String, Value>>,
 }
 
 impl<'c> TemplateExport<'c> {
@@ -1235,6 +1256,7 @@ impl<'c> TemplateExport<'c> {
             template,
             template_dir,
             parent_stack_id: String::new(),
+            parameter_values: None,
         })
     }
 
@@ -1263,7 +1285,20 @@ impl<'c> TemplateExport<'c> {
             template,
             template_dir: paths::dirname(&abs),
             parent_stack_id: parent_stack_id.to_string(),
+            parameter_values: None,
         })
+    }
+
+    /// `Template(..., parameter_values=...)`.
+    pub fn with_parameter_values(mut self, parameter_values: Option<Map<String, Value>>) -> Self {
+        self.parameter_values = parameter_values;
+        self
+    }
+
+    /// `Template(..., parent_stack_id=...)`.
+    pub fn with_parent_stack_id(mut self, parent_stack_id: &str) -> Self {
+        self.parent_stack_id = parent_stack_id.to_string();
+        self
     }
 
     /// Apply `Globals.Function.CodeUri` to functions without one (`_apply_global_values`).
@@ -1298,7 +1333,7 @@ impl<'c> TemplateExport<'c> {
             if let Some(Value::Object(meta)) = self.template.get_mut("Metadata") {
                 for spec in METADATA_SPECS {
                     if let Some(Value::Object(d)) = meta.get_mut(spec.resource_type) {
-                        ctx.export_zip_like(spec, spec.resource_type, d, &self.template_dir)
+                        ctx.export_zip_like(spec, spec.resource_type, d, &self.template_dir, None)
                             .await?;
                     }
                 }
@@ -1348,7 +1383,14 @@ impl<'c> TemplateExport<'c> {
                     if package_type != want {
                         continue;
                     }
-                    ctx.export_one(spec, &full_path, props, &dir).await?;
+                    ctx.export_one(
+                        spec,
+                        &full_path,
+                        props,
+                        &dir,
+                        self.parameter_values.as_ref(),
+                    )
+                    .await?;
                 }
             }
             Ok(self.template)

@@ -1,0 +1,164 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop507": [
+    "Name",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Name}Loop507R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Name"
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": "it's",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "P2": 3.25
+      }
+     },
+     "Fn::ForEach::Loop385": [
+      "Env",
+      {
+       "Fn::FindInMap": [
+        "M0",
+        "Users",
+        "List"
+       ]
+      },
+      {
+       "${Env}Loop385R0${Name}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Ref": "Env"
+         },
+         "P1": "&{Env}"
+        }
+       },
+       "${Env}Loop385R1${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::Select": [
+           1,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P1": {
+          "Fn::Length": {
+           "Ref": "P0"
+          }
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P1"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Alpha"
+   },
+   "P1": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop107": [
+    "Item",
+    [],
+    {
+     "${Item}Loop107R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ],
+   "Cx": {
+    "Fn::And": [
+     {
+      "Ref": "AWS::Region"
+     },
+     true
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

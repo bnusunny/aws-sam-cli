@@ -1,0 +1,197 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop141": [
+    "Env",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Env}Loop141R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "AWS::URLSuffix"
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::S3::Bucket",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "-",
+       [
+        "1",
+        2.0,
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": [
+      "x-y",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "P2": {
+      "Fn::FindInMap": [
+       "M0",
+       "Users",
+       "Other",
+       {
+        "DefaultValue": "a b"
+       }
+      ]
+     },
+     "Fn::ForEach::PropSvc": [
+      "Svc",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Svc}": [
+        "it's",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop670": [
+    "Item",
+    [
+     "é",
+     "a",
+     "Ünï"
+    ],
+    {
+     "${Item}Loop670R0": {
+      "Value": {
+       "Fn::Join": [
+        ",",
+        [
+         2.0,
+         -0.0,
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      "é",
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "a,b,Beta"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P1"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop355": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Svc}Loop355R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "pseudo": {
+  "region": "us-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop778": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${X}Loop778R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Select": [
+         0,
+         [
+          "p",
+          "q",
+          "r"
+         ]
+        ]
+       },
+       "P1": [
+        "Ünï",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "Outputs": {
+   "O": null
+  }
+ }
+}

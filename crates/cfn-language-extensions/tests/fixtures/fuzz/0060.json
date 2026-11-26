@@ -1,0 +1,278 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop436": [
+    "Item",
+    {
+     "Fn::FindInMap": [
+      "M0",
+      "Orders",
+      "List"
+     ]
+    },
+    {
+     "${Item}Loop436R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       },
+       "P1": [
+        "é",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      }
+     },
+     "${Item}Loop436R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "é"
+       },
+       "P1": "1",
+       "P2": {
+        "Fn::Base64": "é"
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop566": [
+    "Name",
+    [
+     "Users",
+     "é"
+    ],
+    {
+     "${Name}Loop566R0": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": 3.25
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${Name}Loop566R1": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": {
+         "k": "my_item",
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "Fn::ForEach::PropItem": [
+        "Item",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Item}": {
+          "Fn::ToJsonString": {
+           "k": "Ünï",
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P1"
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "Fn::ForEach::Loop125": [
+      "NameN",
+      [
+       "A"
+      ],
+      {
+       "${NameN}Loop125R0${Name}": {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": [
+           {
+            "k": "a b",
+            "n": [
+             1,
+             2.5,
+             null,
+             true
+            ],
+            "ref": {
+             "Ref": "AWS::AccountId"
+            }
+           },
+           "é",
+           3
+          ]
+         },
+         "P1": {
+          "Fn::Select": [
+           "1",
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         },
+         "P2": {
+          "Fn::GetAtt": [
+           "Other",
+           "Arn"
+          ]
+         }
+        },
+        "DeletionPolicy": {
+         "Ref": "P3"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Serverless::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Length": [
+       "A"
+      ]
+     },
+     "P1": "Prod",
+     "P2": [
+      "b",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ],
+     "Fn::ForEach::PropName": [
+      "Name",
+      [
+       "p1",
+       "p2"
+      ],
+      {
+       "Key${Name}": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "UpdateReplacePolicy": "Delete"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": {
+     "Fn::If": [
+      "C",
+      "a",
+      "b"
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P2": {
+    "Type": "String"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "Retain"
+   }
+  },
+  "Conditions": {
+   "Fn::ForEach::Loop960": [
+    "Item",
+    {
+     "Fn::Split": [
+      ",",
+      "x"
+     ]
+    },
+    {
+     "${Item}Loop960R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     },
+     "${Item}Loop960R1": {
+      "Fn::Equals": [
+       {
+        "Ref": "Item"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P2": "prod"
+ }
+}

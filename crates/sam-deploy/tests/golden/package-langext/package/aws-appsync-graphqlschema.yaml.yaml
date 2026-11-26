@@ -1,0 +1,11 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple GraphQL Schema
+Resources:
+  Schema:
+    Type: AWS::AppSync::GraphQLSchema
+    Properties:
+      ApiId: sam package integ test schema
+      DefinitionS3Location: s3://sam-rs-bucket/prefix/d2db2750b10b4562f0538a25587f0b0b
+    Metadata:
+      SamResourceId: Schema

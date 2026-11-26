@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Resources": {"T": {"Type": "AWS::SNS::Topic"}}, "Outputs": {"Fn::ForEach::A": ["X", ["1", "2"], {"Fn::ForEach::B": ["Y", ["a", "b"], {"Fn::ForEach::C": ["Z", ["p", "q"], {"O${X}${Y}${Z}": {"Value": {"Fn::Join": ["-", ["${X}", {"Ref": "Y"}, "${Z}"]]}}}]}]}]}}, "expect": "ok"}

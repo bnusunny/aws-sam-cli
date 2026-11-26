@@ -365,6 +365,21 @@ impl Deployer {
         }
     }
 
+    /// `_create_deploy_error`: a CloudFormation `Fn::FindInMap` key miss in a mapping SAM
+    /// CLI generated for a dynamic `Fn::ForEach` artifact (`SAMCodeUri<Loop>`) becomes
+    /// `MissingMappingKeyError` (re-package guidance); anything else `DeployFailedError`.
+    fn create_deploy_error(stack_name: &str, msg: String) -> DeployError {
+        if let Some((key, mapping)) = parse_findmap_error(&msg) {
+            if cfn_language_extensions::utils::is_sam_generated_mapping(&mapping) {
+                return Self::deploy_failed(
+                    stack_name,
+                    missing_mapping_key_message(stack_name, &key, &mapping, &msg),
+                );
+            }
+        }
+        Self::deploy_failed(stack_name, msg)
+    }
+
     /// `has_stack`: exists and is not `REVIEW_IN_PROGRESS`.
     pub async fn has_stack(&self, stack_name: &str) -> Result<bool> {
         match self.cfn.describe_stacks(stack_name).await {
@@ -619,7 +634,9 @@ impl Deployer {
                 },
             })
             .await
-            .map_err(|e| Self::deploy_failed(stack_name, client_error("ExecuteChangeSet", &e)))
+            .map_err(|e| {
+                Self::create_deploy_error(stack_name, client_error("ExecuteChangeSet", &e))
+            })
     }
 
     /// `get_last_event_time(stack_name, default)` in µs.
@@ -799,7 +816,7 @@ impl Deployer {
                     "\nFailed to deploy. Automatic rollback disabled for this deployment.\n\nActions you can take next\n=========================\n[*] Fix issues and try deploying again\n[*] Roll back stack to the last known stable state: aws cloudformation rollback-stack --stack-name {stack_name}\n"
                 ));
             }
-            return Err(Self::deploy_failed(stack_name, e.message));
+            return Err(Self::create_deploy_error(stack_name, e.message));
         }
         match self.get_stack_outputs(stack_name, false).await {
             Ok(Some(outputs)) if !outputs.is_empty() => {
@@ -1004,9 +1021,64 @@ pub fn code_of(e: &AwsError) -> Option<&str> {
     error_code(e)
 }
 
+static FINDMAP_KEY_NOT_FOUND: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r#"Fn::FindInMap.*Key\s+(?:'([^']+)'|"([^"]+)"|(\S+))\s+not found in Mapping\s+(?:'([^']+)'|"([^"]+)"|(\S+))"#,
+    )
+    .expect("regex")
+});
+
+/// `parse_findmap_error`: `(missing_key, mapping_name)` of a CloudFormation
+/// "Fn::FindInMap - Key 'X' not found in Mapping 'Y'" message.
+pub fn parse_findmap_error(message: &str) -> Option<(String, String)> {
+    let c = FINDMAP_KEY_NOT_FOUND.captures(message)?;
+    let pick = |a: usize| {
+        (a..a + 3)
+            .find_map(|i| c.get(i))
+            .map(|m| m.as_str().to_string())
+    };
+    Some((pick(1)?, pick(4)?))
+}
+
+/// `MissingMappingKeyError`'s message (passed as `DeployFailedError`'s `msg`, as upstream).
+fn missing_mapping_key_message(
+    stack_name: &str,
+    key: &str,
+    mapping: &str,
+    original: &str,
+) -> String {
+    format!(
+        "Failed to create/update the stack: {stack_name}\n\nError: Fn::FindInMap - Key '{key}' not found in Mapping '{mapping}'\n\nThis error typically occurs when:\n  - The template was packaged with certain parameter values\n  - You are deploying with different parameter values that include '{key}'\n  - The Mappings generated during packaging don't include an entry for '{key}'\n\nTo fix this issue:\n  1. Re-run 'sam package' with the same parameter values you want to use for deployment\n  2. Then run 'sam deploy' with those same parameter values\n\nExample:\n  sam package --parameter-overrides YourParamName=\"value1,value2,{key}\" ...\n  sam deploy --parameter-overrides YourParamName=\"value1,value2,{key}\" ...\n\nNote: When using Fn::ForEach with dynamic artifact properties (like CodeUri: ./services/${{Name}}),\nthe collection values are fixed at package time. Any new values added at deploy time\nwill not have corresponding artifacts in S3.\n\nOriginal CloudFormation error: {original}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Texts from Python sam 1.174.1 `Deployer._create_deploy_error("st", m)`.
+    #[test]
+    fn findinmap_errors_on_generated_mappings_get_repackage_guidance() {
+        let m = "Template error: Fn::FindInMap - Key 'Products' not found in Mapping 'SAMCodeUriServices'";
+        let want = "Failed to create/update the stack: st, Failed to create/update the stack: st\n\nError: Fn::FindInMap - Key 'Products' not found in Mapping 'SAMCodeUriServices'\n\nThis error typically occurs when:\n  - The template was packaged with certain parameter values\n  - You are deploying with different parameter values that include 'Products'\n  - The Mappings generated during packaging don't include an entry for 'Products'\n\nTo fix this issue:\n  1. Re-run 'sam package' with the same parameter values you want to use for deployment\n  2. Then run 'sam deploy' with those same parameter values\n\nExample:\n  sam package --parameter-overrides YourParamName=\"value1,value2,Products\" ...\n  sam deploy --parameter-overrides YourParamName=\"value1,value2,Products\" ...\n\nNote: When using Fn::ForEach with dynamic artifact properties (like CodeUri: ./services/${Name}),\nthe collection values are fixed at package time. Any new values added at deploy time\nwill not have corresponding artifacts in S3.\n\nOriginal CloudFormation error: Template error: Fn::FindInMap - Key 'Products' not found in Mapping 'SAMCodeUriServices'";
+        assert_eq!(
+            Deployer::create_deploy_error("st", m.into()).to_string(),
+            want
+        );
+        let m = "Fn::FindInMap - Key \"x\" not found in Mapping RegionMap";
+        assert_eq!(
+            Deployer::create_deploy_error("st", m.into()).to_string(),
+            format!("Failed to create/update the stack: st, {m}")
+        );
+        assert_eq!(
+            parse_findmap_error(m),
+            Some(("x".to_string(), "RegionMap".to_string()))
+        );
+        assert_eq!(
+            Deployer::create_deploy_error("st", "other".into()).to_string(),
+            "Failed to create/update the stack: st, other"
+        );
+    }
 
     #[test]
     fn time_formatting() {

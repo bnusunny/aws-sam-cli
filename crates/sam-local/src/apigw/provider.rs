@@ -1649,6 +1649,7 @@ mod tests {
             parameters: Map::new(),
             template: t,
             metadata: Map::new(),
+            original_template: None,
         }
     }
 

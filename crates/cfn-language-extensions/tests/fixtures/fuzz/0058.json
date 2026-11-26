@@ -1,0 +1,197 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop692": [
+    "Item",
+    [],
+    {
+     "${Item}Loop692R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Missing",
+         "Size",
+         {
+          "DefaultValue": "é"
+         }
+        ]
+       },
+       "P1": "${Item}-suffix"
+      }
+     },
+     "${Item}Loop692R1": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": [
+        87,
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ]
+      },
+      "Condition": "C0"
+     }
+    }
+   ],
+   "Fn::ForEach::Loop567": [
+    "Name",
+    [
+     "true",
+     "b"
+    ],
+    {
+     "${Name}Loop567R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "${Name}-suffix",
+       "P1": "a"
+      }
+     },
+     "${Name}Loop567R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": [
+        "q\"t",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "Orders",
+       "P2": {
+        "Fn::If": [
+         "C1",
+         "b",
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      },
+      "UpdateReplacePolicy": "Delete"
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Fn::ToJsonString": {
+       "k": false,
+       "n": [
+        1,
+        2.5,
+        null,
+        true
+       ]
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "dev"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     true
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     {
+      "Ref": "P0"
+     },
+     "dev"
+    ]
+   },
+   "Fn::ForEach::Loop897": [
+    "Svc",
+    {
+     "Fn::FindInMap": [
+      "M1",
+      "Users",
+      "List"
+     ]
+    },
+    {
+     "${Svc}Loop897R0": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     },
+     "${Svc}Loop897R1": {
+      "Fn::Equals": [
+       "${Svc}",
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ }
+}

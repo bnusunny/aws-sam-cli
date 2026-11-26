@@ -1,0 +1,233 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop892": [
+    "X",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${X}Loop892R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": "${X}-suffix",
+       "P1": {
+        "Fn::Join": [
+         "",
+         [
+          31,
+          6,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${X}Loop892R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": "&{X}"
+      }
+     },
+     "Fn::ForEach::Loop645": [
+      "Env",
+      {
+       "Ref": "P0"
+      },
+      {
+       "${Env}Loop645R0${X}": {
+        "Type": "AWS::SNS::Topic",
+        "Properties": {
+         "P0": {
+          "Ref": "X"
+         }
+        }
+       },
+       "Fn::ForEach::Loop58": [
+        "Name",
+        {
+         "Fn::FindInMap": [
+          "M0",
+          "Users",
+          "List"
+         ]
+        },
+        {
+         "${Name}Loop58R0${X}${Env}": {
+          "Type": "AWS::Serverless::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Sub": [
+             "${a}-${b}",
+             {
+              "a": "A",
+              "b": {
+               "Ref": "AWS::StackName"
+              }
+             }
+            ]
+           }
+          }
+         },
+         "${Name}Loop58R1${X}${Env}": {
+          "Type": "AWS::Lambda::Function",
+          "Properties": {
+           "P0": {
+            "Fn::Length": {
+             "Fn::Split": [
+              "-",
+              "a-b-c"
+             ]
+            }
+           },
+           "P1": {
+            "Fn::Select": [
+             0,
+             [
+              "p",
+              "q",
+              "r"
+             ]
+            ]
+           },
+           "P2": {
+            "Fn::Base64": "hello"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop592": [
+    "Name",
+    [
+     10
+    ],
+    {
+     "${Name}Loop592R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::If": [
+         "C0",
+         -0.0,
+         {
+          "Ref": "AWS::NoValue"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::Join": [
+         "",
+         [
+          "Orders",
+          "b",
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       }
+      },
+      "DeletionPolicy": {
+       "Ref": "P1"
+      }
+     },
+     "${Name}Loop592R1": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+       "P0": {
+        "Fn::Base64": "hello"
+       },
+       "P1": {
+        "Fn::Base64": "é"
+       }
+      }
+     }
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   },
+   "Fn::ForEach::Loop535": [
+    "Svc",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Svc}Loop535R0": {
+      "Fn::Equals": [
+       {
+        "Ref": "Svc"
+       },
+       "a"
+      ]
+     }
+    }
+   ]
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P0": "a,b,c"
+ },
+ "pseudo": {
+  "region": "eusc-de-east-1",
+  "account_id": "123456789012",
+  "stack_name": "fuzz"
+ }
+}

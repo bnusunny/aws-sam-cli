@@ -1,0 +1,77 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop20": [
+    "Svc",
+    [
+     "d"
+    ],
+    {
+     "${Svc}Loop20R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": "&{Svc}",
+       "P1": {
+        "Ref": "AWS::Partition"
+       },
+       "P2": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       },
+       "Fn::ForEach::PropName": [
+        "Name",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Name}": {
+          "Ref": "Name"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": "Prod",
+     "P1": "q\"t",
+     "P2": {
+      "Fn::GetAtt": [
+       "Res",
+       "Arn"
+      ]
+     }
+    },
+    "DeletionPolicy": "Retain"
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "DeletionPolicy": [
+     "Retain"
+    ]
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "List<String>",
+    "Default": "c, a"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "a,b"
+   }
+  }
+ }
+}

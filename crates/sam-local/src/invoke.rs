@@ -105,6 +105,9 @@ pub struct LocalInvokeOptions {
     /// `--debug-function`: with warm containers only this function (logical id) runs with
     /// the debug options (upstream `DebugContext.debug_function`).
     pub debug_function: Option<String>,
+    /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
+    /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
+    pub language_extensions: bool,
 }
 
 impl Default for LocalInvokeOptions {
@@ -137,6 +140,7 @@ impl Default for LocalInvokeOptions {
             rie_dir: None,
             warm_containers: None,
             debug_function: None,
+            language_extensions: false,
         }
     }
 }
@@ -231,12 +235,13 @@ impl LocalLambdaRunner {
         if let Some(a) = &opts.account_id {
             global.insert("AWS::AccountId".into(), Value::String(a.clone()));
         }
-        let (stacks, _remote) = providers::get_stacks(
+        let (stacks, _remote) = providers::get_stacks_with_language_extensions(
             &opts.template_file,
             &StackOptions {
                 parameter_overrides: opts.parameter_overrides.clone(),
                 global_parameter_overrides: global,
             },
+            opts.language_extensions,
         )?;
         let provider = FunctionProvider::new(stacks)?;
         let env_vars_file = match &opts.env_vars_file {

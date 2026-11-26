@@ -1,0 +1,44 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Description: 'Test template for Fn::ForEach with dynamic CodeUri using ${FunctionName}.
+  Each expanded function has its own source directory.
+
+  '
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 128
+    Runtime:
+      Ref: Runtime
+Resources:
+  Fn::ForEach::Functions:
+  - FunctionName
+  - - Alpha
+    - Beta
+  - ${FunctionName}Function:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: main.handler
+        CodeUri:
+          Fn::FindInMap:
+          - SAMCodeUriFunctions
+          - Ref: FunctionName
+          - CodeUri
+        FunctionName:
+          Fn::Sub: ${FunctionName}-handler
+        Environment:
+          Variables:
+            FUNCTION_NAME:
+              Fn::Sub: ${FunctionName}
+Mappings:
+  SAMCodeUriFunctions:
+    Alpha:
+      CodeUri: s3://sam-rs-bucket/prefix/655a8303bbcd92b7a6ac65b0b002fd3b
+    Beta:
+      CodeUri: s3://sam-rs-bucket/prefix/434822339bb86c505a40ca5dc279247b

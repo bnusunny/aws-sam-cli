@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+- AWS::LanguageExtensions
+- AWS::Serverless-2016-10-31
+Resources:
+  Fn::ForEach::Images:
+  - Name
+  - - Alpha
+    - Beta
+  - ${Name}Image:
+      Type: AWS::Serverless::MicrovmImage
+      Properties:
+        Name:
+          Fn::Sub: ${Name}-image
+        CodeUri:
+          Fn::FindInMap:
+          - SAMCodeUriImages
+          - Ref: Name
+          - CodeUri
+        BaseImageArn: arn:aws:lambda:us-east-2:aws:microvm-image:al2023-1
+        BaseImageVersion: '0'
+Mappings:
+  SAMCodeUriImages:
+    Alpha:
+      CodeUri: s3://sam-rs-bucket/prefix/7a234cb221ddd57dc596ecc5973b0fae
+    Beta:
+      CodeUri: s3://sam-rs-bucket/prefix/7a234cb221ddd57dc596ecc5973b0fae

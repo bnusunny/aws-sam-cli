@@ -1,0 +1,247 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop808": [
+    "Item",
+    [
+     2
+    ],
+    {
+     "${Item}Loop808R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::FindInMap": [
+         "M0",
+         "Users",
+         "Size",
+         {
+          "DefaultValue": "Ünï"
+         }
+        ]
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": 0.1,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         }
+        }
+       }
+      },
+      "DeletionPolicy": "Retain",
+      "Condition": "C0"
+     },
+     "Fn::ForEach::Loop57": [
+      "Svc",
+      {
+       "Fn::If": [
+        "C2",
+        [
+         "a",
+         "b"
+        ],
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "${Svc}Loop57R0${Item}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": {
+          "Ref": "Item"
+         }
+        },
+        "DeletionPolicy": "Retain",
+        "UpdateReplacePolicy": "Delete",
+        "Condition": "C1"
+       }
+      }
+     ]
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": {
+      "Ref": "SomeResource"
+     },
+     "P1": [
+      "Prod",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      null
+     ]
+    },
+    "DeletionPolicy": {
+     "Ref": "P5"
+    },
+    "UpdateReplacePolicy": "Delete"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop788": [
+    "X",
+    {
+     "Ref": "P6"
+    },
+    {
+     "${X}Loop788R0": {
+      "Value": {
+       "Fn::FindInMap": [
+        "M1",
+        "Missing",
+        "Other",
+        {
+         "DefaultValue": "x-y"
+        }
+       ]
+      }
+     },
+     "${X}Loop788R1": {
+      "Value": {
+       "Fn::ToJsonString": {
+        "k": 3.25,
+        "n": [
+         1,
+         2.5,
+         null,
+         true
+        ],
+        "id": "${X}"
+       }
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::ToJsonString": {
+      "k": "Users",
+      "n": [
+       1,
+       2.5,
+       null,
+       true
+      ],
+      "att": {
+       "Fn::GetAtt": [
+        "Res",
+        "Arn"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P2": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P3": {
+    "Type": "String",
+    "Default": "a,b"
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Retain"
+   },
+   "P5": {
+    "Type": "String"
+   },
+   "P6": {
+    "Type": "CommaDelimitedList",
+    "Default": "Beta"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     {
+      "Ref": "P2"
+     },
+     "dev"
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "my_item",
+     false
+    ]
+   },
+   "C2": {
+    "Fn::Equals": [
+     "q\"t",
+     2.0
+    ]
+   }
+  },
+  "Mappings": {
+   "M0": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   },
+   "M1": {
+    "Users": {
+     "Size": "small",
+     "List": [
+      "u1",
+      "u2"
+     ],
+     "Nil": null
+    },
+    "Orders": {
+     "Size": "large",
+     "List": [
+      "o1"
+     ]
+    },
+    "a": {
+     "Size": 1
+    }
+   }
+  }
+ },
+ "parameters": {
+  "P5": "prod",
+  "AWS::Region": "eu-west-1",
+  "AWS::AccountId": "111122223333"
+ },
+ "api": "expand"
+}

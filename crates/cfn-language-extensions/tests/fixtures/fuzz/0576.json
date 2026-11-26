@@ -1,0 +1,154 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop173": [
+    "X",
+    [
+     "a"
+    ],
+    {
+     "${X}Loop173R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": [
+         "${a}-${b}",
+         {
+          "a": "A",
+          "b": {
+           "Ref": "AWS::StackName"
+          }
+         }
+        ]
+       },
+       "P1": "&{X}"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop736": [
+    "Name",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Name}Loop736R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Fn::Length": [
+         false
+        ]
+       },
+       "P1": {
+        "Fn::GetAtt": [
+         "Other",
+         "Arn"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::Lambda::Function",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "",
+       [
+        "true",
+        "é",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     },
+     "P1": "it's",
+     "P2": {
+      "Fn::Length": {
+       "Fn::Split": [
+        "-",
+        "a-b-c"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop785": [
+    "Item",
+    {
+     "Fn::If": [
+      "C0",
+      [
+       "a",
+       "b"
+      ],
+      [
+       "c"
+      ]
+     ]
+    },
+    {
+     "${Item}Loop785R0": {
+      "Value": {
+       "Fn::Join": [
+        "-",
+        [
+         false,
+         "Orders",
+         {
+          "Ref": "AWS::Region"
+         }
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::If": [
+      "C1",
+      "Ünï",
+      {
+       "Ref": "AWS::NoValue"
+      }
+     ]
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "a",
+     "Alpha"
+    ]
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Equals": [
+     "my_item",
+     2.0
+    ]
+   },
+   "C1": {
+    "Fn::Equals": [
+     "é",
+     "my_item"
+    ]
+   }
+  }
+ }
+}

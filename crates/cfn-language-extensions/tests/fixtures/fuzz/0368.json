@@ -1,0 +1,142 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop893": [
+    "Item",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${Item}Loop893R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": [
+        "é",
+        {
+         "Ref": "AWS::NoValue"
+        },
+        null
+       ],
+       "P1": "&{Item}"
+      }
+     }
+    }
+   ],
+   "Fn::ForEach::Loop360": [
+    "X",
+    {
+     "Ref": "P0"
+    },
+    {
+     "${X}Loop360R0": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+       "P0": {
+        "Fn::Sub": "${!Literal}"
+       },
+       "P1": {
+        "Fn::ToJsonString": {
+         "k": true,
+         "n": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "ref": {
+          "Ref": "AWS::AccountId"
+         }
+        }
+       },
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Select": [
+           0,
+           [
+            "p",
+            "q",
+            "r"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "UpdateReplacePolicy": "Delete"
+     },
+     "${X}Loop360R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Length": [
+         "b"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop939": [
+      "Name",
+      [
+       "my_item",
+       "Users"
+      ],
+      {
+       "${Name}Loop939R0${X}": {
+        "Type": "AWS::Serverless::Function",
+        "Properties": {
+         "P0": "x-y"
+        },
+        "Condition": "C0"
+       }
+      }
+     ]
+    }
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   },
+   "Bad": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "J": {
+      "Fn::ToJsonString": "str"
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "CommaDelimitedList",
+    "Default": "c,a,Beta"
+   },
+   "P1": {
+    "Type": "String"
+   }
+  },
+  "Conditions": {
+   "C0": {
+    "Fn::Or": [
+     {
+      "Fn::Equals": [
+       "a",
+       "b"
+      ]
+     },
+     "false"
+    ]
+   }
+  }
+ },
+ "parameters": {
+  "P1": "prod"
+ }
+}

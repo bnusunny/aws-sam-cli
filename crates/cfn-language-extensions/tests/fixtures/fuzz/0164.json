@@ -1,0 +1,82 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop323": [
+    "Name",
+    [
+     false
+    ],
+    {
+     "${Name}Loop323R0": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+       "P0": {
+        "Fn::Join": [
+         "-",
+         [
+          "a",
+          0.1,
+          {
+           "Ref": "AWS::Region"
+          }
+         ]
+        ]
+       },
+       "P1": "&{Name}"
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SNS::Topic",
+    "Properties": {
+     "P0": "x-y"
+    }
+   },
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop714": [
+    "X",
+    [
+     "A"
+    ],
+    {
+     "${X}Loop714R0": {
+      "Value": [
+       "Orders",
+       {
+        "Ref": "AWS::NoValue"
+       },
+       null
+      ]
+     },
+     "${X}Loop714R1": {
+      "Value": {
+       "Fn::Sub": "x-${Res.Arn}"
+      }
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Join": [
+      "-",
+      [
+       "Orders",
+       "é",
+       {
+        "Ref": "AWS::Region"
+       }
+      ]
+     ]
+    }
+   }
+  }
+ }
+}

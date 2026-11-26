@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: [AWS::LanguageExtensions, AWS::Serverless-2016-10-31]
+Globals:
+  Function: {CodeUri: src/beta}
+Resources:
+  Plain:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+  Fn::ForEach::Fns:
+  - Name
+  - [alpha, beta]
+  - ${Name}Fn:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12
+        CodeUri: ./src/${Name}/
+  Fn::ForEach::Out:
+  - Name
+  - [alpha]
+  - ${Name}NoCode:
+      Type: AWS::Serverless::Function
+      Properties:
+        Handler: app.handler
+        Runtime: python3.12

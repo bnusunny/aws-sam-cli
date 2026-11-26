@@ -1,0 +1,188 @@
+{
+ "expect": "ok",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop73": [
+    "Svc",
+    {
+     "Fn::Split": [
+      ",",
+      "a,b,c"
+     ]
+    },
+    {
+     "${Svc}Loop73R0": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Ref": "Svc"
+       }
+      },
+      "DeletionPolicy": "Retain"
+     },
+     "${Svc}Loop73R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::GetAtt": [
+         "Res",
+         "Arn"
+        ]
+       }
+      }
+     },
+     "Fn::ForEach::Loop591": [
+      "SvcN",
+      [
+       true,
+       false
+      ],
+      {
+       "${SvcN}Loop591R0${Svc}": {
+        "Type": "AWS::Lambda::Function",
+        "Properties": {
+         "P0": {
+          "Fn::ToJsonString": {
+           "k": true,
+           "n": [
+            1,
+            2.5,
+            null,
+            true
+           ],
+           "ref": {
+            "Ref": "P1"
+           }
+          }
+         }
+        }
+       },
+       "${SvcN}Loop591R1${Svc}": {
+        "Type": "AWS::S3::Bucket",
+        "Properties": {
+         "P0": {
+          "Fn::Length": {
+           "Ref": "AWS::NotificationARNs"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "Fn::ForEach::Loop549": [
+    "Svc",
+    {
+     "Ref": "P2"
+    },
+    {
+     "${Svc}Loop549R0": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+       "P0": {
+        "Ref": "P3"
+       },
+       "P1": false,
+       "Fn::ForEach::PropEnv": [
+        "Env",
+        [
+         "p1",
+         "p2"
+        ],
+        {
+         "Key${Env}": {
+          "Fn::Length": {
+           "Fn::Split": [
+            "-",
+            "a-b-c"
+           ]
+          }
+         }
+        }
+       ]
+      }
+     },
+     "${Svc}Loop549R1": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+       "P0": {
+        "Fn::ToJsonString": [
+         {
+          "k": "Ünï",
+          "n": [
+           1,
+           2.5,
+           null,
+           true
+          ],
+          "ref": {
+           "Ref": "AWS::Region"
+          }
+         },
+         "é",
+         3
+        ]
+       },
+       "P1": {
+        "Fn::Length": {
+         "Fn::Split": [
+          "-",
+          "a-b-c"
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "Static": {
+    "Type": "AWS::SQS::Queue",
+    "Properties": {
+     "P0": {
+      "Fn::Join": [
+       "-",
+       [
+        "b",
+        "Orders",
+        {
+         "Ref": "AWS::Region"
+        }
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "Parameters": {
+   "P0": {
+    "Type": "String",
+    "Default": "Snapshot"
+   },
+   "P1": {
+    "Type": "String",
+    "Default": "Delete"
+   },
+   "P2": {
+    "Type": "CommaDelimitedList"
+   },
+   "P3": {
+    "Type": "CommaDelimitedList",
+    "Default": [
+     "c"
+    ]
+   },
+   "P4": {
+    "Type": "String",
+    "Default": "Delete"
+   }
+  }
+ },
+ "parameters": {
+  "P2": [
+   "Beta"
+  ]
+ }
+}

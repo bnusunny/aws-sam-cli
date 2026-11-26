@@ -1,0 +1,49 @@
+{
+ "expect": "error",
+ "template": {
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Resources": {
+   "Fn::ForEach::Loop88": [
+    "Svc",
+    [
+     "c"
+    ],
+    7
+   ],
+   "Res": {
+    "Type": "AWS::SNS::Topic"
+   }
+  },
+  "Outputs": {
+   "Fn::ForEach::Loop427": [
+    "X",
+    [
+     3
+    ],
+    {
+     "${X}Loop427R0": {
+      "Value": {
+       "Fn::Select": [
+        0,
+        [
+         "p",
+         "q",
+         "r"
+        ]
+       ]
+      }
+     },
+     "${X}Loop427R1": {
+      "Value": false
+     }
+    }
+   ],
+   "Plain": {
+    "Value": {
+     "Fn::Sub": "x-${Res.Arn}"
+    }
+   }
+  }
+ }
+}

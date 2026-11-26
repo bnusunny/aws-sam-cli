@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Resources": {"Fn::ForEach::L": ["N", {"Fn::GetAZs": {"Ref": "AWS::Region"}}, {"T${N}": {"Type": "AWS::SNS::Topic"}}]}}, "expect": "unknown", "mode": "full", "pseudo": {"region": "us-west-2", "account_id": "123456789012"}}

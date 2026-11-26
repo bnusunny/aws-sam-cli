@@ -123,6 +123,7 @@ pub(crate) async fn invoke_options(inv: &Invocation) -> CmdResult<LocalInvokeOpt
         tenant_id: inv.str("tenant_id").map(str::to_owned),
         account_id: caller_account(region.clone(), profile.clone()).await,
         aws_creds: session_credentials(region, profile).await,
+        language_extensions: super::language_extensions_enabled(inv),
         ..Default::default()
     })
 }
