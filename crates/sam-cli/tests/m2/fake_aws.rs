@@ -97,6 +97,13 @@ struct State {
     /// The JSON services' requests with their operation-bearing headers and signing region
     /// (`<svc> <region> <METHOD> <path> | x-amz-...: v`), for case.json `request_headers`.
     header_log: Vec<String>,
+    /// CloudFormation requests with their sorted parameters (`CFN <Action> k=v&...`), for
+    /// case.json `cfn_requests`. Polling reads (`DescribeStacks`, `DescribeStackEvents`,
+    /// `DescribeChangeSet`) are left out: how often they run depends on timing.
+    cfn_log: Vec<String>,
+    /// A request log-line prefix (`CFN CreateStack`, `S3 PUT`) the fake holds without
+    /// answering (case.json `hang`, see [`held`]), so a case can interrupt the CLI mid-call.
+    hang: Option<String>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -238,6 +245,16 @@ impl FakeAws {
     /// The JSON services' header lines (see `State::header_log`).
     pub fn request_headers(&self) -> Vec<String> {
         self.state.lock().unwrap().header_log.clone()
+    }
+
+    /// The CloudFormation request lines (see `State::cfn_log`).
+    pub fn cfn_requests(&self) -> Vec<String> {
+        self.state.lock().unwrap().cfn_log.clone()
+    }
+
+    /// Holds every request whose log line starts with `prefix` (see `State::hang`).
+    pub fn hang(&self, prefix: &str) {
+        self.state.lock().unwrap().hang = Some(prefix.to_owned());
     }
 
     /// Makes STS `GetCallerIdentity` fail, as it does with no or bad credentials.
@@ -608,15 +625,60 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
                 &format!("<Arn>arn:aws:iam::{STS_ACCOUNT}:user/m2</Arn><UserId>AIDAM2FAKE</UserId><Account>{STS_ACCOUNT}</Account>"),
             );
         }
-        state.lock().unwrap().log.push(format!("CFN {action}"));
+        let line = format!("CFN {action}");
+        {
+            let mut st = state.lock().unwrap();
+            st.log.push(line.clone());
+            if !matches!(
+                action.as_str(),
+                "DescribeStacks" | "DescribeStackEvents" | "DescribeChangeSet"
+            ) {
+                st.cfn_log.push(cfn_request_line(&action, &form));
+            }
+        }
+        if let Some(r) = held(&line, state) {
+            return r;
+        }
         return cloudformation(&action, &form, state);
     }
-    state
-        .lock()
-        .unwrap()
-        .log
-        .push(format!("S3 {} {}", req.method, req.path));
+    let line = format!("S3 {} {}", req.method, req.path);
+    state.lock().unwrap().log.push(line.clone());
+    if let Some(r) = held(&line, state) {
+        return r;
+    }
     s3(req, state)
+}
+
+/// case.json `hang`: a request whose log line starts with it is held for 15 s, then
+/// refused with a non-retryable 400 and not processed, so an interrupted client (Ctrl-C
+/// while it waits) leaves no trace in the fake's state, and one that is not interrupted
+/// fails instead of hanging. The state lock is free while it waits.
+fn held(line: &str, state: &Mutex<State>) -> Option<Response> {
+    let hang = state.lock().unwrap().hang.clone()?;
+    if !line.starts_with(&hang) {
+        return None;
+    }
+    std::thread::sleep(std::time::Duration::from_secs(15));
+    Some(cfn_err("RequestHeld", "m2 fake: request held (case.json hang)"))
+}
+
+/// `CFN <Action> <k>=<v>&...`: the form parameters sorted by key (both SDKs order them
+/// differently), without `Action` / `Version`; a `TemplateBody` is shown by length and md5
+/// (its content is what the uploaded template is checked by).
+fn cfn_request_line(action: &str, form: &[(String, String)]) -> String {
+    let mut ps: Vec<String> = form
+        .iter()
+        .filter(|(k, _)| k != "Action" && k != "Version")
+        .map(|(k, v)| {
+            if k == "TemplateBody" {
+                format!("{k}=<{} bytes md5 {}>", v.len(), md5_hex(v.as_bytes()))
+            } else {
+                format!("{k}={v}")
+            }
+        })
+        .collect();
+    ps.sort();
+    format!("CFN {action} {}", ps.join("&")).trim_end().to_owned()
 }
 
 fn parse_form(s: &str) -> Vec<(String, String)> {
@@ -782,7 +844,12 @@ fn stack_xml(name: &str, s: &StackState) -> String {
             xml_escape(v)
         ));
     }
-    x.push_str("</Parameters><Outputs>");
+    x.push_str("</Parameters>");
+    // CloudFormation leaves `Outputs` out of a stack that has none (`list stack-outputs`
+    // reads that as "no outputs").
+    if !s.outputs.is_empty() {
+        x.push_str("<Outputs>");
+    }
     for (k, v) in &s.outputs {
         x.push_str(&format!(
             "<member><OutputKey>{}</OutputKey><OutputValue>{}</OutputValue><Description>{}</Description></member>",
@@ -791,7 +858,10 @@ fn stack_xml(name: &str, s: &StackState) -> String {
             xml_escape(k)
         ));
     }
-    x.push_str("</Outputs><Tags>");
+    if !s.outputs.is_empty() {
+        x.push_str("</Outputs>");
+    }
+    x.push_str("<Tags>");
     for (k, v) in &s.tags {
         x.push_str(&format!(
             "<member><Key>{}</Key><Value>{}</Value></member>",

@@ -8,6 +8,8 @@
 //! - `POST /TraceSummaries`: one summary per trace whose id time (`1-<hex secs>-...`) is in
 //!   `[StartTime, EndTime]` (`Revision` from `revisions`, default 1; `IsPartial` for ids in
 //!   `partial`); a window over 24 hours is `InvalidRequestException`, as X-Ray limits it.
+//!   With `"any_window": true` every trace is summarized whatever the window (`--tail`
+//!   cases: the tail window runs to the real clock, the seeded traces are fixed).
 //! - `POST /Traces`: the requested traces in request order; unknown ids are
 //!   `UnprocessedTraceIds`.
 //! - `POST /ServiceGraph`: the request's window and the seeded `services`.
@@ -26,7 +28,8 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
         ("POST", "/TraceSummaries") => {
             let start = body["StartTime"].as_f64().unwrap_or(f64::MIN);
             let end = body["EndTime"].as_f64().unwrap_or(f64::MAX);
-            if end - start > 86_400.0 {
+            let any_window = state["any_window"].as_bool().unwrap_or(false);
+            if !any_window && end - start > 86_400.0 {
                 return rest_json_err(
                     400,
                     "InvalidRequestException",
@@ -43,7 +46,7 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                 .iter()
                 .filter(|t| {
                     trace_secs(t["Id"].as_str().unwrap_or(""))
-                        .is_some_and(|s| s >= start.floor() && s <= end)
+                        .is_some_and(|s| any_window || (s >= start.floor() && s <= end))
                 })
                 .map(|t| {
                     let id = t["Id"].as_str().unwrap_or("");
