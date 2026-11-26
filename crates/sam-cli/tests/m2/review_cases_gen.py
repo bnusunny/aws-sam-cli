@@ -14,7 +14,7 @@ import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "cases")
-MARKERS = ("gap", "help", "divergence", "covers", "hand_recorded")
+MARKERS = ("gap", "help", "divergence", "sam_rs_expect", "covers", "hand_recorded")
 BASE = os.path.join(HERE, "cases", "build", "python-hello", "input")
 
 HELLO_TEMPLATE = open(os.path.join(BASE, "template.yaml")).read()
