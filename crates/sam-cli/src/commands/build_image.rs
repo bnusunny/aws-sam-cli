@@ -3,11 +3,11 @@
 //! (`SDKBuildClient`, the classic builder) and `LogStreamer.stream_progress` for the log.
 //!
 //! shortcut: `--use-buildkit` (upstream's `docker buildx` CLI client) is not ported; the
-//! SDK client is always used. `.dockerignore` is honoured only for plain names and
-//! directory prefixes (docker-py implements the full pattern language).
+//! SDK client is always used. The build context is docker-py's `utils.tar` (its
+//! `.dockerignore` `PatternMatcher`, symlinks stored as symlinks, never followed).
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bollard::query_parameters::BuildImageOptions;
 use futures_util::StreamExt;
@@ -177,9 +177,9 @@ pub async fn build_lambda_image(
     }
 
     let docker = sam_local::docker::connect().map_err(|e| e.to_string())?;
-    let context = tar_context(&context_dir).map_err(|e| e.to_string())?;
+    let (context, dockerfile) = tar_context(&context_dir, dockerfile).map_err(|e| e.to_string())?;
     let opts = BuildImageOptions {
-        dockerfile: Path::new(dockerfile).to_string_lossy().replace('\\', "/"),
+        dockerfile: dockerfile.replace('\\', "/"),
         t: Some(docker_tag.clone()),
         rm: true,
         buildargs: Some(build_args.into_iter().collect()),
@@ -267,56 +267,269 @@ pub async fn build_lambda_image(
     Ok(docker_tag)
 }
 
-/// The build context as docker-py's `utils.tar` sends it (no gzip), minus `.dockerignore`d
-/// entries (plain names and directory prefixes only, see the module doc).
-fn tar_context(dir: &Path) -> std::io::Result<Vec<u8>> {
-    let ignore: Vec<String> = std::fs::read_to_string(dir.join(".dockerignore"))
-        .map(|t| {
-            t.lines()
+/// The build context as docker-py's `utils.tar` sends it (no gzip): `exclude_paths` with
+/// the `.dockerignore` patterns plus `!<dockerfile>`, then `create_archive`, which stores
+/// every entry by `lstat` (`TarFile.gettarinfo`). A symlink is sent as a symlink and a
+/// symlinked directory is never descended into, so nothing outside `dir` reaches the daemon.
+/// Returns the archive and the `dockerfile` value to send: a Dockerfile outside the
+/// context is added as `.dockerfile.<hex>` (docker-py's `process_dockerfile`).
+fn tar_context(dir: &Path, dockerfile: &str) -> std::io::Result<(Vec<u8>, String)> {
+    // `api/build.py`: lines stripped, empty and `#` lines dropped; `None` when absent.
+    let exclude: Option<Vec<String>> = match std::fs::read(dir.join(".dockerignore")) {
+        Ok(b) => Some(
+            String::from_utf8_lossy(&b)
+                .lines()
                 .map(str::trim)
                 .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                .map(|l| l.trim_start_matches("./").trim_end_matches('/').to_owned())
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut files: Vec<PathBuf> = Vec::new();
-    collect(dir, dir, &ignore, &mut files)?;
-    files.sort();
-    let mut b = tar::Builder::new(Vec::new());
-    b.follow_symlinks(true);
-    for rel in files {
-        let abs = dir.join(&rel);
-        if abs.is_dir() {
-            b.append_dir(&rel, &abs)?;
-        } else {
-            b.append_path_with_name(&abs, &rel)?;
-        }
+                .map(str::to_owned)
+                .collect(),
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let (dockerfile, extra_dockerfile) = process_dockerfile(dir, dockerfile)?;
+    let mut extra: Vec<(String, Vec<u8>)> = Vec::new();
+    if let Some(content) = extra_dockerfile {
+        let mut lines = exclude
+            .clone()
+            .unwrap_or_else(|| vec![".dockerignore".into()]);
+        lines.push(dockerfile.clone());
+        extra.push((".dockerignore".into(), lines.join("\n").into_bytes()));
+        extra.push((dockerfile.clone(), content));
     }
-    b.into_inner()
-}
+    let mut patterns = exclude.unwrap_or_default();
+    patterns.push(format!("!{dockerfile}"));
+    let pm = PatternMatcher::new(&patterns);
+    let mut files = Vec::new();
+    pm.walk(dir, dir, &mut files)?;
+    files.sort();
+    files.dedup();
 
-fn collect(
-    root: &Path,
-    dir: &Path,
-    ignore: &[String],
-    out: &mut Vec<PathBuf>,
-) -> std::io::Result<()> {
-    for e in std::fs::read_dir(dir)?.flatten() {
-        let p = e.path();
-        let rel = p.strip_prefix(root).unwrap_or(&p).to_path_buf();
-        let rel_s = rel.to_string_lossy().replace('\\', "/");
-        if ignore
-            .iter()
-            .any(|i| rel_s == *i || rel_s.starts_with(&format!("{i}/")))
-        {
+    let mut b = tar::Builder::new(Vec::new());
+    b.follow_symlinks(false);
+    for rel in files {
+        if extra.iter().any(|(n, _)| *n == rel) {
             continue;
         }
-        out.push(rel.clone());
-        if e.file_type()?.is_dir() {
-            collect(root, &p, ignore, out)?;
+        let abs = dir.join(&rel);
+        let meta = std::fs::symlink_metadata(&abs)?;
+        #[cfg(unix)]
+        if std::os::unix::fs::FileTypeExt::is_socket(&meta.file_type()) {
+            continue;
+        }
+        if meta.is_dir() {
+            b.append_dir(&rel, &abs)?;
+        } else {
+            b.append_path_with_name(&abs, &rel).map_err(|e| {
+                std::io::Error::other(format!(
+                    "Can not read file in context: {}: {e}",
+                    abs.display()
+                ))
+            })?;
         }
     }
-    Ok(())
+    for (name, content) in extra {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(content.len() as u64);
+        h.set_mode(0o644);
+        h.set_cksum();
+        b.append_data(&mut h, &name, content.as_slice())?;
+    }
+    Ok((b.into_inner()?, dockerfile))
+}
+
+/// docker-py `api/build.py:process_dockerfile`: a Dockerfile inside the context is sent by
+/// its path relative to the context; one outside is read and sent as an extra file.
+fn process_dockerfile(dir: &Path, dockerfile: &str) -> std::io::Result<(String, Option<Vec<u8>>)> {
+    let given = Path::new(dockerfile);
+    let abs = super::common::abspath(&dir.join(given));
+    match abs.strip_prefix(dir) {
+        Ok(_) if !given.is_absolute() => Ok((dockerfile.to_owned(), None)),
+        Ok(rel) => Ok((rel.to_string_lossy().into_owned(), None)),
+        Err(_) => {
+            let content = std::fs::read(&abs)?;
+            let r = super::build::graph::random_bytes::<20>();
+            let name = format!(".dockerfile.{}", hex::encode(r).trim_start_matches('0'));
+            Ok((name, Some(content)))
+        }
+    }
+}
+
+/// docker-py `utils/build.py:Pattern`.
+struct Pattern {
+    exclusion: bool,
+    dirs: Vec<String>,
+    cleaned: String,
+    re: Option<regex::Regex>,
+}
+
+/// docker-py `split_path`: `/`-separated parts without empty or `.` parts.
+fn split_path(p: &str) -> Vec<String> {
+    p.split('/')
+        .filter(|x| !x.is_empty() && *x != ".")
+        .map(str::to_owned)
+        .collect()
+}
+
+impl Pattern {
+    fn new(p: &str) -> Self {
+        let (exclusion, p) = match p.strip_prefix('!') {
+            Some(rest) => (true, rest),
+            None => (false, p),
+        };
+        let mut dirs = split_path(p.trim());
+        let mut i = 0;
+        while i < dirs.len() {
+            if dirs[i] == ".." {
+                dirs.remove(i);
+                if i > 0 {
+                    dirs.remove(i - 1);
+                    i -= 1;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        let cleaned = dirs.join("/");
+        // `fnmatch` lower-cases both sides; a pattern the regex crate rejects never matches.
+        let re = regex::Regex::new(&fnmatch_translate(&cleaned.to_lowercase())).ok();
+        Pattern {
+            exclusion,
+            dirs,
+            cleaned,
+            re,
+        }
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        self.re
+            .as_ref()
+            .is_some_and(|r| r.is_match(&path.to_lowercase()))
+    }
+}
+
+/// docker-py `utils/fnmatch.py:translate` (`**` spans directories, `*` and `?` do not).
+fn fnmatch_translate(pat: &str) -> String {
+    let p: Vec<char> = pat.chars().collect();
+    let n = p.len();
+    let mut i = 0;
+    let mut res = String::from("^");
+    while i < n {
+        let c = p[i];
+        i += 1;
+        match c {
+            '*' => {
+                if i < n && p[i] == '*' {
+                    i += 1;
+                    if i < n && p[i] == '/' {
+                        i += 1;
+                    }
+                    res.push_str(if i >= n { ".*" } else { "(.*/)?" });
+                } else {
+                    res.push_str("[^/]*");
+                }
+            }
+            '?' => res.push_str("[^/]"),
+            '[' => {
+                let mut j = i;
+                if j < n && p[j] == '!' {
+                    j += 1;
+                }
+                if j < n && p[j] == ']' {
+                    j += 1;
+                }
+                while j < n && p[j] != ']' {
+                    j += 1;
+                }
+                if j >= n {
+                    res.push_str("\\[");
+                } else {
+                    let stuff: Vec<char> = p[i..j].to_vec();
+                    i = j + 1;
+                    res.push('[');
+                    for (k, ch) in stuff.iter().enumerate() {
+                        match ch {
+                            '!' if k == 0 => res.push('^'),
+                            '-' => res.push('-'),
+                            c if c.is_ascii_punctuation() => {
+                                res.push('\\');
+                                res.push(*c);
+                            }
+                            c => res.push(*c),
+                        }
+                    }
+                    res.push(']');
+                }
+            }
+            c => res.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    res.push('$');
+    res
+}
+
+/// docker-py `utils/build.py:PatternMatcher`.
+struct PatternMatcher {
+    patterns: Vec<Pattern>,
+}
+
+impl PatternMatcher {
+    fn new(patterns: &[String]) -> Self {
+        let mut patterns: Vec<Pattern> = patterns
+            .iter()
+            .map(|p| Pattern::new(p))
+            .filter(|p| !p.dirs.is_empty())
+            .collect();
+        patterns.push(Pattern::new("!.dockerignore"));
+        PatternMatcher { patterns }
+    }
+
+    fn matches(&self, filepath: &str) -> bool {
+        let mut matched = false;
+        let parent = filepath.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+        let parent_dirs = split_path(parent);
+        for pattern in &self.patterns {
+            let mut m = pattern.matches(filepath);
+            if !m && !parent.is_empty() && pattern.dirs.len() <= parent_dirs.len() {
+                m = pattern.matches(&parent_dirs[..pattern.dirs.len()].join("/"));
+            }
+            if m {
+                matched = !pattern.exclusion;
+            }
+        }
+        matched
+    }
+
+    /// `PatternMatcher.walk`: every non-excluded path (files and directories), relative to
+    /// `root`. Directories are entered only when they are not symlinks.
+    fn walk(&self, root: &Path, dir: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
+        for e in std::fs::read_dir(dir)? {
+            let e = e?;
+            let p = e.path();
+            let fpath = p
+                .strip_prefix(root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let excluded = self.matches(&fpath);
+            if !excluded {
+                out.push(fpath.clone());
+            }
+            if e.file_type()?.is_symlink() || !p.is_dir() {
+                continue;
+            }
+            if excluded
+                && !self
+                    .patterns
+                    .iter()
+                    .any(|pat| pat.exclusion && pat.cleaned.starts_with(&fpath))
+            {
+                continue;
+            }
+            self.walk(root, &p, out)?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -328,7 +541,6 @@ mod review_r8_tests {
     /// link to a file outside the context (e.g. a host secret) is sent to the daemon as a
     /// regular file and can be `COPY`'d into an image that is later pushed.
     #[test]
-    #[ignore = "review r8 finding: fails until tar_context keeps symlinks as symlinks"]
     fn context_symlink_is_not_followed() {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let outside = root.path().join("outside-secret");
@@ -337,7 +549,7 @@ mod review_r8_tests {
         std::fs::create_dir(&ctx).unwrap();
         std::fs::write(ctx.join("Dockerfile"), b"FROM scratch\nCOPY . /\n").unwrap();
         std::os::unix::fs::symlink(&outside, ctx.join("link")).unwrap();
-        let bytes = tar_context(&ctx).unwrap();
+        let (bytes, _) = tar_context(&ctx, "Dockerfile").unwrap();
         let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
         let mut seen = false;
         for e in a.entries().unwrap() {
@@ -358,13 +570,12 @@ mod review_r8_tests {
     /// Review r8 finding: `.dockerignore` globs are not honoured (only plain names and dir
     /// prefixes), so `*.pem` still sends `key.pem` to the daemon; docker-py excludes it.
     #[test]
-    #[ignore = "review r8 finding: fails until .dockerignore globs are honoured"]
     fn dockerignore_glob_is_honoured() {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         std::fs::write(root.path().join("Dockerfile"), b"FROM scratch\n").unwrap();
         std::fs::write(root.path().join(".dockerignore"), b"*.pem\n").unwrap();
         std::fs::write(root.path().join("key.pem"), b"secret").unwrap();
-        let bytes = tar_context(root.path()).unwrap();
+        let (bytes, _) = tar_context(root.path(), "Dockerfile").unwrap();
         let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
         let names: Vec<String> = a
             .entries()
@@ -372,5 +583,115 @@ mod review_r8_tests {
             .map(|e| e.unwrap().path().unwrap().to_string_lossy().into_owned())
             .collect();
         assert!(!names.contains(&"key.pem".to_owned()), "{names:?}");
+    }
+
+    fn names(ctx: &Path, dockerfile: &str) -> (Vec<(String, tar::EntryType)>, String) {
+        let (bytes, df) = tar_context(ctx, dockerfile).unwrap();
+        let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
+        let v = a
+            .entries()
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (
+                    e.path().unwrap().to_string_lossy().into_owned(),
+                    e.header().entry_type(),
+                )
+            })
+            .collect();
+        (v, df)
+    }
+
+    /// H1: a symlinked directory pointing outside the context is stored as a symlink and
+    /// never descended into, so the files under it never reach the daemon.
+    #[test]
+    fn context_symlinked_dir_outside_is_not_entered() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let outside = root.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("credentials"), b"host secret").unwrap();
+        let ctx = root.path().join("ctx");
+        std::fs::create_dir(&ctx).unwrap();
+        std::fs::write(ctx.join("Dockerfile"), b"FROM scratch\n").unwrap();
+        std::os::unix::fs::symlink(&outside, ctx.join("aws")).unwrap();
+        let (v, _) = names(&ctx, "Dockerfile");
+        assert_eq!(
+            v,
+            vec![
+                ("Dockerfile".to_owned(), tar::EntryType::Regular),
+                ("aws".to_owned(), tar::EntryType::Symlink),
+            ]
+        );
+    }
+
+    /// M1: docker-py's pattern language: `**`, `!` re-inclusion, `?`, classes, case-folding,
+    /// a directory exclusion with a re-included child, and the Dockerfile always sent.
+    #[test]
+    fn dockerignore_pattern_language() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let d = root.path();
+        for f in [
+            "Dockerfile",
+            "app.py",
+            "a/.env",
+            "a/b/.env",
+            "KEY.PEM",
+            "keep.pem",
+            "x1.txt",
+            "xy.txt",
+            "docs/a.md",
+            "docs/keep.md",
+            "build/out",
+            "c/d/e.log",
+        ] {
+            let p = d.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, b"x").unwrap();
+        }
+        std::fs::write(
+            d.join(".dockerignore"),
+            b"# comment\n**/.env\n*.pem\n!keep.pem\nx?.txt\n[d]ocs\n!docs/keep.md\n./build/\nc\nDockerfile\n",
+        )
+        .unwrap();
+        let (v, _) = names(d, "Dockerfile");
+        let got: Vec<&str> = v.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            got,
+            vec![
+                ".dockerignore",
+                "Dockerfile",
+                "a",
+                "a/b",
+                "app.py",
+                "docs/keep.md",
+                "keep.pem"
+            ]
+        );
+    }
+
+    /// docker-py `process_dockerfile`: a Dockerfile outside the context is sent as
+    /// `.dockerfile.<hex>` with a generated `.dockerignore` naming it.
+    #[test]
+    fn dockerfile_outside_context_is_an_extra_file() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let ctx = root.path().join("ctx");
+        std::fs::create_dir(&ctx).unwrap();
+        std::fs::write(ctx.join("app.py"), b"x").unwrap();
+        std::fs::write(ctx.join(".dockerignore"), b"*.md\n").unwrap();
+        std::fs::write(root.path().join("Dockerfile"), b"FROM scratch\n").unwrap();
+        let (bytes, df) = tar_context(&ctx, "../Dockerfile").unwrap();
+        assert!(df.starts_with(".dockerfile."), "{df}");
+        let mut a = tar::Archive::new(std::io::Cursor::new(bytes));
+        let mut got = Vec::new();
+        for e in a.entries().unwrap() {
+            let mut e = e.unwrap();
+            let mut body = String::new();
+            std::io::Read::read_to_string(&mut e, &mut body).unwrap();
+            got.push((e.path().unwrap().to_string_lossy().into_owned(), body));
+        }
+        assert_eq!(got[0], ("app.py".to_owned(), "x".to_owned()));
+        assert_eq!(got[1], (".dockerignore".to_owned(), format!("*.md\n{df}")));
+        assert_eq!(got[2], (df.clone(), "FROM scratch\n".to_owned()));
+        assert_eq!(got.len(), 3);
     }
 }

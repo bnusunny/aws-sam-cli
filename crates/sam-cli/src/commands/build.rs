@@ -12,7 +12,7 @@
 //! run one after another); each is refused or skipped with a message below.
 
 mod container;
-mod graph;
+pub(crate) mod graph;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

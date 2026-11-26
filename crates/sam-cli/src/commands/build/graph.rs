@@ -532,17 +532,37 @@ fn toml_value(v: &Value) -> String {
     }
 }
 
+/// `N` random bytes from the OS (`os.urandom`). If `/dev/urandom` cannot be read, a
+/// sha256 of the clock, pid and a process-wide counter (never repeats within a process).
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    use std::io::Read;
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut b = [0u8; N];
+    if std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .is_ok()
+    {
+        return b;
+    }
+    let mut filled = 0;
+    while filled < N {
+        let seed = format!(
+            "{:?}-{}-{}",
+            std::time::SystemTime::now(),
+            std::process::id(),
+            COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let h = Sha256::digest(seed.as_bytes());
+        let n = (N - filled).min(h.len());
+        b[filled..filled + n].copy_from_slice(&h[..n]);
+        filled += n;
+    }
+    b
+}
+
 /// A random v4 UUID string (`uuid.uuid4()`).
 pub fn uuid4() -> String {
-    let mut b = [0u8; 16];
-    let seed = format!(
-        "{:?}-{}-{:p}",
-        std::time::SystemTime::now(),
-        std::process::id(),
-        &b
-    );
-    let h = Sha256::digest(seed.as_bytes());
-    b.copy_from_slice(&h[..16]);
+    let mut b = random_bytes::<16>();
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let x = hex::encode(b);
