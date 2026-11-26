@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "--language-extensions"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:language-extensions"
+  ],
+  "gap": "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS"
+}

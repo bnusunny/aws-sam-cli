@@ -2,5 +2,8 @@
   "args": [
     "build",
     "Nope"
+  ],
+  "covers": [
+    "error:resource-not-found"
   ]
 }

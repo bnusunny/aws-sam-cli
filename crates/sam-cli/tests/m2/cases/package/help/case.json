@@ -1,0 +1,7 @@
+{
+  "args": [
+    "package",
+    "--help"
+  ],
+  "help": true
+}

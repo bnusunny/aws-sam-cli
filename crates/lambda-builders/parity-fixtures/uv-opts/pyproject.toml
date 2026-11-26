@@ -1,0 +1,16 @@
+[project]
+name = "optsapp"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["six==1.16.0"]
+
+[project.optional-dependencies]
+dns = ["idna==3.10"]
+
+[dependency-groups]
+lambda = ["toml==0.10.2"]
+other = ["pyasn1==0.6.1"]
+
+[build-system]
+requires = ["uv_build>=0.8,<1"]
+build-backend = "uv_build"

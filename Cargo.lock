@@ -2332,9 +2332,12 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
  "tar",
  "tempfile",
  "thiserror",
+ "toml",
+ "toml_edit 0.22.27",
  "tracing",
  "tracing-subscriber",
  "zip",
@@ -2981,6 +2984,7 @@ name = "sam-cli"
 version = "0.1.0"
 dependencies = [
  "aws-credential-types",
+ "aws-sdk-sts",
  "clap",
  "hex",
  "indexmap 2.14.2",

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "--parameter-overrides",
+    "="
+  ],
+  "covers": [
+    "error:bad-overrides"
+  ]
+}

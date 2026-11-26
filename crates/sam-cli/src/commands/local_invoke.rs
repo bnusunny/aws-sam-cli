@@ -91,13 +91,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         no_memory_limit: inv.flag("no_memory_limit"),
         runtime: inv.str("runtime").map(str::to_owned),
         tenant_id: inv.str("tenant_id").map(str::to_owned),
+        account_id: caller_account(region.clone(), profile.clone()).await,
         aws_creds: session_credentials(region, profile).await,
         ..Default::default()
     };
-    // shortcut: upstream asks STS (`GetCallerIdentity`) for `AWS::AccountId`; sam-rs has no
-    // STS client yet, so it takes upstream's fallback path every time. Add `aws-sdk-sts`
-    // to resolve the real account.
-    tracing::warn!("No current session found, using default AWS::AccountId");
     match sam_local::local_invoke(opts).await {
         Ok(out) => {
             let mut stdout = std::io::stdout();
@@ -151,6 +148,25 @@ impl OrIo for CmdError {
             self
         } else {
             CmdError::Sam(sam_common::Error::Io(e))
+        }
+    }
+}
+
+/// `_add_account_id_to_global`: STS `GetCallerIdentity` through the session (honouring
+/// `AWS_ENDPOINT_URL`); on any failure upstream's warning and the default account.
+async fn caller_account(region: Option<String>, profile: Option<String>) -> Option<String> {
+    let cfg = sam_deploy::sdk::load_config(region, profile).await;
+    match aws_sdk_sts::Client::new(&cfg)
+        .get_caller_identity()
+        .send()
+        .await
+    {
+        Ok(out) if out.account().is_some() => out.account().map(str::to_owned),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::debug!("GetCallerIdentity failed: {e:?}");
+            tracing::warn!("No current session found, using default AWS::AccountId");
+            None
         }
     }
 }

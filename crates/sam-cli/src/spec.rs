@@ -136,9 +136,19 @@ impl CommandSpec {
         self.options.iter().find(|o| o.name == name)
     }
 
+    /// The command names whose samconfig section this command reads
+    /// (`ConfigProvider(section, cmd_names)`). Only `delete` overrides it upstream: it reads
+    /// `[<env>.deploy.parameters]` (`delete/command.py:42`, `CONFIG_COMMAND = "deploy"`).
+    pub fn config_path(&self) -> &'static [&'static str] {
+        match self.path {
+            ["delete"] => &["deploy"],
+            p => p,
+        }
+    }
+
     /// samconfig section key (`local_start_api`), upstream `SamConfig.to_key`.
     pub fn config_key(&self) -> String {
-        sam_common::samconfig::to_key(self.path)
+        sam_common::samconfig::to_key(self.config_path())
     }
 }
 

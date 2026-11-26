@@ -23,6 +23,7 @@ pub mod runtimes;
 pub mod utils;
 pub mod workflow;
 pub mod workflows;
+pub mod zipinfo;
 
 use std::path::Path;
 
@@ -54,9 +55,54 @@ pub static REGISTRY: &[WorkflowEntry] = &[
         prepare_shared_project: None,
     },
     WorkflowEntry {
+        info: &workflows::python_uv::INFO,
+        construct: workflows::python_uv::PythonUvWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
         info: &workflows::nodejs_npm::INFO,
         construct: workflows::nodejs_npm::NodejsNpmWorkflow::boxed,
         prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
+    WorkflowEntry {
+        info: &workflows::nodejs_npm_esbuild::INFO,
+        construct: workflows::nodejs_npm_esbuild::NodejsNpmEsbuildWorkflow::boxed,
+        prepare_shared_project: Some(workflows::nodejs_npm::prepare_shared_project),
+    },
+    WorkflowEntry {
+        info: &workflows::ruby_bundler::INFO,
+        construct: workflows::ruby_bundler::RubyBundlerWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::java_gradle::INFO,
+        construct: workflows::java_gradle::JavaGradleWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::java_maven::INFO,
+        construct: workflows::java_maven::JavaMavenWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::dotnet_clipackage::INFO,
+        construct: workflows::dotnet_clipackage::DotnetCliPackageWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::go_modules::INFO,
+        construct: workflows::go_modules::GoModulesWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::rust_cargo::INFO,
+        construct: workflows::rust_cargo::RustCargoLambdaWorkflow::boxed,
+        prepare_shared_project: None,
+    },
+    WorkflowEntry {
+        info: &workflows::custom_make::INFO,
+        construct: workflows::custom_make::CustomMakeWorkflow::boxed,
+        prepare_shared_project: None,
     },
 ];
 

@@ -3,5 +3,8 @@
     "delete",
     "--no-prompts"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:no-name-no-prompts"
+  ]
 }

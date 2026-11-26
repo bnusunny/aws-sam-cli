@@ -1,0 +1,12 @@
+{
+  "args": [
+    "build",
+    "--use-container"
+  ],
+  "covers": [
+    "mode:use-container"
+  ],
+  "gap": "--use-container",
+  "docker": true,
+  "hand_recorded": "Recorded by the reviewer's oracle run, where Python sam's container build timed out (exit 1). Marked docker so the netns oracle never drives the host Docker daemon from Python sam; re-record together with local-invoke/docker-hello once Python sam + Docker is allowed. Refused mode in sam-rs (gap) until --use-container is ported."
+}

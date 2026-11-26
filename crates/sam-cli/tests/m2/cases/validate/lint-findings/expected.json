@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "[[E2533: Check if Lambda Function Runtimes are updatable] (Runtime 'python2.7' was deprecated on '2021-07-15'. Creation was disabled on '2021-07-15' and update on '2022-05-30'. Please consider updating to 'python3.14') matched 16]\n",
+  "stderr": "Error: Linting failed. At least one linting rule was matched to the provided template.\n"
+}

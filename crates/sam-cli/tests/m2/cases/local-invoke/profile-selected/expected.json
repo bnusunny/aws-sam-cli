@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Nope not found. Possible options in your template: ['HelloFunction']\nError: Function Nope not found in template\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  }
+}

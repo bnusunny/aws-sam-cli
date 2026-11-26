@@ -1,0 +1,8 @@
+{
+  "args": [
+    "validate"
+  ],
+  "env": {
+    "SAM_TEMPLATE_FILE": "envt.yaml"
+  }
+}

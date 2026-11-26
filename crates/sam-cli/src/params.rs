@@ -606,7 +606,7 @@ fn load_config(
         spec.config_key(),
         config.path().display()
     );
-    let values = config.get_all(spec.path, PARAMETERS_SECTION, &env);
+    let values = config.get_all(spec.config_path(), PARAMETERS_SECTION, &env);
     tracing::debug!("Configuration values are: {values:?}");
     Ok((values, Some(config.path().to_owned())))
 }
@@ -699,6 +699,43 @@ pub fn default_aws_region(profile: Option<&str>) -> String {
         .ok()
         .and_then(|text| config_file_region(&text, &profile))
         .unwrap_or_else(|| "us-east-1".to_owned())
+}
+
+/// botocore's `available_profiles` contains `profile`: a `[profile <name>]` (or `[default]`)
+/// section of the config file (`AWS_CONFIG_FILE`, default `~/.aws/config`) or any section of
+/// the shared credentials file (`AWS_SHARED_CREDENTIALS_FILE`, default `~/.aws/credentials`).
+/// An explicit `--profile` outside this set raises botocore's `ProfileNotFound`.
+pub fn profile_exists(profile: &str) -> bool {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let read = |var: &str, default: &str| {
+        let file = env(var)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(crate::spec::Dflt::home_path(default)));
+        std::fs::read_to_string(file).unwrap_or_default()
+    };
+    let in_config = ini_sections(&read("AWS_CONFIG_FILE", ".aws/config"))
+        .iter()
+        .any(|n| match n.strip_prefix("profile ") {
+            Some(p) => p.trim() == profile,
+            None => n == "default" && profile == "default",
+        });
+    in_config
+        || ini_sections(&read("AWS_SHARED_CREDENTIALS_FILE", ".aws/credentials"))
+            .iter()
+            .any(|n| n == profile)
+}
+
+/// Top-level `[section]` names of an ini file (indented lines are nested and skipped).
+fn ini_sections(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|l| !l.starts_with([' ', '\t']))
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix('[')
+                .and_then(|l| l.strip_suffix(']'))
+                .map(|n| n.trim().to_owned())
+        })
+        .collect()
 }
 
 /// `region` of `profile` in an AWS config file (botocore `raw_config_parse`: `[default]`

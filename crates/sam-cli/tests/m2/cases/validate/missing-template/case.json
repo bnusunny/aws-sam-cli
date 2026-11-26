@@ -3,5 +3,8 @@
     "validate",
     "-t",
     "nope.yaml"
+  ],
+  "covers": [
+    "error:missing-template"
   ]
 }

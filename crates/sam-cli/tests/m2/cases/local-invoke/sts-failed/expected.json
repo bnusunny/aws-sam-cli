@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "No current session found, using default AWS::AccountId\nNope not found. Possible options in your template: ['HelloFunction']\nError: Function Nope not found in template\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
