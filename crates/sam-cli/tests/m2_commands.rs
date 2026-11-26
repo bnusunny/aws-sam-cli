@@ -35,3 +35,39 @@ fn m2_cases_match_python_sam() {
     assert!(ran > 0, "no M2 case ran");
     println!("M2 cases passed: {ran}");
 }
+
+/// Review r8 M7: a Docker case may not name a real registry (the host daemon, outside the
+/// netns, would push towards it), and must not pull.
+#[test]
+fn docker_case_guards() {
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    std::fs::create_dir_all(dir.path().join("input")).unwrap();
+    let bin = std::path::PathBuf::from(env!("CARGO_BIN_EXE_sam"));
+    let mk = |args: serde_json::Value| harness::Case {
+        id: "package/guard".into(),
+        command: "package".into(),
+        dir: dir.path().to_owned(),
+        spec: serde_json::json!({"docker": true, "args": args}),
+    };
+    let side = harness::Side::Rust { bin };
+    let e = harness::run_case(
+        &mk(serde_json::json!([
+            "package",
+            "--image-repository",
+            "123456789012.dkr.ecr.us-east-1.amazonaws.com/repo"
+        ])),
+        &side,
+    )
+    .unwrap_err();
+    assert!(e.contains("names a real registry"), "{e}");
+    let e =
+        harness::run_case(&mk(serde_json::json!(["build", "--use-container"])), &side).unwrap_err();
+    assert!(e.contains("--skip-pull-image"), "{e}");
+    std::fs::write(
+        dir.path().join("input/samconfig.toml"),
+        "image_repositories = [\"F=1.dkr.ecr.us-east-1.amazonaws.com/r\"]\n",
+    )
+    .unwrap();
+    let e = harness::run_case(&mk(serde_json::json!(["package"])), &side).unwrap_err();
+    assert!(e.contains("input"), "{e}");
+}

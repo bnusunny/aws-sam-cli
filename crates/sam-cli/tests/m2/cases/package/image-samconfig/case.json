@@ -1,10 +1,23 @@
 {
-  "args": ["package"],
+  "args": [
+    "package"
+  ],
   "aws": true,
   "docker": true,
   "registry": true,
-  "load_images": ["m2-pkg-image.tar"],
-  "cleanup_images": ["m2-pkg-image:v1"],
-  "files": ["out.yaml"],
-  "covers": ["mode:image"]
+  "load_images": [
+    "m2-pkg-image.tar"
+  ],
+  "cleanup_images": [
+    "m2-pkg-image:v1"
+  ],
+  "files": [
+    "out.yaml"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "images": [
+    "registry:2"
+  ]
 }

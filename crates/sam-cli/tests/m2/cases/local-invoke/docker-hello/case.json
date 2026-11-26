@@ -4,12 +4,16 @@
     "invoke",
     "HelloFunction",
     "-e",
-    "event.json"
+    "event.json",
+    "--skip-pull-image"
   ],
   "docker": true,
   "ignore_stderr": true,
   "covers": [
     "mode:zip"
   ],
-  "_note": "Recorded by oracle_docker.sh (Python sam 1.174.1 outside the netns, dummy creds, loopback endpoint). stderr holds container logs with timings and is not compared."
+  "_note": "Recorded by oracle_docker.sh (Python sam 1.174.1 outside the netns, dummy creds, loopback endpoint). stderr holds container logs with timings and is not compared.",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ]
 }

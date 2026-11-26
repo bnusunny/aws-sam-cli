@@ -1,9 +1,29 @@
 {
-  "args": ["local", "invoke", "M2LocalImageFunction", "-e", "event.json", "--skip-pull-image"],
+  "args": [
+    "local",
+    "invoke",
+    "M2LocalImageFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
   "docker": true,
   "ignore_stderr": true,
-  "build_images": [["m2-li-image:v1", "img"]],
-  "cleanup_images": ["m2-li-image:v1", "m2-li-image:rapid-x86_64"],
-  "covers": ["mode:image"],
-  "_note": "Recorded by oracle_docker.sh. stderr holds container logs with timings and is not compared."
+  "build_images": [
+    [
+      "m2-li-image:v1",
+      "img"
+    ]
+  ],
+  "cleanup_images": [
+    "m2-li-image:v1",
+    "m2-li-image:rapid-x86_64"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "_note": "Recorded by oracle_docker.sh. stderr holds container logs with timings and is not compared.",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ]
 }

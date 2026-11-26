@@ -19,5 +19,8 @@
     "mode:use-container",
     "mode:mount-with"
   ],
-  "_note": "Ctrl-C while pip retries an index on the container's own loopback (connection refused, nothing leaves the host): the build container and tmp-<uuid> are removed, Aborted!, exit 1. Recorded by oracle_docker.sh."
+  "_note": "Ctrl-C while pip retries an index on the container's own loopback (connection refused, nothing leaves the host): the build container and tmp-<uuid> are removed, Aborted!, exit 1. Recorded by oracle_docker.sh.",
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }

@@ -15,5 +15,8 @@
     "mode:use-container",
     "mode:mount-with"
   ],
-  "check_leftovers": true
+  "check_leftovers": true,
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }

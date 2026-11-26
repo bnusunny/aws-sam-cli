@@ -1,5 +1,12 @@
 {
-  "args": ["build"],
+  "args": [
+    "build"
+  ],
   "docker": true,
-  "covers": ["mode:image"]
+  "covers": [
+    "mode:image"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ]
 }

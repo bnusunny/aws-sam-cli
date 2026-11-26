@@ -1,6 +1,20 @@
 {
-  "args": ["build", "--use-container", "--skip-pull-image", "--cached"],
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image",
+    "--cached"
+  ],
   "docker": true,
-  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
-  "covers": ["mode:use-container", "mode:cached"]
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:use-container",
+    "mode:cached"
+  ],
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }

@@ -1,9 +1,25 @@
 {
-  "args": ["deploy", "--stack-name", "m2-image-stack", "--image-repository", "<REGISTRY>/m2-deploy", "--no-progressbar"],
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-image-stack",
+    "--image-repository",
+    "<REGISTRY>/m2-deploy",
+    "--no-progressbar"
+  ],
   "aws": true,
   "docker": true,
   "registry": true,
-  "load_images": ["m2-pkg-image.tar"],
-  "cleanup_images": ["m2-pkg-image:v1"],
-  "covers": ["mode:image"]
+  "load_images": [
+    "m2-pkg-image.tar"
+  ],
+  "cleanup_images": [
+    "m2-pkg-image:v1"
+  ],
+  "covers": [
+    "mode:image"
+  ],
+  "images": [
+    "registry:2"
+  ]
 }

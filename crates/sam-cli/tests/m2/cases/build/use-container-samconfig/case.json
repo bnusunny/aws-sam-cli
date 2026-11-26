@@ -1,6 +1,16 @@
 {
-  "args": ["build"],
+  "args": [
+    "build"
+  ],
   "docker": true,
-  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
-  "covers": ["mode:use-container"]
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:use-container"
+  ],
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }

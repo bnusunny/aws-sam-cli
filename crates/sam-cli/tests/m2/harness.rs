@@ -34,6 +34,15 @@
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
+//! - `images`: images a Docker case needs locally (build images, `FROM` bases, the RIE
+//!   base). The harness never pulls: a missing one fails the case with "pre-pull ...", and
+//!   every Docker case must pass `--skip-pull-image` where the command has it.
+//! - Docker cases may not name a real registry: their args and input text files must not
+//!   mention `amazonaws.com` (pushes go only to `<REGISTRY>`, the 127.0.0.1 registry).
+//! - `image_files`: `{"image": tag, "prefix": "var/task/"}`: after the run, the image's
+//!   files under `prefix` (`docker create` + `docker export`), each as `path` plus its kind
+//!   and a sha256 of its content or link target (Docker cases; the image content that id and
+//!   digest normalization would otherwise hide).
 //! - `check_leftovers`: add `leftovers` to the result: how many containers created during the
 //!   run that mount something under the work dir still exist, and how many `tmp-<32 hex>`
 //!   dirs remain under it (Docker cases; any leftover container is removed afterwards).
@@ -241,6 +250,9 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
+    if case.docker() {
+        docker_preflight(case)?;
+    }
     let work = tempfile::Builder::new()
         .prefix("m2-")
         .tempdir()
@@ -483,6 +495,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(l) = leftovers {
         result["leftovers"] = l;
     }
+    if let Some(spec) = case.spec.get("image_files") {
+        result["image_files"] = image_files(spec)?;
+    }
     drop(registry);
     drop(images);
     Ok(result)
@@ -599,6 +614,118 @@ fn leftovers(before: &str, cwd: &Path) -> Result<Value, String> {
     let mut dirs = 0;
     tmp_dirs(cwd, &mut dirs);
     Ok(json!({"containers": containers, "tmp_dirs": dirs}))
+}
+
+/// `image_files`: the files under `prefix` in `image` (absent image: `null`).
+fn image_files(spec: &Value) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    let image = spec["image"].as_str().unwrap_or("");
+    let prefix = spec["prefix"].as_str().unwrap_or("");
+    if docker_cli(&["image", "inspect", "--format", "{{.Id}}", image]).is_err() {
+        return Ok(Value::Null);
+    }
+    let id = docker_cli(&["create", image])?.trim().to_owned();
+    let listing = (|| -> Result<Vec<String>, String> {
+        let mut child = Command::new("docker")
+            .args(["export", &id])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("docker export: {e}"))?;
+        let mut out = Vec::new();
+        let mut a = tar::Archive::new(child.stdout.take().expect("piped stdout"));
+        for e in a.entries().map_err(|e| e.to_string())? {
+            let mut e = e.map_err(|e| e.to_string())?;
+            let path = e
+                .path()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .into_owned();
+            if !path.starts_with(prefix) {
+                continue;
+            }
+            let ty = e.header().entry_type();
+            let line = if ty.is_symlink() {
+                let t = e
+                    .link_name()
+                    .ok()
+                    .flatten()
+                    .map(|l| l.to_string_lossy().into_owned());
+                format!("{path} -> {}", t.unwrap_or_default())
+            } else if ty.is_dir() {
+                format!("{path} dir")
+            } else {
+                let mut h = Sha256::new();
+                std::io::copy(&mut e, &mut h).map_err(|e| e.to_string())?;
+                format!("{path} {}", hex::encode(h.finalize()))
+            };
+            out.push(line);
+        }
+        let _ = child.wait();
+        Ok(out)
+    })();
+    let _ = docker_cli(&["rm", "-f", &id]);
+    let mut v = listing?;
+    v.sort();
+    Ok(json!(v))
+}
+
+/// Docker cases: every image in `images` is present (the harness never pulls), and nothing
+/// in the args or the input names a real registry (a push from the host daemon, outside the
+/// netns, must only ever reach the 127.0.0.1 `<REGISTRY>`).
+fn docker_preflight(case: &Case) -> Result<(), String> {
+    let real = |s: &str| s.contains("amazonaws.com");
+    if let Some(a) = case.args().iter().find(|a| real(a)) {
+        return Err(format!(
+            "{}: Docker case names a real registry ({a}); use <REGISTRY>",
+            case.id
+        ));
+    }
+    fn texts(d: &Path, out: &mut Vec<(PathBuf, String)>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                texts(&p, out);
+            } else if let Ok(t) = std::fs::read_to_string(&p) {
+                out.push((p, t));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    texts(&case.dir.join("input"), &mut files);
+    if let Some((p, _)) = files.iter().find(|(_, t)| real(t)) {
+        return Err(format!(
+            "{}: Docker case input {} names a real registry; use <REGISTRY>",
+            case.id,
+            p.display()
+        ));
+    }
+    if case
+        .args()
+        .first()
+        .is_some_and(|c| c == "build" || c == "local")
+        && case
+            .args()
+            .iter()
+            .any(|a| a == "--use-container" || a == "invoke")
+        && !case.args().iter().any(|a| a == "--skip-pull-image")
+    {
+        return Err(format!(
+            "{}: a Docker case must pass --skip-pull-image (no registry pulls in tests)",
+            case.id
+        ));
+    }
+    for img in case.spec["images"].as_array().into_iter().flatten() {
+        let img = img.as_str().unwrap_or("");
+        if docker_cli(&["image", "inspect", "--format", "{{.Id}}", img]).is_err() {
+            return Err(format!(
+                "{}: image {img} is not present; pre-pull it (the harness never pulls)",
+                case.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// `docker` CLI on the host daemon (the harness's own container / image bookkeeping).
@@ -860,7 +987,10 @@ pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let target = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
+        if e.file_type()?.is_symlink() {
+            // Kept as a link (build-context cases test that a link is never followed).
+            std::os::unix::fs::symlink(std::fs::read_link(e.path())?, target)?;
+        } else if e.file_type()?.is_dir() {
             copy_tree(&e.path(), &target)?;
         } else {
             std::fs::copy(e.path(), target)?;

@@ -11,5 +11,8 @@
     "mode:use-container",
     "error:docker-network"
   ],
-  "divergence": "upstream crashes with a traceback (network.connect's NotFound is swallowed, then reading the removed container's logs raises RuntimeError); sam-rs prints Build Failed and the same final message"
+  "divergence": "upstream crashes with a traceback (network.connect's NotFound is swallowed, then reading the removed container's logs raises RuntimeError); sam-rs prints Build Failed and the same final message",
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }

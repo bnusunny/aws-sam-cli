@@ -1,6 +1,23 @@
 {
-  "args": ["build", "--use-container", "--skip-pull-image", "--container-env-var", "NOVALUE", "--container-env-var", ".X=1"],
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image",
+    "--container-env-var",
+    "NOVALUE",
+    "--container-env-var",
+    ".X=1"
+  ],
   "docker": true,
-  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
-  "covers": ["mode:use-container", "error:bad-container-env-var"]
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:use-container",
+    "error:bad-container-env-var"
+  ],
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ]
 }
