@@ -8,5 +8,7 @@
   "covers": [
     "mode:guided"
   ],
-  "gap": "--guided"
+  "files": [
+    "samconfig.toml"
+  ]
 }

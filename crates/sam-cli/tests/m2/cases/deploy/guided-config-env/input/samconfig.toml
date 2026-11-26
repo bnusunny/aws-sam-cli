@@ -1,0 +1,8 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "m2-default"
+
+[dev.deploy.parameters]
+stack_name = "m2-dev"
+parameter_overrides = "Suffix=\"dev-suffix\""

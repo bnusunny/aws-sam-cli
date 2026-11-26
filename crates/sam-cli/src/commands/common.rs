@@ -109,7 +109,12 @@ pub struct Aws {
 
 pub async fn aws(inv: &Invocation) -> Aws {
     let region = region(inv).unwrap_or_else(|| "us-east-1".into());
-    let cfg = sam_deploy::sdk::load_config(Some(region.clone()), profile(inv)).await;
+    aws_in(region, profile(inv)).await
+}
+
+/// [`aws`] for a region chosen at run time (the `--guided` answer).
+pub async fn aws_in(region: String, profile: Option<String>) -> Aws {
+    let cfg = sam_deploy::sdk::load_config(Some(region.clone()), profile).await;
     Aws {
         region,
         s3: Arc::new(sam_deploy::sdk::SdkS3::from_config(&cfg)),

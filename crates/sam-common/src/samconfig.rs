@@ -266,6 +266,12 @@ impl SamConfig {
         if !truthy(&global) || global != command {
             return;
         }
+        let command = match &command {
+            Value::String(s) => s.clone(),
+            Value::Bool(true) => "True".into(),
+            Value::Bool(false) => "False".into(),
+            other => other.to_string(),
+        };
         tracing::info!(
             "\n\tParameter \"{key}={command}\" in [{env}.{cmd_key}.{section}] is defined as a global \
              parameter [{env}.{DEFAULT_GLOBAL_CMDNAME}.{section}].\n\tThis parameter will be only \
@@ -452,7 +458,7 @@ fn json_to_toml_value(v: &Value) -> toml_edit::Value {
             Some(i) => i.into(),
             None => n.as_f64().unwrap_or_default().into(),
         },
-        Value::String(s) => s.as_str().into(),
+        Value::String(s) => tomlkit_string(s),
         Value::Array(a) => toml_edit::Value::Array(
             a.iter()
                 .map(json_to_toml_value)
@@ -465,6 +471,37 @@ fn json_to_toml_value(v: &Value) -> toml_edit::Value {
             }
             toml_edit::Value::InlineTable(t)
         }
+    }
+}
+
+/// A string as tomlkit writes it: always a basic (double-quoted) string, escaping `"`, `\\`
+/// and control characters (`\b \t \n \f \r \e`, else `\uXXXX`). toml_edit would pick
+/// a literal `'...'` string for text with double quotes.
+fn tomlkit_string(s: &str) -> toml_edit::Value {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '\u{1b}' => out.push_str("\\e"),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    match out.parse::<toml_edit::Value>() {
+        Ok(mut v) => {
+            v.decor_mut().clear();
+            v
+        }
+        Err(_) => s.into(),
     }
 }
 

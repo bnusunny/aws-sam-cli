@@ -30,7 +30,9 @@
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`. CPython's one-time
+//! `GetPassWarning` (a warnings line naming the interpreter's `getpass.py`, printed when a
+//! hidden prompt reads a non-terminal stdin) is dropped: it is the interpreter's, not sam's.
 
 #![allow(dead_code)]
 
@@ -362,6 +364,10 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     }
     let res = [
         (r"samcli-deploy\d+", "samcli-deploy<TS>"),
+        (
+            r"\S*getpass\.py:\d+: GetPassWarning: Can not control echo on the terminal\.\n  passwd = fallback_getpass\(prompt, stream\)\n",
+            "",
+        ),
         (
             r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
             "<TIME>",
