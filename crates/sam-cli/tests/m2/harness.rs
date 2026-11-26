@@ -31,6 +31,12 @@
 //! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
 //! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
 //!   image id on both sides; list their tags in `cleanup_images`).
+//! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
+//!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
+//!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
+//! - `check_leftovers`: add `leftovers` to the result: how many containers created during the
+//!   run that mount something under the work dir still exist, and how many `tmp-<32 hex>`
+//!   dirs remain under it (Docker cases; any leftover container is removed afterwards).
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -390,13 +396,21 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        if let Some(s) = case.spec["stdin"].as_str() {
+            let _ = stdin.write_all(s.as_bytes());
+        }
+        match case
+            .spec
+            .get("signal")
+            .filter(|_| args == case.args().as_slice())
         {
-            let mut stdin = child.stdin.take().expect("piped stdin");
-            if let Some(s) = case.spec["stdin"].as_str() {
-                let _ = stdin.write_all(s.as_bytes());
+            Some(sig) => wait_with_signal(child, sig, stdin),
+            None => {
+                drop(stdin);
+                child.wait_with_output().map_err(|e| e.to_string())
             }
         }
-        child.wait_with_output().map_err(|e| e.to_string())
     };
     for setup in case.spec["setup_args"].as_array().into_iter().flatten() {
         let a: Vec<String> = setup
@@ -407,7 +421,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .collect();
         run(&a)?;
     }
+    let before = case
+        .flag("check_leftovers")
+        .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
+        .transpose()?;
     let out = run(&case.args())?;
+    let leftovers = match &before {
+        Some(b) => Some(leftovers(b, &cwd)?),
+        None => None,
+    };
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
     let reg_addr = registry.as_ref().map(|r| r.addr.clone());
@@ -458,9 +480,125 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(r) = &registry {
         result["registry"] = json!(r.contents());
     }
+    if let Some(l) = leftovers {
+        result["leftovers"] = l;
+    }
     drop(registry);
     drop(images);
     Ok(result)
+}
+
+/// Wait for `child`, sending `spec.sig` once its stdout or stderr contains `spec.after`.
+/// `stdin` stays open until the child exits (a prompt waits instead of reading EOF).
+fn wait_with_signal(
+    mut child: std::process::Child,
+    spec: &Value,
+    stdin: std::process::ChildStdin,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    use std::sync::{Arc, Mutex};
+    let after = spec["after"].as_str().unwrap_or("").to_owned();
+    let sig = match spec["sig"].as_str() {
+        Some(s @ ("INT" | "TERM")) => s.to_owned(),
+        other => return Err(format!("signal.sig must be INT or TERM, not {other:?}")),
+    };
+    let delay = std::time::Duration::from_millis(spec["delay_ms"].as_u64().unwrap_or(1000));
+    let pid = child.id().to_string();
+    let sent = Arc::new(Mutex::new(false));
+    let reader = |mut r: Box<dyn Read + Send>| {
+        let (after, sig, pid, sent) = (after.clone(), sig.clone(), pid.clone(), sent.clone());
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match r.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => b.extend_from_slice(&chunk[..n]),
+                }
+                if String::from_utf8_lossy(&b).contains(&after) {
+                    let mut s = sent.lock().unwrap_or_else(|e| e.into_inner());
+                    if !*s {
+                        *s = true;
+                        std::thread::sleep(delay);
+                        let _ = Command::new("kill")
+                            .args([format!("-{sig}"), pid.clone()])
+                            .status();
+                    }
+                }
+            }
+            b
+        })
+    };
+    // A trigger that never appears must not hang the run: kill the child after 120 s.
+    {
+        let (sent, pid) = (sent.clone(), pid.clone());
+        std::thread::spawn(move || {
+            for _ in 0..1200 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if *sent.lock().unwrap_or_else(|e| e.into_inner()) {
+                    return;
+                }
+            }
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        });
+    }
+    let out_t = reader(Box::new(child.stdout.take().expect("piped stdout")));
+    let err_t = reader(Box::new(child.stderr.take().expect("piped stderr")));
+    let status = child.wait().map_err(|e| e.to_string())?;
+    drop(stdin);
+    let stdout = out_t.join().unwrap_or_default();
+    let stderr = err_t.join().unwrap_or_default();
+    if !*sent.lock().unwrap_or_else(|e| e.into_inner()) {
+        return Err(format!(
+            "signal: {after:?} never appeared:\n{}{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        ));
+    }
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
+/// `check_leftovers`: containers created since `before` (a `docker ps -aq --no-trunc`
+/// listing) that mount something under `cwd`, and `tmp-<32 hex>` dirs under `cwd`. The
+/// containers found are removed.
+fn leftovers(before: &str, cwd: &Path) -> Result<Value, String> {
+    let now = docker_cli(&["ps", "-aq", "--no-trunc"])?;
+    let prefix = cwd.display().to_string();
+    let mut containers = 0;
+    for id in now.lines().filter(|l| !before.lines().any(|b| b == *l)) {
+        let Ok(mounts) = docker_cli(&[
+            "inspect",
+            "--format",
+            "{{range .Mounts}}{{.Source}}\n{{end}}",
+            id,
+        ]) else {
+            continue; // removed meanwhile
+        };
+        if mounts.lines().any(|m| m.starts_with(&prefix)) {
+            containers += 1;
+            let _ = docker_cli(&["rm", "-f", id]);
+        }
+    }
+    fn tmp_dirs(d: &Path, n: &mut usize) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            if !e.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let hex = name.strip_prefix("tmp-").unwrap_or("");
+            if hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                *n += 1;
+            }
+            tmp_dirs(&e.path(), n);
+        }
+    }
+    let mut dirs = 0;
+    tmp_dirs(cwd, &mut dirs);
+    Ok(json!({"containers": containers, "tmp_dirs": dirs}))
 }
 
 /// `docker` CLI on the host daemon (the harness's own container / image bookkeeping).

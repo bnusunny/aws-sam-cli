@@ -247,8 +247,11 @@ impl ContainerBuild<'_> {
             self.build_dir
                 .join(format!("tmp-{}", super::graph::uuid4().replace('-', "")))
         });
+        // Ctrl-C from here on removes the container and the tmp dir (`finally`).
+        crate::commands::interrupt::ensure_watcher();
         if let Some(t) = &host_tmp_dir {
             put(t.to_string_lossy().into_owned(), format!("{BASE}:{mode}"));
+            crate::commands::interrupt::register_dir(t);
             std::fs::create_dir_all(t).map_err(|e| e.to_string())?;
         }
         let mut env: Vec<String> = self
@@ -291,12 +294,15 @@ impl ContainerBuild<'_> {
             Err(e) => {
                 if let Some(t) = &host_tmp_dir {
                     let _ = std::fs::remove_dir_all(t);
+                    crate::commands::interrupt::unregister_dir(t);
                 }
                 return Err(e);
             }
         };
+        crate::commands::interrupt::register_container(&id);
         tracing::info!("SAM_CONTAINER_ID: {id}");
         let result = self.run_created(&docker, &id, &image).await;
+        crate::commands::interrupt::park_if_interrupted();
         // `ContainerManager.stop` (build: no shutdown event) -> `Container.delete`.
         let _ = docker
             .remove_container(
@@ -307,8 +313,10 @@ impl ContainerBuild<'_> {
                 }),
             )
             .await;
+        crate::commands::interrupt::unregister_container(&id);
         if let Some(t) = &host_tmp_dir {
             let _ = std::fs::remove_dir_all(t);
+            crate::commands::interrupt::unregister_dir(t);
         }
         result
     }
@@ -377,6 +385,8 @@ impl ContainerBuild<'_> {
                 }
             }
         }
+        // A signal ended the stream: the watcher is removing the container and exits.
+        crate::commands::interrupt::park_if_interrupted();
         let stdout = String::from_utf8_lossy(&stdout).into_owned();
         tracing::debug!("Build inside container returned response {stdout}");
         let artifacts = parse_response(&stdout, image)?;

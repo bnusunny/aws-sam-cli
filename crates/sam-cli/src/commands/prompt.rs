@@ -22,7 +22,9 @@ use super::{CmdError, CmdResult};
 pub struct Prompter;
 
 impl Prompter {
+    /// Ctrl-C at a prompt is click's `Abort` (see [`super::interrupt`]).
     pub fn new() -> Self {
+        super::interrupt::ensure_watcher();
         Prompter
     }
 
@@ -36,7 +38,11 @@ impl Prompter {
         let shown = build_prompt(text, default.filter(|_| show_default));
         loop {
             echo_prompt(&shown, true);
-            let value = read_stdin_line()?.ok_or_else(abort)?;
+            let value = {
+                let _reading = super::interrupt::prompting(false);
+                read_stdin_line()?
+            }
+            .ok_or_else(abort)?;
             if !value.is_empty() {
                 return Ok(value);
             }
@@ -51,7 +57,11 @@ impl Prompter {
         let shown = build_prompt(text, None);
         loop {
             echo_prompt(&shown, false);
-            match getpass()? {
+            let answer = {
+                let _reading = super::interrupt::prompting(true);
+                getpass()?
+            };
+            match answer {
                 Some(v) if !v.is_empty() => return Ok(v),
                 Some(_) => continue,
                 None => {
@@ -73,7 +83,11 @@ impl Prompter {
         let shown = build_prompt(text, Some(hint));
         loop {
             echo_prompt(&shown, true);
-            let line = read_stdin_line()?.ok_or_else(abort)?;
+            let line = {
+                let _reading = super::interrupt::prompting(false);
+                read_stdin_line()?
+            }
+            .ok_or_else(abort)?;
             let value = line.trim().to_lowercase();
             match value.as_str() {
                 "y" | "yes" => return Ok(true),

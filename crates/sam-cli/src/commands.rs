@@ -8,6 +8,7 @@ mod delete;
 mod deploy;
 mod image_push;
 mod image_repos;
+mod interrupt;
 mod local_invoke;
 mod package;
 mod prompt;

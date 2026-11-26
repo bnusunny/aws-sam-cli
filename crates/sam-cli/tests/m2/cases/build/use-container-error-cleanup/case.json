@@ -1,0 +1,7 @@
+{
+  "args": ["build", "--use-container", "--skip-pull-image", "--mount-with", "WRITE"],
+  "docker": true,
+  "check_leftovers": true,
+  "covers": ["mode:use-container", "mode:mount-with"],
+  "_note": "pip fails (--no-index): Build Failed, and the build container and tmp-<uuid> are removed. Recorded by oracle_docker.sh."
+}
