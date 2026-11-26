@@ -29,6 +29,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     // Loopback only (sam-rs deviation, see the module docs): refused before Docker or the
     // template are touched.
     http_server::check_host(&host).map_err(|e| user(e.to_string()))?;
+    sam_local::docker::check_network(inv.str("docker_network")).map_err(|e| user(e.to_string()))?;
     let port = inv
         .get("port")
         .as_u64()

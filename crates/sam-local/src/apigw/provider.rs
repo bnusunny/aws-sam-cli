@@ -1005,7 +1005,9 @@ pub fn collect_api(
         }
     }
     if c.authorizers.iter().any(|(_, a)| !a.is_empty()) {
-        tracing::warn!("\nAWS SAM CLI does not guarantee 100% fidelity between authorizers locally \nand authorizers deployed on AWS. Any application critical behavior should\nbe validated thoroughly before deploying to production.\n\nTesting application behaviour against authorizers deployed on AWS can be done using the sam sync command.\n");
+        // `Colored().color_log(.., Colors.WARNING)`: yellow, written directly (the tracing
+        // formatter escapes ANSI codes; review M2).
+        eprintln!("\x1b[33m\nAWS SAM CLI does not guarantee 100% fidelity between authorizers locally \nand authorizers deployed on AWS. Any application critical behavior should\nbe validated thoroughly before deploying to production.\n\nTesting application behaviour against authorizers deployed on AWS can be done using the sam sync command.\n\x1b[0m");
     }
     Ok(Api {
         routes,

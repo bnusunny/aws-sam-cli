@@ -98,11 +98,33 @@ pub(crate) fn py_repr(v: &Value) -> String {
         Value::Bool(false) => "False".into(),
         Value::Number(n) => sam_template::pyjson::number_repr(n),
         Value::String(s) => {
-            if s.contains('\'') && !s.contains('"') {
-                format!("\"{s}\"")
+            // `repr(str)`: single quotes unless the text has a single quote and no double
+            // quote; backslash, the quote and control characters escaped.
+            let q = if s.contains('\'') && !s.contains('"') {
+                '"'
             } else {
-                format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+                '\''
+            };
+            let mut out = String::with_capacity(s.len() + 2);
+            out.push(q);
+            for c in s.chars() {
+                match c {
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if c == q => {
+                        out.push('\\');
+                        out.push(c);
+                    }
+                    c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                        out.push_str(&format!("\\x{:02x}", c as u32))
+                    }
+                    c => out.push(c),
+                }
             }
+            out.push(q);
+            out
         }
         Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
         Value::Object(m) => format!(
@@ -112,5 +134,20 @@ pub(crate) fn py_repr(v: &Value) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn py_repr_escapes_like_python() {
+        let r = |s: &str| py_repr(&Value::String(s.into()));
+        assert_eq!(r("a\nb"), "'a\\nb'");
+        assert_eq!(r("it's"), "\"it's\"");
+        assert_eq!(r("it's \"x\""), "'it\\'s \"x\"'");
+        assert_eq!(r("t\tb\\"), "'t\\tb\\\\'");
+        assert_eq!(r("\u{1}"), "'\\x01'");
     }
 }

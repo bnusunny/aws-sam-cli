@@ -88,12 +88,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             return Err(user(format!("{flag} is not implemented in sam-rs yet")));
         }
     }
-    if inv.str("docker_network") == Some("host") {
-        // sam-rs deviation (safety), refused up front rather than on every request.
-        return Err(user(
-            "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface",
-        ));
-    }
+    // sam-rs deviation (safety), refused up front rather than on every request.
+    sam_local::docker::check_network(inv.str("docker_network")).map_err(|e| user(e.to_string()))?;
     let warm = match inv.str("warm_containers") {
         Some("EAGER") => Some(WarmContainers::Eager),
         Some("LAZY") => Some(WarmContainers::Lazy),

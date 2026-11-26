@@ -123,9 +123,37 @@
     [
       "127\\.0\\.0\\.1:\\d+",
       "127.0.0.1:<PORT>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
     ]
   ],
   "covers": [
     "mode:static-dir"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
   ]
 }

@@ -103,5 +103,11 @@
       },
       "body": "{\"message\":\"Missing Authentication Token\"}\n"
     }
+  ],
+  "paired_lines": [
+    [
+      0,
+      0
+    ]
   ]
 }

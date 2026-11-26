@@ -48,5 +48,6 @@
   "covers": [],
   "note": "H1c: SIGTERM while GET /slow has just created its container (before it starts); none may be left (containers_left).",
   "ignore_stderr": true,
-  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides"
+  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides",
+  "sort_lines": "^Mounting \\S+ at https?://"
 }

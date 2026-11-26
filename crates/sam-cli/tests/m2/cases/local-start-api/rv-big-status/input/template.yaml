@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+Resources:
+  NewlineHeaderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.newline_header
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /newline_header
+            Method: get
+  ListHeadersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.list_headers
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /list_headers
+            Method: get
+  StrStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.str_status
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /str_status
+            Method: get
+  BigStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.big_status
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /big_status
+            Method: get
+  MvStringFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.mv_string
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /mv_string
+            Method: get
+  BodyDictFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.body_dict
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /body_dict
+            Method: get
+  CrashFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.crash
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /crash
+            Method: get
+  NoneOutFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.none_out
+      Events:
+        E:
+          Type: Api
+          Properties:
+            Path: /none_out
+            Method: get

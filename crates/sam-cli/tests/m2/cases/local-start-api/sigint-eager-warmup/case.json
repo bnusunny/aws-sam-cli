@@ -45,5 +45,6 @@
   "covers": [],
   "note": "H1a for start-api: SIGINT during EAGER warm-up; none may be left (containers_left).",
   "ignore_stderr": true,
-  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides"
+  "ignore_stderr_note": "which containers exist when the signal lands is timing-dependent on both sides",
+  "sort_lines": "^Mounting \\S+ at https?://"
 }

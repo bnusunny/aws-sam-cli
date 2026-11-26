@@ -25,6 +25,12 @@
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
+//! - `paired_lines`: `[[a, b], ..]` regexes; sam-rs's stderr must have as many lines
+//!   matching `a` as `b` (e.g. one `START RequestId` per `END RequestId`, where
+//!   `normalize` removes START lines because Python drops some at random).
+//! - `sort_lines`: a regex; each run of consecutive matching lines is sorted on both sides
+//!   (start-api's "Mounting … at" list comes from a Python `set`: its order changes with
+//!   the hash seed, see analysis/fix-r7-cli-local.md).
 //! - `durable`: start the 127.0.0.1 durable-emulator fake (`fake_durable.rs`, state from this
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
@@ -395,6 +401,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         })
         .collect();
     let durable_port = durable.as_ref().map(|d| format!("localhost:{}", d.port()));
+    let sort_lines = case.spec["sort_lines"]
+        .as_str()
+        .and_then(|r| regex::Regex::new(r).ok());
     let norm = |s: &str| {
         let mut s = normalize(s, &root, endpoint.as_deref())
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>");
@@ -403,6 +412,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if let Some(p) = &durable_port {
             s = s.replace(p.as_str(), "localhost:<DURABLE>");
+        }
+        if let Some(re) = &sort_lines {
+            s = sort_line_runs(&s, re);
         }
         s
     };
@@ -458,7 +470,42 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(n) = containers_left {
         result["containers_left"] = json!(n);
     }
+    // `paired_lines`: [[a, b], ..] regexes; the counts of stderr lines matching each (before
+    // `normalize`). sam-rs must print as many `a` lines as `b` lines; Python's counts are
+    // informational (it drops START lines at random, see `normalize_note`).
+    let raw_err = String::from_utf8_lossy(&out.stderr);
+    let mut pairs = Vec::new();
+    for p in case.spec["paired_lines"].as_array().into_iter().flatten() {
+        let count = |i: usize| {
+            p[i].as_str()
+                .and_then(|r| regex::Regex::new(&format!("(?m){r}")).ok())
+                .map_or(0, |re| re.find_iter(&raw_err).count())
+        };
+        pairs.push(json!([count(0), count(1)]));
+    }
+    if !pairs.is_empty() {
+        result["paired_lines"] = Value::Array(pairs);
+    }
     Ok(result)
+}
+
+/// Sort each run of consecutive lines that match `re` (an order upstream takes from a Python
+/// `set`, which varies with the string hash seed between runs).
+fn sort_line_runs(s: &str, re: &regex::Regex) -> String {
+    let mut lines: Vec<&str> = s.split('\n').collect();
+    let mut i = 0;
+    while i < lines.len() {
+        if re.is_match(lines[i]) {
+            let start = i;
+            while i < lines.len() && re.is_match(lines[i]) {
+                i += 1;
+            }
+            lines[start..i].sort_unstable();
+        } else {
+            i += 1;
+        }
+    }
+    lines.join("\n")
 }
 
 /// A pipe read to its end on a thread; the bytes so far are readable while it runs.
@@ -843,6 +890,22 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
                     d.push(format!(
                         "containers_left: {n} (sam-rs must remove every container it creates)"
                     ));
+                }
+            }
+            if let Some(obj) = expected.as_object_mut() {
+                obj.remove("paired_lines");
+            }
+            if let Some(Value::Array(ps)) = actual
+                .as_object_mut()
+                .and_then(|o| o.remove("paired_lines"))
+            {
+                for (i, p) in ps.iter().enumerate() {
+                    if p[0] != p[1] {
+                        d.push(format!(
+                            "paired_lines[{i}]: {} vs {} matching lines (sam-rs must print one per pair)",
+                            p[0], p[1]
+                        ));
+                    }
                 }
             }
             d.extend(diff(&expected, &actual));

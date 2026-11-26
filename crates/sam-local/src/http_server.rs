@@ -124,26 +124,47 @@ where
             let svc = service_fn(move |req: hyper::Request<Incoming>| {
                 let handler = handler.clone();
                 async move {
-                    let req = convert(req, local, remote).await;
-                    let resp = handler(req).await;
+                    let resp = match convert(req, local, remote).await {
+                        Ok(req) => handler(req).await,
+                        Err(resp) => resp,
+                    };
                     Ok::<_, Infallible>(into_hyper(resp))
                 }
             });
+            // Review L1: a client that never finishes its headers is dropped.
             let _ = hyper::server::conn::http1::Builder::new()
                 .title_case_headers(false)
+                .timer(hyper_util::rt::TokioTimer::new())
+                .header_read_timeout(HEADER_READ_TIMEOUT)
                 .serve_connection(TokioIo::new(stream), svc)
                 .await;
         });
     }
 }
 
-async fn convert(req: hyper::Request<Incoming>, local: SocketAddr, remote: SocketAddr) -> Request {
+/// How long a client may take to send its request headers (review L1, slowloris).
+/// shortcut: werkzeug has no such limit; raise it if a slow debugger client needs more.
+pub const HEADER_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Largest request body read (review L2): above API Gateway's 10 MB and Lambda's 6 MB
+/// payload limits. A larger one is 413; werkzeug reads any size.
+pub const MAX_BODY: usize = 16 * 1024 * 1024;
+
+/// The request as handlers see it, or the error response for a body that cannot be read
+/// (413 too large, 400 malformed, review L2/L3).
+async fn convert(
+    req: hyper::Request<Incoming>,
+    local: SocketAddr,
+    remote: SocketAddr,
+) -> Result<Request, Response> {
     let (parts, body) = req.into_parts();
-    let body = body
-        .collect()
-        .await
-        .map(|b| b.to_bytes().to_vec())
-        .unwrap_or_default();
+    let body = match http_body_util::Limited::new(body, MAX_BODY).collect().await {
+        Ok(b) => b.to_bytes().to_vec(),
+        Err(e) if e.is::<http_body_util::LengthLimitError>() => {
+            return Err(Response::new(413, "Request body too large\n"));
+        }
+        Err(_) => return Err(Response::new(400, "Malformed request body\n")),
+    };
     let headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -160,7 +181,7 @@ async fn convert(req: hyper::Request<Incoming>, local: SocketAddr, remote: Socke
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned)
         .unwrap_or_else(|| local.to_string());
-    Request {
+    Ok(Request {
         method: parts.method.as_str().to_owned(),
         path: parts.uri.path().to_owned(),
         query: parts.uri.query().map(str::to_owned),
@@ -170,6 +191,19 @@ async fn convert(req: hyper::Request<Incoming>, local: SocketAddr, remote: Socke
         remote_addr: remote.ip().to_string(),
         server_port: local.port(),
         version: format!("{:?}", parts.version),
+    })
+}
+
+impl Response {
+    /// Whether hyper can send it as is: status 100-999, valid header names and values.
+    /// shortcut: werkzeug sends any int status (1000 included) and header names hyper
+    /// rejects; callers answer those with their own error instead (start-api: 502).
+    pub fn is_sendable(&self) -> bool {
+        hyper::StatusCode::from_u16(self.status).is_ok()
+            && self.headers.iter().all(|(k, v)| {
+                hyper::header::HeaderName::from_bytes(k.as_bytes()).is_ok()
+                    && hyper::header::HeaderValue::from_str(v).is_ok()
+            })
     }
 }
 
@@ -203,20 +237,34 @@ pub fn startup_banner(host: &str, port: u16) -> String {
 /// werkzeug's per-request log line (`WSGIRequestHandler.log_request`), with the status
 /// colours and sam's `%(asctime)s ` prefix; `size` is always `-` as werkzeug's.
 pub fn request_log_line(req: &Request, status: u16) -> String {
-    let mut target = uri_to_iri_part(&req.path, b"/?#");
+    // http.server reduces a leading `//` to one `/` (gh-87389) before werkzeug sees it.
+    let path = if req.path.starts_with("//") {
+        format!("/{}", req.path.trim_start_matches('/'))
+    } else {
+        req.path.clone()
+    };
+    let mut target = uri_to_iri_part(&path, b"/?#");
     if let Some(q) = req.query.as_deref().filter(|q| !q.is_empty()) {
         target.push('?');
         target.push_str(&uri_to_iri_part(q, b"&=+#"));
     }
-    let msg = format!("{} {target} {}", req.method, req.version);
+    // `msg.translate(_control_char_table)`: C0/C1 controls as `\xNN`, `\` doubled.
+    let mut msg = String::new();
+    for c in format!("{} {target} {}", req.method, req.version).chars() {
+        match c as u32 {
+            0x5c => msg.push_str("\\\\"),
+            n if n < 0x20 || (0x7f..0xa0).contains(&n) => msg.push_str(&format!("\\x{n:02x}")),
+            _ => msg.push(c),
+        }
+    }
     let code = status.to_string();
-    let styled = match status {
-        100..=199 => format!("\x1b[1m{msg}\x1b[0m"),
-        200 => msg,
-        304 => format!("\x1b[36m{msg}\x1b[0m"),
-        300..=399 => format!("\x1b[32m{msg}\x1b[0m"),
-        404 => format!("\x1b[33m{msg}\x1b[0m"),
-        400..=499 => format!("\x1b[31m\x1b[1m{msg}\x1b[0m"),
+    let styled = match code.as_str() {
+        c if c.starts_with('1') => format!("\x1b[1m{msg}\x1b[0m"),
+        "200" => msg,
+        "304" => format!("\x1b[36m{msg}\x1b[0m"),
+        c if c.starts_with('3') => format!("\x1b[32m{msg}\x1b[0m"),
+        "404" => format!("\x1b[33m{msg}\x1b[0m"),
+        c if c.starts_with('4') => format!("\x1b[31m\x1b[1m{msg}\x1b[0m"),
         _ => format!("\x1b[35m\x1b[1m{msg}\x1b[0m"),
     };
     format!(
@@ -327,6 +375,26 @@ mod tests {
             "\"\x1b[33mPOST /2015-03-31/functions/arn:aws:s3:::bucket/bad%20name!%2F/x?Qualifier=1%262 HTTP/1.1\x1b[0m\" 404 -\n"
         );
         assert!(request_log_line(&req, 200).ends_with("HTTP/1.1\" 200 -\n"));
+        // Review M2: werkzeug's view of `//x`, `%C3%A9`, `%2e%2e`, `%5c`.
+        for (raw, shown) in [
+            ("//template.yaml", "/template.yaml"),
+            ("/me/caf%C3%A9", "/me/café"),
+            ("/%2e%2e/t.yaml", "/../t.yaml"),
+            ("/..%5ct.yaml", "/..\\\\t.yaml"),
+            ("/a%2541.txt", "/a%2541.txt"),
+        ] {
+            let r = Request {
+                method: "GET".into(),
+                path: raw.into(),
+                version: "HTTP/1.1".into(),
+                ..Default::default()
+            };
+            let line = request_log_line(&r, 200);
+            assert!(
+                line.contains(&format!("\"GET {shown} HTTP/1.1\"")),
+                "{raw}: {line}"
+            );
+        }
         assert!(startup_banner("::1", 3001).contains(" * Running on http://[::1]:3001\n"));
     }
 
@@ -363,6 +431,55 @@ mod tests {
         assert_eq!(resp.status().as_u16(), 201);
         assert_eq!(resp.headers().get_all("x-a").iter().count(), 2);
         assert_eq!(resp.text().await.unwrap(), "GET /a%20b Some(\"x=1\")");
+        tx.send(()).unwrap();
+        srv.await.unwrap().unwrap();
+    }
+
+    /// Review L2/L3: a malformed chunked body is 400 (not an empty body), an oversized one
+    /// 413; neither reaches the handler.
+    #[tokio::test]
+    async fn bad_and_oversized_bodies_are_refused() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = bind("127.0.0.1", 0).await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let srv = tokio::spawn(serve(
+            l,
+            |r: Request| async move { Response::new(200, format!("{}", r.body.len())) },
+            async {
+                let _ = rx.await;
+            },
+        ));
+        let send = |raw: Vec<u8>| async move {
+            let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+            s.write_all(&raw).await.unwrap();
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out).await;
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let bad = send(
+            b"POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n"
+                .to_vec(),
+        )
+        .await;
+        assert!(bad.starts_with("HTTP/1.1 400"), "{bad}");
+        let mut big = format!(
+            "POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+            MAX_BODY + 1
+        )
+        .into_bytes();
+        big.resize(big.len() + MAX_BODY + 1, b'a');
+        let r = send(big).await;
+        assert!(r.starts_with("HTTP/1.1 413"), "{}", &r[..r.len().min(80)]);
+        let ok = send(
+            b"POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 2\r\n\r\nab"
+                .to_vec(),
+        )
+        .await;
+        assert!(
+            ok.starts_with("HTTP/1.1 200") && ok.ends_with("\r\n\r\n2"),
+            "{ok}"
+        );
         tx.send(()).unwrap();
         srv.await.unwrap().unwrap();
     }

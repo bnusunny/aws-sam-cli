@@ -9,9 +9,24 @@ use serde_json::{Map, Value};
 use super::{py_str, truthy, API, HTTP};
 use crate::http_server::Response;
 
-/// `LambdaResponseParseException`, with upstream's message (logged, never sent).
+/// `LambdaResponseParseException`, with upstream's message (logged, never sent). An
+/// [`ParseError::unhandled`] one is a Python exception upstream does not catch: Flask logs
+/// `Exception on <path> [<method>]` with its traceback and answers 502.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParseError(pub String);
+
+const UNHANDLED: &str = "\u{0}unhandled:";
+
+impl ParseError {
+    /// An uncaught Python exception, `"<Type>: <message>"`.
+    pub fn unhandled(exc: impl std::fmt::Display) -> Self {
+        ParseError(format!("{UNHANDLED}{exc}"))
+    }
+    /// The `"<Type>: <message>"` of an uncaught exception.
+    pub fn exception(&self) -> Option<&str> {
+        self.0.strip_prefix(UNHANDLED)
+    }
+}
 
 /// Status, headers (werkzeug `Headers`, multi-valued, in order) and body.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,45 +92,98 @@ pub fn is_lambda_error_response(out: &[u8]) -> bool {
     core && (known == m.len() || m.len() == 3)
 }
 
-/// werkzeug `Headers(mapping)`: list values add one header each.
-fn headers_from(map: Option<&Value>, out: &mut Vec<(String, String)>) {
-    if let Some(Value::Object(m)) = map {
-        for (k, v) in m {
-            match v {
-                Value::Array(a) => {
-                    for x in a {
-                        out.push((k.clone(), py_str(x)));
-                    }
-                }
-                other => out.push((k.clone(), py_str(other))),
-            }
-        }
+/// werkzeug `_str_header_value`: `str(value)`, refusing CR/LF ("Header values must not
+/// contain newline characters", a `ValueError` that upstream's 500 handler turns into 502).
+fn header_value(v: &Value) -> Result<String, ParseError> {
+    let s = py_str(v);
+    if s.contains(['\r', '\n']) {
+        return Err(ParseError::unhandled(
+            "ValueError: Header values must not contain newline characters.",
+        ));
     }
+    Ok(s)
+}
+
+/// werkzeug `Headers(mapping)`: list values add one header each. Anything but a dict fails
+/// (upstream raises from `Headers`/indexing, and its 500 handler answers 502).
+fn headers_from(map: Option<&Value>, out: &mut Vec<(String, String)>) -> Result<(), ParseError> {
+    match map {
+        None => Ok(()),
+        Some(Value::Object(m)) => {
+            for (k, v) in m {
+                match v {
+                    Value::Array(a) => {
+                        for x in a {
+                            out.push((k.clone(), header_value(x)?));
+                        }
+                    }
+                    other => out.push((k.clone(), header_value(other)?)),
+                }
+            }
+            Ok(())
+        }
+        Some(other) => Err(not_a_dict(other)),
+    }
+}
+
+/// What upstream raises for `headers` / `multiValueHeaders` that are not a dict.
+fn not_a_dict(v: &Value) -> ParseError {
+    ParseError::unhandled(match v {
+        Value::Array(_) => "TypeError: list indices must be integers or slices, not str",
+        Value::String(_) => "TypeError: string indices must be integers, not 'str'",
+        Value::Bool(_) => "TypeError: 'bool' object is not iterable",
+        Value::Number(n) if n.is_f64() => "TypeError: 'float' object is not iterable",
+        _ => "TypeError: 'int' object is not iterable",
+    })
 }
 
 fn has_header(h: &[(String, String)], name: &str) -> bool {
     h.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
 }
 
+/// Python `needle in haystack` for JSON values: list membership, substring for two strings,
+/// key membership for a dict; anything else is a `TypeError` (`Err`).
+fn py_contains(haystack: &Value, needle: &Value) -> Result<bool, ParseError> {
+    match (haystack, needle) {
+        (Value::Array(a), n) => Ok(a.contains(n)),
+        (Value::String(h), Value::String(n)) => Ok(h.contains(n.as_str())),
+        (Value::Object(o), Value::String(n)) => Ok(o.contains_key(n)),
+        (h, _) => Err(ParseError::unhandled(format!(
+            "TypeError: argument of type '{}' is not iterable",
+            match h {
+                Value::Bool(_) => "bool",
+                Value::Number(n) if n.is_f64() => "float",
+                Value::Number(_) => "int",
+                Value::Null => "NoneType",
+                _ => "str",
+            }
+        ))),
+    }
+}
+
 /// `_merge_response_headers`.
 pub fn merge_response_headers(
     headers: Option<&Value>,
     multi: Option<&Value>,
-) -> Vec<(String, String)> {
+) -> Result<Vec<(String, String)>, ParseError> {
     let mut out = Vec::new();
+    headers_from(multi, &mut out)?;
     let multi_obj = multi.and_then(Value::as_object);
-    headers_from(multi.filter(|_| multi_obj.is_some()), &mut out);
-    if let Some(Value::Object(h)) = headers {
-        for (k, v) in h {
-            if let Some(Value::Array(list)) = multi_obj.and_then(|m| m.get(k)) {
-                if list.contains(v) {
-                    continue;
+    match headers {
+        None => {}
+        Some(Value::Object(h)) => {
+            for (k, v) in h {
+                if let Some(m) = multi_obj.and_then(|m| m.get(k)) {
+                    if py_contains(m, v)? {
+                        continue;
+                    }
                 }
+                out.push((k.clone(), header_value(v)?));
             }
-            out.push((k.clone(), py_str(v)));
         }
+        Some(other) => return Err(not_a_dict(other)),
     }
-    out
+    Ok(out)
 }
 
 /// Python `base64.b64decode` (non-validating: non-alphabet characters are dropped; bad
@@ -140,13 +208,34 @@ fn status_of(v: Option<&Value>) -> Result<u16, ParseError> {
             None => n.as_f64().map(|f| f.trunc() as i64).ok_or_else(bad)?,
         },
         Some(Value::Bool(true)) => 1,
-        Some(Value::String(s)) => s.trim().parse::<i64>().map_err(|_| bad())?,
+        Some(Value::String(s)) => py_int(s).ok_or_else(bad)?,
         Some(_) => return Err(bad()),
     };
     if n <= 0 {
         return Err(bad());
     }
     u16::try_from(n).map_err(|_| bad())
+}
+
+/// Python `int(str)`: surrounding whitespace, an optional sign, and digits with single
+/// underscores between them (`"2_01"` is 201).
+fn py_int(s: &str) -> Option<i64> {
+    let t = s.trim();
+    let (neg, digits) = match t.as_bytes().first()? {
+        b'-' => (true, &t[1..]),
+        b'+' => (false, &t[1..]),
+        _ => (false, t),
+    };
+    if digits.is_empty()
+        || digits.starts_with('_')
+        || digits.ends_with('_')
+        || digits.contains("__")
+        || !digits.chars().all(|c| c.is_ascii_digit() || c == '_')
+    {
+        return None;
+    }
+    let n: i64 = digits.replace('_', "").parse().ok()?;
+    Some(if neg { -n } else { n })
 }
 
 fn body_text(body: Option<&Value>) -> Option<String> {
@@ -230,7 +319,7 @@ pub fn parse_v1(
     let mut headers = merge_response_headers(
         obj.get("headers").filter(|v| truthy(Some(v))),
         obj.get("multiValueHeaders").filter(|v| truthy(Some(v))),
-    );
+    )?;
     let body = obj.get("body");
     if body.is_none_or(Value::is_null) {
         tracing::warn!("Lambda returned empty body!");
@@ -348,10 +437,10 @@ pub fn parse_v2(output: &[u8]) -> Result<Parsed, ParseError> {
     };
     let body = body_text(body.as_ref());
     let mut headers = Vec::new();
-    headers_from(obj.get("headers").filter(|v| truthy(Some(v))), &mut headers);
+    headers_from(obj.get("headers").filter(|v| truthy(Some(v))), &mut headers)?;
     if let Some(Value::Array(cookies)) = obj.get("cookies") {
         for c in cookies {
-            headers.push(("Set-Cookie".into(), py_str(c)));
+            headers.push(("Set-Cookie".into(), header_value(c)?));
         }
     }
     let is_b64 = truthy(obj.get("isBase64Encoded"));
@@ -405,6 +494,53 @@ mod tests {
 
     fn p1(s: &str) -> Result<Parsed, ParseError> {
         parse_v1(s.as_bytes(), &[], None, API)
+    }
+
+    #[test]
+    fn review_m1_bad_output_variants_match_upstream() {
+        // CRLF in a value, and headers that are not a dict: upstream 502 (parse error here).
+        assert!(
+            p1(r#"{"statusCode":200,"headers":{"X-A":"a\r\nSet-Cookie: e=1"},"body":"x"}"#)
+                .is_err()
+        );
+        assert!(p1(r#"{"statusCode":200,"headers":["x"],"body":"x"}"#).is_err());
+        assert!(parse_v2(br#"{"statusCode":200,"headers":{"X":"a\nb"}}"#).is_err());
+        // int("2_01") == 201; "2__01" and "2.5" are not ints.
+        assert_eq!(
+            p1(r#"{"statusCode":"2_01","body":"x"}"#).unwrap().status,
+            201
+        );
+        assert_eq!(p1(r#"{"statusCode":" +7 ","body":"x"}"#).unwrap().status, 7);
+        assert!(p1(r#"{"statusCode":"2__01","body":"x"}"#).is_err());
+        assert!(p1(r#"{"statusCode":"2.5","body":"x"}"#).is_err());
+        // "b" in "abc": the header value is dropped, one X: abc.
+        let p = p1(
+            r#"{"statusCode":200,"multiValueHeaders":{"X":"abc"},"headers":{"X":"b"},"body":"x"}"#,
+        )
+        .unwrap();
+        let xs: Vec<&str> = p
+            .headers
+            .iter()
+            .filter(|(k, _)| k == "X")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(xs, ["abc"]);
+        // `1 in 5`: TypeError upstream.
+        assert!(p1(
+            r#"{"statusCode":200,"multiValueHeaders":{"X":5},"headers":{"X":1},"body":"x"}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn unsendable_responses_are_detected() {
+        let ok = crate::http_server::Response::new(200, "x");
+        assert!(ok.is_sendable());
+        let big = crate::http_server::Response::new(1000, "x");
+        assert!(!big.is_sendable());
+        let mut bad = crate::http_server::Response::new(200, "x");
+        bad.headers.push(("Bad Name".into(), "v".into()));
+        assert!(!bad.is_sendable());
     }
 
     /// Ports of tests/unit/local/apigw/test_local_apigw_service.py response parsing cases.

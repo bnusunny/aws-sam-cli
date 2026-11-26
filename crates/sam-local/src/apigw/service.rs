@@ -9,8 +9,8 @@ use tokio::sync::Mutex;
 
 use super::authorizer::{IdentityInput, LambdaAuthorizer, PAYLOAD_V1, PAYLOAD_V2, TOKEN};
 use super::event::{self, ApiRequest};
-use super::response::{self, ParseError};
-use super::router::{percent_decode, Match, Router, Rule};
+use super::response;
+use super::router::{Match, Router, Rule};
 use super::{Api, Cors, Route, ANY_HTTP_METHODS, API, HTTP};
 use crate::http_server::{Request, Response};
 use crate::invoke::LocalLambdaRunner;
@@ -110,38 +110,8 @@ impl ApiService {
     /// Handle one request (Flask dispatch + `_request_handler`), logging it as werkzeug does.
     pub async fn handle(&self, req: Request) -> Response {
         let resp = self.dispatch(&req).await;
-        let line = match &req.query {
-            Some(q) => format!("{} {}?{} {}", req.method, req.path, q, req.version),
-            None => format!("{} {} {}", req.method, req.path, req.version),
-        };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let (y, mo, d, h, mi, s) = event::civil(now);
-        // werkzeug's `log_request` (styled by status), through samcli's timestamped
-        // handler. Written directly: the tracing formatter would escape the ANSI codes.
-        let code = resp.status.to_string();
-        let styles: &[&str] = match code.as_str() {
-            c if c.starts_with('1') => &["1"],
-            "200" => &[],
-            "304" => &["36"],
-            c if c.starts_with('3') => &["32"],
-            "404" => &["33"],
-            c if c.starts_with('4') => &["31", "1"],
-            _ => &["35", "1"],
-        };
-        let styled = if styles.is_empty() {
-            line
-        } else {
-            let pre: String = styles.iter().map(|c| format!("\u{1b}[{c}m")).collect();
-            format!("{pre}{line}\u{1b}[0m")
-        };
-        eprintln!(
-            "{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02} {} - - [{d:02}/{}/{y} {h:02}:{mi:02}:{s:02}] \"{styled}\" {code} -",
-            req.remote_addr,
-            event::MONTHS[(mo - 1) as usize],
-        );
+        // werkzeug's `log_request` (styled by status, path as `uri_to_iri` shows it).
+        crate::http_server::log_stderr(&crate::http_server::request_log_line(&req, resp.status));
         resp
     }
 
@@ -153,7 +123,7 @@ impl ApiService {
         };
         if self.static_dir.is_some() && rule.endpoint == "/{filename+}" {
             let file = args.first().map(|(_, v)| v.clone()).unwrap_or_default();
-            return self.static_file(&file, &req.method);
+            return self.static_file(&file, &req.method, http);
         }
         req.endpoint = rule.endpoint.clone();
         req.view_args = args;
@@ -229,10 +199,26 @@ impl ApiService {
         match parsed {
             Ok(mut p) => {
                 response::update_headers(&mut p.headers, cors_headers);
-                response::service_response(p.body, p.headers, p.status)
+                let r = response::service_response(p.body, p.headers, p.status);
+                if r.is_sendable() {
+                    r
+                } else {
+                    // Review M3: never hyper's empty 500; upstream's error body instead.
+                    tracing::error!(
+                        "Invalid lambda response received: status or headers cannot be sent"
+                    );
+                    response::lambda_failure()
+                }
             }
-            Err(ParseError(m)) => {
-                tracing::error!("Invalid lambda response received: {m}");
+            Err(e) => {
+                match e.exception() {
+                    // Flask's `log_exception` for what upstream does not catch.
+                    Some(exc) => eprintln!(
+                        "Exception on {} [{}]\nTraceback (most recent call last):\n{exc}",
+                        req.path, req.method
+                    ),
+                    None => tracing::error!("Invalid lambda response received: {}", e.0),
+                }
                 response::lambda_failure()
             }
         }
@@ -451,7 +437,7 @@ impl ApiService {
     /// Flask's static route over `static_dir`, confined to it: `..`, absolute and
     /// backslash paths, and anything resolving outside the directory are 404 (upstream's
     /// `safe_join` refusal); 404 is then the 403 `Missing Authentication Token`.
-    fn static_file(&self, file: &str, method: &str) -> Response {
+    fn static_file(&self, file: &str, method: &str, req: &Request) -> Response {
         let Some(dir) = &self.static_dir else {
             return response::route_not_found();
         };
@@ -476,32 +462,176 @@ impl ApiService {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        // werkzeug `send_file` with `SEND_FILE_MAX_AGE_DEFAULT = 0`.
+        // werkzeug `send_file` with `SEND_FILE_MAX_AGE_DEFAULT = 0`, then
+        // `make_conditional` (Range -> 206/416, If-Modified-Since / If-None-Match -> 304).
+        let etag = format!("\"{}-{}\"", mtime, body.len());
+        let total = body.len();
+        let mut status = 200;
+        let mut content: Vec<u8> = body;
+        let mut content_range = None;
+        if let Some(r) = req.header("Range") {
+            match byte_range(r, total) {
+                Some(Ok((a, b))) => {
+                    status = 206;
+                    content = content[a..=b].to_vec();
+                    content_range = Some(format!("bytes {a}-{b}/{total}"));
+                }
+                Some(Err(())) => {
+                    return Response::new(416, Vec::new())
+                        .with_header("Content-Range", format!("bytes */{total}"));
+                }
+                None => {}
+            }
+        }
+        if status == 200 && !modified(req, &etag, mtime) {
+            status = 304;
+        }
         let mut resp = Response::new(
-            200,
-            if method == "HEAD" {
+            status,
+            if method == "HEAD" || status == 304 {
                 Vec::new()
             } else {
-                body.clone()
+                content.clone()
             },
         )
-        .with_header("Content-Disposition", format!("inline; filename={name}"))
-        .with_header("Content-Type", mime_type(&name))
-        .with_header("Last-Modified", http_date(mtime))
-        .with_header("Cache-Control", "no-cache, max-age=0")
-        .with_header("Expires", http_date(now))
-        .with_header("ETag", format!("\"{}-{}\"", mtime, body.len()))
-        .with_header("Accept-Ranges", "bytes");
+        .with_header("Content-Disposition", content_disposition(&name));
+        if status != 304 {
+            // `remove_entity_headers` on a 304.
+            resp = resp
+                .with_header("Content-Type", mime_type(&name))
+                .with_header("Last-Modified", http_date(mtime));
+        }
+        resp = resp.with_header("Cache-Control", "no-cache, max-age=0");
+        if status != 304 {
+            resp = resp.with_header("Expires", http_date(now));
+        }
+        resp = resp
+            .with_header("ETag", etag)
+            .with_header("Accept-Ranges", "bytes");
+        if let Some(cr) = content_range {
+            resp = resp.with_header("Content-Range", cr);
+        }
         if method == "HEAD" {
-            resp = resp.with_header("Content-Length", body.len().to_string());
+            resp = resp.with_header("Content-Length", content.len().to_string());
         }
         resp
     }
 }
 
-/// werkzeug `safe_join` plus a containment check on the resolved path.
+/// werkzeug `parse_range_header` + `_process_range_request` for one `bytes=` range:
+/// `None` = no usable Range header (full body), `Some(Err)` = unsatisfiable (416),
+/// `Some(Ok((first, last)))` inclusive.
+fn byte_range(h: &str, len: usize) -> Option<Result<(usize, usize), ()>> {
+    let spec = h.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (a, b) = spec.trim().split_once('-')?;
+    let (a, b) = (a.trim(), b.trim());
+    let (first, last) = if a.is_empty() {
+        let n: usize = b.parse().ok()?;
+        if n == 0 {
+            return None;
+        }
+        (len.saturating_sub(n), len.checked_sub(1)?)
+    } else {
+        let first: usize = a.parse().ok()?;
+        let last = if b.is_empty() {
+            len.checked_sub(1)?
+        } else {
+            let l: usize = b.parse().ok()?;
+            if l < first {
+                return None;
+            }
+            l.min(len.saturating_sub(1))
+        };
+        (first, last)
+    };
+    if len == 0 || first >= len {
+        return Some(Err(()));
+    }
+    Some(Ok((first, last)))
+}
+
+/// werkzeug `is_resource_modified`: `If-None-Match` wins over `If-Modified-Since`.
+fn modified(req: &Request, etag: &str, mtime: u64) -> bool {
+    if let Some(inm) = req.header("If-None-Match") {
+        let tags: Vec<&str> = inm.split(',').map(str::trim).collect();
+        let bare = etag.trim_matches('"');
+        return !tags
+            .iter()
+            .any(|t| *t == "*" || t.trim_start_matches("W/").trim_matches('"') == bare);
+    }
+    if let Some(ims) = req.header("If-Modified-Since").and_then(parse_http_date) {
+        return mtime > ims;
+    }
+    true
+}
+
+/// `Fri, 01 Jan 2100 00:00:00 GMT` (IMF-fixdate) as epoch seconds.
+fn parse_http_date(s: &str) -> Option<u64> {
+    let p: Vec<&str> = s.split_whitespace().collect();
+    if p.len() != 6 {
+        return None;
+    }
+    let day: i64 = p[1].parse().ok()?;
+    let mon = event::MONTHS.iter().position(|m| *m == p[2])? as i64 + 1;
+    let year: i64 = p[3].parse().ok()?;
+    let hms: Vec<i64> = p[4]
+        .split(':')
+        .map(|x| x.parse().ok())
+        .collect::<Option<_>>()?;
+    if hms.len() != 3 {
+        return None;
+    }
+    // days_from_civil (Howard Hinnant).
+    let y = if mon <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (mon + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days * 86_400 + hms[0] * 3600 + hms[1] * 60 + hms[2]).ok()
+}
+
+/// werkzeug `send_file`'s `Content-Disposition`: `dump_options_header` quotes a filename
+/// that is not an HTTP token; a non-ASCII name adds `filename*` (RFC 5987) with an ASCII
+/// fallback.
+fn content_disposition(name: &str) -> String {
+    fn token(s: &str) -> bool {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c))
+    }
+    fn quote(s: &str) -> String {
+        if token(s) {
+            s.to_owned()
+        } else {
+            format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+        }
+    }
+    if name.is_ascii() {
+        return format!("inline; filename={}", quote(name));
+    }
+    // shortcut: NFKD folding is approximated by dropping non-ASCII characters.
+    let simple: String = name.chars().filter(char::is_ascii).collect();
+    let mut enc = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b"!#$&+^`|_.-~".contains(&b) {
+            enc.push(b as char);
+        } else {
+            enc.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!(
+        "inline; filename={}; filename*=UTF-8''{enc}",
+        quote(&simple)
+    )
+}
+
+/// `file` is the already-decoded route argument (werkzeug decodes the path once).
 pub fn safe_join(dir: &Path, file: &str) -> Option<PathBuf> {
-    let file = percent_decode(file, false);
     if file.is_empty() || file.contains('\\') || file.contains('\0') || file.starts_with('/') {
         return None;
     }
@@ -538,6 +668,13 @@ fn mime_type(name: &str) -> String {
         "webp" => ("image/webp", false),
         "pdf" => ("application/pdf", false),
         "wasm" => ("application/wasm", false),
+        "woff" => ("font/woff", false),
+        "woff2" => ("font/woff2", false),
+        "ttf" => ("font/ttf", false),
+        "otf" => ("font/otf", false),
+        "mp4" => ("video/mp4", false),
+        "mp3" => ("audio/mpeg", false),
+        "zip" => ("application/zip", false),
         _ => ("application/octet-stream", false),
     };
     if text {
@@ -593,7 +730,7 @@ mod tests {
         assert!(safe_join(&pubdir, "./sub/a.txt").is_some());
         for bad in [
             "../secret.txt",
-            "%2e%2e/secret.txt",
+            "%2e%2e/secret.txt", // a literal (missing) name: the path was decoded once already
             "sub/../../secret.txt",
             "/etc/passwd",
             "..\\secret.txt",
@@ -609,6 +746,28 @@ mod tests {
                 .unwrap();
             assert!(safe_join(&pubdir, "link.txt").is_none());
         }
+    }
+
+    /// Review M1 (`rv-static-edges`): werkzeug's quoting, ranges and dates.
+    #[test]
+    fn static_file_helpers_match_werkzeug() {
+        assert_eq!(content_disposition("aA.txt"), "inline; filename=aA.txt");
+        assert_eq!(content_disposition("a%41.txt"), "inline; filename=a%41.txt");
+        assert_eq!(
+            content_disposition("my page.html"),
+            "inline; filename=\"my page.html\""
+        );
+        assert_eq!(byte_range("bytes=0-0", 3), Some(Ok((0, 0))));
+        assert_eq!(byte_range("bytes=-2", 3), Some(Ok((1, 2))));
+        assert_eq!(byte_range("bytes=1-", 3), Some(Ok((1, 2))));
+        assert_eq!(byte_range("bytes=5-6", 3), Some(Err(())));
+        assert_eq!(byte_range("items=0-1", 3), None);
+        assert_eq!(
+            parse_http_date("Fri, 01 Jan 2100 00:00:00 GMT"),
+            Some(4_102_444_800)
+        );
+        assert_eq!(parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
+        assert_eq!(mime_type("font.woff2"), "font/woff2");
     }
 
     /// Dispatch without Docker: routes that never reach a function.

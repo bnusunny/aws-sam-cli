@@ -23,6 +23,21 @@ use crate::providers::LayerVersion;
 use crate::runtime;
 use crate::LocalError;
 
+/// Refuse `--docker-network` values that leave the loopback-only publishing: `host` (the
+/// emulator on every host interface) and `container:<id>` (another container's network
+/// namespace and its published ports, review L4).
+pub fn check_network(network: Option<&str>) -> Result<(), LocalError> {
+    match network {
+        Some("host") => Err(LocalError::User(
+            "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface".into(),
+        )),
+        Some(n) if n.starts_with("container:") => Err(LocalError::User(format!(
+            "--docker-network {n} is not supported by sam-rs: joining another container's network namespace can expose the emulator through that container's published ports"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Container port RIE listens on.
 pub const RAPID_PORT_CONTAINER: u16 = 8080;
 const LAMBDA_WORKING_DIR: &str = "/var/task";
@@ -338,11 +353,7 @@ impl LambdaContainer {
     /// `Container.create` (+ network connect).
     pub async fn create(docker: &Docker, spec: &ContainerSpec) -> Result<Self, LocalError> {
         check_loopback(&spec.container_host_interface)?;
-        if spec.network.as_deref() == Some("host") {
-            return Err(LocalError::User(
-                "--docker-network host is not supported by sam-rs: it would expose the emulator on every host interface".into(),
-            ));
-        }
+        check_network(spec.network.as_deref())?;
         let host_port = free_port(&spec.container_host_interface)?;
         let host = spec.container_host.as_str();
         let addr = tokio::net::lookup_host((host, host_port))
@@ -622,6 +633,14 @@ pub async fn image_config(docker: &Docker, image: &str) -> Option<bollard::model
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_and_container_networks_are_refused() {
+        assert!(check_network(None).is_ok());
+        assert!(check_network(Some("my-net")).is_ok());
+        assert!(check_network(Some("host")).is_err());
+        assert!(check_network(Some("container:abc123")).is_err());
+    }
 
     #[test]
     fn dockerfile_matches_upstream() {

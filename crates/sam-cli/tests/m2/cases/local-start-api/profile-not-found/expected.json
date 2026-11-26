@@ -2,5 +2,11 @@
   "exit_code": 1,
   "stdout": "",
   "stderr": "Error: The config profile (nope) could not be found\n",
-  "responses": []
+  "responses": [],
+  "paired_lines": [
+    [
+      0,
+      0
+    ]
+  ]
 }
