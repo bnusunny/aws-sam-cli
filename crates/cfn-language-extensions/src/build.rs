@@ -193,9 +193,13 @@ fn update_foreach(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        // A missing `Properties` is a detached `{}` upstream: nothing written survives.
-        let Some(Value::Object(props)) = r.get_mut("Properties") else {
-            continue;
+        // A missing `Properties` is a detached `{}` upstream: nothing written to it survives,
+        // but the layer mapping below is still generated. A non-mapping one is skipped.
+        let mut detached = Map::new();
+        let props = match r.get_mut("Properties") {
+            None => &mut detached,
+            Some(Value::Object(p)) => p,
+            Some(_) => continue,
         };
         let candidates = artifact_properties(&rtype).unwrap_or(&[]);
         for prop in resolve_property_paths(candidates, props) {
@@ -521,6 +525,30 @@ mod tests {
         );
         assert_eq!(out["Resources"]["Cfg"]["Properties"]["CodeUri"], "b/Cfg");
         assert!(out.get("Mappings").is_none());
+    }
+
+    #[test]
+    fn body_without_properties_still_gets_its_layer_mapping() {
+        // Review r9 F6: upstream's detached `{}` keeps `_collect_foreach_layer_mappings`.
+        let original = obj(json!({"Resources": {
+            "Fn::ForEach::F": ["N", ["A", "B"], {"${N}Fn": {"Type": "AWS::Serverless::Function"}}]
+        }}));
+        let layer = |id: &str| {
+            json!({"Type": "AWS::Serverless::Function", "Properties": {"CodeUri": format!("b/{id}"),
+                "Layers": [{"Fn::GetAtt": [NESTED_STACK_NAME, format!("{id}DepLayer")]}]}})
+        };
+        let modified = obj(json!({"Resources": {"AFn": layer("AFn"), "BFn": layer("BFn")}}));
+        let a: BTreeSet<String> = ["AFn", "BFn"].map(String::from).into();
+        let s = BTreeSet::new();
+        let out = template_for_output(&original, &modified, &Map::new(), &outputs(&a, &s)).unwrap();
+        assert_eq!(
+            out["Mappings"]["SAMLayersF"],
+            json!({"A": {"LayerOutputKey": "AFnDepLayer"}, "B": {"LayerOutputKey": "BFnDepLayer"}})
+        );
+        // The `Layers` append went to the detached mapping, as upstream.
+        assert!(out["Resources"]["Fn::ForEach::F"][2]["${N}Fn"]
+            .get("Properties")
+            .is_none());
     }
 
     #[test]
