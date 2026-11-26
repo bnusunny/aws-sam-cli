@@ -311,17 +311,18 @@ fn micros(d: &DateTime) -> i64 {
 }
 
 /// `str(datetime)` of a botocore timestamp (`datetime.fromtimestamp(v, tzlocal())`):
-/// `YYYY-MM-DD HH:MM:SS[.ffffff]+00:00`. shortcut: local time is UTC (no tz database), as
-/// `deployer::SystemClock`.
+/// `YYYY-MM-DD HH:MM:SS[.ffffff]+HH:MM` in local time.
 fn ts(d: &DateTime) -> Value {
-    let (y, mo, da, h, mi, s, us) = crate::deployer::civil(micros(d));
+    let (local, off) = crate::deployer::to_local_micros(micros(d));
+    let (y, mo, da, h, mi, s, us) = crate::deployer::civil(local);
     let frac = if us == 0 {
         String::new()
     } else {
         format!(".{us:06}")
     };
     Value::String(format!(
-        "{y:04}-{mo:02}-{da:02} {h:02}:{mi:02}:{s:02}{frac}+00:00"
+        "{y:04}-{mo:02}-{da:02} {h:02}:{mi:02}:{s:02}{frac}{}",
+        crate::deployer::utc_offset_text(off, true)
     ))
 }
 
