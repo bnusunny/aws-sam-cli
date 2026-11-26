@@ -5,7 +5,7 @@
 //! `{"registries": {"<registry>": {"schemas": {"<schema>": {"Type": "OpenApi3",
 //!   "Versions": {"1": <content>, ...}}}}}}`. Content is stored as sent (a string); a seed
 //! may give it as a JSON object, which is served compactly serialized. The latest version
-//! is the highest number. `GetDiscoveredSchema` answers a fixed OpenAPI 3 document.
+//! is the highest number; `ListSchemaVersions` lists the versions in stored order. `GetDiscoveredSchema` answers a fixed OpenAPI 3 document.
 
 use super::*;
 
@@ -84,7 +84,15 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                 ("GET", ["versions"]) => match schemas.get(*s) {
                     Some(sc) => {
                         let ty = sc["Type"].as_str().unwrap_or("OpenApi3");
-                        let list: Vec<Value> = versions(sc)
+                        // In stored (seed, then creation) order, not sorted: what
+                        // `limit_versions` takes as "oldest" is the first one listed.
+                        let stored: Vec<String> = sc["Versions"]
+                            .as_object()
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, _)| k.clone())
+                            .collect();
+                        let list: Vec<Value> = stored
                             .into_iter()
                             .map(|v| {
                                 json!({

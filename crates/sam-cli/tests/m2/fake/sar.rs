@@ -7,7 +7,8 @@
 //! ```
 //!
 //! - `POST /applications` (CreateApplication): 409 `ConflictException` when an application
-//!   of that name exists (the message carries its ARN, as SAR's does); 400
+//!   of that name exists (the message carries its ARN, as SAR's does, unless the seeded
+//!   application has a `ConflictMessage`); 400
 //!   `BadRequestException` "Invalid S3 URI" when a function's `CodeUri` in the template
 //!   body is not an `s3://` URI; else stores the application (and its first version).
 //! - `PATCH /applications/{id}` (UpdateApplication), `PUT /applications/{id}/versions/{v}`
@@ -114,12 +115,12 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
         ("POST", None, None) => {
             let name = body["name"].as_str().unwrap_or("").to_owned();
             let arn = app_arn(&name);
-            if find(state, &arn).is_some() {
-                return rest_json_err(
-                    409,
-                    "ConflictException",
-                    &format!("Application with id {arn} already exists"),
-                );
+            if let Some(app) = find(state, &arn) {
+                let msg = app["ConflictMessage"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("Application with id {arn} already exists"));
+                return rest_json_err(409, "ConflictException", &msg);
             }
             if let Some(msg) = body["templateBody"].as_str().and_then(invalid_code_uri) {
                 return rest_json_err(400, "BadRequestException", &msg);
