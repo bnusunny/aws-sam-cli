@@ -3,8 +3,8 @@
 //! `login`, `images.get`, `images.load`, `Image.tag` and `api.push(stream=True,
 //! decode=True)` call it (`samcli/lib/package/ecr_uploader.py`).
 //!
-//! The engine is reached through its unix socket (`DOCKER_HOST=unix://...`, default
-//! `/var/run/docker.sock`) with plain HTTP/1.1, because the push stream's per-layer `id`
+//! The engine is reached at `DOCKER_HOST` (`unix://...`, default `/var/run/docker.sock`,
+//! or a plain `tcp://host:port`, the same daemon bollard uses for the build) with HTTP/1.1, because the push stream's per-layer `id`
 //! (which `LogStreamer.stream_progress` keys its cursor movements on) is not in bollard's
 //! typed `PushImageInfo`. Registry credentials only travel in the `X-Registry-Auth` header
 //! and the `/auth` body; they are never logged.
@@ -20,8 +20,22 @@ use serde_json::{json, Value};
 
 use super::build_image::{LogStreamer, ProgressLine};
 
+/// Where the Docker Engine API listens (`DOCKER_HOST`, as docker-py's `from_env`).
+#[derive(Debug, Clone, PartialEq)]
+enum Endpoint {
+    Unix(PathBuf),
+    /// `tcp://host:port` without TLS.
+    Tcp(String),
+}
+
+/// A connection to the engine.
+trait Stream: Read + Write + Send {}
+impl<T: Read + Write + Send> Stream for T {}
+
 pub struct DockerImageClient {
-    socket: PathBuf,
+    /// `Err`: a `DOCKER_HOST` this client cannot use, reported at the first request (the
+    /// same daemon as the build and local paths, never a silent fallback to another one).
+    endpoint: Result<Endpoint, String>,
     /// `auth_config` after `login` (base64url JSON for `X-Registry-Auth`).
     auth: Mutex<Option<String>>,
     /// `--no-progressbar`: the push stream is drained without being shown.
@@ -30,15 +44,36 @@ pub struct DockerImageClient {
 
 impl DockerImageClient {
     pub fn new(no_progressbar: bool) -> Self {
-        let socket = std::env::var("DOCKER_HOST")
-            .ok()
-            .and_then(|h| h.strip_prefix("unix://").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("/var/run/docker.sock"));
         DockerImageClient {
-            socket,
+            endpoint: endpoint(
+                std::env::var("DOCKER_HOST").ok().as_deref(),
+                std::env::var("DOCKER_TLS_VERIFY").ok().as_deref(),
+            ),
             auth: Mutex::new(None),
             no_progressbar,
         }
+    }
+}
+
+/// `DOCKER_HOST` (unset or empty: the default socket) as an [`Endpoint`].
+///
+/// shortcut: TLS (`DOCKER_TLS_VERIFY`, `https://`) and `ssh://` hosts are refused with a
+/// clear error; upgrade when a TLS client is in the workspace.
+fn endpoint(host: Option<&str>, tls_verify: Option<&str>) -> Result<Endpoint, String> {
+    let host = host.filter(|h| !h.is_empty());
+    let Some(h) = host else {
+        return Ok(Endpoint::Unix(PathBuf::from("/var/run/docker.sock")));
+    };
+    if let Some(p) = h.strip_prefix("unix://") {
+        return Ok(Endpoint::Unix(PathBuf::from(p)));
+    }
+    let tls = tls_verify.is_some_and(|v| !v.is_empty());
+    match h.strip_prefix("tcp://").or_else(|| h.strip_prefix("http://")) {
+        Some(addr) if !tls => Ok(Endpoint::Tcp(addr.trim_end_matches('/').to_owned())),
+        _ => Err(format!(
+            "sam-rs pushes images over a unix:// or plain tcp:// DOCKER_HOST only (DOCKER_HOST={h}{})",
+            if tls { ", DOCKER_TLS_VERIFY set" } else { "" }
+        )),
     }
 }
 
@@ -50,8 +85,8 @@ struct Response {
 }
 
 enum BodyReader {
-    Chunked(BufReader<UnixStream>, Vec<u8>, bool),
-    Plain(BufReader<UnixStream>),
+    Chunked(BufReader<Box<dyn Stream>>, Vec<u8>, bool),
+    Plain(BufReader<Box<dyn Stream>>),
 }
 
 impl BodyReader {
@@ -151,9 +186,13 @@ impl DockerImageClient {
         headers: &[(&str, String)],
         body: Option<(&str, Vec<u8>)>,
     ) -> Result<Response, String> {
-        let mut s = UnixStream::connect(&self.socket).map_err(|e| {
+        let aborted = |e: std::io::Error| {
             format!("Error while fetching server API version: ('Connection aborted.', {e})")
-        })?;
+        };
+        let mut s: Box<dyn Stream> = match self.endpoint.as_ref().map_err(Clone::clone)? {
+            Endpoint::Unix(p) => Box::new(UnixStream::connect(p).map_err(aborted)?),
+            Endpoint::Tcp(a) => Box::new(std::net::TcpStream::connect(a).map_err(aborted)?),
+        };
         let mut head =
             format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
         for (k, v) in headers {
@@ -378,5 +417,29 @@ impl sam_deploy::uploaders::ImageClient for DockerImageClient {
 
     fn push<'a>(&'a self, repository: &'a str, tag: &'a str) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move { self.push_blocking(repository, tag) })
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    /// Review r8 M8: the push goes to the daemon `DOCKER_HOST` names, never silently to
+    /// the default socket.
+    #[test]
+    fn docker_host_endpoints() {
+        let sock = Endpoint::Unix(PathBuf::from("/var/run/docker.sock"));
+        assert_eq!(endpoint(None, None), Ok(sock.clone()));
+        assert_eq!(endpoint(Some(""), None), Ok(sock));
+        assert_eq!(
+            endpoint(Some("unix:///run/user/1/docker.sock"), None),
+            Ok(Endpoint::Unix(PathBuf::from("/run/user/1/docker.sock")))
+        );
+        assert_eq!(
+            endpoint(Some("tcp://127.0.0.1:2375"), None),
+            Ok(Endpoint::Tcp("127.0.0.1:2375".into()))
+        );
+        assert!(endpoint(Some("tcp://127.0.0.1:2376"), Some("1")).is_err());
+        assert!(endpoint(Some("ssh://me@host"), None).is_err());
     }
 }
