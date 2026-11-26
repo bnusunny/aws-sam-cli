@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam package [OPTIONS]\nTry 'sam package -h' for help.\n\nError: Incomplete list of function logical ids specified for '--image-repositories'.You can also add --resolve-image-repos to automatically create missing repositories.\n"
+}

@@ -1,0 +1,9 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam deploy [OPTIONS]\nTry 'sam deploy -h' for help.\n\nError: Only one of the following can be provided: '--image-repositories', '--image-repository', '--resolve-image-repos'. Do you have multiple specified in the command or in a configuration file?\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

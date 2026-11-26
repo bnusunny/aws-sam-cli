@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBuild Failed\n",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2FailFunction\nBuilding image for M2FailFunction function\nSetting DockerBuildArgs for M2FailFunction function\nFailed building function M2FailFunction\nStep 1/2 : FROM public.ecr.aws/lambda/python:3.13-x86_64\n ---> <ID>\nStep 2/2 : RUN exit 3\n ---> Running in <ID>\nThe command '/bin/sh -c exit 3' returned a non-zero code: 3\nError: The command '/bin/sh -c exit 3' returned a non-zero code: 3\n"
+}

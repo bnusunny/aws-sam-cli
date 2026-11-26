@@ -1,0 +1,1 @@
+{"args": ["package", "--image-repository", "123456789012.dkr.ecr.us-east-1.amazonaws.com/m2"], "aws": true, "covers": ["mode:image"]}

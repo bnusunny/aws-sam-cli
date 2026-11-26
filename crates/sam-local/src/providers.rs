@@ -402,9 +402,19 @@ fn is_s3_location(v: Option<&Value>) -> bool {
 fn is_ecr_uri(v: Option<&Value>) -> bool {
     match v {
         Some(Value::String(s)) => {
-            // `is_ecr_url`: <account>.dkr.ecr.<region>.amazonaws.com[.cn]/repo[:tag|@digest]
-            let host = s.split('/').next().unwrap_or("");
-            host.contains(".dkr.ecr.") && host.contains(".amazonaws.com")
+            // `is_ecr_url` (`samcli/lib/package/ecr_utils.py`): an ECR host, or a local
+            // registry on `localhost[:port]` / `127.0.0.1[:port]`, then a repository path.
+            static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+            let re = RE.get_or_init(|| {
+                let ecr = r"(?:[a-zA-Z0-9][\w-]*)\.dkr\.ecr\.(?:[a-zA-Z0-9][\w-]*)\.amazonaws\.com(\.cn)?";
+                let local = r"localhost(?::\d{1,5})?";
+                let lo = r"127\.0\.0\.1(?::\d{1,5})?";
+                regex::Regex::new(&format!(
+                    r"^(?:{ecr}|{local}|{lo})/(?:[a-z0-9]+(?:[._-][a-z0-9]+)*/)*[a-z0-9]+(?:[._-][a-z0-9]+)*"
+                ))
+                .expect("static regex")
+            });
+            !s.is_empty() && re.is_match(s)
         }
         _ => false,
     }

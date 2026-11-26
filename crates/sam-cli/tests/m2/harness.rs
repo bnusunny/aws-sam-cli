@@ -21,6 +21,16 @@
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
 //!   exc_info=e)` from stderr (both sides; sam-rs prints the log line and the error only).
+//! - `registry`: start a throwaway `registry:2` container published only on
+//!   `127.0.0.1:<random port>` (Docker cases only). `<REGISTRY>` in the args and in the
+//!   input's text files becomes its `127.0.0.1:<port>`; the fake's ECR
+//!   `GetAuthorizationToken` names it as the proxy endpoint, so image pushes stay on the
+//!   host. The container is removed after the run.
+//! - `cleanup_images`: image references (`m2-...`) removed before and after each run, so
+//!   both sides build from a cold cache and nothing is left behind.
+//! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
+//! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
+//!   image id on both sides; list their tags in `cleanup_images`).
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -36,11 +46,13 @@
 //!   (a first `build --cached`, so the case's run hits the cache).
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, timestamps `<TIME>`, v4 UUIDs (build graph
-//! keys, `.aws-sam/deps/<uuid>`) `<UUID>`, `SAM_CONTAINER_ID: <64 hex>` `SAM_CONTAINER_ID: <ID>`
-//! and the image pull's progress dots (`container image....`) `container image<DOTS>`. CPython's
-//! one-time `GetPassWarning` (a warnings line naming the interpreter's `getpass.py`, printed
-//! when a hidden prompt reads a non-terminal stdin) is dropped: it is the interpreter's, not sam's.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, timestamps `<TIME>`, the registry's
+//! `<REGISTRY>`, v4 UUIDs (build graph keys, `.aws-sam/deps/<uuid>`) `<UUID>`,
+//! `SAM_CONTAINER_ID: <64 hex>` `SAM_CONTAINER_ID: <ID>` and the image pull's progress dots
+//! (`container image....`) `container image<DOTS>`. CPython's one-time `GetPassWarning` (a
+//! warnings line naming the interpreter's `getpass.py`, printed when a hidden prompt reads a
+//! non-terminal stdin) is dropped: it is the interpreter's, not sam's. Docker cases only (see
+//! [`normalize_docker`]): image / container ids and digests, and the push progress block.
 
 #![allow(dead_code)]
 
@@ -234,8 +246,54 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
 
+    let images = ImageCleanup(
+        case.spec["cleanup_images"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+    );
+    images.remove();
+    for f in case.spec["load_images"].as_array().into_iter().flatten() {
+        let p = cwd.join(f.as_str().unwrap_or(""));
+        docker_cli(&["load", "-q", "-i", &p.display().to_string()])?;
+    }
+    for b in case.spec["build_images"].as_array().into_iter().flatten() {
+        // `[tag, context dir in input]`: a runnable image the case needs (an Image function's
+        // `ImageUri`); list the tag in `cleanup_images`.
+        let (tag, dir) = (b[0].as_str().unwrap_or(""), b[1].as_str().unwrap_or("."));
+        if !tag.starts_with("m2") {
+            return Err(format!("build_images tag must be an m2 image: {tag}"));
+        }
+        docker_cli(&[
+            "build",
+            "-q",
+            "-t",
+            tag,
+            &cwd.join(dir).display().to_string(),
+        ])?;
+    }
+    let registry = if case.flag("registry") {
+        if !case.docker() {
+            return Err("`registry` needs a Docker case".into());
+        }
+        let r = Registry::start()?;
+        substitute_tree(&cwd, "<REGISTRY>", &r.addr).map_err(|e| format!("substitute: {e}"))?;
+        Some(r)
+    } else {
+        None
+    };
+    let subst = |s: String| match &registry {
+        Some(r) => s.replace("<REGISTRY>", &r.addr),
+        None => s,
+    };
+
     let fake = if case.flag("aws") {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
+        if let Some(r) = &registry {
+            f.set_registry(&r.addr);
+        }
         for (name, file) in case.spec["stacks"].as_object().into_iter().flatten() {
             let t = std::fs::read_to_string(cwd.join(file.as_str().unwrap_or("")))
                 .map_err(|e| format!("stack template: {e}"))?;
@@ -308,7 +366,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 c
             }
         };
-        cmd.args(args);
+        cmd.args(args.iter().cloned().map(&subst));
         cmd.current_dir(&cwd);
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
         cmd.env("HOME", &home);
@@ -352,7 +410,18 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let out = run(&case.args())?;
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
-    let norm = |s: &str| normalize(s, &root, endpoint.as_deref());
+    let reg_addr = registry.as_ref().map(|r| r.addr.clone());
+    let docker = case.docker();
+    let norm = |s: &str| {
+        let mut s = normalize(s, &root, endpoint.as_deref());
+        if let Some(a) = &reg_addr {
+            s = s.replace(a.as_str(), "<REGISTRY>");
+        }
+        if docker {
+            s = normalize_docker(&s);
+        }
+        s
+    };
     let mut files = Map::new();
     for f in case.spec["files"].as_array().into_iter().flatten() {
         let rel = f.as_str().unwrap_or("");
@@ -386,7 +455,210 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
         }
     }
+    if let Some(r) = &registry {
+        result["registry"] = json!(r.contents());
+    }
+    drop(registry);
+    drop(images);
     Ok(result)
+}
+
+/// `docker` CLI on the host daemon (the harness's own container / image bookkeeping).
+fn docker_cli(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("docker")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
+    if !out.status.success() {
+        return Err(format!(
+            "docker {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// Images a case creates; removed (with their untagged build parents) before and after.
+struct ImageCleanup(Vec<String>);
+
+impl ImageCleanup {
+    fn remove(&self) {
+        for i in &self.0 {
+            assert!(
+                i.starts_with("m2"),
+                "cleanup_images entries must be m2 images: {i}"
+            );
+            let _ = docker_cli(&["image", "rm", "-f", i]);
+        }
+    }
+}
+
+impl Drop for ImageCleanup {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+/// A `registry:2` container published only on `127.0.0.1:<random port>`.
+pub struct Registry {
+    id: String,
+    /// `127.0.0.1:<port>`.
+    pub addr: String,
+}
+
+impl Registry {
+    pub fn start() -> Result<Self, String> {
+        let name = format!(
+            "m2-registry-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        );
+        let id = docker_cli(&[
+            "run",
+            "-d",
+            "--name",
+            &name,
+            "--label",
+            "m2-registry=1",
+            "-p",
+            "127.0.0.1:0:5000",
+            "registry:2",
+        ])?;
+        let mut reg = Registry {
+            id,
+            addr: String::new(),
+        };
+        let port = docker_cli(&["port", &reg.id, "5000/tcp"])?;
+        reg.addr = port
+            .lines()
+            .find(|l| l.starts_with("127.0.0.1:"))
+            .ok_or_else(|| format!("registry not published on 127.0.0.1: {port}"))?
+            .to_owned();
+        for _ in 0..100 {
+            if reg.get("/v2/").is_some() {
+                return Ok(reg);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Err(format!("registry {} did not come up", reg.addr))
+    }
+
+    /// A plain HTTP GET against the registry; the body on 200.
+    fn get(&self, path: &str) -> Option<String> {
+        use std::io::Read;
+        let mut s = std::net::TcpStream::connect(&self.addr).ok()?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .ok()?;
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            self.addr
+        )
+        .ok()?;
+        let mut buf = String::new();
+        s.read_to_string(&mut buf).ok()?;
+        let (head, body) = buf.split_once("\r\n\r\n")?;
+        head.starts_with("HTTP/1.1 200").then(|| body.to_owned())
+    }
+
+    /// `repository:tag` of everything pushed, sorted.
+    pub fn contents(&self) -> Vec<String> {
+        let json_of = |p: &str| -> Value {
+            self.get(p)
+                .map(|b| {
+                    // Chunked bodies: take the JSON object.
+                    let start = b.find('{').unwrap_or(0);
+                    let end = b.rfind('}').map(|e| e + 1).unwrap_or(b.len());
+                    serde_json::from_str(&b[start..end]).unwrap_or(Value::Null)
+                })
+                .unwrap_or(Value::Null)
+        };
+        let mut out = Vec::new();
+        let catalog = json_of("/v2/_catalog");
+        for repo in catalog["repositories"].as_array().into_iter().flatten() {
+            let repo = repo.as_str().unwrap_or("");
+            let tags = json_of(&format!("/v2/{repo}/tags/list"));
+            for t in tags["tags"].as_array().into_iter().flatten() {
+                out.push(format!("{repo}:{}", t.as_str().unwrap_or("")));
+            }
+        }
+        out.sort();
+        out
+    }
+}
+
+impl Drop for Registry {
+    fn drop(&mut self) {
+        // The local tags the push created (`<addr>/<repo>:<tag>`).
+        if let Ok(list) = docker_cli(&["images", "--format", "{{.Repository}}:{{.Tag}}"]) {
+            for i in list
+                .lines()
+                .filter(|l| l.starts_with(&format!("{}/", self.addr)))
+            {
+                let _ = docker_cli(&["image", "rm", "-f", i]);
+            }
+        }
+        let _ = docker_cli(&["rm", "-f", "-v", &self.id]);
+    }
+}
+
+/// Replaces `from` with `to` in every UTF-8 file under `dir`.
+fn substitute_tree(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let p = e.path();
+        if e.file_type()?.is_dir() {
+            substitute_tree(&p, from, to)?;
+        } else if let Ok(text) = std::fs::read_to_string(&p) {
+            if text.contains(from) {
+                std::fs::write(&p, text.replace(from, to))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Docker cases only: what the daemon makes up per run. Image and container ids in the
+/// classic builder's log (` ---> <id>`, `Running in <id>`, `Removed intermediate container
+/// <id>`, `Successfully built <id>`),
+/// `sha256:` digests, and the push progress: the per-layer lines of a `docker push` stream
+/// (`<layer>: Preparing|Waiting|Pushing [...]|Pushed|Layer already exists|Mounted from`,
+/// with their cursor escapes) collapse to one `<PUSH PROGRESS>` line, as their number and
+/// order follow the daemon's upload timing.
+pub fn normalize_docker(s: &str) -> String {
+    let res = [
+        (r"sha256:[0-9a-f]{64}", "sha256:<DIGEST>"),
+        (r"(?m)^ ---> [0-9a-f]{12}$", " ---> <ID>"),
+        (r" ---> Running in [0-9a-f]{12}", " ---> Running in <ID>"),
+        (
+            r"Successfully built [0-9a-f]{12}",
+            "Successfully built <ID>",
+        ),
+        (
+            r"Removed intermediate container [0-9a-f]{12}",
+            "Removed intermediate container <ID>",
+        ),
+    ];
+    // Push progress: the intermediate `Pushing [====>] <bytes>` / `Waiting` frames of a
+    // layer (their number follows upload timing) are dropped; `Preparing`, `Pushed` and the
+    // digest line stay.
+    let mut s = regex::Regex::new(
+        r"\n\x1b\[0A\x1b\[0G\x1b\[0K\r[0-9a-f]{12}: (?:Pushing|Waiting) [^\x1b]*(?:\x1b\[\d+[AB]\x1b\[0G)*",
+    )
+    .expect("static regex")
+    .replace_all(s, "")
+    .into_owned();
+    for (re, to) in res {
+        s = regex::Regex::new(re)
+            .expect("static regex")
+            .replace_all(&s, to)
+            .into_owned();
+    }
+    s
 }
 
 pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {

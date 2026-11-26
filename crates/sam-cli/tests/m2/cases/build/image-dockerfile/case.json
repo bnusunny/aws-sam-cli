@@ -1,0 +1,7 @@
+{
+  "args": ["build"],
+  "docker": true,
+  "cleanup_images": ["m2imagefunction:v1"],
+  "files": [".aws-sam/build/template.yaml"],
+  "covers": ["mode:image"]
+}

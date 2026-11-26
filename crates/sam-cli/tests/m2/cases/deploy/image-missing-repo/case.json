@@ -1,0 +1,1 @@
+{"args": ["deploy", "--stack-name", "m2-image-stack"], "aws": true, "covers": ["error:image-repository"]}

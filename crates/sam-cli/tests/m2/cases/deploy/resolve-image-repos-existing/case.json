@@ -1,0 +1,18 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "m2-img-existing",
+    "--s3-bucket",
+    "m2-bucket",
+    "--resolve-image-repos",
+    "--no-progressbar"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-img-existing-2c25b173-CompanionStack": "companion.json"
+  },
+  "covers": [
+    "mode:resolve-image-repos"
+  ]
+}

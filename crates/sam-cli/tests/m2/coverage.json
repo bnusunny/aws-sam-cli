@@ -10,7 +10,7 @@
     "success", "error", "samconfig", "profile", "region",
     "mode:python", "mode:nodejs", "mode:layer", "mode:shared-codeuri", "mode:exclude",
     "mode:relative-paths", "mode:build-dir", "mode:parallel",
-    "mode:use-container", "mode:cached", "mode:language-extensions",
+    "mode:use-container", "mode:cached", "mode:language-extensions", "mode:image",
     "mode:cached-hit", "mode:build-image", "mode:container-env-var", "mode:mount-with",
     "error:missing-template", "error:yaml-syntax", "error:unsupported-runtime",
     "error:resource-not-found", "error:bad-overrides", "error:profile-missing",
@@ -18,7 +18,7 @@
   ],
   "local invoke": [
     "success", "error", "samconfig", "profile", "region",
-    "mode:zip", "mode:sts-account", "mode:sts-failed", "mode:profile-credentials",
+    "mode:zip", "mode:image", "mode:sts-account", "mode:sts-failed", "mode:profile-credentials",
     "error:function-not-found", "error:missing-event", "error:missing-template",
     "error:bad-overrides", "error:profile-missing"
   ],

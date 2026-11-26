@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "\nSuccessfully packaged artifacts and wrote output template to file packaged.yaml.\nExecute the following command to deploy the packaged template\nsam deploy --template-file <CASE>/packaged.yaml --stack-name <YOUR STACK NAME>\n\n",
+  "stderr": "\n\u001b[0A\u001b[0G\u001b[0KThe push refers to repository [<REGISTRY>/m2-multi]\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Preparing \u001b[0B\u001b[0G\u001b[1A\u001b[0G\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Pushed \u001b[1B\u001b[0G\n\u001b[0A\u001b[0G\u001b[0Km2-pkg-image-9d0ef31f4c54-v1: digest: sha256:<DIGEST> size: 524\n\n\u001b[0A\u001b[0G\u001b[0KThe push refers to repository [<REGISTRY>/m2-archive]\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Preparing \u001b[0B\u001b[0G\u001b[1A\u001b[0G\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Mounted from m2-multi \u001b[1B\u001b[0G\n\u001b[0A\u001b[0G\u001b[0KM2ArchiveFunction-9d0ef31f4c54-latest: digest: sha256:<DIGEST> size: 524\n\n\u001b[0A\u001b[0G\u001b[0KThe push refers to repository [<REGISTRY>/m2-lambda]\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Preparing \u001b[0B\u001b[0G\u001b[1A\u001b[0G\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Mounted from m2-archive \u001b[1B\u001b[0G\n\u001b[0A\u001b[0G\u001b[0Km2-pkg-image-9d0ef31f4c54-v1: digest: sha256:<DIGEST> size: 524\n",
+  "files": {
+    "packaged.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  M2PkgFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      ImageUri: <REGISTRY>/m2-multi:m2-pkg-image-9d0ef31f4c54-v1\n    Metadata:\n      SamResourceId: M2PkgFunction\n  M2ArchiveFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      ImageUri: <REGISTRY>/m2-archive:M2ArchiveFunction-9d0ef31f4c54-latest\n    Metadata:\n      SamResourceId: M2ArchiveFunction\n  M2LambdaFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      PackageType: Image\n      Role: arn:aws:iam::123456789012:role/m2\n      Code:\n        ImageUri: <REGISTRY>/m2-lambda:m2-pkg-image-9d0ef31f4c54-v1\n    Metadata:\n      SamResourceId: M2LambdaFunction\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "registry": [
+    "m2-archive:M2ArchiveFunction-9d0ef31f4c54-latest",
+    "m2-lambda:m2-pkg-image-9d0ef31f4c54-v1",
+    "m2-multi:m2-pkg-image-9d0ef31f4c54-v1"
+  ]
+}

@@ -2746,6 +2746,7 @@ version = "0.1.0"
 dependencies = [
  "aws-credential-types",
  "aws-sdk-sts",
+ "base64 0.22.1",
  "bollard",
  "clap",
  "futures-util",
