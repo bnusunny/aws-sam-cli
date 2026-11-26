@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nResources: {Fn: {Type: AWS::Serverless::Function, Properties: {Runtime: \n        python3.12, Handler: a.h, CodeUri: ./, Events: {E: {Type: Api, \n            Properties: {Path: /, Method: get}}}}}}\n# # More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    Tracing: Active\n  Api:\n    TracingEnabled: true\n"
+  }
+}

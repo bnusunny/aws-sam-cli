@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hook-ran.txt": "- e0f2087895f17db0a6e2c46efd15580a989491b283b8340e423b0e1837a7d2db",
+      "proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e",
+      "tmpl/cookiecutter.json": "- dad7b43df05acaf1b31ae43a23a27289ec2393ecd3a87296b8dc2a8aaa690515",
+      "tmpl/hooks/pre_gen_project.py": "- 55639752623a2c2247c3f854dbe60dc79c4e0d1f7911615d15b34da22e9d986c",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

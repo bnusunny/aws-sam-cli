@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: ",
+  "stderr": "Aborted!\n"
+}

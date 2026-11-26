@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: The config profile (nope) could not be found\n",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": null
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

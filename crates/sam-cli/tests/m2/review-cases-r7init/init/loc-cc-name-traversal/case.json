@@ -1,0 +1,13 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input",
+    "-o",
+    "out/sub"
+  ],
+  "tree": [
+    "out"
+  ]
+}

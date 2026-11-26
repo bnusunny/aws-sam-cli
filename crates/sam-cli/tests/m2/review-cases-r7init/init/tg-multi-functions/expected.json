@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nResources:\n  F0:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: nodejs22.x\n      Handler: i.h\n  F1:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: nodejs22.x\n      Handler: i.h\n  F2:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: nodejs22.x\n      Handler: i.h\n  B:\n    Type: AWS::S3::Bucket\n  ApplicationResourceGroup:\n    Type: AWS::ResourceGroups::Group\n    Properties:\n      Name:\n        Fn::Sub: ApplicationInsights-SAM-${AWS::StackName}\n      ResourceQuery:\n        Type: CLOUDFORMATION_STACK_1_0\n  ApplicationInsightsMonitoring:\n    Type: AWS::ApplicationInsights::Application\n    Properties:\n      ResourceGroupName:\n        Ref: ApplicationResourceGroup\n      AutoConfigurationEnabled: 'true'\nOutputs:\n  O:\n    Value: !Ref F0\n# # More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    Tracing: Active\n    # You can add LoggingConfig parameters such as the Logformat, Log Group, and SystemLogLevel or ApplicationLogLevel. Learn more here https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-resource-function.html#sam-function-loggingconfig.\n    LoggingConfig:\n      LogFormat: JSON\n  Api:\n    TracingEnabled: true\n"
+  },
+  "tree": {
+    "app": {
+      "samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "template.yaml": "- f9aed3f7353d83cb2fc12d28bb275d5a2fd86fb51a54e0336f50d0993f89173e"
+    }
+  }
+}

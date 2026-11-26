@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  # before fn\n  Fn:  # fn comment\n    Type: AWS::Serverless::Function\n    Properties:\n      # props\n      Runtime: python3.12  # rt\n      Handler: app.handler\n      CodeUri: src/\n# trailing comment\n# # More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst\nGlobals:\n  Function:\n    Tracing: Active\n  Api:\n    TracingEnabled: true\n"
+  }
+}

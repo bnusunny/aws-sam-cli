@@ -1,0 +1,10 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\ntmpl\n",
+  "tree": [
+    "."
+  ]
+}

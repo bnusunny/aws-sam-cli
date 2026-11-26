@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "../home/evil.txt": null,
+    "../home/.cookiecutters/evil.txt": null,
+    "../evil.txt": null,
+    "out/evil.txt": null,
+    "out/a/evil.txt": null
+  },
+  "tree": {
+    ".": {
+      "evil.zip": "- d75d1e79d03f874e8de2135b9e2c0b09bdc018b0e76a5f6542533276082da8fc",
+      "out/a/b/proj/README.md": "- 98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4"
+    }
+  }
+}

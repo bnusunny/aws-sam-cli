@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "\nsam pipeline init generates a pipeline configuration file that your CI/CD system\ncan use to deploy serverless applications using AWS SAM.\nWe will guide you through the process to bootstrap resources for each stage,\nthen walk through the details necessary for creating the pipeline config file.\n\nPlease ensure you are in the root folder of your SAM application before you begin.\n\nSelect a pipeline template to get started:\n\t1 - AWS Quick Start Pipeline Templates\n\t2 - Custom Pipeline Template Location\nChoice: Template Git location: You are using the 2-stage pipeline template.\n _________    _________ \n|         |  |         |\n| Stage 1 |->| Stage 2 |\n|_________|  |_________|\n\nChecking for existing stages...\n\n2 stage(s) were detected, matching the template requirements. If these are incorrect, delete .aws-sam/pipeline/pipelineconfig.toml and rerun\nFile name? [f.txt]: Dir name? [d]: SUMMARY\nWe will generate a pipeline config file based on the following information:\n\tFile name?: ../../../escaped.txt\n\tDir name?: d\nSuccessfully created the pipeline configuration file(s):\n",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".aws-sam/pipeline/pipelineconfig.toml": "- 5b5bc72a99aa76978aae2e033079c6cf0a40003ba7c510a6acd1b6a61ed546e2",
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmp/.keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- 257db09efb3012aafcbfe56239813880e2734dc21599f6e55606ff3540a1ab26",
+      "tmpl/metadata.json": "- 33229cedf62e7115a727ab8b347413598c09cef258c3736c4770b01963ca62bd",
+      "tmpl/questions.json": "- 6cb4e79c300570ea1cf471bfe958ea2838ebe1f8bfcb386df2a8e7402bc681fa",
+      "tmpl/{{cookiecutter.outputDir}}/{{cookiecutter.dname}}/{{cookiecutter.fname}}": "- 50fa5ecd1cc90d6b0c34e4ba63783ef7cdd0c5fb573febd45cf92394ca518adb"
+    }
+  }
+}

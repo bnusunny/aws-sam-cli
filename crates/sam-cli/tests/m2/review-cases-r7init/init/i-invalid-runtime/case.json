@@ -1,0 +1,10 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\n0\n999\nabc\n\n 9 \n9\n1\n2\nN\nN\nN\njv\n",
+  "tree": [
+    "jv"
+  ],
+  "app_templates_cache": true
+}

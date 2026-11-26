@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nTemplate location (git, mercurial, http(s), zip, path): \n-----------------------\nGenerating application:\n-----------------------\nLocation: tmpl.zip\nOutput Directory: .\n    \n  [1/1] project_name (proj): ",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl.zip": "- 380b955e2f842e0fa5e8529048a3a428c2dcfe7df4d7d91ce1f6fed964c3b327",
+      "zz/README.md": "- c3889da92c183914d5eea5d92c55e10d7bd026a51750f8de61de89bae6671225"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "stdin": "2\ntmpl\n\n../../../escdir\n",
+  "env": {
+    "TMPDIR": "<CASE>/tmp"
+  },
+  "tree": [
+    "."
+  ]
+}
