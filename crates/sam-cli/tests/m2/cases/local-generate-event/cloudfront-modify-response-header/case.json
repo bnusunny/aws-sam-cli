@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "modify-response-header"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

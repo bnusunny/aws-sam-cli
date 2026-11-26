@@ -24,5 +24,8 @@
       "last-modified"
     ]
   },
-  "note": "Recorded from Python sam 1.174.1 with make m2-oracle-docker FILTER=local-start-api, then hand-edited: in both recordings Python sam did not exit within 30 s of SIGINT after serving the 502s (the harness killed it, exit -1, no stdout); exit_code and stdout are those of every other start-api case. stderr holds container logs with timings and is not compared."
+  "note": "Recorded from Python sam 1.174.1 with make m2-oracle-docker FILTER=local-start-api, then hand-edited: in both recordings Python sam did not exit within 30 s of SIGINT after serving the 502s (the harness killed it, exit -1, no stdout); exit_code and stdout are those of every other start-api case. stderr holds container logs with timings and is not compared.",
+  "covers": [
+    "error:bad-lambda-output"
+  ]
 }

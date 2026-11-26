@@ -4,5 +4,8 @@
     "generate-event",
     "sagemaker",
     "ground-truth-annotation-consolidation"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

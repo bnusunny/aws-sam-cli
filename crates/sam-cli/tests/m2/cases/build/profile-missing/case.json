@@ -1,0 +1,10 @@
+{
+  "args": [
+    "build",
+    "--profile",
+    "nope"
+  ],
+  "covers": [
+    "error:profile-missing"
+  ]
+}

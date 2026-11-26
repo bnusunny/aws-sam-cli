@@ -53,8 +53,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut opts = invoke_options(inv).await?;
     opts.warm_containers = warm;
     opts.debug_function = inv.str("debug_function").map(str::to_owned);
-    // shortcut: upstream asks STS for `AWS::AccountId` (see local_invoke.rs).
-    tracing::warn!("No current session found, using default AWS::AccountId");
 
     let runner = LocalLambdaRunner::new(opts).await.map_err(local_error)?;
     if !functions.is_empty() {

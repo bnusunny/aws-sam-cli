@@ -36,7 +36,7 @@
         "EndTimestamp": 1767225661.25,
         "Error": {
           "ErrorType": "ValueError",
-          "ErrorMessage": "bad order é",
+          "ErrorMessage": "bad order \u00e9",
           "StackTrace": [
             "a.py:1",
             "b.py:2"
@@ -277,7 +277,10 @@
     },
     "callbacks": [
       "cb-1",
-      "cb-é 2"
+      "cb-\u00e9 2"
     ]
-  }
+  },
+  "covers": [
+    "mode:external-emulator"
+  ]
 }

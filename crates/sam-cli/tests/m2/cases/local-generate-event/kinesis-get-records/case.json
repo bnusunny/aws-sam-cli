@@ -4,5 +4,8 @@
     "generate-event",
     "kinesis",
     "get-records"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "\n\tDeploying with following values\n\t===============================\n\tStack name                   : m2-stack\n\tRegion                       : us-east-1\n\tConfirm changeset            : False\n\tDisable rollback             : False\n\tDeployment s3 bucket         : m2-bucket\n\tCapabilities                 : [\"CAPABILITY_IAM\"]\n\tParameter overrides          : {}\n\tSigning Profiles             : {}\n\nInitiating deployment\n=====================\n\n",
+  "stderr": "Error: Failed to create/update the stack: m2-stack, An error occurred (InvalidAction) when calling the GetTemplateSummary operation: m2 fake: unsupported CloudFormation action GetTemplateSummary\n",
+  "aws_state": {
+    "objects": [
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

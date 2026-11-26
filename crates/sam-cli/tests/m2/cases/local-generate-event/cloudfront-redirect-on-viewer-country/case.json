@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "redirect-on-viewer-country"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "kinesis",
     "analytics-dynamodb"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

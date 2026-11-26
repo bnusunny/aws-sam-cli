@@ -4,5 +4,8 @@
     "generate-event",
     "cloudwatch",
     "scheduled-event"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "s3",
     "delete"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "config",
     "oversized-item-change-notification"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

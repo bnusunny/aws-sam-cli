@@ -4,5 +4,8 @@
     "generate-event",
     "kinesis",
     "analytics-kpl"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

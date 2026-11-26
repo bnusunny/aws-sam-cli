@@ -1,5 +1,0 @@
-{
-  "args": ["local", "start-api", "--port", "<PORT>", "--ssl-cert-file", "cert.pem", "--ssl-key-file", "key.pem"],
-  "server": {"requests": [], "ready_timeout": 30},
-  "note": "Hand-recorded: sam-rs gap. Upstream serves HTTPS with the given certificate; sam-rs has no TLS stack yet and refuses the flags by name (exit 1) instead of ignoring them."
-}

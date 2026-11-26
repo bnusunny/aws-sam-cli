@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "serve-object-on-viewer-device"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

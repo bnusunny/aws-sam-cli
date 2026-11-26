@@ -8,5 +8,8 @@
     "a&b<c>",
     "--labeling-job-name",
     "job"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "batch",
     "get-job"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "kinesis",
     "cloudwatch-logs-processor"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

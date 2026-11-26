@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "simple-remote-call"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

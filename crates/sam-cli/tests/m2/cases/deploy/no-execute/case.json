@@ -10,5 +10,8 @@
     "--no-progressbar",
     "--no-execute-changeset"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "mode:no-execute"
+  ]
 }

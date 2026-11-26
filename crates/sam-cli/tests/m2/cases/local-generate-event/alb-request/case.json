@@ -4,5 +4,8 @@
     "generate-event",
     "alb",
     "request"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

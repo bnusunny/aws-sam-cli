@@ -4,5 +4,8 @@
     "generate-event",
     "apigateway",
     "aws-proxy"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

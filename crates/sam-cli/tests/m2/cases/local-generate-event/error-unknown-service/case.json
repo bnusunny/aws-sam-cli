@@ -3,5 +3,8 @@
     "local",
     "generate-event",
     "foo"
+  ],
+  "covers": [
+    "error:unknown-service"
   ]
 }

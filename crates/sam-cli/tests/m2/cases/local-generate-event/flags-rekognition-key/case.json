@@ -8,5 +8,8 @@
     "dir/file name+1.jpg",
     "--bucket",
     "bk"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

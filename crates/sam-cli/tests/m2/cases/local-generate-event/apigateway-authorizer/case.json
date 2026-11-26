@@ -4,5 +4,8 @@
     "generate-event",
     "apigateway",
     "authorizer"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

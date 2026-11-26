@@ -8,5 +8,8 @@
     "E",
     "--cause",
     "because"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

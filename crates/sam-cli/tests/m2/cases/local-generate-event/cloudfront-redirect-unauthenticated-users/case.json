@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "redirect-unauthenticated-users"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

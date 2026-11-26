@@ -6,5 +6,8 @@
     "batch-invocation",
     "--key",
     "x y~z"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

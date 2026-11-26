@@ -1,3 +1,11 @@
 {
-  "args": ["local", "start-api", "--port", "not-a-port"]
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "not-a-port"
+  ],
+  "covers": [
+    "error:unknown-option"
+  ]
 }

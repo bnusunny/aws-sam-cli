@@ -8,5 +8,8 @@
     "--bucket",
     "two",
     "--key=k"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

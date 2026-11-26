@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]\nTry 'sam local invoke -h' for help.\n\nError: Invalid value for '--parameter-overrides': = is not a valid format. It must look something like 'ParameterKey=KeyPairName,ParameterValue=MyKey ParameterKey=InstanceType,ParameterValue=t1.micro', 'KeyPairName=MyKey InstanceType=t1.micro', or 'file://MyParams.yaml'\n"
+}

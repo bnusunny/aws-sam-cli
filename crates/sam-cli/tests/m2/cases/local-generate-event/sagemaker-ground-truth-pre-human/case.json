@@ -4,5 +4,8 @@
     "generate-event",
     "sagemaker",
     "ground-truth-pre-human"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

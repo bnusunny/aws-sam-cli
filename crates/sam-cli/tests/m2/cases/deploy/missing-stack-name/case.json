@@ -2,5 +2,8 @@
   "args": [
     "deploy"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:missing-stack-name"
+  ]
 }

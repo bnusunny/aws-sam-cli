@@ -4,5 +4,8 @@
     "generate-event",
     "workmail",
     "email"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "config",
     "item-change-notification"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

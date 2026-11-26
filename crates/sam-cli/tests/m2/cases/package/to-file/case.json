@@ -9,5 +9,8 @@
   "aws": true,
   "files": [
     "packaged.yaml"
+  ],
+  "covers": [
+    "mode:to-file"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "alexa-skills-kit",
     "intent-answer"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

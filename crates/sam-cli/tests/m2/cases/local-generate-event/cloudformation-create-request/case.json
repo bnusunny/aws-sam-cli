@@ -4,5 +4,8 @@
     "generate-event",
     "cloudformation",
     "create-request"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

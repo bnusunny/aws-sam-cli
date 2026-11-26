@@ -4,5 +4,8 @@
     "generate-event",
     "alexa-smart-home",
     "smart-home-discovery-request"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

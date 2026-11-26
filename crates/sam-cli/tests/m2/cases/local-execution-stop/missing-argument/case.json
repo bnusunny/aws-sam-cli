@@ -3,5 +3,9 @@
     "local",
     "execution",
     "stop"
+  ],
+  "covers": [
+    "error:missing-argument",
+    "mode:external-emulator"
   ]
 }

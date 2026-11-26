@@ -1,0 +1,6 @@
+{
+  "args": [
+    "validate"
+  ],
+  "divergence": "upstream crashes with an AttributeError traceback on an empty template; sam-rs reports the missing Resources section"
+}

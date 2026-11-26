@@ -4,5 +4,8 @@
     "generate-event",
     "dynamodb",
     "update"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -10,5 +10,8 @@
     "pk",
     "--sequence",
     "42"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "modify-querystring"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

@@ -4,5 +4,8 @@
     "generate-event",
     "lex",
     "make-appointment"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

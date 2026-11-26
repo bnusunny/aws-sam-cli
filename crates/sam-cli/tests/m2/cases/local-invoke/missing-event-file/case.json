@@ -5,5 +5,8 @@
     "HelloFunction",
     "-e",
     "nope.json"
+  ],
+  "covers": [
+    "error:missing-event"
   ]
 }

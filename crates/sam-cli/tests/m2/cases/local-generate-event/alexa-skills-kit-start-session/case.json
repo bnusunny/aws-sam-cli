@@ -4,5 +4,8 @@
     "generate-event",
     "alexa-skills-kit",
     "start-session"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

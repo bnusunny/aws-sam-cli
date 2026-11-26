@@ -3,5 +3,9 @@
     "local",
     "callback",
     "fail"
+  ],
+  "covers": [
+    "error:missing-argument",
+    "mode:external-emulator"
   ]
 }

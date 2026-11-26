@@ -110,7 +110,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     };
     // shortcut: no STS client yet, so upstream's fallback account id path every time (as
     // `local invoke`).
-    tracing::warn!("No current session found, using default AWS::AccountId");
 
     let template = if opts.template_file.is_relative() {
         std::env::current_dir()?.join(&opts.template_file)

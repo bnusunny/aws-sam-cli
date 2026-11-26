@@ -6,5 +6,8 @@
     "aws-proxy",
     "--querystringparameters",
     "not json"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

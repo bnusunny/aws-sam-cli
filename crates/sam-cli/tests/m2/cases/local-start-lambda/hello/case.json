@@ -52,6 +52,14 @@
     [
       "Max Memory Used: \\d+ MB",
       "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
     ]
+  ],
+  "normalize_note": "Python sam drops a container's START RequestId log line at random (log-stream race in upstream, a different invoke each recording); START lines are removed on both sides.",
+  "covers": [
+    "mode:request-response"
   ]
 }

@@ -61,6 +61,12 @@ pub fn filter(debug: bool, sam_log: Option<&str>) -> EnvFilter {
         None => "warn,sam_cli=info,sam_local=info,lambda_builders=info".to_owned(),
     };
     let mut f = EnvFilter::try_new(&base).unwrap_or_else(|_| EnvFilter::new("warn"));
+    // The built-in filters leave the capped crates at `warn`; an `info` directive there would
+    // raise them (aws-config's INFO lines would reach stderr, unlike upstream). Only a
+    // user-supplied SAM_LOG can enable more than `info`, so only it is capped.
+    if sam_log.is_none() {
+        return f;
+    }
     for c in CAPPED {
         if let Ok(d) = format!("{c}=info").parse() {
             f = f.add_directive(d);

@@ -10,5 +10,8 @@
     "PUT",
     "--path",
     "/x"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

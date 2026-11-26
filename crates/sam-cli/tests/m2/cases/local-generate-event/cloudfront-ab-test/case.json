@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "ab-test"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

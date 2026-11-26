@@ -1,0 +1,7 @@
+{
+  "args": [
+    "validate",
+    "--region",
+    "xx-nowhere-9"
+  ]
+}

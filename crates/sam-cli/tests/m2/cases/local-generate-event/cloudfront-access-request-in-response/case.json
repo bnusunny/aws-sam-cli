@@ -4,5 +4,8 @@
     "generate-event",
     "cloudfront",
     "access-request-in-response"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

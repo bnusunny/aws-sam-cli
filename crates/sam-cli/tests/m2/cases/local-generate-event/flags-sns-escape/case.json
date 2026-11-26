@@ -5,10 +5,13 @@
     "sns",
     "notification",
     "--message",
-    "hi 😀",
+    "hi \ud83d\ude00",
     "--subject",
     "tab\\there",
     "--topic",
     "t"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

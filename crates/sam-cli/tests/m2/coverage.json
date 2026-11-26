@@ -1,0 +1,85 @@
+{
+  "_doc": "M2 strict reading, criterion (c): per command, the coverage tags its case set must hit (review r6/cli-wave1 §1.4). A case hits the tags in its case.json `covers` plus the derived ones: samconfig (samconfig file or --config-env/--config-file), profile (--profile), region (--region), success / error (recorded exit code). `mode:*` tags are the documented input modes, including the refused ones (REFUSED_MODES), so a command with an unported mode stays uncovered until the mode has a passing case. A command not listed here cannot be strict.",
+  "validate": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:yaml", "mode:json", "mode:lint", "mode:lint-findings", "mode:language-extensions",
+    "error:invalid-template", "error:missing-template", "error:yaml-syntax",
+    "error:bad-samconfig", "error:profile-missing", "error:unknown-option"
+  ],
+  "build": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:python", "mode:nodejs", "mode:layer", "mode:shared-codeuri", "mode:exclude",
+    "mode:relative-paths", "mode:build-dir", "mode:parallel",
+    "mode:use-container", "mode:cached", "mode:language-extensions",
+    "error:missing-template", "error:yaml-syntax", "error:unsupported-runtime",
+    "error:resource-not-found", "error:bad-overrides", "error:profile-missing"
+  ],
+  "local invoke": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:zip", "mode:sts-account", "mode:sts-failed", "mode:profile-credentials",
+    "error:function-not-found", "error:missing-event", "error:missing-template",
+    "error:bad-overrides", "error:profile-missing"
+  ],
+  "package": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:to-file", "mode:to-stdout", "mode:use-json", "mode:resolve-s3",
+    "mode:profile-credentials", "mode:signing-profiles", "mode:image",
+    "error:no-bucket", "error:missing-template", "error:profile-missing"
+  ],
+  "deploy": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:create", "mode:update", "mode:no-execute", "mode:output-json",
+    "mode:overrides-tags", "mode:resolve-s3", "mode:profile-credentials", "mode:guided",
+    "mode:signing-profiles", "mode:resolve-image-repos",
+    "error:missing-stack-name", "error:missing-template", "error:bad-capability",
+    "error:profile-missing"
+  ],
+  "delete": [
+    "success", "error", "samconfig", "profile", "region",
+    "mode:no-prompts", "mode:prompt", "mode:deploy-section", "mode:profile-credentials",
+    "error:missing-stack", "error:no-name-no-prompts", "error:prompt-eof",
+    "error:profile-missing"
+  ],
+  "local generate-event": [
+    "success", "error", "samconfig", "mode:all-events", "mode:flags",
+    "error:unknown-service", "error:unknown-event", "error:unknown-option"
+  ],
+  "local callback fail": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local callback heartbeat": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument"
+  ],
+  "local callback succeed": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:result"
+  ],
+  "local execution get": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution history": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution stop": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local start-api": [
+    "success", "error", "samconfig", "profile", "region", "mode:rest",
+    "mode:proxy-path", "mode:http-api", "mode:cors", "mode:binary",
+    "mode:authorizer", "mode:static-dir", "mode:warm-containers", "mode:ssl",
+    "mode:debug-function", "mode:hook-terraform", "error:no-apis",
+    "error:bad-lambda-output", "error:profile-missing", "error:unknown-option"
+  ],
+  "local start-lambda": [
+    "success", "error", "samconfig", "profile", "region", "mode:request-response",
+    "mode:event", "mode:function-error", "mode:warm-lazy", "mode:warm-eager",
+    "mode:debug-function", "mode:durable-endpoints", "mode:hook-terraform",
+    "error:function-not-found", "error:invocation-type", "error:profile-missing",
+    "error:unknown-option"
+  ]
+}

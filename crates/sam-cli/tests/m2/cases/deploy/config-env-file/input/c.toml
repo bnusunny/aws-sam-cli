@@ -1,0 +1,6 @@
+version = 0.1
+[stg.deploy.parameters]
+stack_name = "m2-stg"
+s3_bucket = "m2-bucket"
+capabilities = "CAPABILITY_IAM"
+no_progressbar = true

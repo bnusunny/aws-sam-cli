@@ -4,5 +4,8 @@
     "generate-event",
     "kinesis",
     "apachelog"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

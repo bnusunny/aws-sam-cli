@@ -4,5 +4,8 @@
     "generate-event",
     "appsync",
     "resolver"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

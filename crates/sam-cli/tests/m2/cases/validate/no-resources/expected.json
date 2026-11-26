@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "Template provided at '<CASE>/template.yaml' was invalid SAM Template.\n",
+  "stderr": "Error: [InvalidTemplateException(\"'Resources' section is required\")] 'Resources' section is required\n"
+}

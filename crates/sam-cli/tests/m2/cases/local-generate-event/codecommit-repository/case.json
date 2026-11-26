@@ -4,5 +4,8 @@
     "generate-event",
     "codecommit",
     "repository"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

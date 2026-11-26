@@ -4,5 +4,8 @@
     "generate-event",
     "lex",
     "book-hotel"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

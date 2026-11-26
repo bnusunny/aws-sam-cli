@@ -4,5 +4,8 @@
     "generate-event",
     "lex",
     "book-car"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

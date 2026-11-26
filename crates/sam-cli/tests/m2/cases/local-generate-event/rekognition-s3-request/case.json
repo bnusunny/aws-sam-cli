@@ -4,5 +4,8 @@
     "generate-event",
     "rekognition",
     "s3-request"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

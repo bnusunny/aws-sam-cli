@@ -4,5 +4,8 @@
     "generate-event",
     "ses",
     "email-receiving"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

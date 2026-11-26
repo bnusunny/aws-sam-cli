@@ -12,5 +12,8 @@
     "GET",
     "--path",
     "/a/b"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }

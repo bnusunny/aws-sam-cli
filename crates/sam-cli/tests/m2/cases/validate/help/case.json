@@ -1,0 +1,7 @@
+{
+  "args": [
+    "validate",
+    "--help"
+  ],
+  "help": true
+}

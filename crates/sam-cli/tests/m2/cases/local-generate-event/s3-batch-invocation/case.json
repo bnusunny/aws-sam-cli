@@ -4,5 +4,8 @@
     "generate-event",
     "s3",
     "batch-invocation"
+  ],
+  "covers": [
+    "mode:all-events"
   ]
 }

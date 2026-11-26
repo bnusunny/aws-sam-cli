@@ -1,5 +1,6 @@
 //! M2 harness: `cargo run -p sam-cli --example m2 -- check [--docker] [FILTER]` runs every
-//! case in `tests/m2/cases` against the sam-rs binary and prints `COMMANDS WORKING n / 37`;
+//! case in `tests/m2/cases` against the sam-rs binary and prints both readings,
+//! `COMMANDS WORKING (strict) n / 37` and `COMMANDS CORE PATH m / 37` (see `harness::report`);
 //! `record [FILTER]` regenerates `expected.json` from Python sam 1.174.1 (run it under
 //! `unshare -rn`, see `tests/m2/oracle.sh`). See `tests/m2/harness.rs` for the case format.
 
@@ -51,13 +52,39 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
         .iter()
         .map(|c| (c.clone(), harness::check(c, &bin, docker)))
         .collect();
-    let leaves: Vec<(String, bool)> = sam_cli::spec::leaves()
-        .map(|l| (l.path.join(" "), sam_cli::commands::is_implemented(l.path)))
+    // Flag parity (criterion a) against the checked-in click tree of sam 1.174.1.
+    let dump_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/click-tree-1.174.1.json");
+    let dump: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&dump_path).expect("click tree dump"))
+            .expect("click tree dump is JSON");
+    let parity = sam_cli::parity::compare(
+        &sam_cli::parity::python_tree(&dump),
+        &sam_cli::parity::rust_tree(),
+    );
+    let leaves: Vec<harness::Leaf> = sam_cli::spec::leaves()
+        .map(|l| {
+            let name = l.path.join(" ");
+            let tag = format!("`sam {name}`");
+            harness::Leaf {
+                flags_ok: !parity.differences.iter().any(|d| d.starts_with(&tag)),
+                implemented: sam_cli::commands::is_implemented(l.path),
+                refused: sam_cli::commands::refused_modes(l.path)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                name,
+            }
+        })
         .collect();
-    let (text, _) = harness::report(&leaves, &results);
-    print!("{text}");
-    let failed = results.iter().any(|r| matches!(r.1, Outcome::Fail(_)));
-    i32::from(failed)
+    let reading = harness::report(&leaves, &results, &harness::required_coverage());
+    print!("{}", reading.text);
+    // Exit 1 only when a case's outcome contradicts its markers (an unmarked failure).
+    let unexpected = results
+        .iter()
+        .filter(|r| !matches!(r.1, Outcome::Skip(_)))
+        .any(|r| harness::as_expected(&r.0, &r.1).is_err());
+    i32::from(unexpected)
 }
 
 /// `record` skips Docker cases; `record --docker` records only them, outside the netns

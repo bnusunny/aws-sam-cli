@@ -1,0 +1,13 @@
+{
+  "args": [
+    "package",
+    "--s3-bucket",
+    "m2-bucket",
+    "--profile",
+    "nope"
+  ],
+  "aws": true,
+  "covers": [
+    "error:profile-missing"
+  ]
+}

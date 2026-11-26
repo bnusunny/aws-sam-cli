@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBuild Succeeded\n\nBuilt Artifacts  : cfgout\nBuilt Template   : cfgout/template.yaml\n\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Invoke Function: sam local invoke -t cfgout/template.yaml\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided --template-file cfgout/template.yaml\n",
+  "stderr": "Building codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\n Running PythonPipBuilder:ResolveDependencies\n Running PythonPipBuilder:CopySource\n",
+  "files": {
+    ".aws-sam/build/template.yaml": null
+  }
+}

@@ -5,9 +5,9 @@
     "apigateway",
     "aws-proxy",
     "--body",
-    "hé<&>\"",
+    "h\u00e9<&>\"",
     "--querystringparameters",
-    "{\"a\": 1.50, \"b\": \"é\", \"n\": [1, 2.0, null, true, 1e20]}",
+    "{\"a\": 1.50, \"b\": \"\u00e9\", \"n\": [1, 2.0, null, true, 1e20]}",
     "--stage",
     "x&y",
     "--method",
@@ -18,5 +18,8 @@
     "999",
     "--dns-suffix",
     "example.com"
+  ],
+  "covers": [
+    "mode:flags"
   ]
 }
