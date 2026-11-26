@@ -1,0 +1,1 @@
+{"template": {"AWSTemplateFormatVersion": "2010-09-09", "Transform": "AWS::LanguageExtensions", "Resources": {"T": {"Type": "AWS::SNS::Topic", "DeletionPolicy": {"Fn::GetAtt": ["A", "B"]}}}}, "expect": "error"}

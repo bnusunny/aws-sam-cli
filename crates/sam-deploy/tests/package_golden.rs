@@ -490,3 +490,27 @@ fn zip_bytes_match_python_zipfile() {
         archive::make_zip(&src, ZipPermissions::Lambda).unwrap()
     );
 }
+
+/// Reviewer: `tests/review/review_package_oracle.py` over `tests/fixtures/review-langext`
+/// (parameter-ref collections, nested loops with layers, invalid mapping keys, static
+/// shared CodeUri, `&{}` keys with `Fn::Sub` CodeUri, state machines, Globals CodeUri).
+#[tokio::test(flavor = "multi_thread")]
+async fn review_package_with_language_extensions_matches_upstream() {
+    let data = crate_dir().join("tests/fixtures/review-langext");
+    let golden = crate_dir().join("tests/golden/review-langext");
+    let corpus = Corpus {
+        data: &data,
+        golden: &golden,
+        prefix: Some(PREFIX),
+        use_json: false,
+        force_upload: false,
+        placeholder: false,
+        language_extensions: true,
+    };
+    let o = check(&corpus, &golden_names(&golden)).await;
+    println!(
+        "review package --language-extensions parity: PASS {} / {} (zip bodies with a different MD5: {})",
+        o.pass, o.total, o.zip_md5_diff
+    );
+    assert!(o.failures.is_empty(), "{}", o.failures.join("\n\n"));
+}
