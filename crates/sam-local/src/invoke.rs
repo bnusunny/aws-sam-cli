@@ -108,6 +108,18 @@ pub struct LocalInvokeOptions {
     /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
     /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
     pub language_extensions: bool,
+    /// `--shutdown`: `docker stop` each container (the SHUTDOWN event) before removing it;
+    /// otherwise it is force-removed (upstream `ContainerManager.do_shutdown_event`).
+    pub shutdown: bool,
+    /// `--mount-symlinks`: bind-mount every top-level symlink of the code directory at its
+    /// resolved target (by default only symlinks resolving to `node_modules` are).
+    pub mount_symlinks: bool,
+    /// `--layer-cache-basedir`: where layers referenced by ARN are cached (default
+    /// `~/.aws-sam/layers-pkg`).
+    pub layer_cache_basedir: Option<PathBuf>,
+    /// `--durable-execution-name`: only read for `DurableConfig` functions (upstream passes it
+    /// to `DurableLambdaContainer` alone), which sam-rs refuses ([`refuse_durable`]).
+    pub durable_execution_name: Option<String>,
 }
 
 impl Default for LocalInvokeOptions {
@@ -141,6 +153,10 @@ impl Default for LocalInvokeOptions {
             warm_containers: None,
             debug_function: None,
             language_extensions: false,
+            shutdown: false,
+            mount_symlinks: false,
+            layer_cache_basedir: None,
+            durable_execution_name: None,
         }
     }
 }
@@ -640,11 +656,17 @@ impl LocalLambdaRunner {
         } else {
             tracing::info!("Using local image: {}.\n", spec.image);
         }
-        if let Some(code) = &spec.code_dir {
+        let mut spec = spec;
+        if let Some(code) = spec.code_dir.clone() {
             tracing::info!(
                 "Mounting {} as /var/task:ro,delegated, inside runtime container",
                 code.display()
             );
+            spec.extra_volumes.extend(symlink_volumes(
+                &code,
+                &spec.working_dir,
+                self.opts.mount_symlinks,
+            ));
         }
         let c = LambdaContainer::create(&self.docker, &spec).await?;
         // From here on an interrupt must remove it (see `invoke`).
@@ -659,7 +681,7 @@ impl LocalLambdaRunner {
 
     /// Stop and remove a container this runner created.
     async fn discard(&mut self, mut c: LambdaContainer) -> Result<(), LocalError> {
-        let r = c.stop_and_remove(&self.docker).await;
+        let r = c.stop_and_remove(&self.docker, self.opts.shutdown).await;
         self.live.retain(|id| *id != c.id);
         r
     }
@@ -766,7 +788,9 @@ impl LocalLambdaRunner {
             let r = self
                 .wait_for_result(c, &path, event, timeout, debugging)
                 .await;
-            if cold.is_none() && matches!(r, Ok(Some(_))) {
+            // Warm, or cold without `--shutdown` (the container is force-removed, not
+            // stopped): let the invoke's REPORT line out first.
+            if (cold.is_none() || !self.opts.shutdown) && matches!(r, Ok(Some(_))) {
                 c.wait_for_report(Duration::from_secs(5)).await;
             }
             r
@@ -854,9 +878,60 @@ impl LocalLambdaRunner {
     pub async fn shutdown(&mut self) {
         let mut warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
         let docker = &self.docker;
-        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker))).await;
+        let event = self.opts.shutdown;
+        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker, event)))
+            .await;
         self.live.retain(|id| !warm.iter().any(|c| c.id == *id));
     }
+}
+
+/// `Container._create_mapped_symlink_files`: a bind mount (`host:container:ro,delegated`) for
+/// each top-level symlink of `host_dir`, at its resolved path. Without `mount_symlinks` only
+/// symlinks resolving to a `node_modules` directory are mounted; the others are logged.
+fn symlink_volumes(host_dir: &Path, working_dir: &str, mount_symlinks: bool) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(host_dir) else {
+        tracing::debug!("Host directory not found, skip resolving symlinks");
+        return Vec::new();
+    };
+    // A dict keyed by the resolved path upstream: a second link to the same target wins.
+    let mut volumes: Vec<(PathBuf, String)> = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        if !path.is_symlink() {
+            continue;
+        }
+        // `os.path.realpath` (non-strict): a dangling link resolves as far as it can.
+        let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| {
+            std::fs::read_link(&path)
+                .map(|t| providers::normpath(&host_dir.join(t)))
+                .unwrap_or_else(|_| path.clone())
+        });
+        let node_modules = resolved.file_name().is_some_and(|n| n == "node_modules");
+        if !node_modules && !mount_symlinks {
+            tracing::info!(
+                "Not mounting symlink ({} -> {}) by default. Use --mount-symlinks to always mount symlinks in the container",
+                path.display(),
+                resolved.display()
+            );
+            continue;
+        }
+        let target = format!(
+            "{}/{}",
+            working_dir.trim_end_matches('/'),
+            e.file_name().to_string_lossy()
+        );
+        tracing::info!(
+            "Mounting resolved symlink ({} -> {}) as {target}:ro,delegated, inside runtime container",
+            path.display(),
+            resolved.display()
+        );
+        volumes.retain(|(r, _)| *r != resolved);
+        volumes.push((resolved, target));
+    }
+    volumes
+        .into_iter()
+        .map(|(r, t)| format!("{}:{t}:ro,delegated", r.display()))
+        .collect()
 }
 
 /// Refuse functions with `DurableConfig`, by name (exit 2). Upstream invokes them through
@@ -917,6 +992,32 @@ pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symlinks_are_mounted_like_upstream() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("deps/node_modules")).unwrap();
+        std::fs::create_dir_all(root.join("shared")).unwrap();
+        let code = root.join("code");
+        std::fs::create_dir_all(&code).unwrap();
+        std::os::unix::fs::symlink(root.join("deps/node_modules"), code.join("node_modules"))
+            .unwrap();
+        std::os::unix::fs::symlink(root.join("shared"), code.join("lib")).unwrap();
+        let real = |p: &str| std::fs::canonicalize(root.join(p)).unwrap();
+        let nm = format!(
+            "{}:/var/task/node_modules:ro,delegated",
+            real("deps/node_modules").display()
+        );
+        let lib = format!("{}:/var/task/lib:ro,delegated", real("shared").display());
+        assert_eq!(symlink_volumes(&code, "/var/task", false), vec![nm.clone()]);
+        let mut all = symlink_volumes(&code, "/var/task", true);
+        all.sort();
+        let mut want = vec![lib, nm];
+        want.sort();
+        assert_eq!(all, want);
+        assert!(symlink_volumes(&root.join("missing"), "/var/task", true).is_empty());
+    }
 
     #[test]
     fn durable_functions_are_refused_by_name() {

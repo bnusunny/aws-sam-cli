@@ -555,21 +555,35 @@ impl LambdaContainer {
         Err(LocalError::NoResponse)
     }
 
-    /// Stop + remove (cold container cleanup), then let the log stream drain.
-    pub async fn stop_and_remove(&mut self, docker: &Docker) -> Result<(), LocalError> {
-        let _ = docker
-            .stop_container(
-                &self.id,
-                Some(StopContainerOptions {
-                    t: Some(3),
-                    ..Default::default()
-                }),
-            )
-            .await;
+    /// `ContainerManager.stop`: with `shutdown_event` (`--shutdown`) the container gets
+    /// `docker stop` first (SIGTERM, 3 s before SIGKILL: the runtime and its extensions see
+    /// the SHUTDOWN event); without it the container is only force-removed, as upstream.
+    /// The log stream then drains.
+    pub async fn stop_and_remove(
+        &mut self,
+        docker: &Docker,
+        shutdown_event: bool,
+    ) -> Result<(), LocalError> {
+        if shutdown_event {
+            let _ = docker
+                .stop_container(
+                    &self.id,
+                    Some(StopContainerOptions {
+                        t: Some(3),
+                        ..Default::default()
+                    }),
+                )
+                .await;
+            if let Some(h) = self.logs.take() {
+                let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
+            }
+            return remove(docker, &self.id).await;
+        }
+        let r = remove(docker, &self.id).await;
         if let Some(h) = self.logs.take() {
             let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
         }
-        remove(docker, &self.id).await
+        r
     }
 
     /// Wait (at most `limit`) until the invoke's `REPORT` log line has been written, so the

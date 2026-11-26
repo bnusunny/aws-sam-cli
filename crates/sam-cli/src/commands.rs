@@ -19,6 +19,8 @@ mod local_invoke;
 mod local_start_api;
 mod local_start_lambda;
 mod logs;
+#[cfg(test)]
+mod option_audit;
 mod package;
 mod pipeline_bootstrap;
 mod pipeline_init;
@@ -164,6 +166,7 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["local", "start-lambda"],
         "--shutdown (the shutdown event always fires)",
     ),
+    (&["local", "invoke"], "--hook-name / --terraform-plan-file"),
     (&["local", "invoke"], DURABLE_REFUSED),
     (&["local", "start-api"], DURABLE_REFUSED),
     (&["local", "start-lambda"], DURABLE_REFUSED),

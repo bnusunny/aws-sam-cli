@@ -13,6 +13,7 @@ use super::{common, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    refuse_hook(inv)?;
     let function_identifier = inv
         .arguments
         .get("function_logical_id")
@@ -124,8 +125,28 @@ pub(crate) async fn invoke_options(inv: &Invocation) -> CmdResult<LocalInvokeOpt
         account_id: caller_account(region.clone(), profile.clone()).await,
         aws_creds: session_credentials(region, profile).await,
         language_extensions: super::language_extensions_enabled(inv),
+        shutdown: inv.flag("shutdown"),
+        mount_symlinks: inv.flag("mount_symlinks"),
+        layer_cache_basedir: inv.str("layer_cache_basedir").map(PathBuf::from),
+        durable_execution_name: inv.str("durable_execution_name").map(str::to_owned),
         ..Default::default()
     })
+}
+
+/// The Terraform hook options of `local invoke` (`hook_name_click_option`,
+/// `skip_prepare_infra_option`): `--hook-name` runs the prepare hook, not ported, so it is
+/// refused by name; `--skip-prepare-infra` without it is click's `BadOptionUsage`;
+/// `--terraform-plan-file` without it is never read upstream either.
+fn refuse_hook(inv: &Invocation) -> CmdResult {
+    if inv.str("hook_name").is_some() {
+        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+            "sam local invoke --hook-name (Terraform hook support is not ported)".into(),
+        )));
+    }
+    if inv.flag("skip_prepare_infra") {
+        return Err(CmdError::Usage("Missing option --hook-name".into()));
+    }
+    Ok(())
 }
 
 fn local_error(e: LocalError) -> CmdError {
