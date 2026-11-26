@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake docker CLI: the buildx plugin is missing (no daemon call, nothing pulled).
+echo "docker: 'buildx' is not a docker command." >&2
+exit 1

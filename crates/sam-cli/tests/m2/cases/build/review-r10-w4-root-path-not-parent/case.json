@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "--hook-name",
+    "terraform",
+    "--terraform-project-root-path",
+    "/nonexistent-r10w4"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "note": "review r10/w4: an absolute --terraform-project-root-path that is not a parent of the cwd",
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}
