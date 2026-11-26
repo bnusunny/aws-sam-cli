@@ -22,8 +22,10 @@ use sha1::{Digest, Sha1};
 
 use crate::commands::{user, CmdResult};
 
-/// Test-only: the port of the TLS connection. Upstream always uses 443; the M2 harness's TLS
-/// fake can bind 443 only inside a network namespace, so outside one it names its port here.
+/// Internal, test-only: the port of the TLS connection to a loopback host. Upstream always
+/// uses 443; the M2 harness's TLS fake can bind 443 only inside a network namespace, so
+/// outside one it names its port here. Ignored for any other host, so it cannot redirect a
+/// real provider's connection.
 const TLS_PORT_ENV: &str = "SAM_RS_OIDC_TLS_PORT";
 
 pub async fn generate(provider_url: &str) -> CmdResult<String> {
@@ -41,8 +43,10 @@ pub async fn generate(provider_url: &str) -> CmdResult<String> {
     })?;
     let host = hostname(jwks_uri)
         .ok_or_else(|| user(format!("The OIDC jwks_uri {jwks_uri} has no host name")))?;
+    let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
     let port = std::env::var(TLS_PORT_ENV)
         .ok()
+        .filter(|_| loopback)
         .and_then(|p| p.parse().ok())
         .unwrap_or(443u16);
     tokio::task::spawn_blocking(move || last_cert_sha1(&host, port))

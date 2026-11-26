@@ -93,6 +93,9 @@
 //! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
 //!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
 //! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
+//! - `oidc_offline`: why a case whose `--oidc-provider-url` is a real host never fetches
+//!   it (it fails earlier); without it such a case is refused, as sam-rs runs outside the
+//!   netns.
 //! - `outside_sandbox`: paths (absolute, or relative to the work dir) a traversal case aims
 //!   at past its sandbox; the run fails if one exists afterwards. Every run also fails when
 //!   anything appears beside its sandbox root (a `../` past it) or in the real HOME.
@@ -549,6 +552,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         for a in case.spec["oidc_providers"].as_array().into_iter().flatten() {
             f.put_oidc_provider(a.as_str().unwrap_or(""));
         }
+        oidc_offline(case)?;
         Some(f)
     } else {
         None
@@ -985,6 +989,50 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
 /// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
 /// interrupt lands at the same point on both sides however slow the start is. Nothing is
 /// sent once the child has exited.
+/// The sam-rs side runs outside the netns, so `pipeline bootstrap` must never fetch a real
+/// OIDC provider (`thumbprint::generate`): every `--oidc-provider-url` is the fake
+/// (`<FAKE>…`), has no scheme or a loopback host, is already listed in `oidc_providers`
+/// (no new provider is created), or the case says in `oidc_offline` why it fails earlier.
+fn oidc_offline(case: &Case) -> Result<(), String> {
+    if case.spec["oidc_offline"].is_string() {
+        return Ok(());
+    }
+    let args: Vec<&str> = case.spec["args"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let urls = args
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| match a.split_once('=') {
+            Some(("--oidc-provider-url", v)) => Some(v),
+            _ if *a == "--oidc-provider-url" => args.get(i + 1).copied(),
+            _ => None,
+        });
+    for url in urls {
+        let Some((_, rest)) = url.split_once("://") else {
+            continue;
+        };
+        let host = rest.split(['/', ':']).next().unwrap_or("");
+        let listed = case.spec["oidc_providers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(|arn| arn.ends_with(&format!("oidc-provider/{rest}")));
+        if !(url.starts_with("<FAKE>") || matches!(host, "127.0.0.1" | "localhost") || listed) {
+            return Err(format!(
+                "{}: --oidc-provider-url {url} could reach the internet (not <FAKE>, not in \
+                 oidc_providers); set oidc_offline to why it never fetches",
+                case.id
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn interrupt(
     pid: u32,
     ms: u64,
