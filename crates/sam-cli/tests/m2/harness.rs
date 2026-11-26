@@ -37,7 +37,8 @@
 //! - `hand_recorded`: expected.json is not oracle-recorded; the value is the re-record plan.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and timestamps `<TIME>`.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and real-clock timestamps (within 16 h of
+//! now) `<TIME shape offset Δ>` ([`normalize_times`]); seeded timestamps are compared as is.
 
 #![allow(dead_code)]
 
@@ -399,26 +400,84 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
         .expect("temp dir regex")
         .replace_all(&s, "<TMPDIR>/tmp<RAND>")
         .into_owned();
-    let res = [
-        (r"samcli-deploy\d+", "samcli-deploy<TS>"),
-        (
-            r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
-            "<TIME>",
-        ),
-    ];
-    // Review knob: `M2_NO_TIME_NORM=1` keeps timestamps (r7 outputs print seeded,
-    // deterministic times that `<TIME>` would otherwise hide).
-    let keep_time = std::env::var_os("M2_NO_TIME_NORM").is_some();
-    for (re, to) in res {
-        if keep_time && to == "<TIME>" {
-            continue;
+    s = regex::Regex::new(r"samcli-deploy\d+")
+        .expect("static regex")
+        .replace_all(&s, "samcli-deploy<TS>")
+        .into_owned();
+    normalize_times(&s, now_secs())
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Only timestamps from the real clock are normalized: those whose wall-clock part lies
+/// within 16 h of `now` (UTC), which covers every local offset (deploy events, sync.toml,
+/// `datetime.now()` names). Seeded, deterministic timestamps (2024/2025 in the cases) stay
+/// as printed. A real-clock one becomes `<TIME shape offset Δ>`: the shape keeps the
+/// format (digits as `n`, separators, fraction length), the UTC-offset suffix stays
+/// literal, and `Δ` is the wall-clock part minus UTC now rounded to 30 min, so a local vs
+/// UTC difference or a format difference still shows.
+pub fn normalize_times(s: &str, now: i64) -> String {
+    let re = regex::Regex::new(
+        r"(\d{4})-(\d{2})-(\d{2})([ T])(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
+    )
+    .expect("static regex");
+    re.replace_all(s, |c: &regex::Captures| {
+        let n = |i: usize| c[i].parse::<i64>().unwrap_or(0);
+        let wall = days_from_civil(n(1), n(2), n(3)) * 86_400 + n(5) * 3600 + n(6) * 60 + n(7);
+        let delta = wall - now;
+        if delta.abs() > 16 * 3600 {
+            return c[0].to_owned();
         }
-        s = regex::Regex::new(re)
-            .expect("static regex")
-            .replace_all(&s, to)
-            .into_owned();
+        let offset = c.get(9).map_or("", |m| m.as_str());
+        let body = &c[0][..c[0].len() - offset.len()];
+        let shape: String = body
+            .chars()
+            .map(|ch| if ch.is_ascii_digit() { 'n' } else { ch })
+            .collect();
+        let half_hours = (delta as f64 / 1800.0).round() as i64;
+        format!("<TIME {shape}{offset} {:+}m>", half_hours * 30)
+    })
+    .into_owned()
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::normalize_times;
+
+    #[test]
+    fn real_clock_times_keep_shape_offset_and_zone() {
+        let now = 1_764_115_200; // 2025-11-26 00:00:00 UTC
+        assert_eq!(
+            normalize_times("at 2025-11-26 00:00:05.123+00:00 x", now),
+            "at <TIME nnnn-nn-nn nn:nn:nn.nnn+00:00 +0m> x"
+        );
+        // Tokyo local time without offset: the +9 h shows.
+        assert_eq!(
+            normalize_times("2025-11-26T09:00:04", now),
+            "<TIME nnnn-nn-nnTnn:nn:nn +540m>"
+        );
+        // Seeded times far from now are kept as printed.
+        assert_eq!(
+            normalize_times("2024-01-01 09:01:00.050000+09:00", now),
+            "2024-01-01 09:01:00.050000+09:00"
+        );
     }
-    s
 }
 
 pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
