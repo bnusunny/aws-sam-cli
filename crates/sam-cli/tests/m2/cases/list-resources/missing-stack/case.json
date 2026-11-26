@@ -1,0 +1,13 @@
+{
+  "args": [
+    "list",
+    "resources",
+    "--stack-name",
+    "absent"
+  ],
+  "aws": true,
+  "requests": true,
+  "covers": [
+    "error:missing-stack"
+  ]
+}

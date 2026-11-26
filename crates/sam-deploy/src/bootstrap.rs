@@ -16,9 +16,9 @@ pub const SAM_CLI_STACK_NAME: &str = "aws-sam-cli-managed-default";
 /// The version written into the managed stack's metadata (upstream `__version__`).
 pub const SAM_CLI_VERSION: &str = "1.174.1";
 
-/// `_get_stack_template()`: `json.dumps` of the managed stack template. sam-rs keeps no
-/// installation ID (no telemetry), so it is `unknown`, as upstream writes when it has none.
-pub fn stack_template() -> String {
+/// `_get_stack_template()`: `json.dumps` of the managed stack template, with
+/// `GlobalConfig().installation_id` (created and stored on first use, as upstream does).
+pub fn stack_template(installation_id: &str) -> String {
     let join = |tail: Vec<Value>| {
         let mut parts = vec![
             json!("arn:"),
@@ -33,7 +33,7 @@ pub fn stack_template() -> String {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Transform": "AWS::Serverless-2016-10-31",
         "Description": "Managed Stack for AWS SAM CLI",
-        "Metadata": {"SamCliInfo": {"version": SAM_CLI_VERSION, "installationId": "unknown"}},
+        "Metadata": {"SamCliInfo": {"version": SAM_CLI_VERSION, "installationId": installation_id}},
         "Resources": {
             "SamCliSourceBucket": {
                 "Type": "AWS::S3::Bucket",
@@ -116,7 +116,12 @@ fn output(stack: &Stack, key: &str) -> Option<String> {
 /// `manage_stack(profile, region)`: describe the managed stack, creating it (change set
 /// `InitialCreation`, `CAPABILITY_IAM`, waiters at 15 s x 60) when missing. Returns the
 /// `SourceBucket` output.
-pub async fn manage_stack(cfn: &dyn CloudFormationApi, console: &Console) -> Result<String> {
+/// `manage_stack`; `app_dir` is `GlobalConfig.config_dir` (where the installation id lives).
+pub async fn manage_stack(
+    cfn: &dyn CloudFormationApi,
+    console: &Console,
+    app_dir: &std::path::Path,
+) -> Result<String> {
     let stack = match cfn.describe_stacks(SAM_CLI_STACK_NAME).await {
         Ok(stacks) if !stacks.is_empty() => {
             let s = stacks[0].clone();
@@ -124,10 +129,12 @@ pub async fn manage_stack(cfn: &dyn CloudFormationApi, console: &Console) -> Res
             s
         }
         _ => {
-            let s = create_stack(cfn, console).await.map_err(|e| match e {
-                DeployError::User(_) => e,
-                other => DeployError::ManagedStack(other.to_string()),
-            })?;
+            let s = create_stack(cfn, console, app_dir)
+                .await
+                .map_err(|e| match e {
+                    DeployError::User(_) => e,
+                    other => DeployError::ManagedStack(other.to_string()),
+                })?;
             check_sanity(&s)?;
             s
         }
@@ -139,13 +146,17 @@ pub async fn manage_stack(cfn: &dyn CloudFormationApi, console: &Console) -> Res
     })
 }
 
-async fn create_stack(cfn: &dyn CloudFormationApi, console: &Console) -> Result<Stack> {
+async fn create_stack(
+    cfn: &dyn CloudFormationApi,
+    console: &Console,
+    app_dir: &std::path::Path,
+) -> Result<Stack> {
     console.echo("\tCreating the required resources...");
     let resp = cfn
         .create_change_set(CreateChangeSetInput {
             change_set_name: "InitialCreation".into(),
             stack_name: SAM_CLI_STACK_NAME.into(),
-            template_body: Some(stack_template()),
+            template_body: Some(stack_template(&crate::sync::installation_id(app_dir))),
             change_set_type: "CREATE".into(),
             tags: vec![Tag {
                 key: "ManagedStackSource".into(),
@@ -210,8 +221,32 @@ mod tests {
 
     #[test]
     fn template_is_python_json() {
-        let t = stack_template();
+        let t = stack_template("7b7d4db7-2f54-45ba-bf2f-a2cbc9e74a34");
         assert!(t.starts_with("{\"AWSTemplateFormatVersion\": \"2010-09-09\", \"Transform\": "));
-        assert!(t.contains("\"installationId\": \"unknown\""));
+        assert!(t.contains("\"installationId\": \"7b7d4db7-2f54-45ba-bf2f-a2cbc9e74a34\""));
+    }
+
+    #[test]
+    fn installation_id_is_created_once_and_kept() {
+        // The real ~/.aws-sam is only stat'ed here: it must not change.
+        let real =
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".aws-sam");
+        let state = || {
+            let m = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+            (real.exists(), m(&real), m(&real.join("metadata.json")))
+        };
+        let before = state();
+        let d = tempfile::tempdir().unwrap();
+        let id = crate::sync::installation_id(d.path());
+        assert_eq!(id.len(), 36);
+        assert_eq!(crate::sync::installation_id(d.path()), id);
+        // An existing id (and the rest of metadata.json) is kept.
+        std::fs::write(
+            d.path().join("metadata.json"),
+            "{\"installationId\": \"abc\", \"telemetryEnabled\": false}",
+        )
+        .unwrap();
+        assert_eq!(crate::sync::installation_id(d.path()), "abc");
+        assert_eq!(state(), before, "the real ~/.aws-sam was touched");
     }
 }

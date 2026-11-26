@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: app contains more than one resource that could be used with remote invoke, please provide resource_id argument to resolve ambiguity.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": []
+}

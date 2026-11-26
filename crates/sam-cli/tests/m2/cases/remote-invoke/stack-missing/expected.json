@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Invalid --stack-name parameter. Stack with id 'nope' does not exist\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"b\": [true, null]}\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ],
+  "request_headers": [
+    "schemas us-east-1 GET /v1/registries/name/lambda-testevent-schemas | ",
+    "schemas us-east-1 GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema | "
+  ]
+}

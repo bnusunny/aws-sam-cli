@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Usage: sam list stack-outputs [OPTIONS]\nTry 'sam list stack-outputs -h' for help.\n\nError: Missing option '--stack-name'.\n"
+}

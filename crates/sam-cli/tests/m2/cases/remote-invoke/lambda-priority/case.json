@@ -1,0 +1,40 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "--stack-name",
+    "app"
+  ],
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "Queue": "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue",
+        "Stream": "MyStream",
+        "Function": "HelloFn"
+      }
+    },
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {}
+      }
+    },
+    "kinesis": {
+      "streams": {
+        "MyStream": {}
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {}
+      }
+    }
+  },
+  "aws": true,
+  "requests": true,
+  "covers": [
+    "mode:lambda"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "exit_code": 0,
+  "stdout": "Put remote event 'piped' completed successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas POST /v1/registries/name/lambda-testevent-schemas",
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema",
+    "schemas POST /v1/discover {\"Events\":[\"[1, 2, {\\\"x\\\": \\\"\\\\u00e9\\\"}]\"],\"Type\":\"OpenApi3\"}",
+    "schemas POST /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema {\"Content\":\"{\\\"openapi\\\": \\\"3.0.0\\\", \\\"info\\\": {\\\"version\\\": \\\"1.0.0\\\", \\\"title\\\": \\\"Event\\\"}, \\\"paths\\\": {}, \\\"components\\\": {\\\"schemas\\\": {\\\"Event\\\": {\\\"type\\\": \\\"object\\\"}}, \\\"examples\\\": {\\\"piped\\\": {\\\"value\\\": [1, 2, {\\\"x\\\": \\\"\\\\u00e9\\\"}], \\\"x-metadata\\\": {\\\"invocationType\\\": \\\"RequestResponse\\\"}}}}}\",\"Type\":\"OpenApi3\"}"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"piped\": {\"value\": [1, 2, {\"x\": \"\\u00e9\"}], \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

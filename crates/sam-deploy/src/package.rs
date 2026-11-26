@@ -50,6 +50,9 @@ pub struct PackageOptions {
     pub signing_profiles: SigningProfiles,
     /// `--resolve-s3`: create/use the `aws-sam-cli-managed-default` bucket.
     pub resolve_s3: bool,
+    /// `GlobalConfig.config_dir` (the managed stack's installation id); `None` is
+    /// [`crate::sync::global_config_dir`]. Tests point it at a temp dir.
+    pub app_dir: Option<std::path::PathBuf>,
     /// `--region` (for `--resolve-s3` messages only; clients come pre-built).
     pub region: Option<String>,
     /// Set by `deploy`: do not print the "Successfully packaged" hint.
@@ -110,7 +113,11 @@ pub async fn package(
         let cfn = clients.cloudformation.as_ref().ok_or_else(|| {
             DeployError::User("--resolve-s3 needs a CloudFormation client".into())
         })?;
-        let bucket = bootstrap::manage_stack(cfn.as_ref(), console).await?;
+        let app_dir = opts
+            .app_dir
+            .clone()
+            .unwrap_or_else(crate::sync::global_config_dir);
+        let bucket = bootstrap::manage_stack(cfn.as_ref(), console, &app_dir).await?;
         bootstrap::print_managed_s3_bucket_info(&bucket, console);
         s3_bucket = Some(bucket);
     }

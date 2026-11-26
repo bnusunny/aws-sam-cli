@@ -1,0 +1,13 @@
+{
+  "args": [
+    "publish"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "covers": [
+    "mode:create"
+  ]
+}

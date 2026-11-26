@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "stdout": "Delete remote event 'only' completed successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema",
+    "schemas DELETE /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {}
+        }
+      }
+    }
+  }
+}

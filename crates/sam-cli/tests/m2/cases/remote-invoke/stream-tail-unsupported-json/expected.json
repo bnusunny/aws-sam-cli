@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"332\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/vnd.amazon.eventstream\",\n      \"x-amz-executed-version\": \"$LATEST\"\n    },\n    \"RetryAttempts\": 0\n  },\n  \"StatusCode\": 200,\n  \"ExecutedVersion\": \"$LATEST\",\n  \"ResponseStreamContentType\": \"application/vnd.amazon.eventstream\",\n  \"EventStream\": [\n    {\n      \"PayloadChunk\": {\n        \"Payload\": \"part one, \"\n      }\n    },\n    {\n      \"PayloadChunk\": {\n        \"Payload\": \"part two\"\n      }\n    },\n    {\n      \"InvokeComplete\": {}\n    }\n  ]\n}",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:CapFn\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/url",
+    "lambda POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/response-streaming-invocations {\"q\":1}",
+    "lambda POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/response-streaming-invocations {\"q\":1}"
+  ],
+  "request_headers": [
+    "lambda us-east-1 GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/configuration | ",
+    "lambda us-east-1 GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/url | ",
+    "lambda us-east-1 POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/response-streaming-invocations | x-amz-invocation-type: RequestResponse ; x-amz-log-type: Tail",
+    "lambda us-east-1 POST /2021-11-15/functions/arn:aws:lambda:us-east-1:123456789012:function:CapFn/response-streaming-invocations | x-amz-invocation-type: RequestResponse"
+  ]
+}

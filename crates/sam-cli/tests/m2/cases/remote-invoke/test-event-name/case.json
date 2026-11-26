@@ -1,0 +1,52 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:lambda:us-east-1:123456789012:function:HelloFn",
+    "--test-event-name",
+    "saved"
+  ],
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "Queue": "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue",
+        "Stream": "MyStream",
+        "Function": "HelloFn"
+      }
+    },
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {}
+      }
+    },
+    "kinesis": {
+      "streams": {
+        "MyStream": {}
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {}
+      }
+    },
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"components\": {\"examples\": {\"saved\": {\"value\": {\"from\": \"registry\"}, \"x-metadata\": {\"invocationType\": \"Event\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "aws": true,
+  "requests": true,
+  "covers": [
+    "mode:test-event-name"
+  ]
+}

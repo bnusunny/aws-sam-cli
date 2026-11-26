@@ -1,0 +1,9 @@
+{
+  "args": [
+    "list",
+    "stack-outputs"
+  ],
+  "covers": [
+    "error:missing-stack-name"
+  ]
+}

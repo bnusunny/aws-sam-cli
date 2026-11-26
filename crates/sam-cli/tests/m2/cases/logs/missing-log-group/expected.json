@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "CloudWatch log group name (/custom/none) does not exist.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "logs POST / DescribeLogStreams {\"limit\":1,\"logGroupName\":\"/custom/none\"}",
+    "logs POST / FilterLogEvents {\"endTime\":1704070800000,\"interleaved\":true,\"logGroupName\":\"/custom/none\",\"startTime\":1704067200000}"
+  ]
+}

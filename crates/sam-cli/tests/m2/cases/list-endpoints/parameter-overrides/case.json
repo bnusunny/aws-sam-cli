@@ -1,0 +1,11 @@
+{
+  "args": [
+    "list",
+    "endpoints",
+    "--parameter-overrides",
+    "AliasName=prod"
+  ],
+  "covers": [
+    "mode:parameter-overrides"
+  ]
+}

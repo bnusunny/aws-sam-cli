@@ -32,6 +32,10 @@ if args[:1] == ["--endpoint"]:
 if args[:1] == ["--aws-config"]:
     os.environ["AWS_CONFIG_FILE"] = args[1]
     args = args[2:]
+# A case that checks the no-region path (botocore's NoRegionError): no default region.
+if args[:1] == ["--no-region"]:
+    os.environ.pop("AWS_DEFAULT_REGION")
+    args = args[1:]
 if args[:1] == ["--"]:
     args = args[1:]
 # As the real `sam` entry point sees it (`sam docs` reads its sub-commands from sys.argv[2:]).

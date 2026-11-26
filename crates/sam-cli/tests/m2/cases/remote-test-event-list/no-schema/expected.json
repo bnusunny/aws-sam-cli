@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "\n",
+  "stderr": "No events found for function HelloFunction\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema"
+  ]
+}

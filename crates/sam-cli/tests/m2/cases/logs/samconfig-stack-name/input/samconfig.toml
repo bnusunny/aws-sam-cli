@@ -1,0 +1,3 @@
+version = 0.1
+[default.logs.parameters]
+stack_name = "m2-stack"

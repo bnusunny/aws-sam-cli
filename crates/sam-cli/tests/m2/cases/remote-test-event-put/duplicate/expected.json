@@ -1,0 +1,33 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Event first already exists. You can replace it with `--force`.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema",
+    "schemas GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema/versions"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

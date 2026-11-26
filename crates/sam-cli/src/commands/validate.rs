@@ -26,7 +26,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .map_err(|e| user(format!("Failed to parse template: {e}")))?;
     let region = common::region(inv);
     let enabled = super::language_extensions_enabled(inv);
-    match translate_for_validate(doc, region.as_deref(), enabled) {
+    match translate_for_validate(doc, region.as_deref(), enabled, &Map::new()) {
         Ok(_) => {
             println!(
                 "{shown} is a valid SAM Template. This is according to basic SAM Validation, for additional validation, please run with \"--lint\" option"
@@ -69,17 +69,19 @@ pub enum ValidateError {
 }
 
 /// `SamTemplateValidator.get_translated_template_if_valid`: local code locations replaced
-/// by a dummy S3 URI, then the transform with no parameter values. With
-/// `language_extensions` the template is first expanded with the default pseudo
-/// parameters (`sam validate` takes no `--parameter-overrides`).
+/// by a dummy S3 URI, then the transform with `parameter_values` (`sam validate` passes
+/// none: it takes no `--parameter-overrides`; `sam list` passes its overrides). With
+/// `language_extensions` the template is first expanded with the same parameter values and
+/// the default pseudo parameters.
 pub fn translate_for_validate(
     doc: Value,
     region: Option<&str>,
     language_extensions: bool,
+    parameter_values: &Map<String, Value>,
 ) -> Result<Value, ValidateError> {
     let mut doc = sam_translator::language_extensions::expand_before_transform(
         doc,
-        &Map::new(),
+        parameter_values,
         language_extensions,
     )
     .map_err(ValidateError::LanguageExtensions)?;
@@ -97,7 +99,7 @@ pub fn translate_for_validate(
         passthrough_metadata: false,
         non_string_keys: None,
     };
-    match sam_translator::transform(doc, &Map::new(), &ctx) {
+    match sam_translator::transform(doc, parameter_values, &ctx) {
         Ok(v) => Ok(v),
         Err(TransformError::InvalidDocument(d)) => Err(ValidateError::Invalid(d)),
         Err(e @ TransformError::NotImplemented(_)) => Err(ValidateError::Other(e.to_string())),

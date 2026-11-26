@@ -71,6 +71,18 @@ pub fn region(inv: &Invocation) -> Option<String> {
     sam_local::env_vars::session_region(inv.str("region"), profile(inv).as_deref(), &env_map())
 }
 
+/// `command_exception_handler`'s `RegionError` for botocore's `NoRegionError`.
+pub const NO_REGION: &str =
+    "No region information found. Please provide --region parameter or configure default region settings.";
+/// `str(NoRegionError())`, where a command's own handler words it.
+pub const NO_REGION_BOTOCORE: &str = "You must specify a region.";
+
+/// The region a regional client needs; without one botocore raises `NoRegionError`,
+/// which the command reports as `msg` (exit 1). No us-east-1 fallback.
+pub fn require_region(inv: &Invocation, msg: &str) -> CmdResult<String> {
+    region(inv).ok_or_else(|| super::user(msg))
+}
+
 pub fn profile(inv: &Invocation) -> Option<String> {
     inv.str("profile").map(str::to_owned)
 }

@@ -205,9 +205,13 @@ pub async fn run(
     println!("\n\tLooking for resources needed for deployment:");
     let aws = common::aws_in(region.clone(), profile.clone()).await;
     let console = sam_deploy::Console::live();
-    let managed_s3_bucket = sam_deploy::bootstrap::manage_stack(aws.cfn.as_ref(), &console)
-        .await
-        .map_err(common::deploy_error)?;
+    let managed_s3_bucket = sam_deploy::bootstrap::manage_stack(
+        aws.cfn.as_ref(),
+        &console,
+        &sam_deploy::sync::global_config_dir(),
+    )
+    .await
+    .map_err(common::deploy_error)?;
     sam_deploy::bootstrap::print_managed_s3_bucket_info(&managed_s3_bucket, &console);
 
     let mut resolve_image_repos = inv.flag("resolve_image_repos");

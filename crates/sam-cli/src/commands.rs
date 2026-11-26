@@ -11,16 +11,24 @@ mod image_push;
 mod image_repos;
 pub mod init;
 mod interrupt;
+mod list;
 mod local_callback;
 mod local_execution;
 mod local_generate_event;
 mod local_invoke;
 mod local_start_api;
 mod local_start_lambda;
+mod logs;
 mod package;
 mod pipeline_bootstrap;
 mod pipeline_init;
 mod prompt;
+mod publish;
+mod remote_durable;
+mod remote_invoke;
+mod remote_test_event;
+mod sync;
+mod traces;
 mod validate;
 
 pub mod types;
@@ -50,6 +58,25 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["pipeline", "bootstrap"],
     &["pipeline", "init"],
     &["init"],
+    // r7 cloud commands.
+    &["sync"],
+    &["logs"],
+    &["traces"],
+    &["publish"],
+    &["list", "endpoints"],
+    &["list", "resources"],
+    &["list", "stack-outputs"],
+    &["remote", "invoke"],
+    &["remote", "callback", "fail"],
+    &["remote", "callback", "heartbeat"],
+    &["remote", "callback", "succeed"],
+    &["remote", "execution", "get"],
+    &["remote", "execution", "history"],
+    &["remote", "execution", "stop"],
+    &["remote", "test-event", "delete"],
+    &["remote", "test-event", "get"],
+    &["remote", "test-event", "list"],
+    &["remote", "test-event", "put"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -160,6 +187,34 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["pipeline", "init"],
         "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
     ),
+    // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
+    (
+        &["sync"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (&["sync"], "--watch"),
+    (&["sync"], "--code (code sync flows on an existing stack)"),
+    (
+        &["sync"],
+        "code changed, template unchanged (queued code syncs)",
+    ),
+    (
+        &["sync"],
+        "auto dependency layer (--dependency-layer, the default)",
+    ),
+    (&["sync"], "--use-container"),
+    (
+        &["sync"],
+        "PackageType: Image functions (with or without --image-repository)",
+    ),
+    (
+        &["sync"],
+        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
+    ),
+    (
+        &["sync"],
+        "AWS::Serverless::WebFunction local code without --s3-bucket (per-stack code bucket)",
+    ),
 ];
 
 /// Review H2: upstream invokes `DurableConfig` functions through the durable emulator; sam-rs
@@ -220,6 +275,14 @@ async fn dispatch(inv: &Invocation) -> CmdResult {
         ["docs"] => docs::run(inv).await,
         ["pipeline", "bootstrap"] => pipeline_bootstrap::run(inv).await,
         ["pipeline", "init"] => pipeline_init::run(inv).await,
+        ["sync"] => sync::run(inv).await,
+        ["logs"] => logs::run(inv).await,
+        ["traces"] => traces::run(inv).await,
+        ["publish"] => publish::run(inv).await,
+        ["list", _] => list::run(inv).await,
+        ["remote", "invoke"] => remote_invoke::run(inv).await,
+        ["remote", "test-event", _] => remote_test_event::run(inv).await,
+        ["remote", "callback" | "execution", _] => remote_durable::run(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")

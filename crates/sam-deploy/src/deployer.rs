@@ -30,8 +30,7 @@ pub trait Clock: Send + Sync {
     }
 }
 
-/// The system clock. shortcut: local time is printed as UTC (no tz database); upgrade
-/// when a tz crate is in the workspace.
+/// The system clock, with the local offset of `TZ` / `/etc/localtime`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemClock;
 
@@ -42,6 +41,35 @@ impl Clock for SystemClock {
             .map(|d| d.as_micros() as i64)
             .unwrap_or(0)
     }
+    fn local_offset_secs(&self) -> i64 {
+        local_offset_at(self.now_micros().div_euclid(1_000_000))
+    }
+}
+
+/// Seconds east of UTC of local time at the Unix time `utc_secs`: `TZ`, else
+/// `/etc/localtime` (what glibc `localtime`, `datetime.fromtimestamp` and dateutil
+/// `tzlocal()` use).
+pub fn local_offset_at(utc_secs: i64) -> i64 {
+    use chrono::{Offset, TimeZone};
+    chrono::Local
+        .timestamp_opt(utc_secs, 0)
+        .earliest()
+        .map_or(0, |d| i64::from(d.offset().fix().local_minus_utc()))
+}
+
+/// A UTC offset as Python prints it: `+09:00` (`str(datetime)`, `colon`) or `+0900`
+/// (`%z`).
+pub fn utc_offset_text(offset_secs: i64, colon: bool) -> String {
+    let sign = if offset_secs < 0 { '-' } else { '+' };
+    let m = offset_secs.abs() / 60;
+    let sep = if colon { ":" } else { "" };
+    format!("{sign}{:02}{sep}{:02}", m / 60, m % 60)
+}
+
+/// µs since the epoch shifted to local wall-clock time, and the offset used.
+pub fn to_local_micros(utc_micros: i64) -> (i64, i64) {
+    let off = local_offset_at(utc_micros.div_euclid(1_000_000));
+    (utc_micros + off * 1_000_000, off)
 }
 
 /// A fixed clock.

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "list",
+    "stack-outputs",
+    "--stack-name",
+    "m2-stack",
+    "--output",
+    "json"
+  ],
+  "aws": true,
+  "stacks": {
+    "m2-stack": "deployed.yaml"
+  },
+  "covers": [
+    "error:no-outputs"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "exit_code": 1,
+  "stdout": "Publish Failed\n",
+  "stderr": "Error: Your SAM template contains invalid S3 URIs. Please make sure that you have uploaded application artifacts to S3 by packaging the template. See more details in https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-package.html\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "serverlessrepo POST /applications {\"author\":\"m2-author\",\"description\":\"An m2 app\",\"homePageUrl\":\"https://github.com/example/m2\",\"labels\":[\"m2\",\"test\"],\"name\":\"m2-app\",\"semanticVersion\":\"0.0.1\",\"sourceCodeUrl\":\"https://github.com/example/m2\",\"spdxLicenseId\":\"Apache-2.0\",\"templateBody\":\"AWSTemplateFormatVersion: '2010-09-09'\\nTransform: AWS::Serverless-2016-10-31\\nDescription: m2 publish app\\nResources:\\n  HelloFunction:\\n    Type: AWS::Serverless::Function\\n    Properties:\\n      CodeUri: hello/\\n      Handler: app.handler\\n      Runtime: python3.12\\nOutputs:\\n  HelloArn:\\n    Value:\\n      Fn::GetAtt:\\n      - HelloFunction\\n      - Arn\\n\"}"
+  ],
+  "service_state": {
+    "serverlessrepo": {
+      "applications": []
+    }
+  }
+}

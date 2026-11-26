@@ -17,7 +17,34 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{json, Value};
+
+// JSON services (r7). Each module owns its service's state, a `serde_json::Value` seeded
+// from case.json `seed.<service>`, and answers `handle(req, &mut state) -> Response`.
+#[path = "fake/apigateway.rs"]
+mod apigateway;
+#[path = "fake/cfn_extra.rs"]
+mod cfn_extra;
+#[path = "fake/cfn_sync.rs"]
+mod cfn_sync;
+#[path = "fake/cloudcontrol.rs"]
+mod cloudcontrol;
+#[path = "fake/kinesis.rs"]
+mod kinesis;
+#[path = "fake/lambda.rs"]
+mod lambda;
+#[path = "fake/logs.rs"]
+mod logs;
+#[path = "fake/sar.rs"]
+mod sar;
+#[path = "fake/schemas.rs"]
+mod schemas;
+#[path = "fake/sfn.rs"]
+mod sfn;
+#[path = "fake/sqs.rs"]
+mod sqs;
+#[path = "fake/xray.rs"]
+mod xray;
 
 const ACCOUNT: &str = "123456789012";
 /// The account STS `GetCallerIdentity` reports: not the default `AWS::AccountId`, so a case
@@ -61,10 +88,23 @@ struct State {
     change_sets: Vec<ChangeSet>,
     objects: BTreeMap<(String, String), Vec<u8>>,
     log: Vec<String>,
+    /// Per-service JSON state of the r7 services (`logs`, `xray`, `serverlessrepo`,
+    /// `lambda`, `schemas`, `states`, `apigateway` (v1 and v2), `cloudcontrolapi`, `kinesis`, `sqs`), seeded from case.json `seed`.
+    ext: BTreeMap<String, Value>,
     /// Access key ids seen in SigV4 `Authorization` headers (which credentials signed).
     access_keys: std::collections::BTreeSet<String>,
     /// `GetCallerIdentity` fails (`InvalidClientTokenId`) instead of answering.
     sts_fails: bool,
+    /// The JSON services' requests with their operation-bearing headers and signing region
+    /// (`<svc> <region> <METHOD> <path> | x-amz-...: v`), for case.json `request_headers`.
+    header_log: Vec<String>,
+    /// CloudFormation requests with their sorted parameters (`CFN <Action> k=v&...`), for
+    /// case.json `cfn_requests`. Polling reads (`DescribeStacks`, `DescribeStackEvents`,
+    /// `DescribeChangeSet`) are left out: how often they run depends on timing.
+    cfn_log: Vec<String>,
+    /// A request log-line prefix (`CFN CreateStack`, `S3 PUT`) the fake holds without
+    /// answering (case.json `hang`, see [`held`]), so a case can interrupt the CLI mid-call.
+    hang: Option<String>,
     /// `127.0.0.1:<port>` of the case's local registry (ECR's proxy endpoint).
     registry: Option<String>,
     /// IAM OIDC identity provider ARNs (`ListOpenIDConnectProviders`).
@@ -137,6 +177,7 @@ impl FakeAws {
                 id,
                 status: "CREATE_COMPLETE".into(),
                 template: template.into(),
+                outputs: template_outputs(template, name, &[]),
                 ..Default::default()
             },
         );
@@ -182,6 +223,28 @@ impl FakeAws {
             .collect()
     }
 
+    /// Seeds the JSON services from case.json `seed` (`{"lambda": {...}, "logs": {...}}`).
+    pub fn seed(&self, seed: &Value) {
+        let mut st = self.state.lock().unwrap();
+        for (k, v) in seed.as_object().into_iter().flatten() {
+            st.ext.insert(k.clone(), v.clone());
+        }
+    }
+
+    /// The JSON services' requests (`<service> <METHOD> <path>[?query] <sorted JSON body>`),
+    /// for case.json `requests: true`. CloudFormation and S3 are left out (their end state
+    /// is compared through `aws_state`).
+    pub fn service_requests(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .log
+            .iter()
+            .filter(|l| !l.starts_with("CFN ") && !l.starts_with("S3 "))
+            .cloned()
+            .collect()
+    }
+
     /// Access key ids that signed requests, sorted.
     pub fn access_keys(&self) -> Vec<String> {
         self.state
@@ -191,6 +254,32 @@ impl FakeAws {
             .iter()
             .cloned()
             .collect()
+    }
+
+    /// The JSON services' end state, for case.json `state: ["lambda", ...]`.
+    pub fn service_state(&self, service: &str) -> Value {
+        self.state
+            .lock()
+            .unwrap()
+            .ext
+            .get(service)
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
+    /// The JSON services' header lines (see `State::header_log`).
+    pub fn request_headers(&self) -> Vec<String> {
+        self.state.lock().unwrap().header_log.clone()
+    }
+
+    /// The CloudFormation request lines (see `State::cfn_log`).
+    pub fn cfn_requests(&self) -> Vec<String> {
+        self.state.lock().unwrap().cfn_log.clone()
+    }
+
+    /// Holds every request whose log line starts with `prefix` (see `State::hang`).
+    pub fn hang(&self, prefix: &str) {
+        self.state.lock().unwrap().hang = Some(prefix.to_owned());
     }
 
     /// Adds an IAM OIDC identity provider (listed by `ListOpenIDConnectProviders`).
@@ -386,7 +475,177 @@ fn reason(status: u16) -> &'static str {
 
 type Response = (u16, Vec<(String, String)>, Vec<u8>);
 
+/// The SigV4 signing name in `Authorization` (`Credential=<key>/<date>/<region>/<svc>/...`).
+fn signing_service(req: &Request) -> Option<String> {
+    let auth = req.header("authorization")?;
+    let cred = auth.split("Credential=").nth(1)?;
+    cred.split([',', ' '])
+        .next()?
+        .split('/')
+        .nth(3)
+        .map(str::to_owned)
+}
+
+/// A JSON body with its object keys sorted (both SDKs order fields differently).
+fn canonical_json(body: &[u8]) -> String {
+    fn sort(v: &Value) -> Value {
+        match v {
+            Value::Object(m) => {
+                let mut keys: Vec<&String> = m.keys().collect();
+                keys.sort();
+                let mut out = serde_json::Map::new();
+                for k in keys {
+                    out.insert(k.clone(), sort(&m[k]));
+                }
+                Value::Object(out)
+            }
+            Value::Array(a) => Value::Array(a.iter().map(sort).collect()),
+            other => other.clone(),
+        }
+    }
+    if body.is_empty() {
+        return String::new();
+    }
+    match serde_json::from_slice::<Value>(body) {
+        Ok(v) if v == json!({}) => String::new(),
+        Ok(v) => sort(&v).to_string(),
+        Err(_) => String::from_utf8_lossy(body).into_owned(),
+    }
+}
+
+/// A JSON response (`application/json`, both awsJson and restJson).
+fn json_ok(status: u16, body: &Value) -> Response {
+    (
+        status,
+        vec![("Content-Type".into(), "application/json".into())],
+        body.to_string().into_bytes(),
+    )
+}
+
+/// An awsJson 1.0/1.1 error (`__type` + `message`).
+fn aws_json_err(status: u16, code: &str, message: &str) -> Response {
+    (
+        status,
+        vec![("Content-Type".into(), "application/x-amz-json-1.1".into())],
+        json!({"__type": code, "message": message})
+            .to_string()
+            .into_bytes(),
+    )
+}
+
+/// A restJson error (`x-amzn-ErrorType` + `Message`/`message`).
+fn rest_json_err(status: u16, code: &str, message: &str) -> Response {
+    (
+        status,
+        vec![
+            ("Content-Type".into(), "application/json".into()),
+            ("x-amzn-ErrorType".into(), code.into()),
+        ],
+        json!({"Message": message, "message": message})
+            .to_string()
+            .into_bytes(),
+    )
+}
+
+/// The request body as JSON (`{}` when empty or not JSON).
+fn body_json(req: &Request) -> Value {
+    serde_json::from_slice(&req.body).unwrap_or_else(|_| json!({}))
+}
+
+/// The awsJson operation (`X-Amz-Target: Prefix.Operation`).
+fn target_op(req: &Request) -> String {
+    req.header("x-amz-target")
+        .and_then(|t| t.rsplit('.').next())
+        .unwrap_or("")
+        .to_owned()
+}
+
 fn handle(req: &Request, state: &Mutex<State>) -> Response {
+    if let Some(svc) = signing_service(req).filter(|s| {
+        matches!(
+            s.as_str(),
+            "logs"
+                | "xray"
+                | "serverlessrepo"
+                | "lambda"
+                | "schemas"
+                | "states"
+                | "apigateway"
+                | "cloudcontrolapi"
+                | "kinesis"
+                | "sqs"
+        )
+    }) {
+        let mut st = state.lock().unwrap();
+        // Review: which credentials signed applies to the JSON services too.
+        if let Some(key) = req
+            .header("authorization")
+            .and_then(|a| a.split("Credential=").nth(1))
+            .and_then(|c| c.split('/').next())
+        {
+            st.access_keys.insert(key.to_owned());
+        }
+        // Review: headers that carry request parameters (restJson Lambda puts
+        // InvocationType, LogType, ClientContext, TenantId there) and the signing region.
+        let region = req
+            .header("authorization")
+            .and_then(|a| a.split("Credential=").nth(1))
+            .and_then(|c| c.split([',', ' ']).next())
+            .and_then(|c| c.split('/').nth(2))
+            .unwrap_or("")
+            .to_owned();
+        let mut hs: Vec<String> = req
+            .headers
+            .iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v))
+            .filter(|(k, _)| {
+                k.starts_with("x-amz-")
+                    && !matches!(
+                        k.as_str(),
+                        "x-amz-date"
+                            | "x-amz-security-token"
+                            | "x-amz-content-sha256"
+                            | "x-amz-user-agent"
+                            | "x-amz-target"
+                    )
+            })
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect();
+        hs.sort();
+        let hline = format!(
+            "{svc} {region} {} {} | {}",
+            req.method,
+            url_decode(&req.path),
+            hs.join(" ; ")
+        );
+        st.header_log.push(hline);
+        let line = format!(
+            "{svc} {} {}{}{} {}",
+            req.method,
+            url_decode(&req.path),
+            if req.query.is_empty() { "" } else { "?" },
+            url_decode(&req.query),
+            if req.header("x-amz-target").is_some() {
+                format!("{} {}", target_op(req), canonical_json(&req.body))
+            } else {
+                canonical_json(&req.body)
+            }
+        );
+        st.log.push(line.trim_end().to_owned());
+        let ext = st.ext.entry(svc.clone()).or_insert_with(|| json!({}));
+        return match svc.as_str() {
+            "logs" => logs::handle(req, ext),
+            "xray" => xray::handle(req, ext),
+            "serverlessrepo" => sar::handle(req, ext),
+            "lambda" => lambda::handle(req, ext),
+            "schemas" => schemas::handle(req, ext),
+            "apigateway" => apigateway::handle(req, ext),
+            "cloudcontrolapi" => cloudcontrol::handle(req, ext),
+            "kinesis" => kinesis::handle(req, ext),
+            "sqs" => sqs::handle(req, ext),
+            _ => sfn::handle(req, ext),
+        };
+    }
     let form = if req.method == "POST" && req.path == "/" {
         parse_form(&String::from_utf8_lossy(&req.body))
     } else {
@@ -484,15 +743,65 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
                 &format!("<Arn>arn:aws:iam::{STS_ACCOUNT}:user/m2</Arn><UserId>AIDAM2FAKE</UserId><Account>{STS_ACCOUNT}</Account>"),
             );
         }
-        state.lock().unwrap().log.push(format!("CFN {action}"));
+        let line = format!("CFN {action}");
+        {
+            let mut st = state.lock().unwrap();
+            st.log.push(line.clone());
+            if !matches!(
+                action.as_str(),
+                "DescribeStacks" | "DescribeStackEvents" | "DescribeChangeSet"
+            ) {
+                st.cfn_log.push(cfn_request_line(&action, &form));
+            }
+        }
+        if let Some(r) = held(&line, state) {
+            return r;
+        }
         return cloudformation(&action, &form, state);
     }
-    state
-        .lock()
-        .unwrap()
-        .log
-        .push(format!("S3 {} {}", req.method, req.path));
+    let line = format!("S3 {} {}", req.method, req.path);
+    state.lock().unwrap().log.push(line.clone());
+    if let Some(r) = held(&line, state) {
+        return r;
+    }
     s3(req, state)
+}
+
+/// case.json `hang`: a request whose log line starts with it is held for 15 s, then
+/// refused with a non-retryable 400 and not processed, so an interrupted client (Ctrl-C
+/// while it waits) leaves no trace in the fake's state, and one that is not interrupted
+/// fails instead of hanging. The state lock is free while it waits.
+fn held(line: &str, state: &Mutex<State>) -> Option<Response> {
+    let hang = state.lock().unwrap().hang.clone()?;
+    if !line.starts_with(&hang) {
+        return None;
+    }
+    std::thread::sleep(std::time::Duration::from_secs(15));
+    Some(cfn_err(
+        "RequestHeld",
+        "m2 fake: request held (case.json hang)",
+    ))
+}
+
+/// `CFN <Action> <k>=<v>&...`: the form parameters sorted by key (both SDKs order them
+/// differently), without `Action` / `Version`; a `TemplateBody` is shown by length and md5
+/// (its content is what the uploaded template is checked by).
+fn cfn_request_line(action: &str, form: &[(String, String)]) -> String {
+    let mut ps: Vec<String> = form
+        .iter()
+        .filter(|(k, _)| k != "Action" && k != "Version")
+        .map(|(k, v)| {
+            if k == "TemplateBody" {
+                format!("{k}=<{} bytes md5 {}>", v.len(), md5_hex(v.as_bytes()))
+            } else {
+                format!("{k}={v}")
+            }
+        })
+        .collect();
+    ps.sort();
+    format!("CFN {action} {}", ps.join("&"))
+        .trim_end()
+        .to_owned()
 }
 
 /// ECR (JSON 1.1). `GetAuthorizationToken` hands out a dummy token whose proxy endpoint is
@@ -677,34 +986,6 @@ fn template_resources(body: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Top-level `(logical id, type, physical id)`: an ECR repository's physical id is its
-/// `RepositoryName`, anything else `<logical id>-physical`.
-fn template_resource_names(body: &str) -> Vec<(String, String, String)> {
-    let Ok(doc) = sam_template::yaml::load_template(body, sam_template::yaml::LoadMode::Cli) else {
-        return Vec::new();
-    };
-    doc.get("Resources")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(k, v)| {
-            let ty = v
-                .get("Type")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
-            let physical = v
-                .get("Properties")
-                .and_then(|p| p.get("RepositoryName"))
-                .and_then(Value::as_str)
-                .filter(|_| ty == "AWS::ECR::Repository")
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("{k}-physical"));
-            (k.clone(), ty, physical)
-        })
-        .collect()
-}
-
 /// The template's `Outputs` as the fake "deploys" them: plain strings as written; `Ref` to a
 /// parameter is its value (`parameters`, else the parameter's `Default`); `Ref` to a resource
 /// is a bucket-name-shaped `<id>-m2`; `Fn::GetAtt [X, Arn]` of an IAM user/role, S3
@@ -879,7 +1160,12 @@ fn stack_xml(name: &str, s: &StackState) -> String {
             xml_escape(v)
         ));
     }
-    x.push_str("</Parameters><Outputs>");
+    x.push_str("</Parameters>");
+    // CloudFormation leaves `Outputs` out of a stack that has none (`list stack-outputs`
+    // reads that as "no outputs").
+    if !s.outputs.is_empty() {
+        x.push_str("<Outputs>");
+    }
     for (k, v) in &s.outputs {
         x.push_str(&format!(
             "<member><OutputKey>{}</OutputKey><OutputValue>{}</OutputValue><Description>{}</Description></member>",
@@ -888,7 +1174,10 @@ fn stack_xml(name: &str, s: &StackState) -> String {
             xml_escape(k)
         ));
     }
-    x.push_str("</Outputs><Tags>");
+    if !s.outputs.is_empty() {
+        x.push_str("</Outputs>");
+    }
+    x.push_str("<Tags>");
     for (k, v) in &s.tags {
         x.push_str(&format!(
             "<member><Key>{}</Key><Value>{}</Value></member>",
@@ -1114,117 +1403,14 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
             cfn_ok(action, "")
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
-        // `create_stack` (the `--resolve-image-repos` companion stack) completes at once;
-        // `update_stack` (that companion stack, or `sam pipeline bootstrap` on an existing
-        // stage stack) is applied at once, and the same template, parameters and tags is
-        // CloudFormation's "No updates" error.
-        "CreateStack" | "UpdateStack" => {
-            let exists = st.stacks.contains_key(&name);
-            if action == "CreateStack" && exists {
-                return cfn_err("AlreadyExistsException", &format!("Stack [{name}] already exists"));
-            }
-            if action == "UpdateStack" && !exists {
-                return missing();
-            }
-            let template = match (get(form, "TemplateBody"), get(form, "TemplateURL")) {
-                (Some(b), _) => b.to_owned(),
-                (None, Some(url)) => {
-                    let found = st
-                        .objects
-                        .iter()
-                        .find(|((b, k), _)| url.contains(b.as_str()) && url.ends_with(k.as_str()))
-                        .map(|(_, v)| String::from_utf8_lossy(v).into_owned());
-                    match found {
-                        Some(t) => t,
-                        None => return cfn_err("ValidationError", "TemplateURL must reference a valid S3 object to which you have access."),
-                    }
-                }
-                _ => return cfn_err("ValidationError", "Either Template URL or Template Body must be specified."),
-            };
-            let parameters: Vec<(String, String)> = members(form, "Parameters", "ParameterKey")
-                .into_iter()
-                .zip(members(form, "Parameters", "ParameterValue"))
-                .collect();
-            let tags: Vec<(String, String)> = members(form, "Tags", "Key")
-                .into_iter()
-                .zip(members(form, "Tags", "Value"))
-                .collect();
-            if action == "UpdateStack"
-                && st.stacks.get(&name).is_some_and(|s| {
-                    s.template == template && s.parameters == parameters && s.tags == tags
-                })
-            {
-                return cfn_err("ValidationError", "No updates are to be performed.");
-            }
-            let time = st.tick();
-            let outputs = template_outputs(&template, &name, &parameters);
-            let stack = st.stacks.entry(name.clone()).or_default();
-            if action == "CreateStack" {
-                stack.id = stack_arn(&name);
-                stack.status = "CREATE_COMPLETE".into();
-            } else {
-                let n = stack.events.len();
-                stack.events.push(Event {
-                    id: format!("event-{}", n + 1),
-                    logical_id: name.clone(),
-                    ty: "AWS::CloudFormation::Stack".into(),
-                    status: "UPDATE_COMPLETE".into(),
-                    time,
-                });
-                stack.status = "UPDATE_COMPLETE".into();
-            }
-            stack.outputs = outputs;
-            stack.template = template;
-            stack.parameters = parameters;
-            stack.tags = tags;
-            let id = stack.id.clone();
-            cfn_ok(action, &format!("<StackId>{id}</StackId>"))
-        }
-        "ListStackResources" => match st.stacks.get(&name) {
-            Some(s) => {
-                let mut x = String::from("<StackResourceSummaries>");
-                for (lid, ty, physical) in template_resource_names(&s.template) {
-                    x.push_str(&format!(
-                        "<member><LogicalResourceId>{}</LogicalResourceId><PhysicalResourceId>{}</PhysicalResourceId><ResourceType>{}</ResourceType><LastUpdatedTimestamp>2024-05-06T07:08:09.000Z</LastUpdatedTimestamp><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>",
-                        xml_escape(&lid), xml_escape(&physical), xml_escape(&ty)
-                    ));
-                }
-                x.push_str("</StackResourceSummaries>");
-                cfn_ok(action, &x)
-            }
-            None => missing(),
-        },
-        // Only the stage stack's `OidcProvider` (an `AWS::IAM::OIDCProvider` whose condition
-        // held when it was deployed) is known: its physical id is the provider ARN.
-        "DescribeStackResource" => {
-            let lid = get(form, "LogicalResourceId").unwrap_or("").to_owned();
-            let Some(stack) = st.stacks.get(&name) else {
-                return missing();
-            };
-            let url = stack
-                .parameters
-                .iter()
-                .find(|(k, _)| k == "OidcProviderUrl")
-                .map(|(_, v)| v.trim_start_matches("https://").to_owned());
-            let created = stack
-                .parameters
-                .iter()
-                .any(|(k, v)| k == "CreateNewOidcProvider" && v == "true");
-            match (lid.as_str(), url, created) {
-                ("OidcProvider", Some(url), true) => cfn_ok(
-                    action,
-                    &format!(
-                        "<StackResourceDetail><StackName>{name}</StackName><StackId>{}</StackId><LogicalResourceId>OidcProvider</LogicalResourceId><PhysicalResourceId>arn:aws:iam::{ACCOUNT}:oidc-provider/{}</PhysicalResourceId><ResourceType>AWS::IAM::OIDCProvider</ResourceType><LastUpdatedTimestamp>2024-05-06T07:08:09.000Z</LastUpdatedTimestamp><ResourceStatus>CREATE_COMPLETE</ResourceStatus></StackResourceDetail>",
-                        stack.id,
-                        xml_escape(&url)
-                    ),
-                ),
-                _ => cfn_err(
-                    "ValidationError",
-                    &format!("Resource {lid} does not exist for stack {name}"),
-                ),
-            }
-        }
+        // One implementation each, shared by every command: `cfn_extra` answers the stack
+        // resource reads (pipeline bootstrap's `DescribeStackResource OidcProvider`, the
+        // `--resolve-image-repos` companion stack's `ListStackResources`, and
+        // list/logs/traces/remote/sync), `cfn_sync` the direct stack writes (sync's
+        // `CreateStack`/`UpdateStack`, the companion stack's, and pipeline bootstrap's
+        // `UpdateStack` of a stage stack).
+        other if cfn_extra::handles(other) => cfn_extra::handle(other, form, &name, &mut st),
+        other if cfn_sync::handles(other) => cfn_sync::handle(other, form, &name, &mut st),
         other => cfn_err("InvalidAction", &format!("m2 fake: unsupported CloudFormation action {other}")),
     }
 }

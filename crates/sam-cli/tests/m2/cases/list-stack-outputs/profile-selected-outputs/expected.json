@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "Stack Outputs\n------------------------------------------------------------------------------------------------\nOutputKey                        OutputValue                      Description                    \n------------------------------------------------------------------------------------------------\nBucketName                       bucket-m2                        BucketName                     \nApiUrl                           https://abc123rest.execute-      ApiUrl                         \n                                 api.us-east-                                                    \n                                 1.amazonaws.com/Prod/hello/wit                                  \n                                 h/a/rather/long/path/that/wrap                                  \n                                 s                                                               \nPlain                            just a value with spaces that    Plain                          \n                                 is long enough to need                                          \n                                 wrapping in the middle column                                   \n------------------------------------------------------------------------------------------------\n\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  },
+  "request_headers": []
+}

@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam list m2 app
+Resources:
+  HttpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.12
+      Events:
+        List:
+          Type: HttpApi
+          Properties:
+            Path: /things
+            Method: GET
+        Create:
+          Type: HttpApi
+          Properties:
+            Path: /things
+            Method: POST
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.12
+      FunctionUrlConfig:
+        AuthType: NONE
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: m2-rest
+      Body:
+        swagger: '2.0'
+        info:
+          title: m2-rest
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: mock
+            post:
+              x-amazon-apigateway-integration:
+                type: mock
+          /items/{id}:
+            x-amazon-apigateway-any-method:
+              x-amazon-apigateway-integration:
+                type: mock
+  EmptyApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: m2-empty
+  Domain:
+    Type: AWS::ApiGateway::DomainName
+    Properties:
+      DomainName: api.m2.example.com
+  Mapping:
+    Type: AWS::ApiGateway::BasePathMapping
+    Properties:
+      DomainName: !Ref Domain
+      RestApiId: !Ref RestApi
+  Bucket:
+    Type: AWS::S3::Bucket
+Outputs:
+  BucketName:
+    Description: The bucket
+    Value: !Ref Bucket

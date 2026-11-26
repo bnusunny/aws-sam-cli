@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Can't find exact resource information with given HelloFn. Please provide full resource ARN or --stack-name to resolve the ambiguity.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

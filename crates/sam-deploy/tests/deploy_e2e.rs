@@ -45,6 +45,34 @@ Outputs:
     Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/hello/"
 "#;
 
+/// The real `~/.aws-sam` (`GlobalConfig.config_dir` of the test process's HOME): whether
+/// it exists, and the mtimes of the dir and its `metadata.json`. Only stat'ed, never read.
+fn real_app_dir_state() -> (
+    bool,
+    Option<std::time::SystemTime>,
+    Option<std::time::SystemTime>,
+) {
+    let dir =
+        std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".aws-sam");
+    let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    (dir.exists(), mtime(&dir), mtime(&dir.join("metadata.json")))
+}
+
+/// Tests that reach the managed stack use a temp app dir; the real one must not change.
+fn assert_real_app_dir_untouched(
+    before: &(
+        bool,
+        Option<std::time::SystemTime>,
+        Option<std::time::SystemTime>,
+    ),
+) {
+    assert_eq!(
+        &real_app_dir_state(),
+        before,
+        "the real ~/.aws-sam was touched"
+    );
+}
+
 struct App {
     dir: tempfile::TempDir,
     s3: Arc<InMemoryS3>,
@@ -97,6 +125,7 @@ impl App {
             poll_delay: Some(0.01),
             no_progressbar: true,
             cwd: Some(self.cwd()),
+            app_dir: Some(self.dir.path().join("app-dir")),
             ..DeployOptions::default()
         }
     }
@@ -306,6 +335,7 @@ async fn templates_over_51200_bytes_need_a_bucket() {
 
 #[tokio::test(start_paused = true)]
 async fn resolve_s3_uses_the_managed_stack_bucket() {
+    let real = real_app_dir_state();
     let a = app();
     let s3 = Arc::new(
         InMemoryS3::new("us-east-1")
@@ -349,6 +379,7 @@ async fn resolve_s3_uses_the_managed_stack_bucket() {
         .await
         .unwrap_err();
     assert_eq!(err, DeployError::DeployResolveS3AndS3Set);
+    assert_real_app_dir_untouched(&real);
 }
 
 /// The managed-bucket bootstrap when the stack does not exist yet, replayed from a
@@ -356,13 +387,15 @@ async fn resolve_s3_uses_the_managed_stack_bucket() {
 /// CloudFormation API reference.
 #[tokio::test(start_paused = true)]
 async fn managed_stack_bootstrap_matches_recording() {
+    let real = real_app_dir_state();
+    let app_dir = tempfile::tempdir().unwrap();
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/managed-stack-create.json"
     );
     let cfn = ReplayCloudFormation::from_json(&std::fs::read_to_string(path).unwrap()).unwrap();
     let console = Console::capture([]);
-    let bucket = sam_deploy::bootstrap::manage_stack(&cfn, &console)
+    let bucket = sam_deploy::bootstrap::manage_stack(&cfn, &console, app_dir.path())
         .await
         .unwrap();
     cfn.finish().unwrap();
@@ -374,10 +407,13 @@ async fn managed_stack_bootstrap_matches_recording() {
         console.stdout(),
         "\tCreating the required resources...\n\tSuccessfully created!\n"
     );
+    assert_real_app_dir_untouched(&real);
 }
 
 #[tokio::test(start_paused = true)]
 async fn managed_stack_sanity_checks() {
+    let real = real_app_dir_state();
+    let app_dir = tempfile::tempdir().unwrap();
     let stack = |tags: Option<Vec<Tag>>| {
         InMemoryCloudFormation::new().with_stack(
             Stack {
@@ -391,7 +427,7 @@ async fn managed_stack_sanity_checks() {
         )
     };
     let c = Console::capture([]);
-    let e = sam_deploy::bootstrap::manage_stack(&stack(None), &c)
+    let e = sam_deploy::bootstrap::manage_stack(&stack(None), &c, app_dir.path())
         .await
         .unwrap_err();
     assert!(
@@ -403,7 +439,7 @@ async fn managed_stack_sanity_checks() {
         key: "ManagedStackSource".into(),
         value: "Other".into(),
     }]);
-    let e = sam_deploy::bootstrap::manage_stack(&stack(wrong), &c)
+    let e = sam_deploy::bootstrap::manage_stack(&stack(wrong), &c, app_dir.path())
         .await
         .unwrap_err();
     assert!(
@@ -414,7 +450,7 @@ async fn managed_stack_sanity_checks() {
         key: "ManagedStackSource".into(),
         value: "AwsSamCli".into(),
     }]);
-    let e = sam_deploy::bootstrap::manage_stack(&stack(ok), &c)
+    let e = sam_deploy::bootstrap::manage_stack(&stack(ok), &c, app_dir.path())
         .await
         .unwrap_err();
     assert!(
@@ -422,13 +458,18 @@ async fn managed_stack_sanity_checks() {
             .contains("is missing the managed source bucket key"),
         "{e}"
     );
+    assert_real_app_dir_untouched(&real);
 }
 
 #[tokio::test(start_paused = true)]
 async fn managed_stack_is_created_in_the_simulator() {
+    let real = real_app_dir_state();
+    let app_dir = tempfile::tempdir().unwrap();
     let cfn = InMemoryCloudFormation::new();
     let c = Console::capture([]);
-    let bucket = sam_deploy::bootstrap::manage_stack(&cfn, &c).await.unwrap();
+    let bucket = sam_deploy::bootstrap::manage_stack(&cfn, &c, app_dir.path())
+        .await
+        .unwrap();
     assert_eq!(bucket, "aws-sam-cli-managed-default-samclisourcebucket");
     let req = &cfn.calls()[1].1;
     assert_eq!(req["ChangeSetName"], "InitialCreation");
@@ -437,6 +478,7 @@ async fn managed_stack_is_created_in_the_simulator() {
         req["Tags"],
         json!([{"Key": "ManagedStackSource", "Value": "AwsSamCli"}])
     );
+    assert_real_app_dir_untouched(&real);
 }
 
 #[tokio::test(start_paused = true)]

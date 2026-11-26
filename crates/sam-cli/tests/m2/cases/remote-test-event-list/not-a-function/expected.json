@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Resource type AWS::DynamoDB::Table is not supported for remote test events.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas"
+  ]
+}

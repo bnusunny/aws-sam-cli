@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam sync [OPTIONS]\nTry 'sam sync -h' for help.\n\nError: Missing option '--stack-name'.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "cfn_requests": []
+}

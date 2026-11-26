@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"executionArn\": \"arn:aws:states:us-east-1:123456789012:execution:Machine:m2-exec\",\n  \"stateMachineArn\": \"arn:aws:states:us-east-1:123456789012:stateMachine:Machine\",\n  \"name\": \"m2-exec\",\n  \"status\": \"SUCCEEDED\",\n  \"startDate\": \"2024-05-06 07:08:09.000000+0000\",\n  \"stopDate\": \"2024-05-06 07:08:11.000000+0000\",\n  \"input\": \"{}\",\n  \"inputDetails\": {\n    \"included\": true\n  },\n  \"output\": \"{}\",\n  \"outputDetails\": {\n    \"included\": true\n  },\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"338\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/json\"\n    },\n    \"RetryAttempts\": 0\n  }\n}",
+  "stderr": "Invoking Step Function arn:aws:states:us-east-1:123456789012:stateMachine:Machine\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "states POST / StartExecution {\"input\":\"{}\",\"name\":\"m2-exec\",\"stateMachineArn\":\"arn:aws:states:us-east-1:123456789012:stateMachine:Machine\"}",
+    "states POST / DescribeExecution {\"executionArn\":\"arn:aws:states:us-east-1:123456789012:execution:Machine:m2-exec\"}"
+  ]
+}

@@ -1,0 +1,18 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam list m2 app, parameter-dependent translation
+Parameters:
+  AliasName:
+    Type: String
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.12
+      AutoPublishAlias: !Ref AliasName
+      FunctionUrlConfig:
+        AuthType: NONE
+  Bucket:
+    Type: AWS::S3::Bucket

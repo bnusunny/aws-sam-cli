@@ -1,0 +1,69 @@
+{
+  "args": [
+    "traces",
+    "--tail"
+  ],
+  "aws": true,
+  "seed": {
+    "xray": {
+      "services": [
+        {
+          "ReferenceId": 0,
+          "Name": "client",
+          "Names": [
+            "client"
+          ],
+          "Root": true,
+          "Type": "client",
+          "State": "unknown",
+          "Edges": [
+            {
+              "ReferenceId": 1,
+              "StartTime": 1704067260,
+              "EndTime": 1704067320,
+              "SummaryStatistics": {
+                "OkCount": 3,
+                "TotalCount": 4,
+                "TotalResponseTime": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "ReferenceId": 1,
+          "Name": "hello-fn",
+          "Names": [
+            "hello-fn"
+          ],
+          "Type": "AWS::Lambda::Function",
+          "State": "active",
+          "StartTime": 1704067260,
+          "EndTime": 1704067320,
+          "Edges": [],
+          "SummaryStatistics": {
+            "OkCount": 3,
+            "ErrorStatistics": {
+              "ThrottleCount": 0,
+              "OtherCount": 1,
+              "TotalCount": 1
+            },
+            "FaultStatistics": {
+              "OtherCount": 0,
+              "TotalCount": 0
+            },
+            "TotalCount": 4,
+            "TotalResponseTime": 1.25
+          }
+        }
+      ],
+      "any_window": true
+    }
+  },
+  "interrupt_on": "ServiceGraph",
+  "interrupt_after_ms": 3000,
+  "covers": [
+    "mode:tail",
+    "mode:service-graph"
+  ],
+  "note": "Service graph only. Ctrl-C (SIGINT) 3 s after the first GetServiceGraph poll; later polls return the same graph (same hash), printed once. Requests are not compared (timing)."
+}

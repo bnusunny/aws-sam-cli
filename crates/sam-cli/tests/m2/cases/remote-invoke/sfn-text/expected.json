@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"result\":\"done\"}",
+  "stderr": "Invoking Step Function Machine\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "states POST / StartExecution {\"input\":\"{\\\"x\\\": 1}\",\"name\":\"m2-exec\",\"stateMachineArn\":\"arn:aws:states:us-east-1:123456789012:stateMachine:Machine\"}",
+    "states POST / DescribeExecution {\"executionArn\":\"arn:aws:states:us-east-1:123456789012:execution:Machine:m2-exec\"}",
+    "states POST / DescribeExecution {\"executionArn\":\"arn:aws:states:us-east-1:123456789012:execution:Machine:m2-exec\"}"
+  ]
+}

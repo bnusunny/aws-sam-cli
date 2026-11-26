@@ -1,0 +1,12 @@
+{
+  "args": [
+    "list",
+    "stack-outputs",
+    "--stack-name",
+    "absent"
+  ],
+  "aws": true,
+  "covers": [
+    "error:missing-stack"
+  ]
+}

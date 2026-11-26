@@ -1,0 +1,50 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "--stack-name",
+    "app",
+    "--event",
+    "{\"x\": 1}",
+    "--parameter",
+    "name=m2-exec"
+  ],
+  "aws": true,
+  "requests": true,
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "statusCode": 200,
+            "body": "hello"
+          }
+        },
+        "OtherFn": {}
+      }
+    },
+    "states": {
+      "stateMachines": {
+        "arn:aws:states:us-east-1:123456789012:stateMachine:Machine": {
+          "running_polls": 1,
+          "output": {
+            "result": "done"
+          }
+        }
+      }
+    }
+  },
+  "covers": [
+    "mode:sfn"
+  ]
+}

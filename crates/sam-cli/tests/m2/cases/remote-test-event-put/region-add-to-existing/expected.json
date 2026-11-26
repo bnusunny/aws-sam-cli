@@ -1,0 +1,35 @@
+{
+  "exit_code": 0,
+  "stdout": "Put remote event 'third' completed successfully\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "service_state": {
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "3": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"third\": {\"value\": {\"hello\": \"world\", \"n\": 1.5}, \"x-metadata\": {\"invocationType\": \"Event\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "request_headers": [
+    "schemas eu-west-2 GET /v1/registries/name/lambda-testevent-schemas | ",
+    "schemas eu-west-2 GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema | ",
+    "schemas eu-west-2 GET /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema/versions | ",
+    "schemas eu-west-2 PUT /v1/registries/name/lambda-testevent-schemas/schemas/name/_HelloFn-schema | "
+  ]
+}

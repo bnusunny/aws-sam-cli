@@ -1,0 +1,50 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "get",
+    "arn:aws:lambda:us-east-1:123456789012:function:HelloFn",
+    "--name",
+    "first"
+  ],
+  "aws": true,
+  "requests": true,
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "statusCode": 200,
+            "body": "hello"
+          }
+        },
+        "OtherFn": {}
+      }
+    },
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}, \"second\": {\"value\": {\"b\": [true, null]}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "covers": [
+    "mode:by-arn"
+  ]
+}

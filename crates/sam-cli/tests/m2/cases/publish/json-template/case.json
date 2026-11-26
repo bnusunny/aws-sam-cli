@@ -1,0 +1,15 @@
+{
+  "args": [
+    "publish",
+    "--semantic-version",
+    "1.0.1"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "covers": [
+    "mode:create"
+  ]
+}

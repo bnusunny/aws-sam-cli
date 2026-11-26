@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack.\n",
+  "stderr": "Resource name (Nope) does not exist. Available resource names: HelloFunction\nError: No valid resources find to pull information\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": []
+}

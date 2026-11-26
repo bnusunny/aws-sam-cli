@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:Nope\nFailed to get function configuration for arn:aws:lambda:us-east-1:123456789012:function:Nope: An error occurred (ResourceNotFoundException) when calling the GetFunctionConfiguration operation: Function not found: arn:aws:lambda:us-east-1:123456789012:function:Nope\nError: An error occurred (ResourceNotFoundException) when calling the Invoke operation: Function not found: arn:aws:lambda:us-east-1:123456789012:function:Nope\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:Nope/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:Nope/url",
+    "lambda POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:Nope/invocations"
+  ]
+}

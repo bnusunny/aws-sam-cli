@@ -1,0 +1,25 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "arn:aws:lambda:us-east-1:123456789012:function:StreamFn",
+    "--output",
+    "json"
+  ],
+  "seed": {
+    "lambda": {
+      "functions": {
+        "StreamFn": {
+          "invoke_mode": "RESPONSE_STREAM",
+          "function_error": "Unhandled"
+        }
+      }
+    }
+  },
+  "aws": true,
+  "requests": true,
+  "covers": [
+    "mode:lambda-stream",
+    "mode:output-json"
+  ]
+}

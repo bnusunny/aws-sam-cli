@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: m2 publish app
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://m2-bucket/abc123
+      Handler: app.handler
+      Runtime: python3.12
+Outputs:
+  HelloArn:
+    Value: !GetAtt HelloFunction.Arn

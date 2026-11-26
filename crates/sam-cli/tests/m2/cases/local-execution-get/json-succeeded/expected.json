@@ -1,6 +1,6 @@
 {
   "exit_code": 0,
-  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/order-1/7f3c9a2e\",\n  \"DurableExecutionName\": \"order-1\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST\",\n  \"InputPayload\": \"{\\\"orderId\\\": 42}\",\n  \"Result\": \"{\\\"status\\\": \\\"shipped\\\"}\",\n  \"StartTimestamp\": \"<TIME>\",\n  \"Status\": \"SUCCEEDED\",\n  \"EndTimestamp\": \"<TIME>\",\n  \"Version\": \"$LATEST\",\n  \"ExecutionDataIncluded\": true,\n  \"DurableConfig\": {\n    \"RetentionPeriodInDays\": 7,\n    \"ExecutionTimeout\": 900\n  }\n}\n",
+  "stdout": "{\n  \"DurableExecutionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST/durable-execution/order-1/7f3c9a2e\",\n  \"DurableExecutionName\": \"order-1\",\n  \"FunctionArn\": \"arn:aws:lambda:us-east-1:123456789012:function:hello:$LATEST\",\n  \"InputPayload\": \"{\\\"orderId\\\": 42}\",\n  \"Result\": \"{\\\"status\\\": \\\"shipped\\\"}\",\n  \"StartTimestamp\": \"2026-01-01 00:00:00.250000+00:00\",\n  \"Status\": \"SUCCEEDED\",\n  \"EndTimestamp\": \"2026-01-01 00:00:03.767000+00:00\",\n  \"Version\": \"$LATEST\",\n  \"ExecutionDataIncluded\": true,\n  \"DurableConfig\": {\n    \"RetentionPeriodInDays\": 7,\n    \"ExecutionTimeout\": 900\n  }\n}\n",
   "stderr": "Using external durable functions emulator: localhost:<DURABLE>\n",
   "durable_requests": [
     {

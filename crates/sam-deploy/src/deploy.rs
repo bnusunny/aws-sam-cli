@@ -71,6 +71,9 @@ pub struct DeployOptions {
     /// `--language-extensions`, already combined with `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`;
     /// passed to the package step.
     pub language_extensions: bool,
+    /// `GlobalConfig.config_dir` (the managed stack's installation id); `None` is
+    /// [`crate::sync::global_config_dir`]. Tests point it at a temp dir.
+    pub app_dir: Option<std::path::PathBuf>,
 }
 
 impl Default for DeployOptions {
@@ -110,6 +113,7 @@ impl Default for DeployOptions {
             output: OutputMode::Text,
             poll_delay: None,
             cwd: None,
+            app_dir: None,
         }
     }
 }
@@ -313,13 +317,19 @@ pub async fn deploy(
         if s3_bucket.as_deref().is_some_and(|b| !b.is_empty()) {
             return Err(DeployError::DeployResolveS3AndS3Set);
         }
+        let app_dir = opts
+            .app_dir
+            .clone()
+            .unwrap_or_else(crate::sync::global_config_dir);
         if json_mode {
             let quiet = Console::capture([]);
-            let b = bootstrap::manage_stack(clients.cloudformation.as_ref(), &quiet).await?;
+            let b =
+                bootstrap::manage_stack(clients.cloudformation.as_ref(), &quiet, &app_dir).await?;
             console.echo(&py_json(&json!({"type": "info", "managed_s3_bucket": b})));
             s3_bucket = Some(b);
         } else {
-            let b = bootstrap::manage_stack(clients.cloudformation.as_ref(), console).await?;
+            let b =
+                bootstrap::manage_stack(clients.cloudformation.as_ref(), console, &app_dir).await?;
             bootstrap::print_managed_s3_bucket_info(&b, console);
             s3_bucket = Some(b);
         }
@@ -359,6 +369,7 @@ pub async fn deploy(
         metadata: opts.metadata.clone(),
         signing_profiles: opts.signing_profiles.clone(),
         resolve_s3: false,
+        app_dir: opts.app_dir.clone(),
         region: opts.region.clone(),
         on_deploy: true,
         cwd: opts.cwd.clone(),

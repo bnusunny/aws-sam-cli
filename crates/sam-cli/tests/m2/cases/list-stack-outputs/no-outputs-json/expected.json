@@ -1,0 +1,11 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Outputs do not exist for the input stack m2-stack on Cloudformation in the region us-east-1\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  }
+}

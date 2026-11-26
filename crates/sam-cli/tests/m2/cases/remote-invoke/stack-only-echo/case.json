@@ -1,0 +1,32 @@
+{
+  "args": [
+    "remote",
+    "invoke",
+    "--stack-name",
+    "app"
+  ],
+  "aws": true,
+  "requests": true,
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "log": "custom log line\n"
+        }
+      }
+    }
+  },
+  "covers": [
+    "mode:lambda"
+  ]
+}

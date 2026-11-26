@@ -1,0 +1,28 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer",
+    "--use-container"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "ignore_stderr": true,
+  "cfn_requests": true,
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
+  },
+  "interrupt_after_ms": 180000,
+  "gap": "sam sync --use-container",
+  "covers": [
+    "mode:use-container"
+  ],
+  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. DOCKER_HOST points at a socket that does not exist: no container is ever started."
+}

@@ -11,8 +11,14 @@
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
-//! - `ignore_stderr`: stderr is not compared (debug logs, tool output).
+//! - `ignore_stderr`: stderr is not compared (debug logs, tool output); with
+//!   `stderr_tail: N` its last N lines still are.
 //! - `stdin`: text fed to stdin (default: none, closed).
+//! - `seed`: JSON state of the fake's JSON services before the run, by signing name
+//!   (`logs`, `xray`, `serverlessrepo`, `lambda`, `schemas`, `states`, `apigateway` (v1 and v2), `cloudcontrolapi`, `kinesis`, `sqs`), plus
+//!   `cloudformation.physical.<LogicalId>` physical ids for stack resources.
+//! - `requests`: compare the JSON services' requests (method, path, query, sorted body).
+//! - `state`: JSON services whose end state is compared (`["schemas"]`).
 //! - `server`: the command is a long-running server (`local start-api`, `start-lambda`).
 //!   `<PORT>` in `args` becomes a free 127.0.0.1 port; once the port accepts connections
 //!   the harness sends `server.requests` in order (`{"method", "path", "headers", "body"}`,
@@ -34,11 +40,28 @@
 //! - `durable`: start the 127.0.0.1 durable-emulator fake (`fake_durable.rs`, state from this
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
-//! - `env`: extra environment variables for both sides (`AWS_*` refused).
+//! - `env`: extra environment variables for both sides, applied last so they win (`AWS_*` and
+//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`).
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
+//! - `request_headers`: compare the JSON services' x-amz-* request headers and SigV4
+//!   signing region per request (the `requests` lines show neither).
 //! - `sts_fails`: the fake's STS `GetCallerIdentity` fails instead of answering.
+//! - `no_region`: no `AWS_DEFAULT_REGION` on either side (the region comes only from
+//!   `--region`, samconfig or the case's `aws_config`, else there is none).
+//! - `stdout_closed`: stdout is a pipe whose reader is already closed (every write gets
+//!   EPIPE); stdout is then recorded as empty.
+//! - `installation_id`: `~/.aws-sam/metadata.json` starts with this `installationId`, so
+//!   the managed stack template (which embeds it) is the same on both sides.
+//! - `cfn_requests`: compare the CloudFormation requests: action and key-sorted form
+//!   parameters (Parameters, Capabilities, Tags, RoleARN, NotificationARNs, TemplateURL, ...),
+//!   in call order, polling reads left out. S3 uploads are compared by `aws_state.objects`.
+//! - `hang`: requests whose fake log line starts with this (`CFN CreateStack`, `S3 PUT`)
+//!   are held unanswered for 15 s, then refused (with `interrupt_*`).
+//! - `interrupt_after_ms`: send SIGINT (Ctrl-C) to the child after this many ms; with
+//!   `interrupt_on`, counted from the first fake request line containing that text.
+//! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
 //!   exc_info=e)` from stderr (both sides; sam-rs prints the log line and the error only).
@@ -70,6 +93,9 @@
 //! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
 //!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
 //! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
+//! - `outside_sandbox`: paths (absolute, or relative to the work dir) a traversal case aims
+//!   at past its sandbox; the run fails if one exists afterwards. Every run also fails when
+//!   anything appears beside its sandbox root (a `../` past it) or in the real HOME.
 //! - `app_templates_cache`: pre-seed `~/.aws-sam/aws-sam-cli-app-templates` (the shared dir
 //!   `sam init` reuses when its `git rev-parse HEAD` is the pinned commit) as a symlink to
 //!   the local snapshot `<upstream>/aws-sam-cli-app-templates`. Without it, `sam init`
@@ -103,13 +129,17 @@
 //! the fake and never real AWS.
 //!
 //! Normalization (both sides): the work dir becomes `<CASE>`, the fake's address `<FAKE>`,
-//! `samcli-deploy<digits>` `samcli-deploy<TS>`, timestamps `<TIME>`, the registry's
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, and real-clock timestamps (within 16 h of
+//! now) `<TIME shape offset Δ>` ([`normalize_times`]); seeded timestamps are compared as is.
+//! `samcli-deploy<digits>` `samcli-deploy<TS>`, the registry's
 //! `<REGISTRY>`, v4 UUIDs (build graph keys, `.aws-sam/deps/<uuid>`) `<UUID>`,
 //! `SAM_CONTAINER_ID: <64 hex>` `SAM_CONTAINER_ID: <ID>` and the image pull's progress dots
 //! (`container image....`) `container image<DOTS>`. CPython's one-time `GetPassWarning` (a
 //! warnings line naming the interpreter's `getpass.py`, printed when a hidden prompt reads a
 //! non-terminal stdin) is dropped: it is the interpreter's, not sam's. Docker cases only (see
 //! [`normalize_docker`]): image / container ids and digests, and the push progress block.
+//! Real-clock timestamps (within 16 h of now) become `<TIME shape offset Δ>`
+//! ([`normalize_times`]); seeded timestamps are compared as is.
 
 #![allow(dead_code)]
 
@@ -402,12 +432,22 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .prefix("m2-")
         .tempdir()
         .map_err(|e| e.to_string())?;
-    // A stable, resolved path: the work dir is what both sides print.
-    let root = work.path().canonicalize().map_err(|e| e.to_string())?;
+    // A stable, resolved path: the work dir is what both sides print. The sandbox `root`
+    // (case dir, home, tmp) is one level inside the temp dir, so anything a run writes past
+    // `root` (`../` traversal) lands beside it, where the sandbox check below finds it.
+    let outer = work.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = outer.join("sandbox");
+    std::fs::create_dir(&root).map_err(|e| e.to_string())?;
     let cwd = root.join("case");
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    if let Some(id) = case.spec["installation_id"].as_str() {
+        let dir = home.join(".aws-sam");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let meta = json!({ "installationId": id }).to_string();
+        std::fs::write(dir.join("metadata.json"), meta).map_err(|e| e.to_string())?;
+    }
     // Each case has its own TMPDIR, so nothing a side writes under (or `../` from) its temp
     // dir lands in the harness's TMPDIR or the other cases'.
     let tmpdir = root.join("tmp");
@@ -480,8 +520,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let (b, k) = s.split_once('/').unwrap_or((s, ""));
             f.put_object(b, k, b"m2");
         }
+        f.seed(&case.spec["seed"]);
         if case.flag("sts_fails") {
             f.fail_sts();
+        }
+        if let Some(a) = case.spec["hang"].as_str() {
+            f.hang(a);
         }
         if case.flag("signer_fails") {
             f.fail_signer();
@@ -541,6 +585,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 if let Some(cfg) = case.spec["aws_config"].as_str() {
                     c.arg("--aws-config").arg(cwd.join(cfg));
                 }
+                if case.flag("no_region") {
+                    c.arg("--no-region");
+                }
                 c.arg("--");
                 c.env_clear();
                 c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
@@ -553,7 +600,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 // the caller's AWS setup, and every AWS call goes to the fake.
                 c.env("AWS_ACCESS_KEY_ID", "testing");
                 c.env("AWS_SECRET_ACCESS_KEY", "testing");
-                c.env("AWS_DEFAULT_REGION", "us-east-1");
+                if !case.flag("no_region") {
+                    c.env("AWS_DEFAULT_REGION", "us-east-1");
+                }
                 match case.spec["aws_config"].as_str() {
                     Some(cfg) => c.env("AWS_CONFIG_FILE", cwd.join(cfg)),
                     None => c.env("AWS_CONFIG_FILE", "/dev/null"),
@@ -585,7 +634,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         cmd.current_dir(&cwd);
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
-        // GlobalConfig.config_dir (`metadata.json`, the app-templates clone) is
+        // GlobalConfig.config_dir (`metadata.json`: installation id, accelerate opt-ins; the
+        // app-templates clone) is
         // `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`: both point into the case's temp home.
         cmd.env("HOME", &home);
         cmd.env("__SAM_CLI_APP_DIR", home.join(".aws-sam"));
@@ -596,6 +646,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         // Per-case environment (both sides). AWS_* is refused: credentials and endpoints are
         // set only by the harness and sam_oracle.py.
         git_offline_env(&mut cmd, &upstream);
+        for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR"] {
+            if let Ok(v) = std::env::var(k) {
+                cmd.env(k, v);
+            }
+        }
+        // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
             // A case may move the app dir, but only into its own work dir.
             let app_dir_in_case =
@@ -614,14 +670,18 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .replace("<UPSTREAM>", &upstream.display().to_string());
             cmd.env(k, v);
         }
-        for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR"] {
-            if let Ok(v) = std::env::var(k) {
-                cmd.env(k, v);
-            }
+        cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
+        if case.flag("stdout_closed") {
+            // A reader that went away before the first write (`sam logs --tail | head -0`):
+            // every write to stdout fails with EPIPE. A socket pair, not `std::io::pipe`
+            // (Rust 1.87, above the MSRV): a write whose peer is closed also fails with EPIPE.
+            let (reader, writer) =
+                std::os::unix::net::UnixStream::pair().map_err(|e| format!("pipe: {e}"))?;
+            drop(reader);
+            cmd.stdout(std::os::fd::OwnedFd::from(writer));
+        } else {
+            cmd.stdout(Stdio::piped());
         }
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
         Ok(cmd)
     };
     let spawn =
@@ -653,12 +713,19 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
         .transpose()?;
     let (mut child, stdin) = spawn(&case.args())?;
+    let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
+        let pid = child.id();
+        let on = case.spec["interrupt_on"].as_str().map(str::to_owned);
+        let fake = fake.clone();
+        std::thread::spawn(move || interrupt(pid, ms, on.as_deref(), fake.as_ref()))
+    });
     let mut responses = None;
     let out = match case.spec.get("signal") {
         Some(sig) => wait_with_signal(child, sig, stdin)?,
         None => {
             drop(stdin);
-            let stdout = capture(child.stdout.take().expect("piped stdout"));
+            // `stdout_closed`: the child's stdout is the closed socket pair, nothing to capture.
+            let stdout = child.stdout.take().map(capture);
             let stderr = capture(child.stderr.take().expect("piped stderr"));
             responses = case
                 .spec
@@ -667,7 +734,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             let status = child.wait().map_err(|e| e.to_string())?;
             std::process::Output {
                 status,
-                stdout: stdout.join(),
+                stdout: stdout.map(Captured::join).unwrap_or_default(),
                 stderr: stderr.join(),
             }
         }
@@ -676,16 +743,41 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(b) => Some(leftovers(b, &cwd)?),
         None => None,
     };
+    if let Some(t) = interrupter {
+        t.join()
+            .map_err(|_| "interrupt thread panicked".to_owned())?
+            .map_err(|e| format!("interrupt: {e}"))?;
+    }
     // `server.count_containers`: Docker containers left behind that mount this case's work
     // dir (each side must remove all of its own). Counted, then removed.
     let containers_left = case.spec["server"]["count_containers"]
         .as_bool()
         .unwrap_or(false)
         .then(|| remove_case_containers(&root));
-    let changed = real_home_changes(&real_home, &real_home_state());
+    let mut changed = real_home_changes(&real_home, &real_home_state());
+    // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
+    // (absolute, or relative to the case dir: a traversal's target past the temp dir).
+    for e in std::fs::read_dir(&outer).into_iter().flatten().flatten() {
+        if e.file_name() != "sandbox" {
+            changed.push(format!(
+                "{} appeared outside the sandbox",
+                e.path().display()
+            ));
+        }
+    }
+    for p in case.spec["outside_sandbox"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let p = cwd.join(p.as_str().unwrap_or(""));
+        if std::fs::symlink_metadata(&p).is_ok() {
+            changed.push(format!("{} appeared outside the sandbox", p.display()));
+        }
+    }
     if !changed.is_empty() {
         return Err(format!(
-            "{}: the run changed the real HOME (it must stay untouched): {}",
+            "{}: the run wrote outside its sandbox (the real HOME must stay untouched): {}",
             case.id,
             changed.join(", ")
         ));
@@ -748,9 +840,33 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             err = strip_tracebacks(&err);
         }
         result["stderr"] = Value::String(err);
+    } else if let Some(n) = case.spec["stderr_tail"].as_u64() {
+        let all = norm(&String::from_utf8_lossy(&out.stderr));
+        let lines: Vec<&str> = all.lines().collect();
+        let tail = &lines[lines.len().saturating_sub(n as usize)..];
+        result["stderr_tail"] = json!(tail);
     }
     if !files.is_empty() {
         result["files"] = Value::Object(files);
+    }
+    let mut dirs = Map::new();
+    for d in case.spec["list_dirs"].as_array().into_iter().flatten() {
+        let rel = d.as_str().unwrap_or("");
+        let v = match std::fs::read_dir(cwd.join(rel)) {
+            Ok(rd) => {
+                let mut names: Vec<String> = rd
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                json!(names)
+            }
+            Err(_) => Value::Null,
+        };
+        dirs.insert(rel.to_owned(), v);
+    }
+    if !dirs.is_empty() {
+        result["dirs"] = Value::Object(dirs);
     }
     if let Some(rs) = responses {
         let rs: Vec<Value> = rs?
@@ -783,12 +899,37 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // Python side for safety alone).
     if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
         result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        if case.flag("requests") {
+            result["requests"] = json!(f
+                .service_requests()
+                .iter()
+                .map(|l| norm(l))
+                .collect::<Vec<_>>());
+        }
+        if let Some(svcs) = case.spec["state"].as_array() {
+            let mut m = Map::new();
+            for s in svcs.iter().filter_map(Value::as_str) {
+                m.insert(s.to_owned(), f.service_state(s));
+            }
+            result["service_state"] = Value::Object(m);
+        }
         let jobs = f.signing_jobs();
         if !jobs.is_empty() {
             result["aws_state"]["signing_jobs"] = json!(jobs);
         }
         if case.flag("aws_access_keys") {
             result["aws_state"]["access_keys"] = json!(f.access_keys());
+        }
+        if case.flag("cfn_requests") {
+            result["cfn_requests"] =
+                json!(f.cfn_requests().iter().map(|l| norm(l)).collect::<Vec<_>>());
+        }
+        if case.flag("request_headers") {
+            result["request_headers"] = json!(f
+                .request_headers()
+                .iter()
+                .map(|l| norm(l))
+                .collect::<Vec<_>>());
         }
     }
     if let Some(d) = &durable {
@@ -825,6 +966,44 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     drop(registry);
     drop(images);
     Ok(result)
+}
+
+/// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
+/// after the start, or after the fake first logs a request line containing `on` (the
+/// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
+/// interrupt lands at the same point on both sides however slow the start is. Nothing is
+/// sent once the child has exited.
+fn interrupt(
+    pid: u32,
+    ms: u64,
+    on: Option<&str>,
+    fake: Option<&fake_aws::FakeAws>,
+) -> Result<(), String> {
+    let alive = || Path::new(&format!("/proc/{pid}")).exists();
+    if let Some(on) = on {
+        let fake = fake.ok_or("interrupt_on needs \"aws\": true")?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+        loop {
+            if fake.log().iter().any(|l| l.contains(on)) {
+                break;
+            }
+            if !alive() {
+                return Ok(());
+            }
+            if std::time::Instant::now() > deadline {
+                return Err(format!("no request matching {on:?} within 600 s"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    std::thread::sleep(std::time::Duration::from_millis(ms));
+    if alive() {
+        Command::new("kill")
+            .args(["-INT", &pid.to_string()])
+            .status()
+            .map_err(|e| format!("kill: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Wait for `child`, sending `spec.sig` once its stdout or stderr contains `spec.after`.
@@ -1528,80 +1707,64 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 
 /// What the real-HOME guard watches in the harness's own `$HOME` (both sides run with a temp
 /// HOME, `__SAM_CLI_APP_DIR` and TMPDIR, so a run that touches any of it escaped):
-/// - the entry names directly in `$HOME` and `~/.kiro` (an added or removed entry);
-/// - every entry in `~/.aws-sam`, `~/.cookiecutters` and `~/.cookiecutter_replay`, with
-///   size and mtime (the dirs sam init writes);
-/// - the entry names directly in `~/.kiro/crew`, as `+name` (added entries only, ignoring
-///   lock / temp / rotated-log / persistence-probe / SQLite-sidecar / session-file names, which the crew's
-///   own processes churn).
+/// - the entry names directly in `$HOME` (an added or removed entry);
+/// - every entry, with size and mtime, under the top-level names sam (or cookiecutter, or
+///   the AWS SDKs) can write: `.aws-sam*`, `.cookiecutter*` (`.cookiecutters`,
+///   `.cookiecutter_replay`) and `samconfig*`;
+/// - `~/.aws`, `~/.aws/config` and `~/.aws/credentials`: size and mtime only (stat'ed,
+///   never listed or read).
 ///
-/// Only stat'ed and listed, never read. shortcut: deeper levels of `~/.kiro` are not
-/// walked, because other sessions write there all the time; upgrade to a mount-namespace
-/// read-only HOME if a probe ever needs that.
+/// Only stat'ed and listed, never read. Nothing below other top-level dirs is watched:
+/// `~/.kiro/crew` is the crew's own (write probes, SQLite journals, `session_*` files)
+/// and changed under every run. shortcut: a write deeper in an unwatched dir is not
+/// caught; upgrade to a mount-namespace read-only HOME if a probe ever needs that.
 fn real_home_state() -> BTreeMap<String, String> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let mut out = BTreeMap::new();
-    let names = |d: &Path| -> Vec<String> {
-        std::fs::read_dir(d)
-            .map(|rd| {
-                rd.flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    for d in [home.clone(), home.join(".kiro")] {
-        for n in names(&d) {
-            out.insert(d.join(n).display().to_string(), String::new());
-        }
-    }
-    fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
-        let Ok(m) = std::fs::symlink_metadata(d) else {
-            return;
-        };
+    fn stat(p: &Path) -> Option<(std::fs::Metadata, String)> {
+        let m = std::fs::symlink_metadata(p).ok()?;
         let mtime = m
             .modified()
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|t| t.as_nanos())
             .unwrap_or(0);
-        out.insert(d.display().to_string(), format!("{} {mtime}", m.len()));
+        let v = format!("{} {mtime}", m.len());
+        Some((m, v))
+    }
+    fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
+        let Some((m, v)) = stat(d) else { return };
+        out.insert(d.display().to_string(), v);
         if m.is_dir() {
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
                 walk(&e.path(), out);
             }
         }
     }
-    for d in [".aws-sam", ".cookiecutters", ".cookiecutter_replay"] {
-        walk(&home.join(d), &mut out);
+    let names: Vec<String> = std::fs::read_dir(&home)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    for n in &names {
+        out.insert(home.join(n).display().to_string(), String::new());
+        if n.starts_with(".aws-sam") || n.starts_with(".cookiecutter") || n.starts_with("samconfig")
+        {
+            walk(&home.join(n), &mut out);
+        }
     }
-    let crew = home.join(".kiro/crew");
-    for n in names(&crew) {
-        // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe;
-        // `-journal` / `-wal` / `-shm`: SQLite sidecars of the crew's own databases
-        // (`memory_index.db-journal`); `session_pid_*` / `session_token_*`: written whenever
-        // any crew session starts.
-        let churn = n.ends_with(".lock")
-            || n.contains(".tmp")
-            || n.ends_with(".pid")
-            || n.starts_with(".persistence-probe-")
-            || n.starts_with("session_pid_")
-            || n.starts_with("session_token_")
-            || n.ends_with("-journal")
-            || n.ends_with("-wal")
-            || n.ends_with("-shm")
-            || n.rsplit('.')
-                .next()
-                .is_some_and(|x| x.parse::<u32>().is_ok());
-        if !churn {
-            out.insert(format!("+{}", crew.join(n).display()), String::new());
+    for p in [".aws", ".aws/config", ".aws/credentials"] {
+        let p = home.join(p);
+        if let Some((_, v)) = stat(&p) {
+            out.insert(format!("{} (stat)", p.display()), v);
         }
     }
     out
 }
 
-/// The guard's verdict: every watched path that appeared, went or changed (`~/.kiro/crew`
-/// entries only count when they appeared).
+/// The guard's verdict: every watched path that appeared, went or changed.
 fn real_home_changes(
     before: &BTreeMap<String, String>,
     after: &BTreeMap<String, String>,
@@ -1609,13 +1772,13 @@ fn real_home_changes(
     let mut out = Vec::new();
     for (k, v) in after {
         match before.get(k) {
-            None => out.push(format!("{} appeared", k.trim_start_matches('+'))),
+            None => out.push(format!("{k} appeared")),
             Some(b) if b != v => out.push(format!("{k} changed")),
             _ => {}
         }
     }
     for k in before.keys() {
-        if !after.contains_key(k) && !k.starts_with('+') {
+        if !after.contains_key(k) {
             out.push(format!("{k} went"));
         }
     }
@@ -1628,6 +1791,17 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
     if let Some(e) = endpoint {
         s = s.replace(e, "<FAKE>");
     }
+    // Python `tempfile.NamedTemporaryFile()` names (`sam sync`'s packaged template), under
+    // the case's own TMPDIR (`<ROOT>/tmp`, set by `run_case`) or the harness's.
+    let tmp = std::env::temp_dir().display().to_string();
+    let tmp_re = format!(
+        r"(<ROOT>/tmp|{})/tmp[A-Za-z0-9_]{{8}}\b",
+        regex::escape(tmp.trim_end_matches('/'))
+    );
+    s = regex::Regex::new(&tmp_re)
+        .expect("temp dir regex")
+        .replace_all(&s, "<TMPDIR>/tmp<RAND>")
+        .into_owned();
     let res = [
         (r"samcli-deploy\d+", "samcli-deploy<TS>"),
         // Build graph keys and `.aws-sam/deps/<uuid>` (uuid4 upstream).
@@ -1642,10 +1816,6 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
             r"\S*getpass\.py:\d+: GetPassWarning: Can not control echo on the terminal\.\n  passwd = fallback_getpass\(prompt, stream\)\n",
             "",
         ),
-        (
-            r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
-            "<TIME>",
-        ),
     ];
     for (re, to) in res {
         s = regex::Regex::new(re)
@@ -1653,7 +1823,80 @@ pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
             .replace_all(&s, to)
             .into_owned();
     }
-    s
+    normalize_times(&s, now_secs())
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Only timestamps from the real clock are normalized: those whose wall-clock part lies
+/// within 16 h of `now` (UTC), which covers every local offset (deploy events, sync.toml,
+/// `datetime.now()` names). Seeded, deterministic timestamps (2024/2025 in the cases) stay
+/// as printed. A real-clock one becomes `<TIME shape offset Δ>`: the shape keeps the
+/// format (digits as `n`, separators, fraction length), the UTC-offset suffix stays
+/// literal, and `Δ` is the wall-clock part minus UTC now rounded to 30 min, so a local vs
+/// UTC difference or a format difference still shows.
+pub fn normalize_times(s: &str, now: i64) -> String {
+    let re = regex::Regex::new(
+        r"(\d{4})-(\d{2})-(\d{2})([ T])(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
+    )
+    .expect("static regex");
+    re.replace_all(s, |c: &regex::Captures| {
+        let n = |i: usize| c[i].parse::<i64>().unwrap_or(0);
+        let wall = days_from_civil(n(1), n(2), n(3)) * 86_400 + n(5) * 3600 + n(6) * 60 + n(7);
+        let delta = wall - now;
+        if delta.abs() > 16 * 3600 {
+            return c[0].to_owned();
+        }
+        let offset = c.get(9).map_or("", |m| m.as_str());
+        let body = &c[0][..c[0].len() - offset.len()];
+        let shape: String = body
+            .chars()
+            .map(|ch| if ch.is_ascii_digit() { 'n' } else { ch })
+            .collect();
+        let half_hours = (delta as f64 / 1800.0).round() as i64;
+        format!("<TIME {shape}{offset} {:+}m>", half_hours * 30)
+    })
+    .into_owned()
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::normalize_times;
+
+    #[test]
+    fn real_clock_times_keep_shape_offset_and_zone() {
+        let now = 1_764_115_200; // 2025-11-26 00:00:00 UTC
+        assert_eq!(
+            normalize_times("at 2025-11-26 00:00:05.123+00:00 x", now),
+            "at <TIME nnnn-nn-nn nn:nn:nn.nnn+00:00 +0m> x"
+        );
+        // Tokyo local time without offset: the +9 h shows.
+        assert_eq!(
+            normalize_times("2025-11-26T09:00:04", now),
+            "<TIME nnnn-nn-nnTnn:nn:nn +540m>"
+        );
+        // Seeded times far from now are kept as printed.
+        assert_eq!(
+            normalize_times("2024-01-01 09:01:00.050000+09:00", now),
+            "2024-01-01 09:01:00.050000+09:00"
+        );
+    }
 }
 
 /// Removes each `Traceback (most recent call last):` block: the header, the indented frame

@@ -1,0 +1,1 @@
+{"args": ["remote", "test-event", "put", "--stack-name", "app", "HelloFunction", "--name", "ev", "--file", "nope.json"]}

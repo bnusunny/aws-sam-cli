@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote invoke [OPTIONS] [RESOURCE_ID]\nTry 'sam remote invoke -h' for help.\n\nError: Only one of '--event-file', '--event' and '--test-event-name' can be provided. Please check that you don't have more than one specified in the command or in a configuration file\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

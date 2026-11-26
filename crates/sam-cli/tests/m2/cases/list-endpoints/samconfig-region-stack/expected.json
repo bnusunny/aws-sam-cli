@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "stdout": "Endpoints\n-------------------------------------------------------------------------------------------------\nResource ID              Physical ID              Cloud Endpoints          Methods                \n-------------------------------------------------------------------------------------------------\nHelloFunction            m2-hello-fn              https://m2hello.lambda   -                      \n                                                  -url.us-east-1.on.aws/                          \nRestApi                  abc123rest               https://api.m2.example   /hello['get', 'post']; \n                                                  .com                     /items/{id}['x-amazon- \n                                                                           apigateway-any-        \n                                                                           method']               \nServerlessHttpApi        xyz789http               https://xyz789http.exe   /things['post', 'get'] \n                                                  cute-api.eu-west-                               \n                                                  2.amazonaws.com/$defau                          \n                                                  lt                                              \nEmptyApi                 -                        -                        -                      \nHttpFunction             -                        -                        -                      \n-------------------------------------------------------------------------------------------------\n\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "cloudcontrolapi POST / GetResource {\"Identifier\":\"m2-hello-fn\",\"TypeName\":\"AWS::Lambda::Url\"}",
+    "apigateway GET /restapis/abc123rest/stages",
+    "apigateway GET /v2/apis/xyz789http/stages"
+  ],
+  "request_headers": [
+    "cloudcontrolapi eu-west-2 POST / | ",
+    "apigateway eu-west-2 GET /restapis/abc123rest/stages | ",
+    "apigateway eu-west-2 GET /v2/apis/xyz789http/stages | "
+  ]
+}

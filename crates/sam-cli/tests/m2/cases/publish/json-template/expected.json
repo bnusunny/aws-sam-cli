@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "Publish Succeeded\nCreated new application with the following metadata:\n{\n  \"Name\": \"m2-json\",\n  \"Description\": \"JSON app\",\n  \"Author\": \"m2\",\n  \"ReadmeBody\": \"# Hi\\n\\nA readme with \\u00fcn\\u00efcode\",\n  \"SemanticVersion\": \"1.0.1\"\n}\nClick the link below to view your application in AWS console:\nhttps://console.aws.amazon.com/serverlessrepo/home?region=us-east-1#/published-applications/arn:aws:serverlessrepo:us-east-1:123456789012:applications~m2-json\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "serverlessrepo POST /applications {\"author\":\"m2\",\"description\":\"JSON app\",\"name\":\"m2-json\",\"readmeBody\":\"# Hi\\n\\nA readme with ünïcode\",\"semanticVersion\":\"1.0.1\",\"templateBody\":\"AWSTemplateFormatVersion: '2010-09-09'\\nTransform: AWS::Serverless-2016-10-31\\nMetadata:\\n  Other:\\n    Keep: true\\nResources:\\n  Fn:\\n    Type: AWS::Serverless::Function\\n    Properties:\\n      CodeUri: s3://b/k\\n      Handler: index.h\\n      Runtime: nodejs20.x\\n      Timeout: 0\\n      Environment:\\n        Variables:\\n          A: '0123'\\n\"}"
+  ],
+  "service_state": {
+    "serverlessrepo": {
+      "applications": [
+        {
+          "ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/m2-json",
+          "Author": "m2",
+          "Description": "JSON app",
+          "Name": "m2-json",
+          "ReadmeBody": "# Hi\n\nA readme with ünïcode",
+          "Versions": [
+            "1.0.1"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote invoke [OPTIONS] [RESOURCE_ID]\nTry 'sam remote invoke -h' for help.\n\nError: Invalid value for '--parameter': --parameter is not a valid format, it needs to be of the form parameter_key=parameter_value\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"ShardId\": \"shardId-000000000000\",\n  \"SequenceNumber\": \"49650000000000000000000000000000000000000000000000000001\"\n}",
+  "stderr": "Putting record to Kinesis data stream Stream\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "kinesis POST / PutRecord {\"Data\":\"eyJhIjogMX0=\",\"PartitionKey\":\"pk\",\"StreamName\":\"MyStream\"}"
+  ],
+  "service_state": {
+    "kinesis": {
+      "streams": {
+        "MyStream": {
+          "records": [
+            {
+              "Data": "eyJhIjogMX0=",
+              "PartitionKey": "pk"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

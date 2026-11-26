@@ -1,0 +1,19 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: lambda-testevent-schemas registry not found. There are no saved events.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "schemas GET /v1/registries/name/lambda-testevent-schemas"
+  ],
+  "service_state": {
+    "schemas": {
+      "registries": {}
+    }
+  }
+}

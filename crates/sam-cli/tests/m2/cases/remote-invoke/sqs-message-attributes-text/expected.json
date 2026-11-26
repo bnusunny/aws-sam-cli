@@ -1,0 +1,38 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"MD5OfMessageBody\": \"3b7bef57d06c0021d0aafe8f6d587241\",\n  \"MessageId\": \"00000000-0000-0000-0000-000000000001\",\n  \"MD5OfMessageAttributes\": \"ed148505a875aef3e4114333698290b9\"\n}",
+  "stderr": "Sending message to SQS queue Queue\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "sqs POST / SendMessage {\"MessageAttributes\":{\"Color\":{\"DataType\":\"String\",\"StringValue\":\"blue\"},\"N\":{\"DataType\":\"Number\",\"StringValue\":\"7\"}},\"MessageBody\":\"hello sqs\",\"QueueUrl\":\"https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue\"}"
+  ],
+  "service_state": {
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {
+          "messages": [
+            {
+              "MessageAttributes": {
+                "Color": {
+                  "DataType": "String",
+                  "StringValue": "blue"
+                },
+                "N": {
+                  "DataType": "Number",
+                  "StringValue": "7"
+                }
+              },
+              "MessageBody": "hello sqs",
+              "MessageId": "00000000-0000-0000-0000-000000000001"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

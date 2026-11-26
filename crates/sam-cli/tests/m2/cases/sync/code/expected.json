@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "Error: Invalid --stack-name parameter. Stack with id 'm2-sync' does not exist\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

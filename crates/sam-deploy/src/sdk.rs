@@ -175,7 +175,14 @@ impl SdkS3 {
             .region()
             .map(|r| r.to_string())
             .unwrap_or_else(|| "us-east-1".into());
-        Self::new(s3::Client::new(config), &region)
+        let mut api = Self::new(s3::Client::new(config), &region);
+        // botocore's `s3.meta.endpoint_url` is the configured endpoint override
+        // (`AWS_ENDPOINT_URL`, `endpoint_url` in the profile) when there is one: packaged
+        // template URLs (`to_path_style_s3_url`) are built on it.
+        if let Some(e) = config.endpoint_url() {
+            api.endpoint = e.trim_end_matches('/').to_owned();
+        }
+        api
     }
 }
 

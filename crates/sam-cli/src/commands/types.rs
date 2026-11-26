@@ -202,13 +202,32 @@ fn tag_pattern() -> &'static Regex {
 
 /// `CfnTags.convert` (single value per key), in insertion order.
 ///
-/// shortcut: the quoted-with-spaces fallback (`_parse_key_value_pair`) is reduced to the
-/// space-separated `k=v` grammar.
+/// `_standard_key_value_parser` (exactly one `=`: the value keeps its spaces), then
+/// `_space_separated_key_value_parser` (`k=v k2=v2`), then the regex grammar.
+///
+/// shortcut: the quoted-with-spaces stage of `_parse_key_value_pair` is reduced to its
+/// regex fallback (`{tag}={tag}`).
 pub fn tags(v: &Value) -> Result<IndexMap<String, String>, String> {
     let mut out = IndexMap::new();
+    let standard = |s: &str| -> Option<(String, String)> {
+        (s.matches('=').count() == 1)
+            .then(|| s.split_once('='))
+            .flatten()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    };
     for item in items(v) {
         let s = py_str(&item);
         if s.is_empty() {
+            continue;
+        }
+        let simple: Option<Vec<(String, String)>> = match standard(&s) {
+            Some(kv) => Some(vec![kv]),
+            None => s.split(' ').map(standard).collect(),
+        };
+        if let Some(kvs) = simple {
+            for (k, v) in kvs {
+                out.insert(unquote(&k), unquote(&v));
+            }
             continue;
         }
         let mut any = false;

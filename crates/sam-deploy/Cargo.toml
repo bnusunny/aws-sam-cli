@@ -31,6 +31,21 @@ aws-credential-types.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-ecr.workspace = true
+# r7 cloud commands.
+aws-sdk-cloudwatchlogs.workspace = true
+aws-sdk-xray.workspace = true
+aws-sdk-serverlessapplicationrepository.workspace = true
+aws-sdk-lambda.workspace = true
+aws-sdk-schemas.workspace = true
+aws-sdk-sfn.workspace = true
+aws-sdk-apigateway.workspace = true
+aws-sdk-apigatewayv2.workspace = true
+aws-sdk-cloudcontrol.workspace = true
+aws-sdk-kinesis.workspace = true
+aws-sdk-sqs.workspace = true
+base64.workspace = true
+# Local time (TZ / /etc/localtime, as glibc `localtime` and dateutil `tzlocal()`).
+chrono.workspace = true
 # AWS Signer for `--signing-profiles`.
 aws-sdk-signer.workspace = true
 

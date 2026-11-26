@@ -1,0 +1,10 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote execution get [OPTIONS]\n                                DURABLE_EXECUTION_ARN\nTry 'sam remote execution get -h' for help.\n\nError: Invalid value for 'DURABLE_EXECUTION_ARN': Invalid Durable Execution ARN format: arn:aws:lambda:us-east-1:123456789012:function:order-fn\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

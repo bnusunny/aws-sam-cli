@@ -1,0 +1,54 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "delete",
+    "--stack-name",
+    "app",
+    "Table",
+    "--name",
+    "only"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "schemas"
+  ],
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn",
+        "OtherFunction": "OtherFn",
+        "Machine": "arn:aws:states:us-east-1:123456789012:stateMachine:Machine"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {
+          "payload": {
+            "statusCode": 200,
+            "body": "hello"
+          }
+        },
+        "OtherFn": {}
+      }
+    },
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"only\": {\"value\": {\"a\": 1}, \"x-metadata\": {\"invocationType\": \"RequestResponse\"}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

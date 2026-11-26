@@ -1,0 +1,9 @@
+{
+  "args": [
+    "list",
+    "resources"
+  ],
+  "covers": [
+    "mode:local"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "traces",
+    "-e",
+    "whenever"
+  ],
+  "aws": true,
+  "seed": {
+    "xray": {}
+  },
+  "requests": true,
+  "covers": [
+    "error:bad-time"
+  ]
+}

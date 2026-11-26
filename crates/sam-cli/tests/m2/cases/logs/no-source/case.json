@@ -1,0 +1,9 @@
+{
+  "args": [
+    "logs"
+  ],
+  "aws": true,
+  "covers": [
+    "error:no-source"
+  ]
+}

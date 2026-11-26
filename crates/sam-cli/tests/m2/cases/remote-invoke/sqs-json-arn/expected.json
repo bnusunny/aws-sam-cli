@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"MD5OfMessageBody\": \"1cadd78df7585aa6a3b31dce5e94f12f\",\n  \"MessageId\": \"00000000-0000-0000-0000-000000000001\",\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"106\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/json\"\n    },\n    \"RetryAttempts\": 0\n  }\n}",
+  "stderr": "Sending message to SQS queue https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue\nQueueUrl is defined using the value provided for resource_id argument.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "sqs POST / GetQueueUrl {\"QueueName\":\"MyQueue\"}",
+    "sqs POST / SendMessage {\"DelaySeconds\":5,\"MessageBody\":\"{\\\"msg\\\": \\\"from file\\\"}\\n\",\"QueueUrl\":\"https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue\"}"
+  ],
+  "service_state": {
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {
+          "messages": [
+            {
+              "DelaySeconds": 5,
+              "MessageBody": "{\"msg\": \"from file\"}\n",
+              "MessageId": "00000000-0000-0000-0000-000000000001"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "args": [
+    "publish",
+    "--fail-on-same-version"
+  ],
+  "aws": true,
+  "requests": true,
+  "state": [
+    "serverlessrepo"
+  ],
+  "seed": {
+    "serverlessrepo": {
+      "applications": [
+        {
+          "ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/m2-app",
+          "Name": "m2-app",
+          "Author": "old-author",
+          "Description": "old",
+          "Versions": [
+            "0.0.1"
+          ]
+        }
+      ]
+    }
+  },
+  "covers": [
+    "mode:fail-on-same-version"
+  ]
+}

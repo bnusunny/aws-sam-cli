@@ -1,0 +1,26 @@
+{
+  "args": [
+    "sync",
+    "--no-watch",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--no-dependency-layer"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "requires": [
+    "python3.12"
+  ],
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "ignore_stderr": true,
+  "note": "stderr not compared (Python's cached build logs a random .aws-sam/deps/<uuid>). sync.toml says the last infra sync was in 2001, so the unchanged template is deployed anyway (both print the 7-day line).",
+  "cfn_requests": true,
+  "covers": [
+    "mode:stale-infra-sync",
+    "mode:infra-update"
+  ]
+}

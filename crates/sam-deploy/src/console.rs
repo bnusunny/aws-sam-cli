@@ -5,8 +5,30 @@
 //! Colors are not emitted (click strips them when stdout is not a terminal).
 
 use std::collections::VecDeque;
-use std::io::Write as _;
 use std::sync::{Arc, Mutex};
+
+/// Writes `s` to `w` and flushes. `Err` only for a closed reader (`BrokenPipe`); other
+/// write errors are dropped, as before.
+pub fn write_all_or_broken_pipe(w: &mut impl std::io::Write, s: &[u8]) -> Result<(), BrokenPipe> {
+    match w.write_all(s).and_then(|()| w.flush()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Err(BrokenPipe),
+        _ => Ok(()),
+    }
+}
+
+/// The reader of stdout went away (`sam logs --tail | head`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BrokenPipe;
+
+/// `click.echo` / `sys.stdout.write` on the process's stdout. When the reader has gone,
+/// click's `main` turns the `BrokenPipeError` (`EPIPE`) into a silent `sys.exit(1)`; so
+/// does this, instead of `print!`'s panic (exit 101) or polling on unread.
+pub fn stdout_write(s: &str) {
+    let mut w = std::io::stdout().lock();
+    if write_all_or_broken_pipe(&mut w, s.as_bytes()).is_err() {
+        std::process::exit(1);
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Console {
@@ -64,8 +86,7 @@ impl Console {
     pub fn write(&self, s: &str) {
         let mut i = self.lock();
         if i.live {
-            print!("{s}");
-            let _ = std::io::stdout().flush();
+            stdout_write(s);
         } else {
             i.out.push_str(s);
         }
@@ -102,8 +123,8 @@ impl Console {
         if i.live {
             drop(i);
             loop {
-                print!("{question} [y/N]: ");
-                let _ = std::io::stdout().flush();
+                // EPIPE-safe (`sam ... | head`), as click's echo.
+                stdout_write(&format!("{question} [y/N]: "));
                 let mut line = String::new();
                 match std::io::stdin().read_line(&mut line) {
                     Ok(0) | Err(_) => return None,
@@ -112,7 +133,7 @@ impl Console {
                 match line.trim().to_lowercase().as_str() {
                     "y" | "yes" => return Some(true),
                     "n" | "no" | "" => return Some(false),
-                    _ => println!("Error: invalid input"),
+                    _ => stdout_write("Error: invalid input\n"),
                 }
             }
         } else {
@@ -127,5 +148,26 @@ impl Console {
 
     pub fn stderr(&self) -> String {
         self.lock().err.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_closed_reader_is_reported_not_a_panic() {
+        // A socket pair, not `std::io::pipe` (Rust 1.87, above the MSRV).
+        use std::os::unix::net::UnixStream;
+        let (reader, mut writer) = UnixStream::pair().expect("pair");
+        drop(reader);
+        // Rust ignores SIGPIPE, so the write fails with EPIPE.
+        assert_eq!(
+            write_all_or_broken_pipe(&mut writer, b"line\n"),
+            Err(BrokenPipe)
+        );
+        let (_reader, mut writer) = UnixStream::pair().expect("pair");
+        assert_eq!(write_all_or_broken_pipe(&mut writer, b"line\n"), Ok(()));
     }
 }

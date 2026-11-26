@@ -1,0 +1,3 @@
+version = 0.1
+[default.remote_execution_stop.parameters]
+region = "eu-west-2"

@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "Publish Failed\n",
+  "stderr": "Error: Template file not found at <CASE>/nope.yaml\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

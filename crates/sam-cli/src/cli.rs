@@ -370,7 +370,7 @@ pub fn click_usage(c: &CommandSpec) -> String {
 /// arguments at width `max(COLUMNS - 5, 60)` (80 columns without a terminal), where the
 /// first line's indent is the styled `Usage: <prog> ` prefix, whose 20 ANSI bytes count
 /// towards the width (they are stripped on output).
-fn wrap_usage(prefix: &str, args: &str) -> String {
+pub(crate) fn wrap_usage(prefix: &str, args: &str) -> String {
     const ANSI: usize = 20;
     let cols = std::env::var("COLUMNS")
         .ok()
@@ -433,16 +433,20 @@ fn wrap_usage(prefix: &str, args: &str) -> String {
 }
 
 /// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
-/// starts it with a blank line).
+/// starts it with a blank line; the `sam list` leaves are plain `click.command`s and do not).
 pub fn click_usage_error(c: &CommandSpec, message: &str) -> String {
     let cmd = std::iter::once("sam")
         .chain(c.path.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
-    format!(
-        "\n{}\nTry '{cmd} -h' for help.\n\nError: {message}\n",
-        click_usage(c)
-    )
+    let lead = if c.path.first() == Some(&"list") {
+        ""
+    } else {
+        "\n"
+    };
+    // `click_usage` already wraps as samcli's formatter does (`wrap_usage`).
+    let usage = click_usage(c);
+    format!("{lead}{usage}\nTry '{cmd} -h' for help.\n\nError: {message}\n")
 }
 
 /// click's wording for a clap parse error, as `UsageError.show` prints it; `None` for

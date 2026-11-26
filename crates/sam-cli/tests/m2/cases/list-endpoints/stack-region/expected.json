@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "[\n  {\n    \"LogicalResourceId\": \"HelloFunction\",\n    \"PhysicalResourceId\": \"m2-hello-fn\",\n    \"CloudEndpoint\": \"https://m2hello.lambda-url.us-east-1.on.aws/\",\n    \"Methods\": \"-\"\n  },\n  {\n    \"LogicalResourceId\": \"RestApi\",\n    \"PhysicalResourceId\": \"abc123rest\",\n    \"CloudEndpoint\": [\n      \"https://api.m2.example.com\"\n    ],\n    \"Methods\": [\n      \"/hello['get', 'post']\",\n      \"/items/{id}['x-amazon-apigateway-any-method']\"\n    ]\n  },\n  {\n    \"LogicalResourceId\": \"ServerlessHttpApi\",\n    \"PhysicalResourceId\": \"xyz789http\",\n    \"CloudEndpoint\": [\n      \"https://xyz789http.execute-api.eu-west-1.amazonaws.com/$default\"\n    ],\n    \"Methods\": [\n      \"/things['post', 'get']\"\n    ]\n  },\n  {\n    \"LogicalResourceId\": \"EmptyApi\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": []\n  },\n  {\n    \"LogicalResourceId\": \"HttpFunction\",\n    \"PhysicalResourceId\": \"-\",\n    \"CloudEndpoint\": \"-\",\n    \"Methods\": \"-\"\n  }\n]\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "cloudcontrolapi POST / GetResource {\"Identifier\":\"m2-hello-fn\",\"TypeName\":\"AWS::Lambda::Url\"}",
+    "apigateway GET /restapis/abc123rest/stages",
+    "apigateway GET /v2/apis/xyz789http/stages"
+  ]
+}

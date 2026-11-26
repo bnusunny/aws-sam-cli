@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "Publish Failed\n",
+  "stderr": "Error: Application metadata not found in the SAM template: 'missing AWS::ServerlessRepo::Application section in template Metadata'\nPlease follow the instructions in https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-template-publishing-applications.html\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": []
+}

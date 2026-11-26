@@ -1,0 +1,11 @@
+{
+  "args": [
+    "list",
+    "endpoints",
+    "-t",
+    "nope.yaml"
+  ],
+  "covers": [
+    "error:missing-template"
+  ]
+}

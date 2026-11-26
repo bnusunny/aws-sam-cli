@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"statusCode\":200,\"body\":\"hello\"}",
+  "stderr": "Invoking Lambda Function arn:aws:lambda:us-east-1:123456789012:function:HelloFn\nSTART RequestId: 11111111-2222-3333-4444-555555555555 Version: $LATEST\nEND RequestId: 11111111-2222-3333-4444-555555555555\nREPORT RequestId: 11111111-2222-3333-4444-555555555555\tDuration: 1.00 ms\tBilled Duration: 2 ms\tMemory Size: 128 MB\tMax Memory Used: 30 MB\t\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/configuration",
+    "lambda GET /2021-10-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/url",
+    "lambda POST /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:HelloFn/invocations {\"name\":\"m2\"}"
+  ]
+}

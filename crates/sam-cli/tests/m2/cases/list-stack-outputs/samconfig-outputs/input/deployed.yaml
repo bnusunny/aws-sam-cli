@@ -1,0 +1,11 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+Outputs:
+  BucketName:
+    Value: !Ref Bucket
+  ApiUrl:
+    Value: https://abc123rest.execute-api.us-east-1.amazonaws.com/Prod/hello/with/a/rather/long/path/that/wraps
+  Plain:
+    Value: just a value with spaces that is long enough to need wrapping in the middle column

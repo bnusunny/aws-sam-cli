@@ -1,0 +1,56 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "put",
+    "--stack-name",
+    "app",
+    "HelloFunction",
+    "--name",
+    "first",
+    "--file",
+    "ev.yaml",
+    "--force"
+  ],
+  "stacks": {
+    "app": "template.yaml"
+  },
+  "state": [
+    "schemas"
+  ],
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {}
+      }
+    },
+    "schemas": {
+      "registries": {
+        "lambda-testevent-schemas": {
+          "schemas": {
+            "_HelloFn-schema": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "2": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "3": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "4": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}",
+                "5": "{\"openapi\": \"3.0.0\", \"info\": {\"version\": \"1.0.0\", \"title\": \"Event\"}, \"paths\": {}, \"components\": {\"schemas\": {\"Event\": {\"type\": \"object\"}}, \"examples\": {\"first\": {\"value\": {\"a\": 1}}}}}"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "note": "no requests: UpdateSchema carries a random idempotency token (ClientTokenId) on both sides; 5 versions: the oldest is deleted first",
+  "aws": true,
+  "covers": [
+    "mode:force-version-limit"
+  ]
+}

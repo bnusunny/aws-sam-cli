@@ -1,0 +1,4 @@
+version = 0.1
+[default.list_stack_outputs.parameters]
+stack_name = "m2-stack"
+output = "json"

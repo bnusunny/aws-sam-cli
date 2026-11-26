@@ -1,0 +1,7 @@
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+  Stream:
+    Type: AWS::Kinesis::Stream
+  Function:
+    Type: AWS::Lambda::Function

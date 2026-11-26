@@ -1,0 +1,35 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "put",
+    "arn:aws:lambda:us-east-1:123456789012:function:HelloFn",
+    "--name",
+    "piped",
+    "--file",
+    "-",
+    "--invocation-type",
+    "RequestResponse"
+  ],
+  "stdin": "[1, 2, {\"x\": \"é\"}]\n",
+  "requests": true,
+  "state": [
+    "schemas"
+  ],
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "HelloFn"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "HelloFn": {}
+      }
+    }
+  },
+  "aws": true,
+  "covers": [
+    "mode:stdin"
+  ]
+}
