@@ -952,7 +952,8 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 /// - every entry in `~/.aws-sam`, `~/.cookiecutters` and `~/.cookiecutter_replay`, with
 ///   size and mtime (the dirs sam init writes);
 /// - the entry names directly in `~/.kiro/crew`, as `+name` (added entries only, ignoring
-///   lock / temp / rotated-log / persistence-probe names, which the crew's own processes churn).
+///   lock / temp / rotated-log / persistence-probe / SQLite-sidecar names, which the crew's
+///   own processes churn).
 ///
 /// Only stat'ed and listed, never read. shortcut: deeper levels of `~/.kiro` are not
 /// walked, because other sessions write there all the time; upgrade to a mount-namespace
@@ -996,11 +997,16 @@ fn real_home_state() -> BTreeMap<String, String> {
     }
     let crew = home.join(".kiro/crew");
     for n in names(&crew) {
-        // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe.
+        // `.persistence-probe-<random>`: the crew gateway's own short-lived write probe;
+        // `-journal` / `-wal` / `-shm`: SQLite sidecars of the crew's own databases
+        // (`memory_index.db-journal`).
         let churn = n.ends_with(".lock")
             || n.contains(".tmp")
             || n.ends_with(".pid")
             || n.starts_with(".persistence-probe-")
+            || n.ends_with("-journal")
+            || n.ends_with("-wal")
+            || n.ends_with("-shm")
             || n.rsplit('.')
                 .next()
                 .is_some_and(|x| x.parse::<u32>().is_ok());
