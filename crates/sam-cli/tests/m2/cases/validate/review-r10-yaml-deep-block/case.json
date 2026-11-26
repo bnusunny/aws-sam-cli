@@ -1,0 +1,15 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "600-deep block mapping",
+  "divergence": "upstream crashes with a RecursionError traceback (PyYAML's recursive composer, past ~490 levels; exit 1); sam-rs prints a clean Error: line, exit 1, no stack overflow (conductor ruling r10)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: Failed to parse template: document is nested too deeply (line 523, column 1025)\n"
+  }
+}

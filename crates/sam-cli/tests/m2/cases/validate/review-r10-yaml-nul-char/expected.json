@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Failed to parse template: unacceptable character #x0000: special characters are not allowed\n  in \"<unicode string>\", position 282\n"
+}

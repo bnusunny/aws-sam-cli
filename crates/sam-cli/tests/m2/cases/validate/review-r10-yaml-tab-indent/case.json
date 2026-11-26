@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "tab used for indentation"
+}

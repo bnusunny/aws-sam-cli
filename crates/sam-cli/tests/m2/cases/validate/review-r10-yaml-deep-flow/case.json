@@ -1,0 +1,15 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "1000-deep flow sequence (PyYAML composer recursion)",
+  "divergence": "upstream crashes with a RecursionError traceback (PyYAML's recursive composer, past ~490 levels; exit 1); sam-rs prints a clean Error: line, exit 1, no stack overflow (conductor ruling r10)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: Failed to parse template: YAML syntax error: recursion limit exceeded at byte 526 line 12 column 261\n"
+  }
+}

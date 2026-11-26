@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "array nesting past toml_edit's limit"
+}

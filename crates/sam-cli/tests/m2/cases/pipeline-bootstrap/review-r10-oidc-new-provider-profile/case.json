@@ -1,0 +1,39 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--no-interactive",
+    "--stage",
+    "dev",
+    "--no-confirm-changeset",
+    "--permissions-provider",
+    "oidc",
+    "--cicd-provider",
+    "github-actions",
+    "--oidc-provider-url",
+    "<FAKE>/oidc",
+    "--oidc-client-id",
+    "sts.amazonaws.com",
+    "--github-org",
+    "my-org",
+    "--github-repo",
+    "my-repo",
+    "--deployment-branch",
+    "main",
+    "--profile",
+    "m2",
+    "--region",
+    "eu-west-1"
+  ],
+  "aws": true,
+  "files": [
+    ".aws-sam/pipeline/pipelineconfig.toml"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "reviewer r10: new OIDC provider with --profile/--region (the profile chain on the thumbprint path); m2_redaction re-runs it with --debug",
+  "cfn_requests": true,
+  "aws_config": "aws-config",
+  "aws_access_keys": true
+}
