@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"summaryVersion\": \"2018-10-10\",\n  \"envelope\": {\n    \"mailFrom\": {\n      \"address\": \"from@example.com\"\n    },\n    \"recipients\": [\n      {\n        \"address\": \"recipient1@example.com\"\n      },\n      {\n        \"address\": \"recipient2@example.com\"\n      }\n    ]\n  },\n  \"sender\": {\n    \"address\": \"sender@example.com\"\n  },\n  \"subject\": \"Hello From Amazon WorkMail!\",\n  \"messageId\": \"00000000-0000-0000-0000-000000000000\",\n  \"invocationId\": \"00000000000000000000000000000000\",\n  \"flowDirection\": \"INBOUND\",\n  \"truncated\": false\n}\n",
+  "stderr": ""
+}

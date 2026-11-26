@@ -125,6 +125,9 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
+    /// `DurableConfig` (a durable function). sam-rs refuses to invoke these
+    /// ([`crate::invoke::refuse_durable`]): upstream runs them through the durable emulator.
+    pub durable_config: Option<Value>,
 }
 
 impl Function {
@@ -629,6 +632,7 @@ fn extract_function(
         logging_config: props.get("LoggingConfig").cloned(),
         capacity_provider_config: props.get("CapacityProviderConfig").cloned(),
         tenancy_config: props.get("TenancyConfig").cloned(),
+        durable_config: props.get("DurableConfig").cloned(),
     }))
 }
 

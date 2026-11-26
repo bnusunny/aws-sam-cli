@@ -1,0 +1,47 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Starting the Local Lambda Service. You can now invoke your Lambda Functions defined in your template through the endpoint.\n<TIME> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME> \u001b[33mPress CTRL+C to quit\u001b[0m\nNoSuchFunction not found. Possible options in your template: ['HelloFunction', 'ErrorFunction', 'ErrorShapeFunction']\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[33mPOST /2015-03-31/functions/NoSuchFunction/invocations HTTP/1.1\u001b[0m\" 404 -\nStack/NoSuchFunction:live not found. Possible options in your template: ['HelloFunction', 'ErrorFunction', 'ErrorShapeFunction']\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[33mPOST /2015-03-31/functions/Stack/NoSuchFunction:live/invocations HTTP/1.1\u001b[0m\" 404 -\nValidation error: 1 validation error detected: Value 'bad name!' at 'functionName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^(arn:[^:]+:lambda:[^:]*:\\d{12}:function:|\\d{12}:function:)?[a-zA-Z0-9-_\\.\\[\\]]+(:[\\w$-]+)?$\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[31m\u001b[1mPOST /2015-03-31/functions/bad%20name!/invocations HTTP/1.1\u001b[0m\" 400 -\nValidation error: 1 validation error detected: Value 'arn:aws:s3:::bucket' at 'functionName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^(arn:[^:]+:lambda:[^:]*:\\d{12}:function:|\\d{12}:function:)?[a-zA-Z0-9-_\\.\\[\\]]+(:[\\w$-]+)?$\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[31m\u001b[1mPOST /2015-03-31/functions/arn:aws:s3:::bucket/invocations HTTP/1.1\u001b[0m\" 400 -\n",
+  "responses": [
+    {
+      "status": 404,
+      "headers": {
+        "connection": "close",
+        "content-length": "112",
+        "content-type": "application/json",
+        "x-amzn-errortype": "ResourceNotFound"
+      },
+      "body": "{\"Type\": \"User\", \"Message\": \"Function not found: arn:aws:lambda:us-west-2:012345678901:function:NoSuchFunction\"}"
+    },
+    {
+      "status": 404,
+      "headers": {
+        "connection": "close",
+        "content-length": "118",
+        "content-type": "application/json",
+        "x-amzn-errortype": "ResourceNotFound"
+      },
+      "body": "{\"Type\": \"User\", \"Message\": \"Function not found: arn:aws:lambda:us-west-2:012345678901:function:Stack/NoSuchFunction\"}"
+    },
+    {
+      "status": 400,
+      "headers": {
+        "connection": "close",
+        "content-length": "272",
+        "content-type": "application/json",
+        "x-amzn-errortype": "ValidationException"
+      },
+      "body": "{\"Type\": \"User\", \"Message\": \"1 validation error detected: Value 'bad name!' at 'functionName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^(arn:[^:]+:lambda:[^:]*:\\\\d{12}:function:|\\\\d{12}:function:)?[a-zA-Z0-9-_\\\\.\\\\[\\\\]]+(:[\\\\w$-]+)?$\"}"
+    },
+    {
+      "status": 400,
+      "headers": {
+        "connection": "close",
+        "content-length": "282",
+        "content-type": "application/json",
+        "x-amzn-errortype": "ValidationException"
+      },
+      "body": "{\"Type\": \"User\", \"Message\": \"1 validation error detected: Value 'arn:aws:s3:::bucket' at 'functionName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^(arn:[^:]+:lambda:[^:]*:\\\\d{12}:function:|\\\\d{12}:function:)?[a-zA-Z0-9-_\\\\.\\\\[\\\\]]+(:[\\\\w$-]+)?$\"}"
+    }
+  ]
+}

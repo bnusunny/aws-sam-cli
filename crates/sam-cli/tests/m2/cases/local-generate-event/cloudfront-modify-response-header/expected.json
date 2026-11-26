@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"cf\": {\n        \"config\": {\n          \"distributionId\": \"EXAMPLE\"\n        },\n        \"response\": {\n          \"status\": \"200\",\n          \"statusDescription\": \"OK\",\n          \"headers\": {\n            \"vary\": [\n              {\n                \"key\": \"Vary\",\n                \"value\": \"*\"\n              }\n            ],\n            \"last-modified\": [\n              {\n                \"key\": \"Last-Modified\",\n                \"value\": \"2016-11-25\"\n              }\n            ],\n            \"x-amz-meta-last-modified\": [\n              {\n                \"key\": \"X-Amz-Meta-Last-Modified\",\n                \"value\": \"2016-01-01\"\n              }\n            ]\n          }\n        }\n      }\n    }\n  ]\n}\n",
+  "stderr": ""
+}

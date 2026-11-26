@@ -1,0 +1,18 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "kinesis",
+  "kinesis-firehose",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--data",
+  "r7&<>'é-data"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

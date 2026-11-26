@@ -1,0 +1,134 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "note": "Reviewer case (r7 review): HttpApi Lambda authorizer, payload 2.0, simple responses, header+querystring identity; v2 cookies, multi-value query, percent-encoded path; invalid simple response (502). stderr compared.",
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/me/1"
+      },
+      {
+        "method": "GET",
+        "path": "/me/caf%C3%A9?k=1&k=2&q=a%20b",
+        "headers": {
+          "Authorization": "yes",
+          "Cookie": "foo; a=\"x\\\"y\"; b=1; b=2"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/me/2?k=1",
+        "headers": {
+          "Authorization": "no"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/bad",
+        "headers": {
+          "Authorization": "yes"
+        }
+      }
+    ],
+    "ignore_headers": [
+      "connection"
+    ]
+  },
+  "normalize": [
+    [
+      "\\\\\"requestId\\\\\": \\\\\"[0-9a-f-]{36}\\\\\"",
+      "\\\"requestId\\\": \\\"<ID>\\\""
+    ],
+    [
+      "\"requestId\": \"[0-9a-f-]{36}\"",
+      "\"requestId\": \"<ID>\""
+    ],
+    [
+      "\"requestTimeEpoch\": \\d+",
+      "\"requestTimeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"timeEpoch\": \\d+",
+      "\"timeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"(requestTime|time)\": \"[^\"]+\"",
+      "\"$1\": \"<RTIME>\""
+    ],
+    [
+      "\"X-Forwarded-Port\": (\\[?)\"\\d+\"",
+      "\"X-Forwarded-Port\": $1\"<PORT>\""
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+Z)?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "[0-9a-f]{64}",
+      "<ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "127\\.0\\.0\\.1:\\d+",
+      "127.0.0.1:<PORT>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
+    ]
+  ],
+  "covers": [
+    "mode:http-api",
+    "mode:authorizer-simple"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "foo"
+  ],
+  "covers": [
+    "error:unknown-event"
+  ]
+}

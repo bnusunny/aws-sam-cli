@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"invokingEvent\": \"{\\\"awsAccountId\\\":\\\"r7&<>'\\u00e9-account-id\\\",\\\"notificationCreationTime\\\":\\\"<TIME>\\\",\\\"messageType\\\":\\\"ScheduledNotification\\\",\\\"recordVersion\\\":\\\"1.0\\\"}\",\n  \"ruleParameters\": \"{\\\"myParameterKey\\\":\\\"myParameterValue\\\"}\",\n  \"resultToken\": \"myResultToken\",\n  \"eventLeftScope\": false,\n  \"executionRoleArn\": \"arn:r7&<>'\\u00e9-partition:iam::r7&<>'\\u00e9-account-id:role/config-role\",\n  \"configRuleArn\": \"arn:r7&<>'\\u00e9-partition:config:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:config-rule/config-rule-0123456\",\n  \"configRuleName\": \"periodic-config-rule\",\n  \"configRuleId\": \"config-rule-0123456\",\n  \"accountId\": \"r7&<>'\\u00e9-account-id\",\n  \"version\": \"1.0\"\n}\n",
+  "stderr": ""
+}

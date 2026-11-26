@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "analytics-compressed"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

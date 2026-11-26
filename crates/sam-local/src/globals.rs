@@ -74,7 +74,7 @@ fn token(v: &Value) -> Token {
 
 /// `GlobalProperties._do_merge`: different kinds or primitives -> local; dicts merge
 /// recursively; lists concatenate global + local, except `Architectures` which is replaced.
-fn merge(global: &Value, local: &Value, path: &str) -> Value {
+pub(crate) fn merge(global: &Value, local: &Value, path: &str) -> Value {
     let (tg, tl) = (token(global), token(local));
     if tg != tl || tg == Token::Primitive {
         return local.clone();

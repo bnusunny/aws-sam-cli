@@ -1,0 +1,37 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Mounting CreateFunction at http://127.0.0.1:<PORT>/users [POST]\nMounting EchoFunction at http://127.0.0.1:<PORT>/files/{proxy+} [DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT]\nMounting EchoFunction at http://127.0.0.1:<PORT>/users/{id} [GET]\nYou can now browse to the above endpoints to invoke your functions. You do not need to restart/reload SAM CLI while working on your functions, changes will be reflected instantly/automatically. If you used sam build before running local commands, you will need to re-run sam build for the changes to be picked up. You only need to restart SAM CLI if you update your AWS SAM template\n<TIME> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME> \u001b[33mPress CTRL+C to quit\u001b[0m\nInvoking app.echo (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nNo Content-Type given. Defaulting to 'application/json'.\n<TIME> 127.0.0.1 - - [<DATE>] \"GET /users/42?name=a&name=b&flag HTTP/1.1\" 200 -\nInvoking app.echo (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nNo Content-Type given. Defaulting to 'application/json'.\n<TIME> 127.0.0.1 - - [<DATE>] \"DELETE /files/a/b/c.txt?q=1 HTTP/1.1\" 200 -\nInvoking app.created (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /users HTTP/1.1\u001b[0m\" 201 -\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1310",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Connection\": \"close\", \"Cookie\": \"c1=x\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Custom-Header\": \"v1\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\"}, \"httpMethod\": \"GET\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Connection\": [\"close\"], \"Cookie\": [\"c1=x\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Custom-Header\": [\"v1\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"]}, \"multiValueQueryStringParameters\": {\"flag\": [\"\"], \"name\": [\"a\", \"b\"]}, \"path\": \"/users/42\", \"pathParameters\": {\"id\": \"42\"}, \"queryStringParameters\": {\"flag\": \"\", \"name\": \"b\"}, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"GET\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/users/{id}\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/users/{id}\", \"stage\": \"Prod\"}, \"resource\": \"/users/{id}\", \"stageVariables\": null}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1218",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Connection\": \"close\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\"}, \"httpMethod\": \"DELETE\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Connection\": [\"close\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"]}, \"multiValueQueryStringParameters\": {\"q\": [\"1\"]}, \"path\": \"/files/a/b/c.txt\", \"pathParameters\": {\"proxy\": \"a/b/c.txt\"}, \"queryStringParameters\": {\"q\": \"1\"}, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"DELETE\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/files/{proxy+}\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/files/{proxy+}\", \"stage\": \"Prod\"}, \"resource\": \"/files/{proxy+}\", \"stageVariables\": null}"
+    },
+    {
+      "status": 201,
+      "headers": {
+        "content-length": "19",
+        "content-type": "text/plain"
+      },
+      "body": "got {\"name\": \"sam\"}"
+    }
+  ],
+  "paired_lines": [
+    [
+      3,
+      3
+    ]
+  ]
+}

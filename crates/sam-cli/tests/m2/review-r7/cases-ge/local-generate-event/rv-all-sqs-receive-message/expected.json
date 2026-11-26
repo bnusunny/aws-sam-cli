@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"messageId\": \"19dd0b57-b21e-4ac1-bd88-01bbb068cb78\",\n      \"receiptHandle\": \"MessageReceiptHandle\",\n      \"body\": \"r7&<>'\\u00e9-body\",\n      \"attributes\": {\n        \"ApproximateReceiveCount\": \"1\",\n        \"SentTimestamp\": \"1523232000000\",\n        \"SenderId\": \"r7&<>'\\u00e9-account-id\",\n        \"ApproximateFirstReceiveTimestamp\": \"1523232000001\"\n      },\n      \"messageAttributes\": {},\n      \"md5OfBody\": \"a7cc725840b1a80bd9ad514ce94df3d5\",\n      \"eventSource\": \"aws:sqs\",\n      \"eventSourceARN\": \"arn:r7&<>'\\u00e9-partition:sqs:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:r7&<>'\\u00e9-queue-name\",\n      \"awsRegion\": \"r7&<>'\\u00e9-region\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

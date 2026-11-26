@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudfront",
+    "http-redirect"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

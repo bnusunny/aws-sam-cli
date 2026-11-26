@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"EventSource\": \"aws:sns\",\n      \"EventVersion\": \"1.0\",\n      \"EventSubscriptionArn\": \"arn:aws:sns:us-east-1::t\",\n      \"Sns\": {\n        \"Type\": \"Notification\",\n        \"MessageId\": \"95df01b4-ee98-5cb9-9903-4c221d41eb5e\",\n        \"TopicArn\": \"arn:aws:sns:us-east-1:123456789012:t\",\n        \"Subject\": \"tab\\there\",\n        \"Message\": \"hi \\ud83d\\ude00\",\n        \"Timestamp\": \"<TIME>\",\n        \"SignatureVersion\": \"1\",\n        \"Signature\": \"EXAMPLE\",\n        \"SigningCertUrl\": \"EXAMPLE\",\n        \"UnsubscribeUrl\": \"EXAMPLE\",\n        \"MessageAttributes\": {\n          \"Test\": {\n            \"Type\": \"String\",\n            \"Value\": \"TestString\"\n          },\n          \"TestBinary\": {\n            \"Type\": \"Binary\",\n            \"Value\": \"TestBinary\"\n          }\n        }\n      }\n    }\n  ]\n}\n",
+  "stderr": ""
+}

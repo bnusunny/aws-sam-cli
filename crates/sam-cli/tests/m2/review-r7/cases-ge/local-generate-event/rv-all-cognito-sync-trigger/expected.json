@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"version\": 2,\n  \"eventType\": \"SyncTrigger\",\n  \"region\": \"r7&<>'\\u00e9-region\",\n  \"identityPoolId\": \"identityPoolId\",\n  \"identityId\": \"identityId\",\n  \"datasetName\": \"datasetName\",\n  \"datasetRecords\": {\n    \"SampleKey1\": {\n      \"oldValue\": \"oldValue1\",\n      \"newValue\": \"newValue1\",\n      \"op\": \"replace\"\n    },\n    \"SampleKey2\": {\n      \"oldValue\": \"oldValue2\",\n      \"newValue\": \"newValue2\",\n      \"op\": \"replace\"\n    }\n  }\n}\n",
+  "stderr": ""
+}

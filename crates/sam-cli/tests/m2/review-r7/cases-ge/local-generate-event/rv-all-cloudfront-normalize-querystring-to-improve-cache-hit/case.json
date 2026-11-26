@@ -1,0 +1,16 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "cloudfront",
+  "normalize-querystring-to-improve-cache-hit",
+  "--uri",
+  "r7&<>'é-uri",
+  "--method",
+  "r7&<>'é-method"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

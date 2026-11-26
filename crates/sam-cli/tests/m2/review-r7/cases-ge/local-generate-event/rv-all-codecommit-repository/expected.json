@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"awsRegion\": \"r7&<>'\\u00e9-region\",\n      \"codecommit\": {\n        \"references\": [\n          {\n            \"commit\": \"5c4ef1049f1d27deadbeeff313e0730018be182b\",\n            \"ref\": \"refs/heads/master\"\n          }\n        ]\n      },\n      \"customData\": \"r7&<>'\\u00e9-custom-data\",\n      \"eventId\": \"5a824061-17ca-46a9-bbf9-114edeadbeef\",\n      \"eventName\": \"TriggerEventTest\",\n      \"eventPartNumber\": 1,\n      \"eventSource\": \"aws:codecommit\",\n      \"eventSourceARN\": \"arn:r7&<>'\\u00e9-partition:codecommit:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:r7&<>'\\u00e9-repository\",\n      \"eventTime\": \"<TIME>\",\n      \"eventTotalParts\": 1,\n      \"eventTriggerConfigId\": \"5a824061-17ca-46a9-bbf9-114edeadbeef\",\n      \"eventTriggerName\": \"r7&<>'\\u00e9-trigger\",\n      \"eventVersion\": \"1.0\",\n      \"userIdentityARN\": \"arn:r7&<>'\\u00e9-partition:iam::r7&<>'\\u00e9-account-id:root\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

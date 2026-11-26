@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Option '--debug' does not take a value.\n"
+}

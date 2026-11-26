@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "syslog"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

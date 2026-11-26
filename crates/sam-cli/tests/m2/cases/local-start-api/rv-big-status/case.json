@@ -1,0 +1,115 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "note": "Reviewer case (r7 review): Lambda proxy outputs Python rejects or coerces: newline in a header value, headers as a list, string/huge statusCode, string multiValueHeaders, dict body, a raised error and a null result. stderr compared.",
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/big_status"
+      }
+    ],
+    "ignore_headers": [
+      "connection"
+    ]
+  },
+  "normalize": [
+    [
+      "\\\\\"requestId\\\\\": \\\\\"[0-9a-f-]{36}\\\\\"",
+      "\\\"requestId\\\": \\\"<ID>\\\""
+    ],
+    [
+      "\"requestId\": \"[0-9a-f-]{36}\"",
+      "\"requestId\": \"<ID>\""
+    ],
+    [
+      "\"requestTimeEpoch\": \\d+",
+      "\"requestTimeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"timeEpoch\": \\d+",
+      "\"timeEpoch\": <EPOCH>"
+    ],
+    [
+      "\"(requestTime|time)\": \"[^\"]+\"",
+      "\"$1\": \"<RTIME>\""
+    ],
+    [
+      "\"X-Forwarded-Port\": (\\[?)\"\\d+\"",
+      "\"X-Forwarded-Port\": $1\"<PORT>\""
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+Z)?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "[0-9a-f]{64}",
+      "<ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "127\\.0\\.0\\.1:\\d+",
+      "127.0.0.1:<PORT>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
+    ]
+  ],
+  "covers": [
+    "mode:rest",
+    "error:bad-lambda-output"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "gap": "statusCode above 999: werkzeug sends it as is, hyper cannot (HTTP status is 3 digits); sam-rs answers 502 {\"message\":\"Internal server error\"}",
+  "ignore_stderr": true,
+  "ignore_stderr_note": "gap case: only the response is of interest",
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

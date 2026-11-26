@@ -22,10 +22,23 @@ const MAX_DEPTH: usize = 512;
 pub fn redump(body: &[u8]) -> Option<String> {
     let body = body.strip_prefix("\u{feff}".as_bytes()).unwrap_or(body);
     let text = std::str::from_utf8(body).ok()?;
+    run(text, false, ", ")
+}
+
+/// `json.dumps(json.loads(text), separators=(",", ":"))` (ensure_ascii on) for a `str`
+/// (no BOM skipping: `json.loads` rejects a BOM in a `str`), or `None` when it does not load.
+pub fn redump_str_compact(text: &str) -> Option<String> {
+    run(text, true, ",")
+}
+
+fn run(text: &str, ensure_ascii: bool, item: &'static str) -> Option<String> {
     let mut p = Parser {
         s: text.as_bytes(),
         i: 0,
         depth: 0,
+        ensure_ascii,
+        item,
+        key: if item == "," { ":" } else { ": " },
     };
     p.ws();
     let out = p.value()?;
@@ -37,6 +50,9 @@ struct Parser<'a> {
     s: &'a [u8],
     i: usize,
     depth: usize,
+    ensure_ascii: bool,
+    item: &'static str,
+    key: &'static str,
 }
 
 impl Parser<'_> {
@@ -81,7 +97,7 @@ impl Parser<'_> {
             b'"' => {
                 let s = self.string()?;
                 let mut out = String::new();
-                write_string(&mut out, &s, false);
+                write_string(&mut out, &s, self.ensure_ascii);
                 Some(out)
             }
             _ => self.number(),
@@ -126,10 +142,10 @@ impl Parser<'_> {
         let mut out = String::from("{");
         for (n, (k, v)) in items.iter().enumerate() {
             if n > 0 {
-                out.push_str(", ");
+                out.push_str(self.item);
             }
-            write_string(&mut out, k, false);
-            out.push_str(": ");
+            write_string(&mut out, k, self.ensure_ascii);
+            out.push_str(self.key);
             out.push_str(v);
         }
         out.push('}');
@@ -153,7 +169,7 @@ impl Parser<'_> {
             if !self.eat(",") {
                 return None;
             }
-            out.push_str(", ");
+            out.push_str(self.item);
         }
         out.push(']');
         Some(out)

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudfront",
+    "normalize-querystring-to-improve-cache-hit"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

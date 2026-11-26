@@ -57,7 +57,7 @@ fn unported_commands_exit_2_with_not_implemented() {
     for args in [
         &["traces"][..],
         &["list", "resources"],
-        &["local", "generate-event", "s3", "put"],
+        &["pipeline", "init"],
         &["docs"],
     ] {
         let out = sam(args, d.path());

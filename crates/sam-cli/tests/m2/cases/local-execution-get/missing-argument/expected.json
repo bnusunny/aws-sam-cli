@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local execution get [OPTIONS]\n                               DURABLE_EXECUTION_ARN\nTry 'sam local execution get -h' for help.\n\nError: Missing argument 'DURABLE_EXECUTION_ARN'.\n"
+}

@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "kinesis",
+    "kinesis-firehose"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

@@ -5,7 +5,12 @@ mod build;
 mod common;
 mod delete;
 mod deploy;
+mod local_callback;
+mod local_execution;
+mod local_generate_event;
 mod local_invoke;
+mod local_start_api;
+mod local_start_lambda;
 mod package;
 mod validate;
 
@@ -20,9 +25,18 @@ pub const IMPLEMENTED: &[&[&str]] = &[
     &["validate"],
     &["build"],
     &["local", "invoke"],
+    &["local", "start-api"],
+    &["local", "start-lambda"],
     &["package"],
     &["deploy"],
     &["delete"],
+    &["local", "generate-event"],
+    &["local", "callback", "fail"],
+    &["local", "callback", "heartbeat"],
+    &["local", "callback", "succeed"],
+    &["local", "execution", "get"],
+    &["local", "execution", "history"],
+    &["local", "execution", "stop"],
 ];
 
 pub fn is_implemented(path: &[&str]) -> bool {
@@ -81,7 +95,55 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
     (&["deploy"], "--resolve-image-repos"),
+    (
+        &["local", "start-api"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (
+        &["local", "start-api"],
+        "--ssl-cert-file / --ssl-key-file (HTTPS)",
+    ),
+    (
+        &["local", "start-api"],
+        "--hook-name / --terraform-plan-file",
+    ),
+    (&["local", "start-api"], "--skip-prepare-infra"),
+    (&["local", "start-api"], "--debug-function"),
+    (&["local", "start-api"], "--shutdown"),
+    (
+        &["local", "start-api"],
+        "warm-container code watching (only the --no-watch behaviour exists)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--hook-name / --terraform-plan-file",
+    ),
+    (&["local", "start-lambda"], "--skip-prepare-infra"),
+    (
+        &["local", "start-lambda"],
+        "warm-container code watching (only the --no-watch behaviour exists)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "durable-function endpoints (answer 500 ServiceException)",
+    ),
+    (
+        &["local", "start-lambda"],
+        "--shutdown (the shutdown event always fires)",
+    ),
+    (&["local", "invoke"], DURABLE_REFUSED),
+    (&["local", "start-api"], DURABLE_REFUSED),
+    (&["local", "start-lambda"], DURABLE_REFUSED),
 ];
+
+/// Review H2: upstream invokes `DurableConfig` functions through the durable emulator; sam-rs
+/// refuses them by name (`sam_local::invoke::refuse_durable`) instead of running them as
+/// plain Lambdas.
+const DURABLE_REFUSED: &str = "DurableConfig functions (durable invoke through the emulator)";
 
 /// The refused modes of one command.
 pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {
@@ -114,13 +176,30 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             "sam build --language-extensions (SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS) is not implemented yet in sam-rs: writing built artifacts back into Fn::ForEach templates is not ported",
         ));
     }
+    let r = dispatch(inv).await;
+    // Every exit path (normal, error, signal) removes the Lambda containers this process
+    // created and still has (none registered: no Docker call).
+    sam_local::docker::shutdown_all().await;
+    r
+}
+
+async fn dispatch(inv: &Invocation) -> CmdResult {
     match inv.spec.path {
         ["validate"] => validate::run(inv).await,
         ["build"] => build::run(inv).await,
         ["local", "invoke"] => local_invoke::run(inv).await,
+        ["local", "start-api"] => local_start_api::run(inv).await,
+        ["local", "start-lambda"] => local_start_lambda::run(inv).await,
         ["package"] => package::run(inv).await,
         ["deploy"] => deploy::run(inv).await,
         ["delete"] => delete::run(inv).await,
+        ["local", "generate-event"] => local_generate_event::run(inv).await,
+        ["local", "callback", "fail"] => local_callback::fail(inv).await,
+        ["local", "callback", "heartbeat"] => local_callback::heartbeat(inv).await,
+        ["local", "callback", "succeed"] => local_callback::succeed(inv).await,
+        ["local", "execution", "get"] => local_execution::get(inv).await,
+        ["local", "execution", "history"] => local_execution::history(inv).await,
+        ["local", "execution", "stop"] => local_execution::stop(inv).await,
         path => Err(CmdError::Sam(Error::NotImplemented(format!(
             "sam {}",
             path.join(" ")

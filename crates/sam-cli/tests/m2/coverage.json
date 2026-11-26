@@ -39,5 +39,47 @@
     "mode:no-prompts", "mode:prompt", "mode:deploy-section", "mode:profile-credentials",
     "error:missing-stack", "error:no-name-no-prompts", "error:prompt-eof",
     "error:profile-missing"
+  ],
+  "local generate-event": [
+    "success", "error", "samconfig", "mode:all-events", "mode:flags",
+    "error:unknown-service", "error:unknown-event", "error:unknown-option"
+  ],
+  "local callback fail": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local callback heartbeat": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument"
+  ],
+  "local callback succeed": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:result"
+  ],
+  "local execution get": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution history": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:format-json"
+  ],
+  "local execution stop": [
+    "success", "error", "mode:external-emulator", "mode:emulator-container",
+    "error:not-found", "error:missing-argument", "mode:error-fields"
+  ],
+  "local start-api": [
+    "success", "error", "samconfig", "profile", "region", "mode:rest",
+    "mode:proxy-path", "mode:http-api", "mode:cors", "mode:binary",
+    "mode:authorizer", "mode:static-dir", "mode:warm-containers", "mode:ssl",
+    "mode:debug-function", "mode:hook-terraform", "error:no-apis",
+    "error:bad-lambda-output", "error:profile-missing", "error:unknown-option"
+  ],
+  "local start-lambda": [
+    "success", "error", "samconfig", "profile", "region", "mode:request-response",
+    "mode:event", "mode:function-error", "mode:warm-lazy", "mode:warm-eager",
+    "mode:debug-function", "mode:durable-endpoints", "mode:hook-terraform",
+    "error:function-not-found", "error:invocation-type", "error:profile-missing",
+    "error:unknown-option"
   ]
 }

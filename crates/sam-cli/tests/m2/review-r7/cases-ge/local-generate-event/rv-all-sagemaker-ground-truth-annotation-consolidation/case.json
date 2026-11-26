@@ -1,0 +1,28 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "sagemaker",
+  "ground-truth-annotation-consolidation",
+  "--region",
+  "r7&<>'é-region",
+  "--partition",
+  "r7&<>'é-partition",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--labeling-job-name",
+  "r7&<>'é-labeling-job-name",
+  "--label-attribute-name",
+  "r7&<>'é-label-attribute-name",
+  "--s3-output-path",
+  "r7&<>'é-s3-output-path",
+  "--execution-role",
+  "r7&<>'é-execution-role",
+  "--iteration-object-timestamp",
+  "r7&<>'é-iteration-object-timestamp"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

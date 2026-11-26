@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cloudfront",
+    "response-generation"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

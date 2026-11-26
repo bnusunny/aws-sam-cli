@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "request-authorizer"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

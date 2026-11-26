@@ -1,0 +1,24 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "kinesis",
+  "analytics-dynamodb",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--application",
+  "r7&<>'é-application",
+  "--stream",
+  "r7&<>'é-stream",
+  "--data",
+  "r7&<>'é-data"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}

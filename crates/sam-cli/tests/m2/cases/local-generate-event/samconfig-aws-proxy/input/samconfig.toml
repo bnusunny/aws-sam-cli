@@ -1,0 +1,5 @@
+version = 0.1
+[default.local_generate_event_apigateway_aws_proxy.parameters]
+method = "PUT"
+path = "cfg"
+unknown_key = "x"

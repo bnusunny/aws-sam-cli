@@ -1,0 +1,19 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "put",
+    "--bucket",
+    "b",
+    "--key",
+    "a b/c+d",
+    "--region",
+    "eu-west-1",
+    "--partition",
+    "aws-cn"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

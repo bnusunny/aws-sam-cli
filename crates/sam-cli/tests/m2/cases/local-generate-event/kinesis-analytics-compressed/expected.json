@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"invocationId\": \"invocationIdExample\",\n  \"applicationArn\": \"arn:aws:kinesisanalytics:us-east-1:123456789012:application/example-application\",\n  \"streamArn\": \"arn:aws:kinesis:us-east-1:123456789012:stream/example-stream\",\n  \"records\": [\n    {\n      \"recordId\": \"49571347871967966406409637155186850213682522142927749122\",\n      \"data\": \"H4sIAAAAAAAA/6vmUspLzE1VslLKTsxNzFHS4VJKTEkpSi0uBgol5SRmKHHVAgDd1tysJAAAAA==\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

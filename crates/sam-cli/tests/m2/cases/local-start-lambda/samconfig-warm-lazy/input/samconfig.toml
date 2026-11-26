@@ -1,0 +1,5 @@
+version = 0.1
+
+[default.local_start_lambda.parameters]
+warm_containers = "LAZY"
+skip_pull_image = true

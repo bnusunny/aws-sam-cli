@@ -1,0 +1,19 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "http-api-proxy",
+    "--body",
+    "x",
+    "--stage",
+    "s",
+    "--method",
+    "GET",
+    "--path",
+    "/a/b"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

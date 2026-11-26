@@ -1,0 +1,17 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "sqs",
+    "receive-message",
+    "--body",
+    "H\u00e9llo \ud83d\ude00",
+    "--region",
+    "eu-west-1",
+    "--queue-name",
+    "Q"
+  ],
+  "covers": [
+    "mode:flags"
+  ]
+}

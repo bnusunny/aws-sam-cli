@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local callback succeed [OPTIONS] CALLBACK_ID\nTry 'sam local callback succeed -h' for help.\n\nError: Missing argument 'CALLBACK_ID'.\n"
+}

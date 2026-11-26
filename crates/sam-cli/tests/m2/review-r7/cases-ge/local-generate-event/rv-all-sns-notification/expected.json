@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"Records\": [\n    {\n      \"EventSource\": \"aws:sns\",\n      \"EventVersion\": \"1.0\",\n      \"EventSubscriptionArn\": \"arn:r7&<>'\\u00e9-partition:sns:r7&<>'\\u00e9-region::r7&<>'\\u00e9-topic\",\n      \"Sns\": {\n        \"Type\": \"Notification\",\n        \"MessageId\": \"95df01b4-ee98-5cb9-9903-4c221d41eb5e\",\n        \"TopicArn\": \"arn:r7&<>'\\u00e9-partition:sns:r7&<>'\\u00e9-region:r7&<>'\\u00e9-account-id:r7&<>'\\u00e9-topic\",\n        \"Subject\": \"r7&<>'\\u00e9-subject\",\n        \"Message\": \"r7&<>'\\u00e9-message\",\n        \"Timestamp\": \"<TIME>\",\n        \"SignatureVersion\": \"1\",\n        \"Signature\": \"EXAMPLE\",\n        \"SigningCertUrl\": \"EXAMPLE\",\n        \"UnsubscribeUrl\": \"EXAMPLE\",\n        \"MessageAttributes\": {\n          \"Test\": {\n            \"Type\": \"String\",\n            \"Value\": \"TestString\"\n          },\n          \"TestBinary\": {\n            \"Type\": \"Binary\",\n            \"Value\": \"TestBinary\"\n          }\n        }\n      }\n    }\n  ]\n}\n",
+  "stderr": ""
+}

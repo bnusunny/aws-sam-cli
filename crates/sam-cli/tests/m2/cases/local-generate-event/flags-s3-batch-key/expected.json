@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"invocationSchemaVersion\": \"1.0\",\n  \"invocationId\": \"YXNkbGZqYWRmaiBhc2RmdW9hZHNmZGpmaGFzbGtkaGZza2RmaAo\",\n  \"job\": {\n    \"id\": \"f3cc4f60-61f6-4a2b-8a21-d07600c373ce\"\n  },\n  \"tasks\": [\n    {\n      \"taskId\": \"dGFza2lkZ29lc2hlcmUK\",\n      \"s3Key\": \"x%20y~z\",\n      \"s3VersionId\": \"1\",\n      \"s3BucketArn\": \"arn:aws:s3:::examplebucket\"\n    }\n  ]\n}\n",
+  "stderr": ""
+}

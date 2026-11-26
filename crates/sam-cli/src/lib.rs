@@ -146,7 +146,11 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
             return 2;
         }
     };
-    init_logging(root_matches.get_flag("debug") || inv.flag("debug"));
+    // shortcut: generate-event parses its own words, so its `--debug` is found by spelling
+    // (a `--debug` given as another option's value also turns logging on).
+    let event_debug =
+        inv.spec.path == ["local", "generate-event"] && inv.external.iter().any(|w| w == "--debug");
+    init_logging(root_matches.get_flag("debug") || inv.flag("debug") || event_debug);
 
     // The `--profile` callback (`Context._refresh_session`): botocore raises
     // `ProfileNotFound` for an explicit profile that no config or credentials file defines,

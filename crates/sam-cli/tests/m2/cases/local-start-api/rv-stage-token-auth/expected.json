@@ -1,0 +1,45 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "\u001b[33m\nAWS SAM CLI does not guarantee 100% fidelity between authorizers locally \nand authorizers deployed on AWS. Any application critical behavior should\nbe validated thoroughly before deploying to production.\n\nTesting application behaviour against authorizers deployed on AWS can be done using the sam sync command.\n\u001b[0m\nMounting EchoFunction at http://127.0.0.1:<PORT>/echo/{id} [GET]\nYou can now browse to the above endpoints to invoke your functions. You do not need to restart/reload SAM CLI while working on your functions, changes will be reflected instantly/automatically. If you used sam build before running local commands, you will need to re-run sam build for the changes to be picked up. You only need to restart SAM CLI if you update your AWS SAM template\n<TIME> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME> \u001b[33mPress CTRL+C to quit\u001b[0m\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[31m\u001b[1mGET /echo/1?x=1 HTTP/1.1\u001b[0m\" 401 -\nInvoking app.token_auth (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nInvoking app.echo (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nNo Content-Type given. Defaulting to 'application/json'.\n<TIME> 127.0.0.1 - - [<DATE>] \"GET /echo/a%20b?x=1&x=2&y=&z HTTP/1.1\" 200 -\nInvoking app.token_auth (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\nLambda authorizer failed to invoke successfully: Request is not authorized for arn:aws:execute-api:us-east-1:123456789012:1234567890/Dev/GET/echo/2\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[31m\u001b[1mGET /echo/2 HTTP/1.1\u001b[0m\" 403 -\n<TIME> 127.0.0.1 - - [<DATE>] \"\u001b[31m\u001b[1mGET /echo/3 HTTP/1.1\u001b[0m\" 401 -\n",
+  "responses": [
+    {
+      "status": 401,
+      "headers": {
+        "content-length": "27",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Unauthorized\"}\n"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-length": "1405",
+        "content-type": "application/json"
+      },
+      "body": "{\"body\": null, \"headers\": {\"Authorization\": \"allow\", \"Connection\": \"close\", \"Host\": \"127.0.0.1:<PORT>\", \"X-Dup\": \"one\", \"X-Forwarded-Port\": \"<PORT>\", \"X-Forwarded-Proto\": \"http\"}, \"httpMethod\": \"GET\", \"isBase64Encoded\": false, \"multiValueHeaders\": {\"Authorization\": [\"allow\"], \"Connection\": [\"close\"], \"Host\": [\"127.0.0.1:<PORT>\"], \"X-Dup\": [\"one\"], \"X-Forwarded-Port\": [\"<PORT>\"], \"X-Forwarded-Proto\": [\"http\"]}, \"multiValueQueryStringParameters\": {\"x\": [\"1\", \"2\"], \"y\": [\"\"], \"z\": [\"\"]}, \"path\": \"/echo/a b\", \"pathParameters\": {\"id\": \"a b\"}, \"queryStringParameters\": {\"x\": \"2\", \"y\": \"\", \"z\": \"\"}, \"requestContext\": {\"accountId\": \"123456789012\", \"apiId\": \"1234567890\", \"authorizer\": {\"n\": 3, \"principalId\": \"user-1\", \"who\": \"tester\"}, \"domainName\": \"127.0.0.1:<PORT>\", \"extendedRequestId\": null, \"httpMethod\": \"GET\", \"identity\": {\"accountId\": null, \"apiKey\": null, \"caller\": null, \"cognitoAuthenticationProvider\": null, \"cognitoAuthenticationType\": null, \"cognitoIdentityPoolId\": null, \"sourceIp\": \"127.0.0.1\", \"user\": null, \"userAgent\": \"Custom User Agent String\", \"userArn\": null}, \"path\": \"/echo/{id}\", \"protocol\": \"HTTP/1.1\", \"requestId\": \"<ID>\", \"requestTime\": \"<RTIME>\", \"requestTimeEpoch\": <EPOCH>, \"resourceId\": \"123456\", \"resourcePath\": \"/echo/{id}\", \"stage\": \"Dev\"}, \"resource\": \"/echo/{id}\", \"stageVariables\": {\"color\": \"blue\", \"size\": \"3\"}}"
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "61",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"User is not authorized to access this resource\"}\n"
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-length": "27",
+        "content-type": "application/json"
+      },
+      "body": "{\"message\":\"Unauthorized\"}\n"
+    }
+  ],
+  "paired_lines": [
+    [
+      3,
+      3
+    ]
+  ]
+}

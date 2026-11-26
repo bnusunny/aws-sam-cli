@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "cognito",
+    "sync-trigger"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

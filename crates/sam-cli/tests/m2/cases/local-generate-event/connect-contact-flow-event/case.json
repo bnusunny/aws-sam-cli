@@ -1,0 +1,11 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "connect",
+    "contact-flow-event"
+  ],
+  "covers": [
+    "mode:all-events"
+  ]
+}

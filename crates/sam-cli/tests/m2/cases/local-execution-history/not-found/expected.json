@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Using external durable functions emulator: localhost:<DURABLE>\nError: Durable execution not found: missing-arn\n",
+  "durable_requests": [
+    {
+      "method": "GET",
+      "path": "/2025-12-01/durable-executions/missing-arn/history?IncludeExecutionData=true",
+      "body": ""
+    }
+  ]
+}

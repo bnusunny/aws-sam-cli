@@ -1,0 +1,62 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--profile",
+    "nope",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "server": {
+    "requests": [],
+    "ready_timeout": 30
+  },
+  "note": "Recorded from Python sam 1.174.1 (oracle.sh, netns; config file is /dev/null on both sides). sam-rs fails this case until the shared --profile fix (review H2, r6/cli-wave1) is rebased in: sam_deploy::sdk currently falls back to the default chain instead of raising botocore's ProfileNotFound. Marked docker so `cargo test` (non-Docker cases) stays green while it is expected to fail; `make m2` with Docker reports it.",
+  "docker": true,
+  "covers": [
+    "error:profile-missing"
+  ],
+  "sort_lines": "^Mounting \\S+ at https?://",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "(?m)^Traceback \\(most recent call last\\):\\n(?:  .*\\n)*",
+      "Traceback (most recent call last):\\n<FRAMES>\\n"
+    ],
+    [
+      "Invalid API Gateway Response Keys: \\{[^}]*\\}",
+      "Invalid API Gateway Response Keys: {<KEYS>}"
+    ]
+  ],
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random: in two Python-vs-Python recordings of rv-http-simple-auth (analysis/fix-r7-cli-local.md) one run lacked a START line the other had. START lines are removed on both sides; paired_lines makes sam-rs print one per END line. Python's set order (route list, invalid response keys) varies with the hash seed: sort_lines and the keys rule.",
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

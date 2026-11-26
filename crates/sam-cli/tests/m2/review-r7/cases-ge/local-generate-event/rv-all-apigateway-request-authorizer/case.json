@@ -1,0 +1,26 @@
+{
+ "args": [
+  "local",
+  "generate-event",
+  "apigateway",
+  "request-authorizer",
+  "--account-id",
+  "r7&<>'é-account-id",
+  "--partition",
+  "r7&<>'é-partition",
+  "--region",
+  "r7&<>'é-region",
+  "--stage",
+  "r7&<>'é-stage",
+  "--method",
+  "r7&<>'é-method",
+  "--resource",
+  "r7&<>'é-resource",
+  "--restApiId",
+  "r7&<>'é-restApiId"
+ ],
+ "note": "Reviewer case (r7 review): every option of this event, with HTML-special and non-ASCII characters.",
+ "covers": [
+  "mode:flags"
+ ]
+}
