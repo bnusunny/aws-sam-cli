@@ -3,9 +3,16 @@
 //! root stack is built in-process with the `lambda-builders` registry, so a workflow lights
 //! up here as soon as that crate registers it.
 //!
-//! shortcut (wave 1): no `--use-container`, image functions, layers, nested stacks,
-//! `--cached`/incremental builds or `--parallel` scheduling (builds run one after another);
-//! each is refused or skipped with a message below. Port them with the build graph.
+//! `--use-container` builds run the build image's own lambda-builders ([`container`]);
+//! `--cached` uses the build graph and the cached / incremental strategies ([`graph`]).
+//!
+//! Image functions are built in `build_image.rs`.
+//!
+//! shortcut (wave 1): no nested stacks or `--parallel` scheduling (builds
+//! run one after another); each is refused or skipped with a message below.
+
+mod container;
+mod graph;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -292,22 +299,79 @@ struct Definition<'a> {
     architecture: String,
     handler: Option<String>,
     metadata: Option<Value>,
+    /// `--container-env-var(-file)` for this build (part of its identity, as upstream).
+    env_vars: Map<String, Value>,
     functions: Vec<&'a Function>,
 }
 
-pub async fn run(inv: &Invocation) -> CmdResult {
-    for (flag, what) in [("use_container", "--use-container"), ("cached", "--cached")] {
-        if inv.flag(flag) {
-            return Err(CmdError::Sam(sam_common::Error::NotImplemented(format!(
-                "sam build {what}"
-            ))));
-        }
+/// How each definition is built: in a container (`--use-container`) and/or with the cache
+/// (`--cached`).
+struct Strategy {
+    container: Option<ContainerOpts>,
+    cached: bool,
+    cache_dir: PathBuf,
+}
+
+/// `--use-container` options shared by every container build.
+struct ContainerOpts {
+    images: Vec<(Option<String>, String)>,
+    skip_pull_image: bool,
+    docker_network: Option<String>,
+    mount_with_write: bool,
+    mount_symlinks: bool,
+}
+
+impl ContainerOpts {
+    /// `self._build_images.get(name, global_image)`.
+    fn image_for(&self, name: &str) -> Option<String> {
+        let get = |k: Option<&str>| {
+            self.images
+                .iter()
+                .find(|(n, _)| n.as_deref() == k)
+                .map(|(_, i)| i.clone())
+        };
+        get(Some(name)).or_else(|| get(None))
     }
+}
+
+/// What one builder call needs beyond the workflow inputs.
+struct BuildExtras<'a> {
+    /// The resource name `--build-image` is keyed by.
+    name: &'a str,
+    env_vars: &'a Map<String, Value>,
+    /// `Metadata.BuildMethod` (the container image for `dotnet7`, the `custom` check).
+    specified_workflow: Option<&'a str>,
+    deps: Option<graph::DepsOptions>,
+}
+
+fn strs(inv: &Invocation, k: &str) -> Vec<String> {
+    match inv.get(k) {
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        Value::String(s) => vec![s.clone()],
+        _ => Vec::new(),
+    }
+}
+
+pub async fn run(inv: &Invocation) -> CmdResult {
     if inv.str("hook_name").is_some() {
         return Err(CmdError::Sam(sam_common::Error::NotImplemented(
             "sam build --hook-name".into(),
         )));
     }
+    let cached = inv.flag("cached");
+    let use_container = inv.flag("use_container");
+    if cached {
+        tracing::info!("Starting Build use cache");
+    }
+    if use_container {
+        tracing::info!("Starting Build inside a container");
+    }
+    // `process_env_var` / `process_image_options` (before the build context, as upstream).
+    let inline_env_vars = container::process_env_var(&strs(inv, "container_env_var"));
+    let images = container::process_image_options(&strs(inv, "build_image")).map_err(user)?;
     let json_output = inv.str("output") == Some("json");
     let template = common::template_file(inv, false);
     let overrides = common::parameter_overrides(inv)?;
@@ -420,14 +484,52 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .collect(),
         ),
     };
-    if selected.iter().any(|f| f.packagetype == "Image") {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam build for PackageType: Image functions".into(),
-        )));
-    }
-
     // `_setup_build_dir(build_dir, clean=True)`.
     let build_dir = setup_build_dir(&build_dir_opt, &[template_dir.clone(), base_dir.clone()])?;
+    let cache_dir = common::abspath(Path::new(inv.str("cache_dir").unwrap_or(".aws-sam/cache")));
+    if cached {
+        let mk = |p: &Path| {
+            std::fs::create_dir_all(p).map_err(|e| user(format!("{}: {e}", p.display())))
+        };
+        mk(&cache_dir)?;
+        mk(Path::new(graph::DEPENDENCIES_DIR))?;
+    }
+    let strategy = Strategy {
+        container: use_container.then(|| ContainerOpts {
+            images,
+            skip_pull_image: inv.flag("skip_pull_image"),
+            docker_network: inv.str("docker_network").map(str::to_owned),
+            // shortcut: no `prompt_user_to_enable_mount_with_write_if_needed` (the workflows
+            // that need a writable mount ask before building upstream; READ is used here).
+            mount_with_write: inv
+                .str("mount_with")
+                .is_some_and(|m| m.eq_ignore_ascii_case("WRITE")),
+            mount_symlinks: inv.flag("mount_symlinks"),
+        }),
+        cached,
+        cache_dir,
+    };
+    // `_get_build_graph`: `--container-env-var-file` then each resource's env vars.
+    let file_env_vars: Map<String, Value> = match inv.str("container_env_var_file") {
+        Some(f) => {
+            let text = std::fs::read_to_string(f).map_err(|e| {
+                user(format!(
+                    "Could not read environment variables overrides from file {f}: {}",
+                    sam_deploy::error::py_oserror(e, f)
+                ))
+            })?;
+            match serde_json::from_str::<Value>(&text) {
+                Ok(Value::Object(m)) => m,
+                Ok(_) => Map::new(),
+                Err(e) => {
+                    return Err(user(format!(
+                        "Could not read environment variables overrides from file {f}: {e}"
+                    )))
+                }
+            }
+        }
+        None => Map::new(),
+    };
 
     let mut defs: Vec<Definition> = Vec::new();
     for f in &selected {
@@ -439,12 +541,15 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             }
             m
         });
+        let env_vars =
+            container::make_env_vars(&f.name, &file_env_vars, &inline_env_vars).map_err(user)?;
         match defs.iter_mut().find(|d| {
             d.codeuri == codeuri
                 && d.runtime == f.runtime
                 && d.architecture == architecture
                 && d.handler == f.handler
                 && d.metadata == metadata
+                && d.env_vars == env_vars
         }) {
             Some(d) => d.functions.push(f),
             None => defs.push(Definition {
@@ -453,27 +558,142 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 architecture,
                 handler: f.handler.clone(),
                 metadata,
+                env_vars,
                 functions: vec![f],
             }),
+        }
+    }
+    let mut layer_env_vars = Vec::new();
+    for l in &selected_layers {
+        layer_env_vars.push(
+            container::make_env_vars(&l.name, &file_env_vars, &inline_env_vars).map_err(user)?,
+        );
+    }
+
+    // The build graph: stored definitions keep their uuid and hashes.
+    let mut bg = graph::BuildGraph::load(&build_dir);
+    let mut def_entry: Vec<usize> = Vec::new();
+    for d in &defs {
+        let md = d
+            .metadata
+            .as_ref()
+            .and_then(Value::as_object)
+            .map(|m| {
+                let mut m = m.clone();
+                m.remove("SamNormalized");
+                m
+            })
+            .unwrap_or_default();
+        let e = graph::FunctionEntry::new(
+            d.runtime.clone(),
+            Some(d.codeuri.display().to_string()),
+            d.architecture.clone(),
+            d.handler.clone(),
+            md,
+            d.env_vars.clone(),
+        );
+        let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
+        def_entry.push(bg.put_function(e, &names));
+    }
+    let mut layer_entry: Vec<usize> = Vec::new();
+    for (l, env) in selected_layers.iter().zip(&layer_env_vars) {
+        let e = graph::LayerEntry::new(
+            l.name.clone(),
+            Some(l.codeuri.clone()),
+            l.build_method.clone(),
+            l.compatible_runtimes.clone(),
+            l.build_architecture.clone(),
+            env.clone(),
+        );
+        layer_entry.push(bg.put_layer(e, &l.name));
+    }
+    let building_specific = resource.is_some();
+    let (fmap, lmap) = bg.clean_redundant();
+    let def_entry: Vec<usize> = def_entry.iter().filter_map(|i| fmap[*i]).collect();
+    let layer_entry: Vec<usize> = layer_entry.iter().filter_map(|i| lmap[*i]).collect();
+    if !building_specific {
+        bg.write()?;
+    }
+    if use_container {
+        // `warn_cross_architecture_build` (the container runtime is Docker here).
+        let host = if matches!(std::env::consts::ARCH, "aarch64" | "arm64") {
+            "arm64"
+        } else {
+            "x86_64"
+        };
+        for f in &selected {
+            let arch = f.architecture().unwrap_or_else(|_| "x86_64".into());
+            if arch != host {
+                tracing::warn!(
+                    "Cross-architecture build detected: Building {arch} function '{}' on {host} host. This may cause build failures with docker. Consider updating the function architecture to '{host}' in template.yaml",
+                    f.name
+                );
+            }
         }
     }
 
     let mut artifacts: BTreeMap<String, PathBuf> = BTreeMap::new();
     // `DefaultBuildStrategy.build`: layers first, then functions.
-    for l in &selected_layers {
-        if let Err(msg) = build_layer(inv, l, &build_dir, &base_dir, &mut artifacts) {
+    for ((l, env), ei) in selected_layers
+        .iter()
+        .zip(&layer_env_vars)
+        .zip(&layer_entry)
+    {
+        let r = build_layer_with(
+            inv,
+            &strategy,
+            &mut bg.layers[*ei],
+            l,
+            env,
+            &build_dir,
+            &base_dir,
+            &mut artifacts,
+        );
+        if let Err(msg) = r {
             return fail(json_output, msg);
         }
     }
-    for d in &defs {
-        if let Err(msg) = build_definition(inv, d, &build_dir, &base_dir, &mut artifacts) {
+    // Image functions: the built image's tag (`_build_lambda_image`), see build_image.rs.
+    let mut images: BTreeMap<String, String> = BTreeMap::new();
+    for (d, ei) in defs.iter().zip(&def_entry) {
+        let r = if d.functions[0].packagetype == providers::IMAGE {
+            if inv.flag("use_buildkit") {
+                // shortcut: the BuildKit path (`docker buildx build`) is not ported; refused
+                // rather than silently building with the classic builder (REFUSED_MODES).
+                return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+                    "sam build --use-buildkit for PackageType: Image functions".into(),
+                )));
+            }
+            build_image_definition(d, &base_dir, &mut images).await
+        } else {
+            build_definition_with(
+                inv,
+                &strategy,
+                &mut bg.functions[*ei],
+                d,
+                &build_dir,
+                &base_dir,
+                &mut artifacts,
+            )
+        };
+        if let Err(msg) = r {
             return fail(json_output, msg);
+        }
+    }
+    // `CachedOrIncrementalBuildStrategyWrapper.__exit__`.
+    if cached {
+        if building_specific {
+            bg.update_definition_hash()?;
+        } else {
+            bg.write()?;
+            let uuids = bg.uuids();
+            graph::clean_redundant_folders(&strategy.cache_dir, &uuids);
+            graph::clean_redundant_folders(Path::new(graph::DEPENDENCIES_DIR), &uuids);
         }
     }
 
     let out_template = build_dir.join("template.yaml");
-    write_template(&template, &out_template, &artifacts)?;
-    write_build_toml(&build_dir, &defs, &selected_layers)?;
+    write_template(&template, &out_template, &artifacts, &images)?;
 
     if json_output {
         let resources: Vec<Value> = selected
@@ -602,13 +822,196 @@ fn setup_build_dir(build_dir: &str, project_dirs: &[PathBuf]) -> CmdResult<PathB
     Ok(abs)
 }
 
-/// Builds one definition into `build_dir/<first function>` and copies it to the others.
-fn build_definition(
+/// An Image definition: build (or load the archive) once, every function gets the tag.
+async fn build_image_definition(
+    d: &Definition<'_>,
+    base_dir: &Path,
+    images: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
+    tracing::info!(
+        "Building codeuri: {} runtime: {} architecture: {} functions: {}",
+        d.codeuri.display(),
+        d.runtime.as_deref().unwrap_or("None"),
+        d.architecture,
+        names.join(", ")
+    );
+    let first = d.functions[0];
+    let tag = super::build_image::build_lambda_image(
+        &first.name,
+        d.metadata.as_ref(),
+        &d.architecture,
+        base_dir,
+    )
+    .await?;
+    for f in &d.functions {
+        images.insert(f.name.clone(), tag.clone());
+    }
+    Ok(())
+}
+
+/// `manifest_hash` of `DependencyHashGenerator`: md5 of the workflow's manifest (or
+/// `--manifest`) in the code dir; `None` when there is none.
+fn manifest_hash(
     inv: &Invocation,
+    runtime: Option<&str>,
+    build_method: Option<&str>,
+    code_dir: &Path,
+    base_dir: &Path,
+) -> Option<String> {
+    let manifest = match inv.str("manifest") {
+        Some(m) => PathBuf::from(m),
+        // shortcut: uv's hash (manifest + uv.lock) is not ported; uv builds always download.
+        None if [build_method, runtime].contains(&Some("python-uv")) => return None,
+        None => PathBuf::from(
+            workflow_config(runtime, code_dir, base_dir, None)
+                .ok()?
+                .manifest_name?,
+        ),
+    };
+    let path = code_dir.join(manifest);
+    path.is_file()
+        .then(|| graph::file_md5(&path).ok())
+        .flatten()
+}
+
+/// `CachedOrIncrementalBuildStrategyWrapper.build_single_function_definition` (or the default
+/// strategy without `--cached`).
+fn build_definition_with(
+    inv: &Invocation,
+    st: &Strategy,
+    entry: &mut graph::FunctionEntry,
     d: &Definition,
     build_dir: &Path,
     base_dir: &Path,
     artifacts: &mut BTreeMap<String, PathBuf>,
+) -> Result<(), String> {
+    if !st.cached {
+        return build_definition(inv, st, d, build_dir, base_dir, artifacts, None);
+    }
+    let resources = entry.functions.join(", ");
+    let specified = d
+        .metadata
+        .as_ref()
+        .and_then(|m| m.get("BuildMethod"))
+        .and_then(Value::as_str);
+    if graph::incremental_supported(st.container.is_some(), d.runtime.as_deref()) {
+        let mh = manifest_hash(inv, d.runtime.as_deref(), specified, &d.codeuri, base_dir);
+        let dependencies_dir = entry.dependencies_dir();
+        let download_dependencies =
+            graph::check_manifest(mh, &mut entry.manifest_hash, &dependencies_dir, &resources);
+        let deps = graph::DepsOptions {
+            dependencies_dir,
+            download_dependencies,
+        };
+        return build_definition(inv, st, d, build_dir, base_dir, artifacts, Some(deps));
+    }
+    let dests: Vec<PathBuf> = d
+        .functions
+        .iter()
+        .map(|f| build_dir.join(&f.function_id))
+        .collect();
+    let deps = graph::DepsOptions {
+        dependencies_dir: entry.dependencies_dir(),
+        download_dependencies: true,
+    };
+    let hit = graph::cached_build(
+        "functions",
+        &resources,
+        &d.codeuri,
+        &st.cache_dir,
+        &entry.uuid,
+        &mut entry.source_hash,
+        &dests,
+        || build_definition(inv, st, d, build_dir, base_dir, artifacts, Some(deps)),
+    )?;
+    if hit {
+        for f in &d.functions {
+            artifacts.insert(f.name.clone(), build_dir.join(&f.function_id));
+        }
+    }
+    Ok(())
+}
+
+/// The same for one layer.
+#[allow(clippy::too_many_arguments)]
+fn build_layer_with(
+    inv: &Invocation,
+    st: &Strategy,
+    entry: &mut graph::LayerEntry,
+    l: &Layer,
+    env_vars: &Map<String, Value>,
+    build_dir: &Path,
+    base_dir: &Path,
+    artifacts: &mut BTreeMap<String, PathBuf>,
+) -> Result<(), String> {
+    if !st.cached {
+        return build_layer(inv, st, l, env_vars, build_dir, base_dir, artifacts, None);
+    }
+    let resources = entry.layer.clone().unwrap_or_default();
+    let code_dir = resolve_codeuri(base_dir, &l.codeuri);
+    let method = l.build_method.as_deref();
+    if graph::incremental_supported(st.container.is_some(), method) {
+        let mh = manifest_hash(inv, method, method, &code_dir, base_dir);
+        let dependencies_dir = entry.dependencies_dir();
+        let download_dependencies =
+            graph::check_manifest(mh, &mut entry.manifest_hash, &dependencies_dir, &resources);
+        let deps = graph::DepsOptions {
+            dependencies_dir,
+            download_dependencies,
+        };
+        return build_layer(
+            inv,
+            st,
+            l,
+            env_vars,
+            build_dir,
+            base_dir,
+            artifacts,
+            Some(deps),
+        );
+    }
+    let dests = vec![build_dir.join(&l.name)];
+    let deps = graph::DepsOptions {
+        dependencies_dir: entry.dependencies_dir(),
+        download_dependencies: true,
+    };
+    let hit = graph::cached_build(
+        "layers",
+        &resources,
+        &code_dir,
+        &st.cache_dir,
+        &entry.uuid,
+        &mut entry.source_hash,
+        &dests,
+        || {
+            build_layer(
+                inv,
+                st,
+                l,
+                env_vars,
+                build_dir,
+                base_dir,
+                artifacts,
+                Some(deps),
+            )
+        },
+    )?;
+    if hit {
+        artifacts.insert(l.name.clone(), build_dir.join(&l.name));
+    }
+    Ok(())
+}
+
+/// Builds one definition into `build_dir/<first function>` and copies it to the others.
+fn build_definition(
+    inv: &Invocation,
+    st: &Strategy,
+    d: &Definition,
+    build_dir: &Path,
+    base_dir: &Path,
+    artifacts: &mut BTreeMap<String, PathBuf>,
+    deps: Option<graph::DepsOptions>,
 ) -> Result<(), String> {
     let names: Vec<&str> = d.functions.iter().map(|f| f.function_id.as_str()).collect();
     tracing::info!(
@@ -637,8 +1040,26 @@ fn build_definition(
         d.handler.as_deref(),
         d.metadata.as_ref(),
     );
+    if st.container.is_some()
+        && d.runtime.as_deref() == Some("custom")
+        && specified == Some("makefile")
+        && st
+            .container
+            .as_ref()
+            .and_then(|c| c.image_for(&first.name))
+            .is_none()
+    {
+        return Err("Runtime 'custom' with Metadata.BuildMethod makefile has no default build image for --use-container. Supply one with --build-image".into());
+    }
+    let extras = BuildExtras {
+        name: &first.name,
+        env_vars: &d.env_vars,
+        specified_workflow: specified,
+        deps,
+    };
     run_builder(
         inv,
+        st,
         config,
         &d.codeuri,
         &artifacts_dir,
@@ -647,6 +1068,7 @@ fn build_definition(
         &d.architecture,
         options,
         false,
+        extras,
     )?;
     for f in &d.functions {
         let dest = build_dir.join(&f.function_id);
@@ -660,12 +1082,16 @@ fn build_definition(
 
 /// `DefaultBuildStrategy._do_build_single_layer_definition` + `ApplicationBuilder._build_layer`
 /// (in process).
+#[allow(clippy::too_many_arguments)]
 fn build_layer(
     inv: &Invocation,
+    st: &Strategy,
     l: &Layer,
+    env_vars: &Map<String, Value>,
     build_dir: &Path,
     base_dir: &Path,
     artifacts: &mut BTreeMap<String, PathBuf>,
+    deps: Option<graph::DepsOptions>,
 ) -> Result<(), String> {
     tracing::info!("Building layer '{}'", l.name);
     let build_method = l.build_method.as_deref().ok_or_else(|| {
@@ -719,13 +1145,31 @@ fn build_layer(
         l.metadata.as_ref(),
         config.dependency_manager == Some("uv"),
     );
+    if st.container.is_some() && config.language == "provided" {
+        tracing::warn!(
+            "For container layer build, first compatible runtime is chosen as build target for container."
+        );
+        runtime = l
+            .compatible_runtimes
+            .as_ref()
+            .and_then(|r| r.first())
+            .cloned()
+            .unwrap_or_else(|| config.language.to_owned());
+    }
     let artifact_subdir = if subfolder.is_empty() {
         artifact_dir.clone()
     } else {
         artifact_dir.join(subfolder)
     };
+    let extras = BuildExtras {
+        name: &l.name,
+        env_vars,
+        specified_workflow: Some(build_method),
+        deps,
+    };
     run_builder(
         inv,
+        st,
         config,
         &code_dir,
         &artifact_subdir,
@@ -734,6 +1178,7 @@ fn build_layer(
         &l.build_architecture,
         options,
         true,
+        extras,
     )?;
     artifacts.insert(l.name.clone(), artifact_dir);
     Ok(())
@@ -743,6 +1188,7 @@ fn build_layer(
 #[allow(clippy::too_many_arguments)]
 fn run_builder(
     inv: &Invocation,
+    st: &Strategy,
     config: Config,
     code_dir: &Path,
     artifacts_dir: &Path,
@@ -751,7 +1197,45 @@ fn run_builder(
     architecture: &str,
     options: Option<Map<String, Value>>,
     is_building_layer: bool,
+    extras: BuildExtras,
 ) -> Result<(), String> {
+    let manifest = match inv.str("manifest") {
+        Some(m) => common::abspath(Path::new(m)),
+        None => code_dir.join(config.manifest_name.unwrap_or_default()),
+    };
+    if let Some(c) = &st.container {
+        // `_build_function_on_container` / the container branch of `_build_layer`.
+        let mode = std::env::var("SAM_BUILD_MODE")
+            .ok()
+            .filter(|m| m == "debug");
+        let build = container::ContainerBuild {
+            language: config.language,
+            dependency_manager: config.dependency_manager,
+            source_dir: code_dir,
+            manifest_path: &manifest,
+            runtime: runtime.as_deref().unwrap_or_default(),
+            architecture,
+            specified_workflow: extras.specified_workflow.filter(|w| *w == "dotnet7"),
+            options,
+            executable_search_paths: config
+                .search_code_dirs
+                .then(|| vec![code_dir.to_path_buf(), base_dir.to_path_buf()]),
+            mode,
+            env_vars: extras.env_vars.clone(),
+            image: c.image_for(extras.name),
+            is_building_layer,
+            build_in_source: Some(inv.flag("build_in_source")),
+            mount_with_write: c.mount_with_write,
+            build_dir: &common::abspath(Path::new(
+                inv.str("build_dir").unwrap_or(DEFAULT_BUILD_DIR),
+            )),
+            mount_symlinks: c.mount_symlinks,
+            artifacts_dir,
+            skip_pull_image: c.skip_pull_image,
+            docker_network: c.docker_network.as_deref(),
+        };
+        return container::block_on(build.run());
+    }
     // `osutils.mkdir_temp()` -> `tempfile.mkdtemp()`: `<TMPDIR>/tmp` + 8 random characters.
     // The name reaches logs (python-uv) and debug info (go), so keep Python's shape.
     let scratch = tempfile::Builder::new()
@@ -759,11 +1243,11 @@ fn run_builder(
         .rand_bytes(8)
         .tempdir()
         .map_err(|e| e.to_string())?;
-    let manifest = match inv.str("manifest") {
-        Some(m) => common::abspath(Path::new(m)),
-        None => code_dir.join(config.manifest_name.unwrap_or_default()),
-    };
     let mut params = BuildParams::new(code_dir, artifacts_dir, scratch.path(), manifest);
+    if let Some(d) = extras.deps {
+        params.dependencies_dir = Some(d.dependencies_dir);
+        params.download_dependencies = d.download_dependencies;
+    }
     params.runtime = runtime;
     params.architecture = architecture.to_owned();
     params.options = options;
@@ -872,7 +1356,12 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
 /// relative to the original template dir; then every local path in the template is rebased
 /// from the template dir to the output dir (`_update_relative_paths`).
-fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, PathBuf>) -> CmdResult {
+fn write_template(
+    template: &Path,
+    out: &Path,
+    artifacts: &BTreeMap<String, PathBuf>,
+    images: &BTreeMap<String, String>,
+) -> CmdResult {
     let mut doc = providers::load_template(template).map_err(|e| CmdError::Sam(e.into()))?;
     let original_dir = template
         .parent()
@@ -893,7 +1382,12 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
     );
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (id, r) in resources.iter_mut() {
-            let Some(dir) = artifacts.get(id) else {
+            let image = images.get(id);
+            let Some(dir) = artifacts
+                .get(id)
+                .map(PathBuf::as_path)
+                .or(image.map(|_| Path::new("")))
+            else {
                 // Not built (or a nested stack): no path to update, metadata untouched.
                 continue;
             };
@@ -917,14 +1411,43 @@ fn write_template(template: &Path, out: &Path, artifacts: &BTreeMap<String, Path
             let Some(p) = props.as_object_mut() else {
                 continue;
             };
-            let dir = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+            if let Some(tag) = image {
+                // The provider's metadata carries `DockerContext` resolved against the
+                // template dir (`normalize_resource_path`), and that is what is written.
+                if let Some(Value::Object(m)) = r.get_mut("Metadata") {
+                    if let Some(Value::String(dc)) = m.get("DockerContext").cloned() {
+                        if !Path::new(&dc).is_absolute() {
+                            let abs = normpath(&original_dir.join(&dc));
+                            m.insert(
+                                "DockerContext".into(),
+                                Value::String(abs.display().to_string()),
+                            );
+                        }
+                    }
+                }
+                let Some(p) = r.get_mut("Properties").and_then(Value::as_object_mut) else {
+                    continue;
+                };
+                // `_update_built_resource` for Image functions.
+                match ty.as_str() {
+                    "AWS::Serverless::Function" => {
+                        p.insert("ImageUri".into(), Value::String(tag.clone()));
+                    }
+                    "AWS::Lambda::Function" => {
+                        p.insert("Code".into(), json!({"ImageUri": tag}));
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
             let store = Value::String(relpath_from(&dir, &original_dir));
             let zip = p
                 .get("PackageType")
                 .and_then(Value::as_str)
                 .unwrap_or("Zip")
                 == "Zip";
-            // `_update_built_resource` (Zip functions and layers; Image is refused earlier).
+            // `_update_built_resource` (Zip functions and layers).
             let key = match ty.as_str() {
                 "AWS::Serverless::Function" if zip => "CodeUri",
                 "AWS::Serverless::WebFunction" => "CodeUri",
@@ -1231,95 +1754,6 @@ fn update_aws_include_relative_path(v: &mut Value, original_root: &Path, new_roo
             }
         }
     }
-}
-
-/// `.aws-sam/build.toml` (the build graph), so `sam build --cached` and `sam sync` find the
-/// definitions. Keys are random like upstream's UUIDs.
-fn write_build_toml(build_dir: &Path, defs: &[Definition], layers: &[&Layer]) -> CmdResult {
-    let Some(sam_dir) = build_dir.parent() else {
-        return Ok(());
-    };
-    let mut text = String::from("# This file is auto generated by SAM CLI build command\n\n");
-    for (i, d) in defs.iter().enumerate() {
-        text.push_str(&format!(
-            "[function_build_definitions.{}]\n",
-            pseudo_uuid(i, &d.codeuri)
-        ));
-        text.push_str(&format!(
-            "codeuri = {}\n",
-            toml_str(&d.codeuri.display().to_string())
-        ));
-        if let Some(rt) = &d.runtime {
-            text.push_str(&format!("runtime = {}\n", toml_str(rt)));
-        }
-        text.push_str(&format!("architecture = {}\n", toml_str(&d.architecture)));
-        if let Some(h) = &d.handler {
-            text.push_str(&format!("handler = {}\n", toml_str(h)));
-        }
-        text.push_str("manifest_hash = \"\"\npackagetype = \"Zip\"\n");
-        let fns: Vec<String> = d
-            .functions
-            .iter()
-            .map(|f| toml_str(&f.function_id))
-            .collect();
-        text.push_str(&format!("functions = [{}]\n\n", fns.join(", ")));
-    }
-    text.push_str("[layer_build_definitions]\n");
-    // `_layer_build_definition_to_toml_table`.
-    for (i, l) in layers.iter().enumerate() {
-        text.push_str(&format!(
-            "[layer_build_definitions.{}]\n",
-            pseudo_uuid(defs.len() + i, Path::new(&l.codeuri))
-        ));
-        text.push_str(&format!("layer_name = {}\n", toml_str(&l.name)));
-        text.push_str(&format!("codeuri = {}\n", toml_str(&l.codeuri)));
-        text.push_str(&format!(
-            "build_method = {}\n",
-            toml_str(l.build_method.as_deref().unwrap_or_default())
-        ));
-        let rts: Vec<String> = l
-            .compatible_runtimes
-            .iter()
-            .flatten()
-            .map(|r| toml_str(r))
-            .collect();
-        text.push_str(&format!("compatible_runtimes = [{}]\n", rts.join(", ")));
-        text.push_str(&format!(
-            "architecture = {}\n",
-            toml_str(&l.build_architecture)
-        ));
-        text.push_str("manifest_hash = \"\"\n");
-        text.push_str(&format!("layer = {}\n", toml_str(&l.name)));
-    }
-    std::fs::write(sam_dir.join("build.toml"), text)?;
-    Ok(())
-}
-
-fn toml_str(s: &str) -> String {
-    serde_json::to_string(s).unwrap_or_default()
-}
-
-/// A random-looking v4-shaped id (no `uuid` dependency for one string).
-fn pseudo_uuid(i: usize, salt: &Path) -> String {
-    use sha2::{Digest, Sha256};
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    let h = Sha256::digest(format!(
-        "{now}-{i}-{}-{}",
-        salt.display(),
-        std::process::id()
-    ));
-    let x = hex::encode(&h[..16]);
-    format!(
-        "{}-{}-4{}-a{}-{}",
-        &x[0..8],
-        &x[8..12],
-        &x[13..16],
-        &x[17..20],
-        &x[20..32]
-    )
 }
 
 /// `_gen_success_msg`.

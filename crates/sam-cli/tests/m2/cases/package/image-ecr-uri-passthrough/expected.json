@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "stdout": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: sam-rs M2 image package\nResources:\n  M2PkgFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      PackageType: Image\n      ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/m2-repo:already\n      Timeout: 5\n    Metadata:\n      SamResourceId: M2PkgFunction\n\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

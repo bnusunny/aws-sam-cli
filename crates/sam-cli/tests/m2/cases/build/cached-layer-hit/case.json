@@ -1,0 +1,8 @@
+{
+  "setup_args": [["build", "--cached"]],
+  "args": ["build", "--cached"],
+  "requires": ["python3.12", "make"],
+  "files": [".aws-sam/build.toml", ".aws-sam/build/template.yaml", ".aws-sam/build/MakeLayer/python/lib.py", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:cached", "mode:cached-hit", "mode:layer"],
+  "_note": "setup_args runs the first build in the same work dir (output discarded) so this run finds a valid cache for the makefile layer (CachedBuildStrategy)."
+}

@@ -2746,7 +2746,10 @@ version = "0.1.0"
 dependencies = [
  "aws-credential-types",
  "aws-sdk-sts",
+ "base64 0.22.1",
+ "bollard",
  "clap",
+ "futures-util",
  "hex",
  "indexmap 2.14.2",
  "lambda-builders",
@@ -2759,8 +2762,10 @@ dependencies = [
  "sam-translator",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tempfile",
  "tokio",
+ "toml_edit 0.22.27",
  "tracing",
  "tracing-subscriber",
 ]

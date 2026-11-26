@@ -65,6 +65,8 @@ struct State {
     access_keys: std::collections::BTreeSet<String>,
     /// `GetCallerIdentity` fails (`InvalidClientTokenId`) instead of answering.
     sts_fails: bool,
+    /// `127.0.0.1:<port>` of the case's local registry (ECR's proxy endpoint).
+    registry: Option<String>,
     counter: u64,
     /// Seconds of the last event timestamp: every event is at least a second after the
     /// previous one, as `sam deploy` filters events by "after the last one seen".
@@ -184,6 +186,15 @@ impl FakeAws {
     /// One line per signing job (see the Signer section); empty when none ran.
     pub fn signing_jobs(&self) -> Vec<String> {
         signing_jobs(&self.state.lock().unwrap())
+    }
+
+    /// The local registry ECR's `GetAuthorizationToken` points at (`127.0.0.1:<port>`).
+    pub fn set_registry(&self, addr: &str) {
+        assert!(
+            addr.starts_with("127.0.0.1:"),
+            "registry must be on loopback"
+        );
+        self.state.lock().unwrap().registry = Some(addr.to_owned());
     }
 
     /// One line per request served (`CFN <Action>` / `S3 <METHOD> <path>`).
@@ -366,6 +377,13 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
     if req.path == "/signing-jobs" || req.path.starts_with("/signing-jobs/") {
         return signer(req, state);
     }
+    if let Some(op) = req
+        .header("x-amz-target")
+        .and_then(|t| t.strip_prefix("AmazonEC2ContainerRegistry_V20150921."))
+    {
+        state.lock().unwrap().log.push(format!("ECR {op}"));
+        return ecr(op, &req.body, state);
+    }
     if let Some(action) = get(&form, "Action") {
         let action = action.to_owned();
         if action == "GetCallerIdentity" {
@@ -391,6 +409,61 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
         .log
         .push(format!("S3 {} {}", req.method, req.path));
     s3(req, state)
+}
+
+/// ECR (JSON 1.1). `GetAuthorizationToken` hands out a dummy token whose proxy endpoint is
+/// the case's local registry (`registry` in case.json), so `docker login` / `push` stay on
+/// 127.0.0.1; without a registry it fails as an account without ECR access would.
+fn ecr(op: &str, body: &[u8], state: &Mutex<State>) -> Response {
+    let json = |status: u16, body: String| -> Response {
+        (
+            status,
+            vec![("Content-Type".into(), "application/x-amz-json-1.1".into())],
+            body.into_bytes(),
+        )
+    };
+    let err = |code: &str, msg: &str| {
+        json(
+            400,
+            format!("{{\"__type\":\"{code}\",\"message\":\"{msg}\"}}"),
+        )
+    };
+    match op {
+        "GetAuthorizationToken" => {
+            let st = state.lock().unwrap();
+            match &st.registry {
+                // base64("AWS:m2-dummy-token")
+                Some(r) => json(
+                    200,
+                    format!(
+                        "{{\"authorizationData\":[{{\"authorizationToken\":\"QVdTOm0yLWR1bW15LXRva2Vu\",\"expiresAt\":4102444800.0,\"proxyEndpoint\":\"http://{r}\"}}]}}"
+                    ),
+                ),
+                None => err(
+                    "AccessDeniedException",
+                    "m2 fake: no local registry for this case",
+                ),
+            }
+        }
+        "DeleteRepository" => {
+            // Every repository "exists" (the companion stack's are not tracked here).
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let name = v["repositoryName"].as_str().unwrap_or("").to_owned();
+            json(
+                200,
+                format!(
+                    "{{\"repository\":{{\"repositoryName\":{},\"registryId\":\"{ACCOUNT}\",\"repositoryArn\":\"arn:aws:ecr:us-east-1:{ACCOUNT}:repository/{}\",\"repositoryUri\":\"{ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/{}\"}}}}",
+                    Value::String(name.clone()),
+                    name,
+                    name
+                ),
+            )
+        }
+        other => err(
+            "InvalidAction",
+            &format!("m2 fake: unsupported ECR operation {other}"),
+        ),
+    }
 }
 
 fn parse_form(s: &str) -> Vec<(String, String)> {
@@ -516,6 +589,34 @@ fn template_resources(body: &str) -> Vec<(String, String)> {
                     .unwrap_or("")
                     .to_owned(),
             )
+        })
+        .collect()
+}
+
+/// Top-level `(logical id, type, physical id)`: an ECR repository's physical id is its
+/// `RepositoryName`, anything else `<logical id>-physical`.
+fn template_resource_names(body: &str) -> Vec<(String, String, String)> {
+    let Ok(doc) = sam_template::yaml::load_template(body, sam_template::yaml::LoadMode::Cli) else {
+        return Vec::new();
+    };
+    doc.get("Resources")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| {
+            let ty = v
+                .get("Type")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let physical = v
+                .get("Properties")
+                .and_then(|p| p.get("RepositoryName"))
+                .and_then(Value::as_str)
+                .filter(|_| ty == "AWS::ECR::Repository")
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{k}-physical"));
+            (k.clone(), ty, physical)
         })
         .collect()
 }
@@ -780,6 +881,56 @@ fn cloudformation(action: &str, form: &[(String, String)], state: &Mutex<State>)
             cfn_ok(action, "")
         }
         "ListChangeSets" => cfn_ok(action, "<Summaries/>"),
+        // The companion stack (`--resolve-image-repos`): CreateStack / UpdateStack complete
+        // at once; ListStackResources names each ECR repository by its RepositoryName.
+        "CreateStack" | "UpdateStack" => {
+            let exists = st.stacks.contains_key(&name);
+            if action == "CreateStack" && exists {
+                return cfn_err("AlreadyExistsException", &format!("Stack [{name}] already exists"));
+            }
+            if action == "UpdateStack" && !exists {
+                return missing();
+            }
+            let template = match (get(form, "TemplateBody"), get(form, "TemplateURL")) {
+                (Some(b), _) => b.to_owned(),
+                (None, Some(url)) => {
+                    let found = st
+                        .objects
+                        .iter()
+                        .find(|((b, k), _)| url.contains(b.as_str()) && url.ends_with(k.as_str()))
+                        .map(|(_, v)| String::from_utf8_lossy(v).into_owned());
+                    match found {
+                        Some(t) => t,
+                        None => return cfn_err("ValidationError", "TemplateURL must reference a valid S3 object to which you have access."),
+                    }
+                }
+                _ => return cfn_err("ValidationError", "Either Template URL or Template Body must be specified."),
+            };
+            if action == "UpdateStack" && st.stacks.get(&name).is_some_and(|s| s.template == template) {
+                return cfn_err("ValidationError", "No updates are to be performed.");
+            }
+            let outputs = template_outputs(&template);
+            let stack = st.stacks.entry(name.clone()).or_default();
+            stack.id = stack_arn(&name);
+            stack.status = if action == "CreateStack" { "CREATE_COMPLETE" } else { "UPDATE_COMPLETE" }.into();
+            stack.template = template;
+            stack.outputs = outputs;
+            cfn_ok(action, &format!("<StackId>{}</StackId>", stack_arn(&name)))
+        }
+        "ListStackResources" => match st.stacks.get(&name) {
+            Some(s) => {
+                let mut x = String::from("<StackResourceSummaries>");
+                for (lid, ty, physical) in template_resource_names(&s.template) {
+                    x.push_str(&format!(
+                        "<member><LogicalResourceId>{}</LogicalResourceId><PhysicalResourceId>{}</PhysicalResourceId><ResourceType>{}</ResourceType><LastUpdatedTimestamp>2024-05-06T07:08:09.000Z</LastUpdatedTimestamp><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>",
+                        xml_escape(&lid), xml_escape(&physical), xml_escape(&ty)
+                    ));
+                }
+                x.push_str("</StackResourceSummaries>");
+                cfn_ok(action, &x)
+            }
+            None => missing(),
+        },
         other => cfn_err("InvalidAction", &format!("m2 fake: unsupported CloudFormation action {other}")),
     }
 }

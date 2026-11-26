@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam package [OPTIONS]\nTry 'sam package -h' for help.\n\nError: Missing option '--image-repositories', '--image-repository', '--resolve-image-repos'\n"
+}

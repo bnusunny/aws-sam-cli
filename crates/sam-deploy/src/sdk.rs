@@ -623,6 +623,85 @@ impl CloudFormationApi for SdkCloudFormation {
     }
 }
 
+fn capabilities(caps: &[String]) -> Option<Vec<cfn::types::Capability>> {
+    Some(
+        caps.iter()
+            .map(|c| cfn::types::Capability::from(c.as_str()))
+            .collect(),
+    )
+}
+
+impl crate::companion_stack::CompanionStackApi for SdkCloudFormation {
+    fn create_stack<'a>(
+        &'a self,
+        stack_name: &'a str,
+        template_url: &'a str,
+        caps: &'a [String],
+    ) -> BoxFuture<'a, Result<(), AwsError>> {
+        Box::pin(async move {
+            self.client
+                .create_stack()
+                .stack_name(stack_name)
+                .template_url(template_url)
+                .set_capabilities(capabilities(caps))
+                .send()
+                .await
+                .map(|_| ())
+                .map_err(sdk_error(&self.endpoint))
+        })
+    }
+
+    fn update_stack<'a>(
+        &'a self,
+        stack_name: &'a str,
+        template_url: &'a str,
+        caps: &'a [String],
+    ) -> BoxFuture<'a, Result<(), AwsError>> {
+        Box::pin(async move {
+            self.client
+                .update_stack()
+                .stack_name(stack_name)
+                .template_url(template_url)
+                .set_capabilities(capabilities(caps))
+                .send()
+                .await
+                .map(|_| ())
+                .map_err(sdk_error(&self.endpoint))
+        })
+    }
+
+    fn list_stack_resources<'a>(
+        &'a self,
+        stack_name: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<crate::companion_stack::StackResourceSummary>, AwsError>> {
+        Box::pin(async move {
+            let mut out = Vec::new();
+            let mut token: Option<String> = None;
+            loop {
+                let page = self
+                    .client
+                    .list_stack_resources()
+                    .stack_name(stack_name)
+                    .set_next_token(token.take())
+                    .send()
+                    .await
+                    .map_err(sdk_error(&self.endpoint))?;
+                for r in page.stack_resource_summaries.unwrap_or_default() {
+                    out.push(crate::companion_stack::StackResourceSummary {
+                        logical_resource_id: r.logical_resource_id.unwrap_or_default(),
+                        physical_resource_id: r.physical_resource_id.unwrap_or_default(),
+                        resource_type: r.resource_type.unwrap_or_default(),
+                    });
+                }
+                match page.next_token {
+                    Some(t) if !t.is_empty() => token = Some(t),
+                    _ => return Ok(out),
+                }
+            }
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // AWS Signer
 

@@ -1,0 +1,4 @@
+{
+  "args": ["build", "--build-image", "public.ecr.aws/sam/build-python3.12:latest-x86_64"],
+  "covers": ["error:container-option-without-use-container"]
+}

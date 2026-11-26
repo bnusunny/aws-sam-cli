@@ -52,6 +52,9 @@ pub struct DeployOptions {
     /// `signing_profiles` is `None` upstream (code signing declined at the `--guided`
     /// prompt): printed `null`.
     pub signing_profiles_none: bool,
+    /// `--region` as given (`ctx.region`). Upstream prints the S3 client's region only when
+    /// there is a bucket (`DeployContext.run`); otherwise this, `None` when not given.
+    pub region_flag: Option<String>,
     pub resolve_s3: bool,
     pub resolve_image_repos: bool,
     pub disable_rollback: bool,
@@ -92,6 +95,7 @@ impl Default for DeployOptions {
             region: None,
             signing_profiles: SigningProfiles::new(),
             signing_profiles_none: false,
+            region_flag: None,
             resolve_s3: false,
             resolve_image_repos: false,
             disable_rollback: false,
@@ -347,6 +351,8 @@ pub struct DeployClients {
     pub package: Clients,
     pub cloudformation: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
     pub clock: Arc<dyn Clock>,
+    /// `--resolve-image-repos` (the ECR companion stack); required only with that flag.
+    pub companion: Option<crate::companion_stack::CompanionClients>,
 }
 
 impl DeployClients {
@@ -358,6 +364,7 @@ impl DeployClients {
             package,
             cloudformation,
             clock: Arc::new(SystemClock),
+            companion: None,
         }
     }
 }
@@ -395,10 +402,22 @@ pub async fn deploy(
             s3_bucket = Some(b);
         }
     }
+    let mut image_repositories = opts.image_repositories.clone();
     if opts.resolve_image_repos {
-        return Err(DeployError::Usage(
-            "--resolve-image-repos (ECR companion stack) is not ported yet".into(),
-        ));
+        let companion = clients.companion.as_ref().ok_or_else(|| {
+            DeployError::Usage("--resolve-image-repos needs the companion stack clients".into())
+        })?;
+        image_repositories = crate::companion_stack::sync_ecr_stack(
+            &opts.template_file,
+            &opts.stack_name,
+            opts.region.as_deref().unwrap_or("us-east-1"),
+            s3_bucket.clone(),
+            opts.s3_prefix.clone(),
+            &image_repositories,
+            companion,
+            console,
+        )
+        .await?;
     }
 
     // Package into a temporary template.
@@ -408,7 +427,7 @@ pub async fn deploy(
         template_file: opts.template_file.clone(),
         s3_bucket: s3_bucket.clone(),
         image_repository: opts.image_repository.clone(),
-        image_repositories: opts.image_repositories.clone(),
+        image_repositories: image_repositories.clone(),
         s3_prefix: opts.s3_prefix.clone(),
         kms_key_id: opts.kms_key_id.clone(),
         output_template_file: Some(tmp_path.clone()),
@@ -450,6 +469,12 @@ pub async fn deploy(
     if template_str.len() > MAX_TEMPLATE_SIZE && s3_bucket.is_none() {
         return Err(DeployError::DeployBucketRequired);
     }
+    // `region = s3_client._client_config.region_name if s3_client else self.region`.
+    let shown_region = if s3_bucket.is_some() {
+        opts.region.clone()
+    } else {
+        opts.region_flag.clone()
+    };
     let s3_uploader = s3_bucket.as_ref().map(|b| {
         let mut u = S3Uploader::new(
             clients.package.s3.clone(),
@@ -468,8 +493,8 @@ pub async fn deploy(
     deployer.clock = clients.clock.clone();
     if !json_mode {
         let shown = hide_noecho_parameter_overrides(&template, &opts.parameter_overrides);
-        let repo = if !opts.image_repositories.is_empty() {
-            Some(json!(opts.image_repositories))
+        let repo = if !image_repositories.is_empty() {
+            Some(json!(image_repositories))
         } else {
             opts.image_repository.clone().map(Value::String)
         };
@@ -478,7 +503,7 @@ pub async fn deploy(
             &opts.stack_name,
             s3_bucket.as_deref(),
             repo,
-            opts.region.as_deref(),
+            shown_region.as_deref(),
             opts.capabilities.as_deref(),
             &shown,
             opts.confirm_changeset,
@@ -567,7 +592,7 @@ pub async fn deploy(
                 opts.max_wait_duration,
             )
             .await?;
-        let region = opts.region.clone().unwrap_or_else(|| "None".into());
+        let region = shown_region.clone().unwrap_or_else(|| "None".into());
         if json_mode {
             console.echo(&py_json(&json!({
                 "type": "result", "status": "success", "stack_name": stack_name,

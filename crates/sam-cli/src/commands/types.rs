@@ -1,5 +1,5 @@
 //! samcli's custom click types (`samcli/cli/types.py`) for the options the ported commands
-//! read: `CfnParameterOverridesType`, `CfnTags`, `CfnMetadataType`, `ImageRepositoriesType`,
+//! read: `CfnParameterOverridesType`, `CfnTags`, `CfnMetadataType`,
 //! `SigningProfilesOptionType`. A value arrives either as the token list of a greedy option
 //! (command line) or as whatever samconfig held (usually one string).
 

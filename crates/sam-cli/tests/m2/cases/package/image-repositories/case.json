@@ -1,0 +1,10 @@
+{
+  "args": ["package", "--image-repositories", "M2PkgFunction=<REGISTRY>/m2-multi", "--image-repositories", "M2ArchiveFunction=<REGISTRY>/m2-archive", "--image-repositories", "M2LambdaFunction=<REGISTRY>/m2-lambda", "--output-template-file", "packaged.yaml"],
+  "aws": true,
+  "docker": true,
+  "registry": true,
+  "load_images": ["m2-pkg-image.tar"],
+  "cleanup_images": ["m2-pkg-image:v1"],
+  "files": ["packaged.yaml"],
+  "covers": ["mode:image", "mode:image-archive"]
+}

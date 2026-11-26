@@ -2,9 +2,12 @@
 //! (which the M2 harness reads); the rest exit 2 "not implemented".
 
 mod build;
+mod build_image;
 mod common;
 mod delete;
 mod deploy;
+mod image_push;
+mod image_repos;
 mod local_invoke;
 mod package;
 mod prompt;
@@ -73,10 +76,8 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["build"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["build"], "--use-container"),
-    (&["build"], "--cached"),
     (&["build"], "--hook-name"),
-    (&["build"], "PackageType: Image functions"),
+    (&["build"], "--use-buildkit (PackageType: Image functions)"),
     (
         &["build"],
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
@@ -89,12 +90,14 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["package"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["package"], "PackageType: Image functions"),
     (
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
-    (&["deploy"], "--resolve-image-repos"),
+    (
+        &["deploy"],
+        "--guided with PackageType: Image functions (image repository prompts)",
+    ),
 ];
 
 /// The refused modes of one command.
