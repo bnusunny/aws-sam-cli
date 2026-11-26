@@ -28,9 +28,14 @@ tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync
 hyper = { workspace = true, features = ["server", "http1"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 http-body-util.workspace = true
+# HTTPS for start-api --ssl-cert-file / --ssl-key-file.
+rustls.workspace = true
+rustls-pki-types.workspace = true
+tokio-rustls.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+rcgen.workspace = true
 
 [lints]
 workspace = true

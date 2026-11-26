@@ -128,27 +128,9 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     ),
     (
         &["local", "start-api"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
-        &["local", "start-api"],
-        "--ssl-cert-file / --ssl-key-file (HTTPS)",
-    ),
-    (
-        &["local", "start-api"],
         "--hook-name / --terraform-plan-file",
     ),
     (&["local", "start-api"], "--skip-prepare-infra"),
-    (&["local", "start-api"], "--debug-function"),
-    (&["local", "start-api"], "--shutdown"),
-    (
-        &["local", "start-api"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (
         &["local", "start-lambda"],
         "--hook-name / --terraform-plan-file",
@@ -156,15 +138,7 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["local", "start-lambda"], "--skip-prepare-infra"),
     (
         &["local", "start-lambda"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
         "durable-function endpoints (answer 500 ServiceException)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--shutdown (the shutdown event always fires)",
     ),
     (&["local", "invoke"], "--hook-name / --terraform-plan-file"),
     (&["local", "invoke"], DURABLE_REFUSED),

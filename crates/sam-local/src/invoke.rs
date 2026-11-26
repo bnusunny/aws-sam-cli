@@ -120,6 +120,8 @@ pub struct LocalInvokeOptions {
     /// `--durable-execution-name`: only read for `DurableConfig` functions (upstream passes it
     /// to `DurableLambdaContainer` alone), which sam-rs refuses ([`refuse_durable`]).
     pub durable_execution_name: Option<String>,
+    /// `--no-watch`: with warm containers, do not watch code and templates for changes.
+    pub no_watch: bool,
 }
 
 impl Default for LocalInvokeOptions {
@@ -157,6 +159,7 @@ impl Default for LocalInvokeOptions {
             mount_symlinks: false,
             layer_cache_basedir: None,
             durable_execution_name: None,
+            no_watch: false,
         }
     }
 }
@@ -235,6 +238,47 @@ pub struct LocalLambdaRunner {
     live: Vec<String>,
     /// [`Self::invoke`] aborts on SIGINT/SIGTERM (off for servers, which own the signals).
     signal_abort: bool,
+    /// Warm containers without `--no-watch`: the code and template watcher.
+    watcher: Option<crate::watch::Watcher>,
+    /// Per warm container, the function config it was created from
+    /// (`_require_container_reloading`).
+    warm_configs: HashMap<String, Function>,
+}
+
+/// The stacks' functions as `InvokeContext` loads them (`AWS::Region`/`AWS::AccountId`
+/// global overrides, language extensions).
+fn load_provider(opts: &LocalInvokeOptions) -> Result<FunctionProvider, LocalError> {
+    let mut global = Map::new();
+    if let Some(r) = &opts.region {
+        global.insert("AWS::Region".into(), Value::String(r.clone()));
+    }
+    if let Some(a) = &opts.account_id {
+        global.insert("AWS::AccountId".into(), Value::String(a.clone()));
+    }
+    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
+        &opts.template_file,
+        &StackOptions {
+            parameter_overrides: opts.parameter_overrides.clone(),
+            global_parameter_overrides: global,
+        },
+        opts.language_extensions,
+    )?;
+    FunctionProvider::new(stacks)
+}
+
+/// `_require_container_reloading`: the fields of the function config whose change needs a new
+/// warm container (the environment includes memory and timeout, as `EnvironmentVariables`).
+fn same_container_config(a: &Function, b: &Function) -> bool {
+    a.runtime == b.runtime
+        && a.handler == b.handler
+        && a.packagetype == b.packagetype
+        && a.imageuri == b.imageuri
+        && a.imageconfig == b.imageconfig
+        && a.codeuri == b.codeuri
+        && a.environment == b.environment
+        && a.memory == b.memory
+        && a.timeout == b.timeout
+        && a.layers == b.layers
 }
 
 impl LocalLambdaRunner {
@@ -244,22 +288,7 @@ impl LocalLambdaRunner {
         if opts.template_file.is_relative() {
             opts.template_file = std::env::current_dir()?.join(&opts.template_file);
         }
-        let mut global = Map::new();
-        if let Some(r) = &opts.region {
-            global.insert("AWS::Region".into(), Value::String(r.clone()));
-        }
-        if let Some(a) = &opts.account_id {
-            global.insert("AWS::AccountId".into(), Value::String(a.clone()));
-        }
-        let (stacks, _remote) = providers::get_stacks_with_language_extensions(
-            &opts.template_file,
-            &StackOptions {
-                parameter_overrides: opts.parameter_overrides.clone(),
-                global_parameter_overrides: global,
-            },
-            opts.language_extensions,
-        )?;
-        let provider = FunctionProvider::new(stacks)?;
+        let provider = load_provider(&opts)?;
         let env_vars_file = match &opts.env_vars_file {
             Some(p) => Some(env_vars::read_env_vars_file(p)?),
             None => None,
@@ -278,6 +307,8 @@ impl LocalLambdaRunner {
         };
         docker::check_loopback(&opts.container_host_interface)?;
         let docker = docker::connect()?;
+        let watcher = (opts.warm_containers.is_some() && !opts.no_watch)
+            .then(|| crate::watch::Watcher::start(docker.clone(), opts.shutdown));
         let mut me = LocalLambdaRunner {
             opts,
             provider,
@@ -288,7 +319,10 @@ impl LocalLambdaRunner {
             warm: HashMap::new(),
             live: Vec::new(),
             signal_abort: true,
+            watcher,
+            warm_configs: HashMap::new(),
         };
+        me.watch_templates();
         // InvokeContext.__enter__: with warm containers the debug options apply to one
         // function only; a single-function template picks it implicitly.
         if me.opts.warm_containers.is_some()
@@ -349,6 +383,40 @@ impl LocalLambdaRunner {
 
     pub fn provider(&self) -> &FunctionProvider {
         &self.provider
+    }
+
+    fn watch_templates(&self) {
+        if let Some(w) = &self.watcher {
+            let locations: Vec<PathBuf> = self
+                .provider
+                .stacks
+                .iter()
+                .map(|s| PathBuf::from(&s.location))
+                .collect();
+            w.watch_templates(&locations);
+        }
+    }
+
+    /// Apply what the code watcher saw (warm containers without `--no-watch`): forget the
+    /// warm containers it removed, and reload the functions when a stack template changed
+    /// (`RefreshableSamFunctionProvider`). Servers call it before looking a function up.
+    pub fn refresh(&mut self) -> Result<(), LocalError> {
+        let Some(w) = &self.watcher else {
+            return Ok(());
+        };
+        for path in w.take_stale() {
+            // The watcher already removed it.
+            if let Some(c) = self.warm.remove(&path) {
+                self.live.retain(|id| *id != c.id);
+            }
+            self.warm_configs.remove(&path);
+        }
+        if w.take_templates_changed() {
+            tracing::debug!("A change got detected in one of the stack templates. Reload the lambda function resources");
+            self.provider = load_provider(&self.opts)?;
+            self.watch_templates();
+        }
+        Ok(())
     }
 
     /// `InvokeContext.function_identifier` when none was given.
@@ -688,15 +756,57 @@ impl LocalLambdaRunner {
 
     async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
         let f = self.lookup(full_path)?;
+        let path = f.full_path();
+        let changed = self
+            .warm_configs
+            .get(&path)
+            .is_some_and(|old| !same_container_config(old, &f));
+        if changed {
+            if let Some(c) = self.warm.remove(&path) {
+                let _ = self.discard(c).await;
+            }
+            self.warm_configs.remove(&path);
+            if let Some(w) = &self.watcher {
+                w.unwatch(&path);
+            }
+        }
         let timeout = if self.warm.contains_key(&f.full_path()) {
             tracing::info!("Lambda function '{}' is already running", f.full_path());
             self.timeout_for(&f)
         } else {
             let (c, t) = self.start_container(&f).await?;
+            self.watch_function(&f, &c.id).await;
             self.warm.insert(f.full_path(), c);
+            self.warm_configs.insert(f.full_path(), f.clone());
             t
         };
         Ok(timeout)
+    }
+
+    /// `LambdaFunctionObserver.watch`: ZIP code and local layer paths, or the image.
+    async fn watch_function(&self, f: &Function, container_id: &str) {
+        let Some(w) = &self.watcher else {
+            return;
+        };
+        if f.packagetype == IMAGE {
+            let uri = f.imageuri.clone().unwrap_or_default();
+            let id = self
+                .docker
+                .inspect_image(&uri)
+                .await
+                .ok()
+                .and_then(|i| i.id);
+            w.watch_image(&f.full_path(), container_id, &uri, id);
+            return;
+        }
+        let mut paths: Vec<PathBuf> = f.codeuri.iter().map(|c| self.code_path(c)).collect();
+        paths.extend(
+            f.layers
+                .iter()
+                .filter_map(|l| l.codeuri.as_deref())
+                .map(|c| self.code_path(c)),
+        );
+        w.watch_paths(&f.full_path(), container_id, paths);
     }
 
     /// Function timeout (default 3 s), or `MAX_DEBUG_TIMEOUT` while debugging.
@@ -722,6 +832,7 @@ impl LocalLambdaRunner {
         identifier: &str,
         event: &str,
     ) -> Result<InvokeOutput, LocalError> {
+        self.refresh()?;
         let f = self.get_function(identifier)?;
         self.invoke_found(f, event, REQUEST_RESPONSE).await
     }
@@ -806,6 +917,10 @@ impl LocalLambdaRunner {
                     if let Some(c) = self.warm.remove(&path) {
                         let _ = self.discard(c).await;
                     }
+                    self.warm_configs.remove(&path);
+                    if let Some(w) = &self.watcher {
+                        w.unwatch(&path);
+                    }
                 }
                 Vec::new()
             }
@@ -876,6 +991,9 @@ impl LocalLambdaRunner {
     /// Stop and remove every warm container, all at once (one stop timeout in total, not one
     /// per container).
     pub async fn shutdown(&mut self) {
+        // `clean_running_containers_and_related_resources` stops the observer too.
+        self.watcher = None;
+        self.warm_configs.clear();
         let mut warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
         let docker = &self.docker;
         let event = self.opts.shutdown;
