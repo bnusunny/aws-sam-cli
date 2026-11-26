@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Missing required parameter, need the --use-container flag in order to use --build-image flag.\n"
+}

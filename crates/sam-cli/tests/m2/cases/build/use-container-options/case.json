@@ -1,0 +1,9 @@
+{
+  "args": ["build", "--use-container", "--skip-pull-image",
+    "--build-image", "HelloFunction=public.ecr.aws/sam/build-python3.12:latest-x86_64",
+    "--container-env-var", "HelloFunction.FN_CLI=fncli", "--container-env-var", "GLOBAL_CLI=1",
+    "--container-env-var-file", "env.json", "--mount-symlinks"],
+  "docker": true,
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/HelloFunction/app.py"],
+  "covers": ["mode:use-container", "mode:build-image", "mode:container-env-var", "mode:skip-pull-image"]
+}

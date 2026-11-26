@@ -111,7 +111,8 @@ fn save_params_writes_before_the_command_runs() {
         ],
         d.path(),
     );
-    assert_eq!(out.status.code(), Some(2), "build itself is not ported yet");
+    // No template in the dir: the build fails (exit 1) after the params are saved.
+    assert_eq!(out.status.code(), Some(1));
     let text = std::fs::read_to_string(d.path().join("samconfig.toml")).unwrap();
     assert!(
         text.contains("[default.build.parameters]\ncached = true"),
