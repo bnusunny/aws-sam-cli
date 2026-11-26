@@ -344,8 +344,14 @@ fn tf_cloud_help_message() -> String {
 
 /// `_validate_environment_variables`: `TF_CLI_ARGS*` must not carry `-target`/`-destroy`.
 fn validate_environment_variables() -> Result<(), PrepareError> {
+    validate_environment_variables_with(|k| std::env::var(k).ok())
+}
+
+fn validate_environment_variables_with(
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<(), PrepareError> {
     for env_var in TF_ENVIRONMENT_VARIABLES {
-        let value = std::env::var(env_var).unwrap_or_default();
+        let value = env(env_var).unwrap_or_default();
         let blocked = value.split(' ').any(|argument| {
             let cleaned = argument.trim();
             let cleaned = cleaned
