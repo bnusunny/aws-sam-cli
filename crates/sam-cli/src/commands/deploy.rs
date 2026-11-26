@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use sam_deploy::deployer::{FailureMode, OutputMode};
 
-use super::{common, types, user, CmdError, CmdResult};
+use super::{common, image_repos, types, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
@@ -46,15 +46,25 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     let template = common::template_file(inv, true);
     let parameter_overrides = common::parameter_overrides(inv)?;
+    // `image_repository_validation` (shared with package, see image_repos.rs).
+    let image_repository = image_repos::image_repository(inv)?;
+    let image_repositories = image_repos::image_repositories(inv)?;
+    image_repos::validate(
+        inv,
+        &template,
+        image_repository.as_deref(),
+        &image_repositories,
+        inv.flag("resolve_image_repos"),
+        &common::overrides_map(&parameter_overrides),
+    )?;
     let tags = types::tags(inv.get("tags")).map_err(|m| common::bad_parameter(inv, "tags", &m))?;
     let aws = common::aws(inv).await;
     let opts = sam_deploy::DeployOptions {
         template_file: template.display().to_string(),
         stack_name,
         s3_bucket: inv.str("s3_bucket").map(str::to_owned),
-        image_repository: inv.str("image_repository").map(str::to_owned),
-        image_repositories: types::image_repositories(inv.get("image_repositories"))
-            .map_err(|m| common::bad_parameter(inv, "image_repositories", &m))?,
+        image_repository,
+        image_repositories,
         force_upload: inv.flag("force_upload"),
         no_progressbar: inv.flag("no_progressbar"),
         s3_prefix: inv.str("s3_prefix").map(str::to_owned),
@@ -91,14 +101,64 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let package = sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
-        docker: None,
+        docker: Some(Arc::new(super::image_push::DockerImageClient::new(
+            inv.flag("no_progressbar"),
+        ))),
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
         signer: None,
     };
-    let clients = sam_deploy::deploy::DeployClients::new(package, aws.cfn.clone());
+    let mut clients = sam_deploy::deploy::DeployClients::new(package, aws.cfn.clone());
+    if opts.resolve_image_repos {
+        clients.companion = Some(sam_deploy::companion_stack::CompanionClients {
+            cloudformation: aws.cfn.clone(),
+            stacks: aws.cfn.clone(),
+            ecr: aws.ecr.clone(),
+            s3: aws.s3.clone(),
+            account: Arc::new(StsAccount {
+                region: aws.region.clone(),
+                profile: common::profile(inv),
+            }),
+        });
+    }
     let console = sam_deploy::Console::live();
     sam_deploy::deploy(&opts, &clients, &console)
         .await
         .map_err(common::deploy_error)?;
     Ok(())
+}
+
+/// The companion stack's account ID: STS `GetCallerIdentity` through the session (upstream
+/// `boto3.client("sts").get_caller_identity()` in `CompanionStackManager.__init__`).
+struct StsAccount {
+    region: String,
+    profile: Option<String>,
+}
+
+impl sam_deploy::companion_stack::AccountIdSource for StsAccount {
+    fn account_id(
+        &self,
+    ) -> sam_common::aws::s3::BoxFuture<'_, Result<String, sam_common::aws::AwsError>> {
+        Box::pin(async move {
+            let cfg =
+                sam_deploy::sdk::load_config(Some(self.region.clone()), self.profile.clone()).await;
+            match aws_sdk_sts::Client::new(&cfg)
+                .get_caller_identity()
+                .send()
+                .await
+            {
+                Ok(out) => Ok(out.account().unwrap_or_default().to_owned()),
+                Err(e) => {
+                    use aws_sdk_sts::error::ProvideErrorMetadata;
+                    tracing::debug!("GetCallerIdentity failed: {e:?}");
+                    Err(match e.code() {
+                        Some(code) => sam_common::aws::AwsError::Service {
+                            code: code.to_owned(),
+                            message: e.message().unwrap_or_default().to_owned(),
+                        },
+                        None => sam_common::aws::AwsError::Client(e.to_string()),
+                    })
+                }
+            }
+        })
+    }
 }

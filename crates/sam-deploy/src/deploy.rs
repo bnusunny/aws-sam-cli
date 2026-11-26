@@ -341,6 +341,8 @@ pub struct DeployClients {
     pub package: Clients,
     pub cloudformation: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
     pub clock: Arc<dyn Clock>,
+    /// `--resolve-image-repos` (the ECR companion stack); required only with that flag.
+    pub companion: Option<crate::companion_stack::CompanionClients>,
 }
 
 impl DeployClients {
@@ -352,6 +354,7 @@ impl DeployClients {
             package,
             cloudformation,
             clock: Arc::new(SystemClock),
+            companion: None,
         }
     }
 }
@@ -389,10 +392,22 @@ pub async fn deploy(
             s3_bucket = Some(b);
         }
     }
+    let mut image_repositories = opts.image_repositories.clone();
     if opts.resolve_image_repos {
-        return Err(DeployError::Usage(
-            "--resolve-image-repos (ECR companion stack) is not ported yet".into(),
-        ));
+        let companion = clients.companion.as_ref().ok_or_else(|| {
+            DeployError::Usage("--resolve-image-repos needs the companion stack clients".into())
+        })?;
+        image_repositories = crate::companion_stack::sync_ecr_stack(
+            &opts.template_file,
+            &opts.stack_name,
+            opts.region.as_deref().unwrap_or("us-east-1"),
+            s3_bucket.clone(),
+            opts.s3_prefix.clone(),
+            &image_repositories,
+            companion,
+            console,
+        )
+        .await?;
     }
 
     // Package into a temporary template.
@@ -402,7 +417,7 @@ pub async fn deploy(
         template_file: opts.template_file.clone(),
         s3_bucket: s3_bucket.clone(),
         image_repository: opts.image_repository.clone(),
-        image_repositories: opts.image_repositories.clone(),
+        image_repositories: image_repositories.clone(),
         s3_prefix: opts.s3_prefix.clone(),
         kms_key_id: opts.kms_key_id.clone(),
         output_template_file: Some(tmp_path.clone()),
@@ -462,8 +477,8 @@ pub async fn deploy(
     deployer.clock = clients.clock.clone();
     if !json_mode {
         let shown = hide_noecho_parameter_overrides(&template, &opts.parameter_overrides);
-        let repo = if !opts.image_repositories.is_empty() {
-            Some(json!(opts.image_repositories))
+        let repo = if !image_repositories.is_empty() {
+            Some(json!(image_repositories))
         } else {
             opts.image_repository.clone().map(Value::String)
         };

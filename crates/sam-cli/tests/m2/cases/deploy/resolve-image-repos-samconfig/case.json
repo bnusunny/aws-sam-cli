@@ -1,0 +1,9 @@
+{
+  "args": [
+    "deploy"
+  ],
+  "aws": true,
+  "covers": [
+    "mode:resolve-image-repos"
+  ]
+}

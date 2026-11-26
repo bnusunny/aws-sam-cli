@@ -6,6 +6,8 @@ mod build_image;
 mod common;
 mod delete;
 mod deploy;
+mod image_push;
+mod image_repos;
 mod local_invoke;
 mod package;
 mod validate;
@@ -89,14 +91,12 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
     (&["package"], "--signing-profiles"),
-    (&["package"], "PackageType: Image functions"),
     (
         &["deploy"],
         "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
     ),
     (&["deploy"], "--guided"),
     (&["deploy"], "--signing-profiles"),
-    (&["deploy"], "--resolve-image-repos"),
 ];
 
 /// The refused modes of one command.

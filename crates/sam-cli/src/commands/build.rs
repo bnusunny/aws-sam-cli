@@ -3,9 +3,10 @@
 //! root stack is built in-process with the `lambda-builders` registry, so a workflow lights
 //! up here as soon as that crate registers it.
 //!
-//! shortcut (wave 1): no `--use-container`, image functions, layers, nested stacks,
+//! shortcut (wave 1): no `--use-container`, layers, nested stacks,
 //! `--cached`/incremental builds or `--parallel` scheduling (builds run one after another);
 //! each is refused or skipped with a message below. Port them with the build graph.
+//! Image functions are built in `build_image.rs`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
