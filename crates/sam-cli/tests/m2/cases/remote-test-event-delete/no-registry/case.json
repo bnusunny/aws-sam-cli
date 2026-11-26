@@ -36,5 +36,8 @@
         "OtherFn": {}
       }
     }
-  }
+  },
+  "covers": [
+    "error:no-registry"
+  ]
 }

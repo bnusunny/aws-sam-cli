@@ -43,5 +43,9 @@
     "kinesis"
   ],
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:kinesis",
+    "mode:output-json"
+  ]
 }

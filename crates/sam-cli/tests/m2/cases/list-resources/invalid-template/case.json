@@ -4,5 +4,8 @@
     "resources",
     "-t",
     "invalid.yaml"
+  ],
+  "covers": [
+    "error:invalid-template"
   ]
 }

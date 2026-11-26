@@ -1,0 +1,3 @@
+version = 0.1
+[default.traces.parameters]
+region = "eu-west-2"

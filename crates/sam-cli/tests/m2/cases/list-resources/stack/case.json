@@ -41,5 +41,8 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:stack"
+  ]
 }

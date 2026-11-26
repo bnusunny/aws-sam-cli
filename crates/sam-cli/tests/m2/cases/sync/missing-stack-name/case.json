@@ -3,5 +3,8 @@
     "sync",
     "--no-watch"
   ],
-  "aws": true
+  "aws": true,
+  "covers": [
+    "error:missing-stack-name"
+  ]
 }

@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Logging is not configured for StepFunctions (arn:aws:states:us-east-1:123456789012:stateMachine:Machine)\nError: No valid resources find to pull information\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-api CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "states POST / DescribeStateMachine {\"stateMachineArn\":\"arn:aws:states:us-east-1:123456789012:stateMachine:Machine\"}"
+  ]
+}

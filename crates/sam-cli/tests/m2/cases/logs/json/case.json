@@ -36,7 +36,7 @@
           {
             "logStreamName": "2024/01/01/[$LATEST]0123456789abcdef0123456789abcdef",
             "timestamp": 1704067201500,
-            "message": "{\"level\": \"INFO\", \"msg\": \"hello caf\u00e9\", \"n\": [1, 2.5, true, null]}",
+            "message": "{\"level\": \"INFO\", \"msg\": \"hello café\", \"n\": [1, 2.5, true, null]}",
             "ingestionTime": 1704067201550,
             "eventId": "30000000000000000000000000000000000000000000000000000002"
           },
@@ -65,5 +65,8 @@
       }
     }
   },
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:output-json"
+  ]
 }

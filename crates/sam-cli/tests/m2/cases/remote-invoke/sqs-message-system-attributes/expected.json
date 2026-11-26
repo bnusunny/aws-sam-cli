@@ -1,0 +1,34 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n  \"MD5OfMessageBody\": \"3b7bef57d06c0021d0aafe8f6d587241\",\n  \"MD5OfMessageSystemAttributes\": \"62a56dd927315f2b2e12832b84617ea5\",\n  \"MessageId\": \"00000000-0000-0000-0000-000000000001\",\n  \"ResponseMetadata\": {\n    \"RequestId\": \"00000000-0000-0000-0000-000000000000\",\n    \"HTTPStatusCode\": 200,\n    \"HTTPHeaders\": {\n      \"content-length\": \"172\",\n      \"x-amzn-requestid\": \"00000000-0000-0000-0000-000000000000\",\n      \"content-type\": \"application/json\"\n    },\n    \"RetryAttempts\": 0\n  }\n}",
+  "stderr": "Sending message to SQS queue Queue\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "app CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "sqs POST / SendMessage {\"MessageBody\":\"hello sqs\",\"MessageSystemAttributes\":{\"AWSTraceHeader\":{\"DataType\":\"String\",\"StringValue\":\"Root=1-5759e988-bd862e3fe1be46a994272793\"}},\"QueueUrl\":\"https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue\"}"
+  ],
+  "service_state": {
+    "sqs": {
+      "queues": {
+        "https://sqs.us-east-1.amazonaws.com/123456789012/MyQueue": {
+          "messages": [
+            {
+              "MessageSystemAttributes": {
+                "AWSTraceHeader": {
+                  "DataType": "String",
+                  "StringValue": "Root=1-5759e988-bd862e3fe1be46a994272793"
+                }
+              },
+              "MessageBody": "hello sqs",
+              "MessageId": "00000000-0000-0000-0000-000000000001"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

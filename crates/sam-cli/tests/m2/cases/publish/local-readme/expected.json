@@ -1,0 +1,35 @@
+{
+  "exit_code": 0,
+  "stdout": "Publish Succeeded\nCreated new application with the following metadata:\n{\n  \"Name\": \"m2-app\",\n  \"Description\": \"An m2 app\",\n  \"Author\": \"m2-author\",\n  \"SpdxLicenseId\": \"Apache-2.0\",\n  \"Labels\": [\n    \"m2\",\n    \"test\"\n  ],\n  \"HomePageUrl\": \"https://github.com/example/m2\",\n  \"ReadmeUrl\": \"README.md\",\n  \"SemanticVersion\": \"0.0.1\",\n  \"SourceCodeUrl\": \"https://github.com/example/m2\"\n}\nClick the link below to view your application in AWS console:\nhttps://console.aws.amazon.com/serverlessrepo/home?region=us-east-1#/published-applications/arn:aws:serverlessrepo:us-east-1:123456789012:applications~m2-app\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "serverlessrepo POST /applications {\"author\":\"m2-author\",\"description\":\"An m2 app\",\"homePageUrl\":\"https://github.com/example/m2\",\"labels\":[\"m2\",\"test\"],\"name\":\"m2-app\",\"readmeUrl\":\"README.md\",\"semanticVersion\":\"0.0.1\",\"sourceCodeUrl\":\"https://github.com/example/m2\",\"spdxLicenseId\":\"Apache-2.0\",\"templateBody\":\"AWSTemplateFormatVersion: '2010-09-09'\\nTransform: AWS::Serverless-2016-10-31\\nDescription: m2 publish app\\nResources:\\n  HelloFunction:\\n    Type: AWS::Serverless::Function\\n    Properties:\\n      CodeUri: s3://m2-bucket/abc123\\n      Handler: app.handler\\n      Runtime: python3.12\\nOutputs:\\n  HelloArn:\\n    Value:\\n      Fn::GetAtt:\\n      - HelloFunction\\n      - Arn\\n\"}"
+  ],
+  "service_state": {
+    "serverlessrepo": {
+      "applications": [
+        {
+          "ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/m2-app",
+          "Author": "m2-author",
+          "Description": "An m2 app",
+          "HomePageUrl": "https://github.com/example/m2",
+          "Labels": [
+            "m2",
+            "test"
+          ],
+          "Name": "m2-app",
+          "ReadmeUrl": "README.md",
+          "SourceCodeUrl": "https://github.com/example/m2",
+          "SpdxLicenseId": "Apache-2.0",
+          "Versions": [
+            "0.0.1"
+          ]
+        }
+      ]
+    }
+  }
+}

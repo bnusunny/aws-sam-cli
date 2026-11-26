@@ -1,0 +1,3 @@
+version = 0.1
+[default.logs.parameters]
+region = "eu-west-2"

@@ -1,6 +1,6 @@
 {
   "exit_code": 0,
-  "stdout": "app/one <TIME> INFO all good\napp/two <TIME> ERROR something broke\napp/one <TIME> ERROR again: disk full\n",
+  "stdout": "app/one 2024-01-01T00:00:03+00:00 INFO all good\napp/two 2024-01-01T00:00:04+00:00 ERROR something broke\napp/one 2024-01-01T00:00:05+00:00 ERROR again: disk full\n",
   "stderr": "",
   "aws_state": {
     "objects": [],

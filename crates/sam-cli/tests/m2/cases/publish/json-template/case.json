@@ -8,5 +8,8 @@
   "requests": true,
   "state": [
     "serverlessrepo"
+  ],
+  "covers": [
+    "mode:create"
   ]
 }

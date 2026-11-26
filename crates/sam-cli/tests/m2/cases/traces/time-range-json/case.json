@@ -55,5 +55,9 @@
       ]
     }
   },
-  "note": "As traces/time-range (concurrent pullers). JSON service-graph output (which embeds botocore ResponseMetadata) is not covered: the graph is empty."
+  "note": "As traces/time-range (concurrent pullers). JSON service-graph output (which embeds botocore ResponseMetadata) is not covered: the graph is empty.",
+  "covers": [
+    "mode:output-json",
+    "mode:time-range"
+  ]
 }

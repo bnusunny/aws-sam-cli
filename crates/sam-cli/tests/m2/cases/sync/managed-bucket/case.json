@@ -12,5 +12,8 @@
     "python3.12"
   ],
   "ignore_stderr": true,
-  "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir; sam-rs builds uncached (same artifacts). No --s3-bucket: the managed aws-sam-cli-managed-default stack is created."
+  "note": "stderr not compared: Python sync builds with cached=True, whose log names a random .aws-sam/deps/<uuid> dir; sam-rs builds uncached (same artifacts). No --s3-bucket: the managed aws-sam-cli-managed-default stack is created.",
+  "covers": [
+    "mode:managed-bucket"
+  ]
 }

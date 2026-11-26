@@ -17,5 +17,9 @@
     }
   },
   "aws": true,
-  "requests": true
+  "requests": true,
+  "covers": [
+    "mode:lambda-stream",
+    "mode:output-json"
+  ]
 }

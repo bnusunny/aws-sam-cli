@@ -30,5 +30,8 @@
         "OtherFn": {}
       }
     }
-  }
+  },
+  "covers": [
+    "error:missing-resource"
+  ]
 }

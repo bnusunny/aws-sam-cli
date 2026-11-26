@@ -48,5 +48,8 @@
         }
       }
     }
-  }
+  },
+  "covers": [
+    "mode:by-stack"
+  ]
 }

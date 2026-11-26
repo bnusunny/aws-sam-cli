@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "stdout": "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack.\n2024/01/01/[$LATEST]0123456789abcdef0123456789abcdef 2024-01-01T00:00:01+00:00 START RequestId: 11111111-2222-3333-4444-555555555555 Version: $LATEST\n2024/01/01/[$LATEST]0123456789abcdef0123456789abcdef 2024-01-01T00:00:01.500000+00:00 {\n  \"level\": \"INFO\",\n  \"msg\": \"hello caf\\u00e9\",\n  \"n\": [\n    1,\n    2.5,\n    true,\n    null\n  ]\n}\n2024/01/01/[$LATEST]0123456789abcdef0123456789abcdef 2024-01-01T00:00:01.750000+00:00 plain line without newline\n2024/01/01/[$LATEST]0123456789abcdef0123456789abcdef 2024-01-01T00:00:02+00:00 2024-01-01T00:00:02.000Z 11111111 Task timed out after 3.00 seconds\n\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-stack CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/hello-fn/configuration",
+    "logs POST / FilterLogEvents {\"endTime\":1704070800000,\"interleaved\":true,\"logGroupName\":\"/aws/lambda/hello-fn\",\"startTime\":1704067200000}"
+  ],
+  "request_headers": [
+    "lambda eu-west-2 GET /2015-03-31/functions/hello-fn/configuration | ",
+    "logs eu-west-2 POST / | "
+  ]
+}

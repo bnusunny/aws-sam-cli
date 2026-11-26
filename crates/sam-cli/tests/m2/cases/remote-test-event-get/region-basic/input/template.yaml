@@ -1,0 +1,7 @@
+Resources:
+  HelloFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: app.handler
+  Table:
+    Type: AWS::DynamoDB::Table

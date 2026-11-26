@@ -40,5 +40,8 @@
   },
   "requests": true,
   "ignore_stderr": true,
-  "note": "Python lets botocore's modelled exception escape samcli's exact-type handlers and prints it with a Python traceback, which is not reproducible: stderr is not compared (sam-rs prints the same Error line and bug-report footer, without the traceback)."
+  "note": "Python lets botocore's modelled exception escape samcli's exact-type handlers and prints it with a Python traceback, which is not reproducible: stderr is not compared (sam-rs prints the same Error line and bug-report footer, without the traceback).",
+  "covers": [
+    "error:bad-time"
+  ]
 }

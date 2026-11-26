@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "stdout": "\nNew XRay Service Graph\n  Start time: 2023-12-31 16:00:00-08:00\n  End time: 2023-12-31 17:00:00-08:00\n  Reference Id: 0 - (Root) client - client - Edges: [1]\n   Summary_statistics:\n     - total requests: 0\n     - ok count(2XX): 0\n     - error count(4XX): 0\n     - fault count(5XX): 0\n     - total response time: 0\n  Reference Id: 1 - AWS::Lambda::Function - hello-fn - Edges: []\n   Summary_statistics:\n     - total requests: 4\n     - ok count(2XX): 3\n     - error count(4XX): 1\n     - fault count(5XX): 0\n     - total response time: 1.25\n",
+  "stderr": "",
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}
