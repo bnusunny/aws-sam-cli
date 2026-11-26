@@ -37,6 +37,9 @@ pub struct Options {
     pub no_input: bool,
     /// Overwrites applied to `cookiecutter.json` (`apply_overwrites_to_context`).
     pub extra_context: Option<Map<String, Value>>,
+    /// `overwrite_if_exists`: an existing project dir (or sub dir) is reused, files in it are
+    /// overwritten, and it is not deleted on a render error.
+    pub overwrite_if_exists: bool,
 }
 
 /// cookiecutter's exceptions, by kind. `Display` is the exception's `str()`.
@@ -381,7 +384,9 @@ pub fn unzip(zip_uri: &str) -> Result<Fetched, CcError> {
             "Zip repository {zip_uri} is not a valid zip archive:"
         ))
     };
-    let file = std::fs::File::open(&zip_path)?;
+    // Python's `str(FileNotFoundError)` names the file.
+    let file = std::fs::File::open(&zip_path)
+        .map_err(|e| CcError::Other(format!("{}: '{}'", py_os_error(&e), zip_path.display())))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| bad())?;
     if archive.is_empty() {
         return Err(CcError::Other(format!("Zip repository {zip_uri} is empty")));
@@ -941,8 +946,18 @@ fn find_template(repo_dir: &Path) -> Result<PathBuf, CcError> {
     Err(CcError::Other(String::new()))
 }
 
+/// `make_sure_path_exists`'s `OSError`.
+fn unable_to_create(p: &Path) -> CcError {
+    CcError::Other(format!("Unable to create directory at {}", p.display()))
+}
+
 /// `generate_files`: renders the template dir of `repo_dir` into `output_dir`.
-fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result<PathBuf, CcError> {
+fn generate_files(
+    repo_dir: &Path,
+    context: &Value,
+    output_dir: &Path,
+    overwrite: bool,
+) -> Result<PathBuf, CcError> {
     let template_dir = find_template(repo_dir)?;
     // Symlinks may not lead out of the repo dir (H3); the template dir itself included.
     let root = std::fs::canonicalize(repo_dir)?;
@@ -971,13 +986,14 @@ fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result
         .components()
         .filter(|c| !matches!(c, std::path::Component::CurDir))
         .collect();
-    if project.exists() {
+    let existed = project.exists();
+    if existed && !overwrite {
         return Err(CcError::Other(format!(
             "Error: \"{}\" directory already exists",
             project.display()
         )));
     }
-    std::fs::create_dir_all(&project)?;
+    std::fs::create_dir_all(&project).map_err(|_| unable_to_create(&project))?;
     let project = std::path::absolute(&project)?;
     let result = walk(
         &env,
@@ -987,8 +1003,10 @@ fn generate_files(repo_dir: &Path, context: &Value, output_dir: &Path) -> Result
         &project,
         context,
         &cc,
+        overwrite,
     );
-    if result.is_err() {
+    // `delete_project_on_failure`: only a project dir this run created.
+    if result.is_err() && !existed {
         let _ = std::fs::remove_dir_all(&project);
     }
     result?;
@@ -1004,6 +1022,7 @@ fn walk(
     project: &Path,
     context: &Value,
     cc: &Map<String, Value>,
+    overwrite: bool,
 ) -> Result<(), CcError> {
     let mut dirs = Vec::new();
     let mut linked = std::collections::HashSet::new();
@@ -1051,13 +1070,13 @@ fn walk(
         let out = render(env, &project.join(&r).to_string_lossy(), context)
             .map_err(|e| render_err(&format!("Unable to create directory '{r}'"), e))?;
         let out = PathBuf::from(out);
-        if out.exists() {
+        if out.exists() && !overwrite {
             return Err(CcError::Other(format!(
                 "Error: \"{}\" directory already exists",
                 out.display()
             )));
         }
-        std::fs::create_dir_all(&out)?;
+        std::fs::create_dir_all(&out).map_err(|_| unable_to_create(&out))?;
     }
     for f in &files {
         let r = rel_s(f);
@@ -1098,7 +1117,16 @@ fn walk(
         let r = rel_s(d);
         // os.walk(followlinks=False): a linked dir is created above, never descended into.
         if !copy_only(&r, cc) && !linked.contains(d) {
-            walk(env, root, template_dir, &rel.join(d), project, context, cc)?;
+            walk(
+                env,
+                root,
+                template_dir,
+                &rel.join(d),
+                project,
+                context,
+                cc,
+                overwrite,
+            )?;
         }
     }
     Ok(())
@@ -1140,6 +1168,17 @@ fn generate(opts: &Options, repo_dir: &Path) -> Result<PathBuf, CcError> {
     };
     if let Some(extra) = &opts.extra_context {
         apply_overwrites(&mut obj, extra, false)?;
+    }
+    // `_extensions` load Python Jinja2 extensions (StrictEnvironment): refused loudly rather
+    // than ignored (listed in `commands::REFUSED_MODES`).
+    if obj
+        .get("_extensions")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty())
+    {
+        return Err(CcError::Unsupported(
+            "Jinja2 extensions in a template's `_extensions`".into(),
+        ));
     }
     if obj.contains_key("template") || obj.contains_key("templates") {
         return Err(CcError::Unsupported("Nested cookiecutter templates".into()));
@@ -1183,7 +1222,12 @@ fn generate(opts: &Options, repo_dir: &Path) -> Result<PathBuf, CcError> {
         replay_dir.join(format!("{template_name}{suffix}")),
         serde_json::to_string_pretty(&context).unwrap_or_default(),
     )?;
-    generate_files(repo_dir, &context, &opts.output_dir)
+    generate_files(
+        repo_dir,
+        &context,
+        &opts.output_dir,
+        opts.overwrite_if_exists,
+    )
 }
 
 #[cfg(test)]

@@ -292,6 +292,18 @@ impl Scanner {
     }
 
     fn err(&self, context: &str, problem: impl Into<String>) -> Error {
+        // ruamel's `MarkedYAMLError.__str__` for a problem without a context: the problem,
+        // then its mark (`StreamMark`: no snippet). The stream name is filled in later
+        // (`Error::with_name`).
+        if context.is_empty() {
+            return Error::Scanner(format!(
+                "{}\n  in \"{}\", line {}, column {}",
+                problem.into(),
+                super::NAME_SLOT,
+                self.line + 1,
+                self.column + 1
+            ));
+        }
         Error::Scanner(format!(
             "{context}: {} (line {}, column {})",
             problem.into(),

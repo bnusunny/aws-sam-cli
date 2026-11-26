@@ -328,6 +328,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    // Each case has its own TMPDIR, so nothing a side writes under (or `../` from) its temp
+    // dir lands in the harness's TMPDIR or the other cases'.
+    let tmpdir = root.join("tmp");
+    std::fs::create_dir_all(&tmpdir).map_err(|e| e.to_string())?;
     let upstream = upstream_dir().ok_or("no upstream dir (set SAM_UPSTREAM_DIR)")?;
     if case.flag("app_templates_cache") {
         let shared = home.join(".aws-sam");
@@ -419,7 +423,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     cmd.args(case.args());
     cmd.current_dir(&cwd);
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+    // GlobalConfig.config_dir (`metadata.json`, the app-templates clone) is
+    // `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`: both point into the case's temp home.
     cmd.env("HOME", &home);
+    cmd.env("__SAM_CLI_APP_DIR", home.join(".aws-sam"));
+    cmd.env("TMPDIR", &tmpdir);
     cmd.env("LANG", "C.UTF-8");
     cmd.env("SAM_CLI_TELEMETRY", "0");
     cmd.env("SAM_CLI_POLL_DELAY", "0.1");
@@ -427,7 +435,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // set only by the harness and sam_oracle.py.
     git_offline_env(&mut cmd, &upstream);
     for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
-        if k.starts_with("AWS_") {
+        if k.starts_with("AWS_") || k == "HOME" || k == "__SAM_CLI_APP_DIR" {
             return Err(format!("case env may not set {k}"));
         }
         let v = v
@@ -438,7 +446,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .replace("<UPSTREAM>", &upstream.display().to_string());
         cmd.env(k, v);
     }
-    for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR", "TMPDIR"] {
+    for k in ["DOCKER_HOST", "SAM_RS_RIE_DIR"] {
         if let Ok(v) = std::env::var(k) {
             cmd.env(k, v);
         }
@@ -446,6 +454,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let real_home = real_home_state();
     let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
     {
         let mut stdin = child.stdin.take().expect("piped stdin");
@@ -454,6 +463,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let changed = real_home_changes(&real_home, &real_home_state());
+    if !changed.is_empty() {
+        return Err(format!(
+            "{}: the run changed the real HOME (it must stay untouched): {}",
+            case.id,
+            changed.join(", ")
+        ));
+    }
 
     let endpoint = fake.as_ref().map(|f| f.addr.to_string());
     let upstream_s = upstream.display().to_string();
@@ -493,6 +510,91 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
     }
     Ok(result)
+}
+
+/// What the real-HOME guard watches in the harness's own `$HOME` (both sides run with a temp
+/// HOME, `__SAM_CLI_APP_DIR` and TMPDIR, so a run that touches any of it escaped):
+/// - the entry names directly in `$HOME` and `~/.kiro` (an added or removed entry);
+/// - every entry in `~/.aws-sam`, `~/.cookiecutters` and `~/.cookiecutter_replay`, with
+///   size and mtime (the dirs sam init writes);
+/// - the entry names directly in `~/.kiro/crew`, as `+name` (added entries only, ignoring
+///   lock / temp / rotated-log names, which the crew's own processes churn).
+///
+/// Only stat'ed and listed, never read. shortcut: deeper levels of `~/.kiro` are not
+/// walked, because other sessions write there all the time; upgrade to a mount-namespace
+/// read-only HOME if a probe ever needs that.
+fn real_home_state() -> BTreeMap<String, String> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let mut out = BTreeMap::new();
+    let names = |d: &Path| -> Vec<String> {
+        std::fs::read_dir(d)
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for d in [home.clone(), home.join(".kiro")] {
+        for n in names(&d) {
+            out.insert(d.join(n).display().to_string(), String::new());
+        }
+    }
+    fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
+        let Ok(m) = std::fs::symlink_metadata(d) else {
+            return;
+        };
+        let mtime = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|t| t.as_nanos())
+            .unwrap_or(0);
+        out.insert(d.display().to_string(), format!("{} {mtime}", m.len()));
+        if m.is_dir() {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                walk(&e.path(), out);
+            }
+        }
+    }
+    for d in [".aws-sam", ".cookiecutters", ".cookiecutter_replay"] {
+        walk(&home.join(d), &mut out);
+    }
+    let crew = home.join(".kiro/crew");
+    for n in names(&crew) {
+        let churn = n.ends_with(".lock")
+            || n.contains(".tmp")
+            || n.ends_with(".pid")
+            || n.rsplit('.')
+                .next()
+                .is_some_and(|x| x.parse::<u32>().is_ok());
+        if !churn {
+            out.insert(format!("+{}", crew.join(n).display()), String::new());
+        }
+    }
+    out
+}
+
+/// The guard's verdict: every watched path that appeared, went or changed (`~/.kiro/crew`
+/// entries only count when they appeared).
+fn real_home_changes(
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, v) in after {
+        match before.get(k) {
+            None => out.push(format!("{} appeared", k.trim_start_matches('+'))),
+            Some(b) if b != v => out.push(format!("{k} changed")),
+            _ => {}
+        }
+    }
+    for k in before.keys() {
+        if !after.contains_key(k) && !k.starts_with('+') {
+            out.push(format!("{k} went"));
+        }
+    }
+    out
 }
 
 pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {

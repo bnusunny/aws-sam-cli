@@ -310,9 +310,14 @@ pub struct Modified {
     pub warning: Option<&'static str>,
 }
 
-/// `Modifier(location).modify_template()` on the file's (universal-newline) text.
+/// `Modifier(location).modify_template()` on text (stream name `<unicode string>`).
 pub fn modify(text: &str, m: Modifier) -> Result<Modified, Error> {
-    let template = ruamel::load(text)?;
+    modify_named(text, m, "<unicode string>")
+}
+
+/// [`modify`] on the (universal-newline) text of the file `name`, which a load error names.
+pub fn modify_named(text: &str, m: Modifier, name: &str) -> Result<Modified, Error> {
+    let template = ruamel::load(text).map_err(|e| e.with_name(name))?;
     let template = match m {
         Modifier::Tracing => xray(template)?,
         Modifier::ApplicationInsights => app_insights(template)?,
@@ -341,7 +346,8 @@ fn read_text(path: &Path) -> std::io::Result<String> {
 pub fn apply(path: &Path, m: Modifier) -> Result<(), (&'static str, String)> {
     let text =
         read_text(path).map_err(|e| ("FileNotFoundError", format!("{}: {e}", path.display())))?;
-    let r = modify(&text, m).map_err(|e| (e.class(), e.to_string()))?;
+    let r = modify_named(&text, m, &path.display().to_string())
+        .map_err(|e| (e.class(), e.to_string()))?;
     std::fs::write(path, r.text).map_err(|e| ("OSError", e.to_string()))?;
     if let Some(w) = r.warning {
         eprintln!("{w}");

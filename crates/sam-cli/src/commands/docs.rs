@@ -40,6 +40,11 @@ pub fn run_argv(argv: &[OsString]) -> i32 {
     // click resolves the words before an option; the first option decides the frame.
     let mut words: Vec<&str> = Vec::new();
     for (i, a) in rest.iter().enumerate() {
+        // `--` ends the options: every later token is a (sub-)command word, as in click.
+        if a == "--" {
+            words.extend(rest[i + 1..].iter().map(String::as_str));
+            break;
+        }
         if a == "--help" || a == "-h" {
             print_help(&words);
             return 0;

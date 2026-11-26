@@ -40,7 +40,7 @@ const PARAM_COMBINATIONS: &[&[&str]] = &[
     ],
 ];
 
-const BAD_LOCATION_ERROR_MSG: &str = "Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip";
+pub(crate) const BAD_LOCATION_ERROR_MSG: &str = "Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip";
 
 const INIT_INTERACTIVE_OPTION_GUIDE: &str = "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n";
 
@@ -98,7 +98,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let name = s("name");
     let mut app_template = s("app_template");
     let mut no_input = inv.flag("no_input");
-    let extra_context = s("extra_context");
+    // Not `s`: an empty --extra-context is given (and invalid JSON), not absent.
+    let extra_context = inv.str("extra_context").map(str::to_owned);
     let json_out = inv.str("output") == Some("json");
 
     // non_interactive_validation
@@ -615,6 +616,7 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
         output_dir: PathBuf::from(a.output_dir),
         no_input,
         extra_context: (!a.extra_context.is_empty()).then_some(a.extra_context),
+        ..Default::default()
     };
     let project_directory = match cookiecutter::cookiecutter(&opts) {
         Ok(d) => Some(d),

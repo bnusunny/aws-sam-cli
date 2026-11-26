@@ -168,6 +168,7 @@ fn cookiecutter_vs_python() {
                     output_dir: od,
                     no_input: true,
                     extra_context: None,
+                    ..Default::default()
                 })
                 .map(|_| ())
                 .map_err(|e| format!("{e:?} / {e}"))

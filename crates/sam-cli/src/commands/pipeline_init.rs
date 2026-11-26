@@ -15,7 +15,7 @@ use super::pipeline_bootstrap::{
     self, BootstrapArgs, PIPELINE_CONFIG_DIR, PIPELINE_CONFIG_FILENAME,
 };
 use super::prompt::{self, confirm, echo, py_repr, Prompt};
-use super::{user, CmdError, CmdResult};
+use super::{user, CmdResult};
 use crate::cookiecutter;
 use crate::params::Invocation;
 
@@ -358,8 +358,8 @@ fn key_path(parts: &[String]) -> String {
     format!("[{}]", inner.join(", "))
 }
 
-/// `InteractiveFlowCreator.create_flow` + `InteractiveFlow.run`.
-fn run_flow(questions_path: &Path, ctx: &mut Map<String, Value>) -> CmdResult {
+/// `InteractiveFlowCreator.create_flow`: the questions of `questions.json`.
+fn load_flow(questions_path: &Path) -> CmdResult<Vec<Question>> {
     let def = match std::fs::read_to_string(questions_path) {
         Ok(t) => sam_template::yaml::load_template(&t, sam_template::yaml::LoadMode::Cli)
             .map_err(|e| user(format!("Failed to parse questions: {e}")))?,
@@ -386,6 +386,11 @@ fn run_flow(questions_path: &Path, ctx: &mut Map<String, Value>) -> CmdResult {
         }
         questions.push(q);
     }
+    Ok(questions)
+}
+
+/// `InteractiveFlow.run`.
+fn run_flow(questions: &[Question], ctx: &mut Map<String, Value>) -> CmdResult {
     let find = |k: &str| questions.iter().position(|q| q.key == k);
     let mut answers: Vec<(usize, Value)> = Vec::new();
     let mut cur = if questions.is_empty() { None } else { Some(0) };
@@ -590,7 +595,8 @@ impl Flow {
     }
 
     async fn generate(&self, dir: &Path, cicd_provider: Option<String>) -> CmdResult<Vec<String>> {
-        let questions = dir.join("questions.json");
+        // `_initialize_pipeline_template`: the interactive flow is read before the metadata.
+        let questions = load_flow(&dir.join("questions.json"))?;
         let metadata_path = dir.join("metadata.json");
         if !metadata_path.exists() {
             return Err(user(format!(
@@ -637,17 +643,15 @@ impl Flow {
         };
         flow?;
         let tmp = tempfile::tempdir()?;
-        // Upstream sets outputDir "." and renders into the temp dir itself with
-        // overwrite_if_exists=True. shortcut: a fresh `generated` subdirectory (outputDir
-        // "generated") gives the same files; it differs only for a custom template that
-        // prints {{cookiecutter.outputDir}} inside a file.
-        let gen = tmp.path().join("generated");
-        ctx.insert("outputDir".into(), Value::String("generated".into()));
+        // "prevent cookiecutter from generating a sub-folder": the project dir is the temp
+        // dir itself, rendered with overwrite_if_exists.
+        ctx.insert("outputDir".into(), Value::String(".".into()));
         let opts = cookiecutter::Options {
             template: dir.display().to_string(),
             output_dir: tmp.path().to_path_buf(),
             no_input: true,
             extra_context: Some(ctx),
+            overwrite_if_exists: true,
         };
         match cookiecutter::cookiecutter(&opts) {
             Ok(_) => {}
@@ -661,12 +665,10 @@ impl Flow {
                 return Err(user(e.to_string()))
             }
             Err(cookiecutter::CcError::RepositoryNotFound(_)) => {
-                // shortcut: upstream copies a non-cookiecutter location as-is
-                // (`generate_non_cookiecutter_project`); a pipeline template always has a
-                // cookiecutter.json next to its questions.json.
-                return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-                    "sam pipeline init: a pipeline template without cookiecutter.json".into(),
-                )));
+                // `generate_non_cookiecutter_project(location, ".")`: the location is always
+                // a local dir here (the template is cloned first), which that function does
+                // not accept, so upstream ends in ArbitraryProjectDownloadFailed.
+                return Err(user(super::init::BAD_LOCATION_ERROR_MSG));
             }
             Err(e) => {
                 return Err(user(format!(
@@ -675,7 +677,7 @@ impl Flow {
                 )))
             }
         }
-        copy_to_cwd(&gen)
+        copy_to_cwd(tmp.path())
     }
 }
 

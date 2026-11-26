@@ -98,6 +98,18 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     (&["init"], "--tracing / --application-insights / --structured-logging on a template using YAML constructs outside the ruamel round-trip emulation (%YAML/%TAG directives, anchors/aliases, collection/bool/float/null mapping keys, explicit !! tags, verbatim/named tag handles or %-escapes in tags, hex/octal/binary/underscored ints, exponent/inf/nan floats, timestamps with a time, a comment after a block scalar indicator)"),
     (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
     (&["init"], "--location http(s) zip URL"),
+    // Shared cookiecutter port (`crate::cookiecutter`), for both init and pipeline init.
+    (&["init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
+    (&["init"], "Mercurial (hg+) template locations"),
+    (&["init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
+    (&["init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
+    (&["pipeline", "init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
+    (&["pipeline", "init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
+    (&["pipeline", "init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
+    (
+        &["pipeline", "init"],
+        "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
+    ),
 ];
 
 /// The refused modes of one command.

@@ -3,17 +3,30 @@
 Renders every `template.yaml` in the aws-sam-cli-app-templates snapshot with its cookiecutter
 defaults, runs samcli 1.174.1's template modifiers (ruamel round-trip) on it, and prints one JSON
 object per line: {"name", "input", "tracing", "application_insights", "structured_logging", "all"}.
-`all` applies the three in samcli's order (tracing, insights, logging). An output is null when the
-modifier raised (samcli would crash too).
+`all` applies the three in samcli's order (tracing, insights, logging). Each result is
+{"out": text or null, "err": "<Exception class>: <message>" or null, "warn": [warning lines]}.
 
-    python3 ruamel_modifiers_oracle.py <upstream dir> <scratch dir>
+    unshare -rn python3 -I ruamel_modifiers_oracle.py <upstream dir> <scratch dir>
 
-Touches no network and no AWS: it only reads files and writes one scratch file.
+Touches no network and no AWS: it only reads files and writes one scratch file. Dummy
+credentials and an empty AWS config are set below, before samcli (and botocore) is imported,
+so nothing it imports can pick up the caller's AWS setup.
 """
 
-import json
 import os
-import sys
+
+os.environ["AWS_ACCESS_KEY_ID"] = "testing"
+os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
+os.environ["AWS_SESSION_TOKEN"] = "testing"
+os.environ["AWS_CONFIG_FILE"] = "/dev/null"
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = "/dev/null"
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+for _k in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE"):
+    os.environ.pop(_k, None)
+
+import json  # noqa: E402
+import logging  # noqa: E402
+import sys  # noqa: E402
 
 UPSTREAM = sys.argv[1]
 sys.path.insert(0, os.path.join(UPSTREAM, "aws-sam-cli"))
@@ -62,16 +75,33 @@ def render(path, ctx):
     return env.from_string(src).render(cookiecutter=ctx)
 
 
+class Capture(logging.Handler):
+    """The modifiers' LOG.warning lines (the PyYAML sanity-check warning)."""
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+CAP = Capture()
+logging.getLogger("samcli").addHandler(CAP)
+logging.getLogger("samcli").setLevel(logging.WARNING)
+
+
 def apply(text, mods, scratch):
     with open(scratch, "w") as f:
         f.write(text)
+    CAP.lines = []
     try:
         for m in mods:
             m(scratch).modify_template()
-    except Exception:  # noqa: BLE001
-        return None
+    except Exception as e:  # noqa: BLE001
+        return {"out": None, "err": f"{type(e).__name__}: {e}", "warn": CAP.lines}
     with open(scratch) as f:
-        return f.read()
+        return {"out": f.read(), "err": None, "warn": CAP.lines}
 
 
 root = os.path.join(UPSTREAM, "aws-sam-cli-app-templates")

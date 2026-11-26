@@ -79,6 +79,7 @@ fn zip_with_dot_top_level_does_not_delete_the_temp_root() {
         output_dir: out.clone(),
         no_input: true,
         extra_context: None,
+        ..Default::default()
     });
     eprintln!(
         "cookiecutter result: {:?}",
@@ -138,6 +139,7 @@ fn template_dir_symlink_to_outside_is_not_followed() {
         output_dir: out.clone(),
         no_input: true,
         extra_context: None,
+        ..Default::default()
     });
     eprintln!(
         "cookiecutter result: {:?}",
@@ -171,6 +173,7 @@ fn opts(template: &Path, out: &Path) -> cookiecutter::Options {
         output_dir: out.to_path_buf(),
         no_input: true,
         extra_context: None,
+        ..Default::default()
     }
 }
 

@@ -43,7 +43,23 @@ pub enum Error {
     Python(String),
 }
 
+/// Stands for the stream name in a marked error until [`Error::with_name`] fills it in.
+pub(crate) const NAME_SLOT: &str = "\u{1}stream-name\u{1}";
+
 impl Error {
+    /// The error with its stream name: the file path ruamel was given, or
+    /// `<unicode string>` for text.
+    pub fn with_name(self, name: &str) -> Error {
+        let f = |m: String| m.replace(NAME_SLOT, name);
+        match self {
+            Error::Reader(m) => Error::Reader(f(m)),
+            Error::Scanner(m) => Error::Scanner(f(m)),
+            Error::Parser(m) => Error::Parser(f(m)),
+            Error::Composer(m) => Error::Composer(f(m)),
+            Error::Constructor(m) => Error::Constructor(f(m)),
+            other => other,
+        }
+    }
     pub fn unsupported(what: impl Into<String>) -> Error {
         Error::Unsupported(what.into())
     }
