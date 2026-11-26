@@ -1,0 +1,26 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.13",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "arm-app",
+    "-a",
+    "arm64"
+  ],
+  "tree": [
+    "arm-app"
+  ],
+  "files": [
+    "arm-app/template.yaml"
+  ],
+  "covers": [
+    "mode:architecture"
+  ],
+  "app_templates_cache": true
+}

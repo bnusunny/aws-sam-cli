@@ -63,5 +63,15 @@
     "mode:codepipeline", "mode:custom-location", "mode:custom-local", "mode:custom-git",
     "mode:clone-fallback", "mode:existing-files", "mode:no-stages", "mode:bootstrap",
     "error:clone-failed", "error:prompt-eof"
+  ],
+  "init": [
+    "success", "error", "samconfig",
+    "mode:zip", "mode:app-template", "mode:image", "mode:architecture", "mode:clone", "mode:output-dir",
+    "mode:output-json", "mode:extra-context", "mode:location-dir", "mode:location-zip", "mode:location-git",
+    "mode:location-prompts", "mode:samconfig-values",
+    "mode:interactive", "mode:tracing", "mode:application-insights", "mode:structured-logging",
+    "error:missing-dependency-manager", "error:missing-params", "error:incompatible",
+    "error:unknown-app-template", "error:bad-extra-context", "error:output-exists", "error:invalid-location",
+    "error:plain-dir", "error:bad-runtime", "error:multiple-image-templates"
   ]
 }

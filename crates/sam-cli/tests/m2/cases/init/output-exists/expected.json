@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project exists: Error: \"exists\" directory already exists\n"
+}

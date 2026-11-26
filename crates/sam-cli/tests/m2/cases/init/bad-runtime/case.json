@@ -1,0 +1,18 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python2.0",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x"
+  ],
+  "covers": [
+    "error:bad-runtime"
+  ],
+  "gap": "click's error hint names '-r' before '--runtime' (declaration order); the spec does not record it"
+}

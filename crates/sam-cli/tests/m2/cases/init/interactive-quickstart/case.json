@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init"
+  ],
+  "stdin": "1\n1\nN\nN\nN\nN\nint-app\n",
+  "tree": [
+    "int-app"
+  ],
+  "covers": [
+    "mode:interactive"
+  ],
+  "gap": "interactive flow refused",
+  "app_templates_cache": true
+}

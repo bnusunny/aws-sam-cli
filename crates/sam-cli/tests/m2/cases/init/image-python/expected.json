@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Multiple lambda image application templates found. Please specify one using the --app-template parameter.\n"
+}

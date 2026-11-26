@@ -1,0 +1,19 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "gh:aws/aws-sam-cli-pipeline-init-templates",
+    "--no-input",
+    "-n",
+    "pt"
+  ],
+  "tree": [
+    "pt"
+  ],
+  "requires": [
+    "git"
+  ],
+  "covers": [
+    "mode:location-git"
+  ]
+}

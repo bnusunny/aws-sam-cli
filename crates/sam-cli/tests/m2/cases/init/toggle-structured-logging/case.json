@@ -1,0 +1,23 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "app",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "covers": [
+    "mode:structured-logging"
+  ],
+  "gap": "--tracing/--application-insights/--structured-logging refused (ruamel rewrite)",
+  "app_templates_cache": true
+}

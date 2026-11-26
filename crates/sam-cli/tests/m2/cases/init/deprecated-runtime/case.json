@@ -1,0 +1,19 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "nodejs14.x",
+    "-d",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "x"
+  ],
+  "covers": [
+    "error:deprecated-runtime"
+  ],
+  "gap": "click's error hint names '-r' before '--runtime' (declaration order); the spec does not record it",
+  "app_templates_cache": true
+}

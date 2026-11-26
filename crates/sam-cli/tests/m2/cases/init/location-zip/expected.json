@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      "proj/README.md": "- 95d05f3f93703d213c2c5833326c1349d36389a91a8a8f5dc5cc3eba5145de23",
+      "proj/raw.txt": "- 468da1c0a93ca6ab5bf6b77cdd5d4b136e0026a6b51aab15eb55c475e6db64bc",
+      "tmpl.zip": "- 935ded463f2f6570f99fc2c1125745bc68204d807b7282cbf7b4808e4b3dce0b"
+    }
+  }
+}

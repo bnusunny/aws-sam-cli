@@ -1,0 +1,23 @@
+{
+  "args": [
+    "init",
+    "--no-interactive",
+    "-r",
+    "python3.12",
+    "-d",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "-n",
+    "sam-app"
+  ],
+  "tree": [
+    "sam-app"
+  ],
+  "requires": [
+    "git"
+  ],
+  "covers": [
+    "mode:clone"
+  ]
+}

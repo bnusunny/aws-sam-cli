@@ -1,0 +1,8 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Missing required parameters, with --no-interactive set.\nMust provide one of the following required parameter combinations:\n\t--name, --location\n\t--name, --package-type, --base-image\n\t--name, --runtime, --dependency-manager, --app-template\nYou can also re-run without the --no-interactive flag to be prompted for required values.\n",
+  "tree": {
+    "cfg-app": null
+  }
+}
