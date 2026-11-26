@@ -16,5 +16,18 @@
   "tree": [
     "app"
   ],
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: AttributeError: 'str' object has no attribute 'get'\n",
+    "files": {
+      "app/template.yaml": "just a string\n"
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- 6a8fd532a51b104984db431e54f4b108067f4c9855ea36d42b849b49f6f8d26b"
+      }
+    }
+  }
 }

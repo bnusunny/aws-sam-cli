@@ -11,5 +11,13 @@
   "files": [
     "app/template.yaml"
   ],
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: AttributeError: 'dict' object has no attribute 'yaml_set_comment_before_after_key'\n",
+    "files": {
+      "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nGlobals:\n  Function: {}\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n"
+    }
+  }
 }

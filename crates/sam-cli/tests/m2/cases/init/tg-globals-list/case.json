@@ -16,5 +16,18 @@
   "tree": [
     "app"
   ],
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: AttributeError: 'CommentedSeq' object has no attribute 'get'\n",
+    "files": {
+      "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nGlobals: [1, 2]\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n"
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- c152fc385ad3564fe21a52c2f43fa9119a51de3b2000192c0d0e44035c31b1a2"
+      }
+    }
+  }
 }

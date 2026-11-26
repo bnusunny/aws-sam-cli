@@ -16,5 +16,18 @@
   "tree": [
     "app"
   ],
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: ScannerError: while scanning for the next token: found character '\\t' that cannot start any token (line 4, column 6)\n",
+    "files": {
+      "app/template.yaml": "Transform: AWS::Serverless-2016-10-31\nDescription: \"a\\tb\"\nResources:\n  Fn:\t# tab comment\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: a.h\n"
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- 2e56a63b69e6b408bb909e91a361d42a242da62dd6eb8105ee74d2fee7aede32"
+      }
+    }
+  }
 }

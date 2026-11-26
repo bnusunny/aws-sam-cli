@@ -16,5 +16,18 @@
   "tree": [
     "app"
   ],
-  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: AttributeError: 'NoneType' object has no attribute 'get'\n",
+    "files": {
+      "app/template.yaml": ""
+    },
+    "tree": {
+      "app": {
+        "template.yaml": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  }
 }
