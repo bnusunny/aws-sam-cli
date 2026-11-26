@@ -5,6 +5,9 @@ use sam_common::aws::AwsError;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DeployError {
+    /// click's `Abort` (end of input at a prompt): the CLI prints `Aborted!`, exit 1.
+    #[error("Aborted!")]
+    Aborted,
     // ---- package
     #[error("Parameter {property_name} of resource {resource_id} refers to a file or folder that does not exist {local_path}")]
     InvalidLocalPath {

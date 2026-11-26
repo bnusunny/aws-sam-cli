@@ -126,6 +126,10 @@ pub async fn aws_in(region: String, profile: Option<String>) -> Aws {
 /// A `sam_deploy::DeployError` at the command boundary: usage errors print with the usage
 /// frame (exit 2), the rest as `Error: <msg>` (exit 1).
 pub fn deploy_error(e: sam_deploy::DeployError) -> CmdError {
+    if matches!(e, sam_deploy::DeployError::Aborted) {
+        eprintln!("Aborted!");
+        return CmdError::Exit(1);
+    }
     if e.exit_code() == 2 {
         CmdError::Usage(e.to_string())
     } else {

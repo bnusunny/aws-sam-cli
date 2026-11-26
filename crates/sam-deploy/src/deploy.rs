@@ -544,7 +544,10 @@ pub async fn deploy(
             let header = "\nPreviewing CloudFormation changeset before deployment";
             console.echo(header);
             console.echo(&"=".repeat(header.len()));
-            if !console.confirm("Deploy this changeset?") {
+            if !console
+                .confirm_checked("Deploy this changeset?")
+                .ok_or(DeployError::Aborted)?
+            {
                 return Ok(DeployOutcome::Declined {
                     changeset_id: result.id,
                 });
