@@ -93,7 +93,8 @@ pub async fn run(
         .str("region")
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
-        .unwrap_or_else(|| crate::params::default_aws_region(profile.as_deref()));
+        // `get_default_aws_region()`: a fresh botocore session, so `--profile` does not apply.
+        .unwrap_or_else(|| crate::params::default_aws_region(None));
     let default_capabilities = types::string_list(inv.get("capabilities"))
         .filter(|c| !c.is_empty())
         .unwrap_or_else(|| vec!["CAPABILITY_IAM".to_owned()]);

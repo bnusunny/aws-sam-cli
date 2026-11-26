@@ -328,11 +328,9 @@ impl SamConfig {
                 Doc::Toml(d) => {
                     d.insert(VERSION_KEY, toml_edit::value(SAM_CONFIG_VERSION));
                 }
+                // `document.update({VERSION_KEY: ...})`: appended after the environments.
                 Doc::Yaml(m) => {
-                    let mut with_version = Map::new();
-                    with_version.insert(VERSION_KEY.to_owned(), Value::from(SAM_CONFIG_VERSION));
-                    with_version.extend(std::mem::take(m));
-                    *m = with_version;
+                    m.insert(VERSION_KEY.to_owned(), Value::from(SAM_CONFIG_VERSION));
                 }
             }
         }
