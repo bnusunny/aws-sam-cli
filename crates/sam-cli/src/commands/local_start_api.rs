@@ -39,6 +39,17 @@ fn log_time() -> String {
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    // `click.Path(exists=True)` on both options: a parse-time usage error (exit 2).
+    // shortcut: checked in declaration order (cert, then key), not click's command-line order.
+    for name in ["ssl_cert_file", "ssl_key_file"] {
+        if let Some(p) = inv.str(name).filter(|p| !Path::new(p).exists()) {
+            return Err(super::common::bad_parameter(
+                inv,
+                name,
+                &format!("Path '{p}' does not exist."),
+            ));
+        }
+    }
     let host = inv
         .str("host")
         .unwrap_or(sam_local::DEFAULT_HOST)
