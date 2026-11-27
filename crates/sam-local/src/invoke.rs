@@ -109,10 +109,24 @@ pub struct LocalInvokeOptions {
     /// `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, resolved by the
     /// caller: expand `AWS::LanguageExtensions` stacks before reading their functions.
     pub language_extensions: bool,
+    /// `--shutdown`: `docker stop` each container (the SHUTDOWN event) before removing it;
+    /// otherwise it is force-removed (upstream `ContainerManager.do_shutdown_event`).
+    pub shutdown: bool,
+    /// `--mount-symlinks`: bind-mount every top-level symlink of the code directory at its
+    /// resolved target (by default only symlinks resolving to `node_modules` are).
+    pub mount_symlinks: bool,
+    /// `--layer-cache-basedir`: where layers referenced by ARN are cached (default
+    /// `~/.aws-sam/layers-pkg`).
+    pub layer_cache_basedir: Option<PathBuf>,
+    /// `GetLayerVersion` for layers referenced by ARN, from the caller's session; `None`
+    /// fails them with upstream's `Layers require credentials ...`.
+    pub layer_fetcher: Option<crate::layers::LayerFetcher>,
     /// `--durable-execution-name` (durable functions only; start-lambda takes it per request
     /// from `X-Amz-Durable-Execution-Name`, see
     /// [`LocalLambdaRunner::set_durable_execution_name`]).
     pub durable_execution_name: Option<String>,
+    /// `--no-watch`: with warm containers, do not watch code and templates for changes.
+    pub no_watch: bool,
 }
 
 impl Default for LocalInvokeOptions {
@@ -146,7 +160,12 @@ impl Default for LocalInvokeOptions {
             warm_containers: None,
             debug_function: None,
             language_extensions: false,
+            shutdown: false,
+            mount_symlinks: false,
+            layer_cache_basedir: None,
+            layer_fetcher: None,
             durable_execution_name: None,
+            no_watch: false,
         }
     }
 }
@@ -235,6 +254,47 @@ pub struct LocalLambdaRunner {
     cli_context: bool,
     /// Durable `Event` invokes still polling their execution, with their cold container's id.
     durable_tasks: Vec<(tokio::task::JoinHandle<()>, Option<String>)>,
+    /// Warm containers without `--no-watch`: the code and template watcher.
+    watcher: Option<crate::watch::Watcher>,
+    /// Per warm container, the function config it was created from
+    /// (`_require_container_reloading`).
+    warm_configs: HashMap<String, Function>,
+}
+
+/// The stacks' functions as `InvokeContext` loads them (`AWS::Region`/`AWS::AccountId`
+/// global overrides, language extensions).
+fn load_provider(opts: &LocalInvokeOptions) -> Result<FunctionProvider, LocalError> {
+    let mut global = Map::new();
+    if let Some(r) = &opts.region {
+        global.insert("AWS::Region".into(), Value::String(r.clone()));
+    }
+    if let Some(a) = &opts.account_id {
+        global.insert("AWS::AccountId".into(), Value::String(a.clone()));
+    }
+    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
+        &opts.template_file,
+        &StackOptions {
+            parameter_overrides: opts.parameter_overrides.clone(),
+            global_parameter_overrides: global,
+        },
+        opts.language_extensions,
+    )?;
+    FunctionProvider::new(stacks)
+}
+
+/// `_require_container_reloading`: the fields of the function config whose change needs a new
+/// warm container (the environment includes memory and timeout, as `EnvironmentVariables`).
+fn same_container_config(a: &Function, b: &Function) -> bool {
+    a.runtime == b.runtime
+        && a.handler == b.handler
+        && a.packagetype == b.packagetype
+        && a.imageuri == b.imageuri
+        && a.imageconfig == b.imageconfig
+        && a.codeuri == b.codeuri
+        && a.environment == b.environment
+        && a.memory == b.memory
+        && a.timeout == b.timeout
+        && a.layers == b.layers
 }
 
 impl LocalLambdaRunner {
@@ -244,22 +304,7 @@ impl LocalLambdaRunner {
         if opts.template_file.is_relative() {
             opts.template_file = std::env::current_dir()?.join(&opts.template_file);
         }
-        let mut global = Map::new();
-        if let Some(r) = &opts.region {
-            global.insert("AWS::Region".into(), Value::String(r.clone()));
-        }
-        if let Some(a) = &opts.account_id {
-            global.insert("AWS::AccountId".into(), Value::String(a.clone()));
-        }
-        let (stacks, _remote) = providers::get_stacks_with_language_extensions(
-            &opts.template_file,
-            &StackOptions {
-                parameter_overrides: opts.parameter_overrides.clone(),
-                global_parameter_overrides: global,
-            },
-            opts.language_extensions,
-        )?;
-        let provider = FunctionProvider::new(stacks)?;
+        let provider = load_provider(&opts)?;
         let env_vars_file = match &opts.env_vars_file {
             Some(p) => Some(env_vars::read_env_vars_file(p)?),
             None => None,
@@ -278,6 +323,8 @@ impl LocalLambdaRunner {
         };
         docker::check_loopback(&opts.container_host_interface)?;
         let docker = docker::connect()?;
+        let watcher = (opts.warm_containers.is_some() && !opts.no_watch)
+            .then(|| crate::watch::Watcher::start(docker.clone(), opts.shutdown));
         let mut me = LocalLambdaRunner {
             opts,
             provider,
@@ -291,7 +338,10 @@ impl LocalLambdaRunner {
             emulator: None,
             cli_context: true,
             durable_tasks: Vec::new(),
+            watcher,
+            warm_configs: HashMap::new(),
         };
+        me.watch_templates();
         // InvokeContext.__enter__: with warm containers the debug options apply to one
         // function only; a single-function template picks it implicitly.
         if me.opts.warm_containers.is_some()
@@ -363,6 +413,40 @@ impl LocalLambdaRunner {
 
     pub fn provider(&self) -> &FunctionProvider {
         &self.provider
+    }
+
+    fn watch_templates(&self) {
+        if let Some(w) = &self.watcher {
+            let locations: Vec<PathBuf> = self
+                .provider
+                .stacks
+                .iter()
+                .map(|s| PathBuf::from(&s.location))
+                .collect();
+            w.watch_templates(&locations);
+        }
+    }
+
+    /// Apply what the code watcher saw (warm containers without `--no-watch`): forget the
+    /// warm containers it removed, and reload the functions when a stack template changed
+    /// (`RefreshableSamFunctionProvider`). Servers call it before looking a function up.
+    pub fn refresh(&mut self) -> Result<(), LocalError> {
+        let Some(w) = &self.watcher else {
+            return Ok(());
+        };
+        for path in w.take_stale() {
+            // The watcher already removed it.
+            if let Some(c) = self.warm.remove(&path) {
+                self.live.retain(|id| *id != c.id);
+            }
+            self.warm_configs.remove(&path);
+        }
+        if w.take_templates_changed() {
+            tracing::debug!("A change got detected in one of the stack templates. Reload the lambda function resources");
+            self.provider = load_provider(&self.opts)?;
+            self.watch_templates();
+        }
+        Ok(())
     }
 
     /// `InvokeContext.function_identifier` when none was given.
@@ -533,6 +617,11 @@ impl LocalLambdaRunner {
         let mut env = envs.resolve();
 
         let invoke_image = self.invoke_image_for(f);
+        let layer_cache = self
+            .opts
+            .layer_cache_basedir
+            .clone()
+            .unwrap_or_else(crate::layers::default_cache_dir);
         let image = docker::ensure_image(
             &self.docker,
             &ImageRequest {
@@ -545,6 +634,9 @@ impl LocalLambdaRunner {
                 skip_pull_image: self.opts.skip_pull_image,
                 force_image_build: self.opts.force_image_build,
                 rie_dir: self.opts.rie_dir.as_deref(),
+                layer_cache: &layer_cache,
+                layer_fetcher: self.opts.layer_fetcher.as_ref(),
+                mount_symlinks: self.opts.mount_symlinks,
             },
         )
         .await?;
@@ -708,11 +800,16 @@ impl LocalLambdaRunner {
         } else {
             tracing::info!("Using local image: {}.\n", spec.image);
         }
-        if let Some(code) = &spec.code_dir {
+        if let Some(code) = spec.code_dir.clone() {
             tracing::info!(
                 "Mounting {} as /var/task:ro,delegated, inside runtime container",
                 code.display()
             );
+            spec.extra_volumes.extend(symlink_volumes(
+                &code,
+                &spec.working_dir,
+                self.opts.mount_symlinks,
+            ));
         }
         let c = LambdaContainer::create(&self.docker, &spec).await?;
         // From here on an interrupt must remove it (see `invoke`).
@@ -727,22 +824,64 @@ impl LocalLambdaRunner {
 
     /// Stop and remove a container this runner created.
     async fn discard(&mut self, mut c: LambdaContainer) -> Result<(), LocalError> {
-        let r = c.stop_and_remove(&self.docker).await;
+        let r = c.stop_and_remove(&self.docker, self.opts.shutdown).await;
         self.live.retain(|id| *id != c.id);
         r
     }
 
     async fn warm_container(&mut self, full_path: &str) -> Result<i64, LocalError> {
         let f = self.lookup(full_path)?;
+        let path = f.full_path();
+        let changed = self
+            .warm_configs
+            .get(&path)
+            .is_some_and(|old| !same_container_config(old, &f));
+        if changed {
+            if let Some(c) = self.warm.remove(&path) {
+                let _ = self.discard(c).await;
+            }
+            self.warm_configs.remove(&path);
+            if let Some(w) = &self.watcher {
+                w.unwatch(&path);
+            }
+        }
         let timeout = if self.warm.contains_key(&f.full_path()) {
             tracing::info!("Lambda function '{}' is already running", f.full_path());
             self.timeout_for(&f)
         } else {
             let (c, t) = self.start_container(&f).await?;
+            self.watch_function(&f, &c.id).await;
             self.warm.insert(f.full_path(), c);
+            self.warm_configs.insert(f.full_path(), f.clone());
             t
         };
         Ok(timeout)
+    }
+
+    /// `LambdaFunctionObserver.watch`: ZIP code and local layer paths, or the image.
+    async fn watch_function(&self, f: &Function, container_id: &str) {
+        let Some(w) = &self.watcher else {
+            return;
+        };
+        if f.packagetype == IMAGE {
+            let uri = f.imageuri.clone().unwrap_or_default();
+            let id = self
+                .docker
+                .inspect_image(&uri)
+                .await
+                .ok()
+                .and_then(|i| i.id);
+            w.watch_image(&f.full_path(), container_id, &uri, id);
+            return;
+        }
+        let mut paths: Vec<PathBuf> = f.codeuri.iter().map(|c| self.code_path(c)).collect();
+        paths.extend(
+            f.layers
+                .iter()
+                .filter_map(|l| l.codeuri.as_deref())
+                .map(|c| self.code_path(c)),
+        );
+        w.watch_paths(&f.full_path(), container_id, paths);
     }
 
     /// Function timeout (default 3 s), or `MAX_DEBUG_TIMEOUT` while debugging.
@@ -768,6 +907,7 @@ impl LocalLambdaRunner {
         identifier: &str,
         event: &str,
     ) -> Result<InvokeOutput, LocalError> {
+        self.refresh()?;
         let f = self.get_function(identifier)?;
         self.invoke_found(f, event, REQUEST_RESPONSE).await
     }
@@ -839,7 +979,9 @@ impl LocalLambdaRunner {
             let r = self
                 .wait_for_result(c, &path, event, timeout, debugging)
                 .await;
-            if cold.is_none() && matches!(r, Ok(Some(_))) {
+            // Warm, or cold without `--shutdown` (the container is force-removed, not
+            // stopped): let the invoke's REPORT line out first.
+            if (cold.is_none() || !self.opts.shutdown) && matches!(r, Ok(Some(_))) {
                 c.wait_for_report(Duration::from_secs(5)).await;
             }
             r
@@ -854,6 +996,10 @@ impl LocalLambdaRunner {
                     // recreates it.
                     if let Some(c) = self.warm.remove(&path) {
                         let _ = self.discard(c).await;
+                    }
+                    self.warm_configs.remove(&path);
+                    if let Some(w) = &self.watcher {
+                        w.unwatch(&path);
                     }
                 }
                 Vec::new()
@@ -973,10 +1119,11 @@ impl LocalLambdaRunner {
                 self.live.retain(|l| l != i);
             }
             let docker = self.docker.clone();
+            let shutdown = self.opts.shutdown;
             let task = tokio::spawn(async move {
                 crate::durable::invoke::wait_for_execution(&client, &arn_s, true).await;
                 if let Some(mut c) = cold {
-                    if let Err(e) = c.stop_and_remove(&docker).await {
+                    if let Err(e) = c.stop_and_remove(&docker, shutdown).await {
                         tracing::error!("Error stopping/deleting lambda container: {e}");
                     }
                 }
@@ -1048,9 +1195,14 @@ impl LocalLambdaRunner {
     /// Stop and remove every warm container, all at once (one stop timeout in total, not one
     /// per container).
     pub async fn shutdown(&mut self) {
+        // `clean_running_containers_and_related_resources` stops the observer too.
+        self.watcher = None;
+        self.warm_configs.clear();
         let mut warm: Vec<LambdaContainer> = self.warm.drain().map(|(_, c)| c).collect();
         let docker = &self.docker;
-        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker))).await;
+        let event = self.opts.shutdown;
+        futures_util::future::join_all(warm.iter_mut().map(|c| c.stop_and_remove(docker, event)))
+            .await;
         self.live.retain(|id| !warm.iter().any(|c| c.id == *id));
         // `clean_runtime_containers`: durable executions still polled in the background lose
         // their container, and the emulator is stopped.
@@ -1065,6 +1217,55 @@ impl LocalLambdaRunner {
             e.stop().await;
         }
     }
+}
+
+/// `Container._create_mapped_symlink_files`: a bind mount (`host:container:ro,delegated`) for
+/// each top-level symlink of `host_dir`, at its resolved path. Without `mount_symlinks` only
+/// symlinks resolving to a `node_modules` directory are mounted; the others are logged.
+fn symlink_volumes(host_dir: &Path, working_dir: &str, mount_symlinks: bool) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(host_dir) else {
+        tracing::debug!("Host directory not found, skip resolving symlinks");
+        return Vec::new();
+    };
+    // A dict keyed by the resolved path upstream: a second link to the same target wins.
+    let mut volumes: Vec<(PathBuf, String)> = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        if !path.is_symlink() {
+            continue;
+        }
+        // `os.path.realpath` (non-strict): a dangling link resolves as far as it can.
+        let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| {
+            std::fs::read_link(&path)
+                .map(|t| providers::normpath(&host_dir.join(t)))
+                .unwrap_or_else(|_| path.clone())
+        });
+        let node_modules = resolved.file_name().is_some_and(|n| n == "node_modules");
+        if !node_modules && !mount_symlinks {
+            tracing::info!(
+                "Not mounting symlink ({} -> {}) by default. Use --mount-symlinks to always mount symlinks in the container",
+                path.display(),
+                resolved.display()
+            );
+            continue;
+        }
+        let target = format!(
+            "{}/{}",
+            working_dir.trim_end_matches('/'),
+            e.file_name().to_string_lossy()
+        );
+        tracing::info!(
+            "Mounting resolved symlink ({} -> {}) as {target}:ro,delegated, inside runtime container",
+            path.display(),
+            resolved.display()
+        );
+        volumes.retain(|(r, _)| *r != resolved);
+        volumes.push((resolved, target));
+    }
+    volumes
+        .into_iter()
+        .map(|(r, t)| format!("{}:{t}:ro,delegated", r.display()))
+        .collect()
 }
 
 /// Resolves on the next SIGINT/SIGTERM (Ctrl-C elsewhere) and names it; never if no handler
@@ -1106,6 +1307,32 @@ pub fn python_json_roundtrip(body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symlinks_are_mounted_like_upstream() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("deps/node_modules")).unwrap();
+        std::fs::create_dir_all(root.join("shared")).unwrap();
+        let code = root.join("code");
+        std::fs::create_dir_all(&code).unwrap();
+        std::os::unix::fs::symlink(root.join("deps/node_modules"), code.join("node_modules"))
+            .unwrap();
+        std::os::unix::fs::symlink(root.join("shared"), code.join("lib")).unwrap();
+        let real = |p: &str| std::fs::canonicalize(root.join(p)).unwrap();
+        let nm = format!(
+            "{}:/var/task/node_modules:ro,delegated",
+            real("deps/node_modules").display()
+        );
+        let lib = format!("{}:/var/task/lib:ro,delegated", real("shared").display());
+        assert_eq!(symlink_volumes(&code, "/var/task", false), vec![nm.clone()]);
+        let mut all = symlink_volumes(&code, "/var/task", true);
+        all.sort();
+        let mut want = vec![lib, nm];
+        want.sort();
+        assert_eq!(all, want);
+        assert!(symlink_volumes(&root.join("missing"), "/var/task", true).is_empty());
+    }
 
     #[test]
     fn durable_config_marks_durable_functions() {

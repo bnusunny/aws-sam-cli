@@ -28,6 +28,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 aws-credential-types.workspace = true
 aws-sdk-sts.workspace = true
+# local invoke / start-api / start-lambda: GetLayerVersion for layers referenced by ARN.
+aws-sdk-lambda.workspace = true
 # sam pipeline bootstrap: the stage stack (CloudFormation), OIDC provider lookup (IAM) and
 # the pipeline user's access key (Secrets Manager).
 aws-sdk-cloudformation.workspace = true
@@ -58,6 +60,10 @@ hyper-rustls.workspace = true
 http-body-util.workspace = true
 
 [dev-dependencies]
+# M2 harness: HTTPS client and throwaway certificates for start-api --ssl-* cases.
+rcgen.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
 
 [lints]
 workspace = true

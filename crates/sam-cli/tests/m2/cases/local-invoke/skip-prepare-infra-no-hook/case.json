@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "--skip-prepare-infra"
+  ],
+  "covers": [
+    "error"
+  ],
+  "note": "click's BadOptionUsage from skip_prepare_infra_callback: --skip-prepare-infra needs --hook-name. Recorded from Python sam 1.174.1 with make m2-oracle (r10 W5)."
+}

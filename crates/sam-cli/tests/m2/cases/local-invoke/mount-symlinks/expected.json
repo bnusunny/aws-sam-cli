@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"message\": \"from a symlinked dir\", \"event\": {\"k\": \"v\"}}",
+  "stderr": "Invoking app.lambda_handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /var/task:ro,delegated, inside runtime container\nMounting resolved symlink (<CASE>/hello/lib -> <CASE>/shared) as /var/task/lib:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n",
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}

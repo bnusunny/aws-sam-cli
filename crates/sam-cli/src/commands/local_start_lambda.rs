@@ -54,6 +54,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut opts = invoke_options(inv).await?;
     opts.warm_containers = warm;
     opts.debug_function = inv.str("debug_function").map(str::to_owned);
+    opts.no_watch = inv.flag("no_watch");
 
     // The signal handlers go in before EAGER warm-up creates containers: a Ctrl-C or
     // SIGTERM there stops the warm-up, and `commands::run` removes what it created.
@@ -183,18 +184,6 @@ fn refuse_unported(inv: &Invocation) -> CmdResult {
         return refuse(
             "--skip-prepare-infra",
             "Terraform hook support is not ported",
-        );
-    }
-    // LANGUAGE-EXTENSIONS: upstream resolves `--language-extensions` /
-    // SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS (`resolve_language_extensions_enabled`) and expands
-    // AWS::LanguageExtensions (Fn::ForEach, ...) in the template before the function
-    // provider reads it. Call crates/cfn-language-extensions here once it lands.
-    let env_on = std::env::var("SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS")
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
-    if inv.get("language_extensions").as_bool().unwrap_or(env_on) {
-        return refuse(
-            "--language-extensions",
-            "AWS::LanguageExtensions expansion is not ported",
         );
     }
     Ok(())

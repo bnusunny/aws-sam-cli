@@ -66,6 +66,10 @@
     "error:bad-overrides",
     "error:profile-missing",
     "mode:image",
+    "mode:shutdown",
+    "mode:mount-symlinks",
+    "mode:hook-terraform",
+    "mode:layer-arn",
     "mode:durable"
   ],
   "package": [
@@ -207,6 +211,9 @@
     "error:bad-lambda-output",
     "error:profile-missing",
     "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch",
     "mode:durable"
   ],
   "local start-lambda": [
@@ -227,6 +234,9 @@
     "error:invocation-type",
     "error:profile-missing",
     "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch",
     "mode:durable"
   ],
   "docs": [

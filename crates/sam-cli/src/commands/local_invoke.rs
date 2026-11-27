@@ -13,6 +13,7 @@ use super::{common, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    refuse_hook(inv)?;
     let function_identifier = inv
         .arguments
         .get("function_logical_id")
@@ -122,11 +123,104 @@ pub(crate) async fn invoke_options(inv: &Invocation) -> CmdResult<LocalInvokeOpt
         runtime: inv.str("runtime").map(str::to_owned),
         tenant_id: inv.str("tenant_id").map(str::to_owned),
         account_id: caller_account(region.clone(), profile.clone()).await,
-        aws_creds: session_credentials(region, profile).await,
+        aws_creds: session_credentials(region.clone(), profile.clone()).await,
         language_extensions: super::language_extensions_enabled(inv),
+        shutdown: inv.flag("shutdown"),
+        mount_symlinks: inv.flag("mount_symlinks"),
+        layer_cache_basedir: inv.str("layer_cache_basedir").map(PathBuf::from),
         durable_execution_name: inv.str("durable_execution_name").map(str::to_owned),
+        layer_fetcher: Some(layer_fetcher(region, profile)),
         ..Default::default()
     })
+}
+
+/// `LayerDownloader._fetch_layer_uri`: `GetLayerVersion` through the session (honouring
+/// `AWS_ENDPOINT_URL`), with upstream's messages for the errors it names.
+fn layer_fetcher(
+    region: Option<String>,
+    profile: Option<String>,
+) -> sam_local::layers::LayerFetcher {
+    sam_local::layers::LayerFetcher(std::sync::Arc::new(
+        move |layer_arn: String, version: i64| {
+            let (region, profile) = (region.clone(), profile.clone());
+            Box::pin(async move {
+                use aws_sdk_lambda::error::ProvideErrorMetadata;
+                let cfg = sam_deploy::sdk::load_config(region, profile).await;
+                if cfg.credentials_provider().is_none() {
+                    return Err(LocalError::User(
+                        "Layers require credentials to download the layers locally.".into(),
+                    ));
+                }
+                let out = aws_sdk_lambda::Client::new(&cfg)
+                    .get_layer_version()
+                    .layer_name(&layer_arn)
+                    .version_number(version)
+                    .send()
+                    .await;
+                match out {
+                Ok(o) => Ok(o
+                    .content()
+                    .and_then(|c| c.location())
+                    .unwrap_or_default()
+                    .to_owned()),
+                Err(e) => Err(LocalError::User(match e.code() {
+                    Some("AccessDeniedException") => "Credentials provided are missing lambda:Getlayerversion policy that is needed to download the layer or you do not have permission to download the layer".into(),
+                    Some("ResourceNotFoundException") => format!("{layer_arn}:{version} was not found."),
+                    Some(code) => format!(
+                        "An error occurred ({code}) when calling the GetLayerVersion operation: {}",
+                        e.message().unwrap_or_default()
+                    ),
+                    // Upstream maps only `NoCredentialsError`; the SDK reports a credentials
+                    // failure as a dispatch failure, so look for it in the source chain and
+                    // let a connection error through with its cause.
+                    None if caused_by_credentials(&e) => {
+                        "Layers require credentials to download the layers locally.".into()
+                    }
+                    None => format!("GetLayerVersion failed: {}", error_chain(&e)),
+                })),
+            }
+            })
+        },
+    ))
+}
+
+fn caused_by_credentials(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if x.is::<aws_credential_types::provider::error::CredentialsError>() {
+            return true;
+        }
+        cur = x.source();
+    }
+    false
+}
+
+/// `e: cause: cause …`, as the SDK's `Display` names only the outermost kind.
+fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut cur = e.source();
+    while let Some(x) = cur {
+        out.push_str(": ");
+        out.push_str(&x.to_string());
+        cur = x.source();
+    }
+    out
+}
+
+/// The Terraform hook options of `local invoke` (`hook_name_click_option`,
+/// `skip_prepare_infra_option`): `--hook-name` runs the prepare hook, not ported, so it is
+/// refused by name; `--skip-prepare-infra` without it is click's `BadOptionUsage`;
+/// `--terraform-plan-file` without it is never read upstream either.
+fn refuse_hook(inv: &Invocation) -> CmdResult {
+    if inv.str("hook_name").is_some() {
+        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+            "sam local invoke --hook-name (Terraform hook support is not ported)".into(),
+        )));
+    }
+    if inv.flag("skip_prepare_infra") {
+        return Err(CmdError::Usage("Missing option --hook-name".into()));
+    }
+    Ok(())
 }
 
 fn local_error(e: LocalError) -> CmdError {
@@ -194,4 +288,41 @@ async fn session_credentials(region: Option<String>, profile: Option<String>) ->
         secret: Some(creds.secret_access_key().to_owned()),
         session_token: creds.session_token().map(str::to_owned),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review r10/w5 F8: only a credentials failure reads "Layers require credentials";
+    /// a connection error keeps its cause.
+    #[derive(Debug)]
+    struct Wrap(Box<dyn std::error::Error + 'static>);
+    impl std::fmt::Display for Wrap {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("dispatch failure")
+        }
+    }
+    impl std::error::Error for Wrap {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&*self.0)
+        }
+    }
+
+    #[test]
+    fn layer_errors_tell_credentials_from_connection() {
+        let creds = Wrap(Box::new(
+            aws_credential_types::provider::error::CredentialsError::not_loaded_no_source(),
+        ));
+        assert!(caused_by_credentials(&creds));
+        let refused = Wrap(Box::new(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "Connection refused",
+        )));
+        assert!(!caused_by_credentials(&refused));
+        assert_eq!(
+            error_chain(&refused),
+            "dispatch failure: Connection refused"
+        );
+    }
 }

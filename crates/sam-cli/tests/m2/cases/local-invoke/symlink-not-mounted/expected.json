@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"errorMessage\": \"No module named 'lib'\", \"errorType\": \"ModuleNotFoundError\", \"requestId\": \"<UUID>\", \"stackTrace\": [\"  File \\\"/var/task/app.py\\\", line 2, in lambda_handler\\n    from lib.util import message\\n\"]}",
+  "stderr": "Invoking app.lambda_handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /var/task:ro,delegated, inside runtime container\nNot mounting symlink (<CASE>/hello/lib -> <CASE>/shared) by default. Use --mount-symlinks to always mount symlinks in the container\nSAM_CONTAINER_ID: <ID>\n[ERROR] ModuleNotFoundError: No module named 'lib'\nTraceback (most recent call last):\n    from lib.util import message\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n",
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}

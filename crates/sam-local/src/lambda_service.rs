@@ -406,7 +406,9 @@ impl LambdaService {
             req.header("X-Amz-Durable-Execution-Name")
                 .map(str::to_owned),
         );
-        let found = if self.functions.is_empty() || self.serves(&runner, &normalized) {
+        let found = if let Err(e) = runner.refresh() {
+            Err(e)
+        } else if self.functions.is_empty() || self.serves(&runner, &normalized) {
             runner.get_function_as(&normalized, name)
         } else {
             Err(LocalError::FunctionNotFound(normalized.clone()))

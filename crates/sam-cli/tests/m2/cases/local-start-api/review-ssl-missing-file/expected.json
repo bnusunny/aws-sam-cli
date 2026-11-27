@@ -1,0 +1,6 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local start-api [OPTIONS]\nTry 'sam local start-api -h' for help.\n\nError: Invalid value for '--ssl-cert-file': Path 'ssl/nope.pem' does not exist.\n",
+  "responses": []
+}

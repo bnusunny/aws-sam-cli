@@ -19,6 +19,8 @@ mod local_invoke;
 mod local_start_api;
 mod local_start_lambda;
 mod logs;
+#[cfg(test)]
+mod option_audit;
 mod package;
 mod pipeline_bootstrap;
 mod pipeline_init;
@@ -126,40 +128,15 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
     ),
     (
         &["local", "start-api"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
-        &["local", "start-api"],
-        "--ssl-cert-file / --ssl-key-file (HTTPS)",
-    ),
-    (
-        &["local", "start-api"],
         "--hook-name / --terraform-plan-file",
     ),
     (&["local", "start-api"], "--skip-prepare-infra"),
-    (&["local", "start-api"], "--debug-function"),
-    (&["local", "start-api"], "--shutdown"),
-    (
-        &["local", "start-api"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
     (
         &["local", "start-lambda"],
         "--hook-name / --terraform-plan-file",
     ),
     (&["local", "start-lambda"], "--skip-prepare-infra"),
-    (
-        &["local", "start-lambda"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--shutdown (the shutdown event always fires)",
-    ),
+    (&["local", "invoke"], "--hook-name / --terraform-plan-file"),
     (&["init"], "interactive EventBridge schema template (eventBridge-schema-app: AWS profile/region prompt and EventBridge Schemas API calls)"),
     (&["init"], "--tracing / --application-insights / --structured-logging on a template using YAML constructs outside the ruamel round-trip emulation (%YAML/%TAG directives, anchors/aliases, collection/bool/float/null mapping keys, explicit !! tags, verbatim/named tag handles or %-escapes in tags, hex/octal/binary/underscored ints, exponent/inf/nan floats, timestamps with a time, a comment after a block scalar indicator)"),
     (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),

@@ -25,6 +25,11 @@
 //!   HTTP/1.1 with `Connection: close`), then SIGINT, and records every response's status,
 //!   headers (lower-cased names, sorted; `Date`, `Server` and `server.ignore_headers`
 //!   dropped) and body under `responses`. `server.ready_timeout` (seconds, default 120).
+//!   `server.tls`: the harness writes a fresh self-signed certificate for 127.0.0.1 to
+//!   `ssl/cert.pem` and `ssl/key.pem` in the work dir (both sides; pass them with
+//!   `--ssl-cert-file/--ssl-key-file`) and sends the requests over HTTPS, trusting only it.
+//!   A request entry `{"write_file": path, "content": text, "wait_ms": n}` is no request:
+//!   it writes the file (relative to the work dir) and waits (code-watching cases).
 //!   Signal tests: `server.signal` (`INT`/`TERM`), `server.signal_on_stderr` (signal once
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
@@ -471,6 +476,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if case.spec.get("signal").is_some() && case.spec.get("server").is_some() {
         return Err("`signal` and `server` do not combine (use `server.signal`)".into());
     }
+    let tls = if case.spec["server"]["tls"].as_bool() == Some(true) {
+        Some(write_tls_cert(&cwd)?)
+    } else {
+        None
+    };
 
     let images = ImageCleanup(
         case.spec["cleanup_images"]
@@ -749,10 +759,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             // `stdout_closed`: the child's stdout is the closed socket pair, nothing to capture.
             let stdout = child.stdout.take().map(capture);
             let stderr = capture(child.stderr.take().expect("piped stderr"));
-            responses = case
-                .spec
-                .get("server")
-                .map(|server| drive_server(&mut child, port, server, &stderr.0));
+            responses = case.spec.get("server").map(|server| {
+                let client = Client {
+                    port,
+                    tls: tls.clone(),
+                    cwd: cwd.clone(),
+                };
+                drive_server(&mut child, &client, server, &stderr.0)
+            });
             let status = child.wait().map_err(|e| e.to_string())?;
             std::process::Output {
                 status,
@@ -1743,12 +1757,13 @@ fn free_port() -> std::io::Result<u16> {
 /// and their responses are not recorded (a signal while an invoke is in flight).
 fn drive_server(
     child: &mut std::process::Child,
-    port: u16,
+    client: &Client,
     server: &Value,
     stderr: &std::sync::Mutex<Vec<u8>>,
 ) -> Result<Vec<Value>, String> {
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
+    let port = client.port;
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     let timeout = Duration::from_secs(server["ready_timeout"].as_u64().unwrap_or(120));
     let sig = format!("-{}", server["signal"].as_str().unwrap_or("INT"));
@@ -1786,9 +1801,10 @@ fn drive_server(
         if signal_after.is_some() || on_stderr.is_some() {
             let ign = ignore.clone();
             let reqs = requests.clone();
+            let client = client.clone();
             background = Some(std::thread::spawn(move || {
                 for r in &reqs {
-                    let _ = send_request(addr, port, r, request_timeout, &ign);
+                    let _ = client.step(r, request_timeout, &ign);
                 }
             }));
         } else {
@@ -1805,11 +1821,12 @@ fn drive_server(
                         r["body"] = json!(b.replace("<DURABLE_ARN>", a));
                     }
                 }
-                let resp = send_request(addr, port, &r, request_timeout, &ignore)?;
-                if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
-                    arn = Some(a.to_owned());
+                if let Some(resp) = client.step(&r, request_timeout, &ignore)? {
+                    if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                        arn = Some(a.to_owned());
+                    }
+                    out.push(resp);
                 }
-                out.push(resp);
             }
         }
     }
@@ -1862,15 +1879,83 @@ fn percent_encode(s: &str) -> String {
         .collect()
 }
 
-/// One HTTP/1.1 request (`Connection: close`); the parsed response.
-fn send_request(
-    addr: std::net::SocketAddr,
+/// How the harness reaches a case's server: its port, HTTPS trust (`server.tls`) and the
+/// work dir (for `write_file` steps).
+#[derive(Clone)]
+struct Client {
     port: u16,
-    r: &Value,
-    timeout: u64,
-    ignore: &[String],
-) -> Result<Value, String> {
-    use std::io::Read;
+    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    cwd: PathBuf,
+}
+
+impl Client {
+    /// One `server.requests` entry: a request (its parsed response) or a `write_file` step.
+    fn step(&self, r: &Value, timeout: u64, ignore: &[String]) -> Result<Option<Value>, String> {
+        if let Some(path) = r["write_file"].as_str() {
+            let content = r["content"].as_str().unwrap_or("");
+            std::fs::write(self.cwd.join(path), content).map_err(|e| format!("{path}: {e}"))?;
+            let ms = r["wait_ms"].as_u64().unwrap_or(0);
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            return Ok(None);
+        }
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], self.port));
+        let raw = request_text(self.port, r);
+        let mut s = std::net::TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(timeout)))
+            .ok();
+        let resp = match &self.tls {
+            None => exchange(&mut s, &raw)?,
+            Some(cfg) => https_exchange(cfg, s, &raw)?,
+        };
+        Ok(Some(parse_response(&resp, ignore)))
+    }
+}
+
+/// A fresh self-signed certificate for `127.0.0.1`/`localhost` at `ssl/cert.pem` and
+/// `ssl/key.pem` under `cwd`; the client config that trusts only it.
+fn write_tls_cert(cwd: &Path) -> Result<std::sync::Arc<rustls::ClientConfig>, String> {
+    let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into(), "localhost".into()])
+        .map_err(|e| e.to_string())?;
+    let dir = cwd.join("ssl");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("cert.pem"), ck.cert.pem()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("key.pem"), ck.signing_key.serialize_pem())
+        .map_err(|e| e.to_string())?;
+    let mut roots = rustls::RootCertStore::empty();
+    roots
+        .add(ck.cert.der().clone())
+        .map_err(|e| e.to_string())?;
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(std::sync::Arc::new(cfg))
+}
+
+/// [`exchange`] over TLS (server name `127.0.0.1`).
+fn https_exchange(
+    cfg: &std::sync::Arc<rustls::ClientConfig>,
+    tcp: std::net::TcpStream,
+    raw: &[u8],
+) -> Result<Vec<u8>, String> {
+    let name = rustls_pki_types::ServerName::try_from("127.0.0.1").map_err(|e| e.to_string())?;
+    let conn = rustls::ClientConnection::new(cfg.clone(), name).map_err(|e| e.to_string())?;
+    let mut tls = rustls::StreamOwned::new(conn, tcp);
+    exchange(&mut tls, raw)
+}
+
+/// Write the request, read the response until the server closes.
+fn exchange<S: std::io::Read + std::io::Write>(s: &mut S, raw: &[u8]) -> Result<Vec<u8>, String> {
+    s.write_all(raw).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    Ok(out)
+}
+
+/// One HTTP/1.1 request (`Connection: close`) as sent.
+fn request_text(port: u16, r: &Value) -> Vec<u8> {
     let method = r["method"].as_str().unwrap_or("GET");
     let path = r["path"].as_str().unwrap_or("/");
     let body = r["body"].as_str().unwrap_or("");
@@ -1884,13 +1969,7 @@ fn send_request(
     }
     req.push_str("\r\n");
     req.push_str(body);
-    let mut s = std::net::TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
-    s.set_read_timeout(Some(std::time::Duration::from_secs(timeout)))
-        .ok();
-    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut raw = Vec::new();
-    let _ = s.read_to_end(&mut raw);
-    Ok(parse_response(&raw, ignore))
+    req.into_bytes()
 }
 
 fn parse_response(raw: &[u8], ignore: &[String]) -> Value {

@@ -1,0 +1,79 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image",
+    "--layer-cache-basedir",
+    "layer-cache"
+  ],
+  "docker": true,
+  "aws": true,
+  "seed": {
+    "lambda": {
+      "layers": {}
+    }
+  },
+  "requests": true,
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "list_dirs": [
+    "layer-cache",
+    "layer-cache/.locks"
+  ],
+  "covers": [
+    "error"
+  ],
+  "note": "GetLayerVersion answers ResourceNotFoundException: upstream's '<arn> was not found.' Recorded from Python sam 1.174.1 with make m2-oracle-docker (r10 W5).",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "All (\\d+) containers running after [0-9.]+ seconds",
+      "All \\1 containers running after <N> seconds"
+    ],
+    [
+      "(?m)^Local image was not found\\.\\n",
+      ""
+    ],
+    [
+      "(?m)^Building image\\.*\\n",
+      ""
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

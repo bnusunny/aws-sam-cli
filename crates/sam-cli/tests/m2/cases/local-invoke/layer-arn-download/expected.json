@@ -1,0 +1,28 @@
+{
+  "exit_code": 0,
+  "stdout": "Downloading arn:aws:lambda:us-east-1:123456789012:layer:shared\n{\"layer\": \"from an ARN layer\", \"event\": {\"k\": \"v\"}}",
+  "stderr": "Invoking app.lambda_handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n",
+  "dirs": {
+    "layer-cache": [
+      ".locks",
+      "shared-1-ac12adb7cb"
+    ],
+    "layer-cache/.locks": [
+      "shared-1-ac12adb7cb.downloading.status"
+    ]
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "STS GetCallerIdentity",
+    "lambda GET /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:shared/versions/1"
+  ],
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}
