@@ -20,7 +20,8 @@
 //! - `requests`: compare the JSON services' requests (method, path, query, sorted body).
 //! - `state`: JSON services whose end state is compared (`["schemas"]`).
 //! - `server`: the command is a long-running server (`local start-api`, `start-lambda`).
-//!   `<PORT>` in `args` becomes a free 127.0.0.1 port; once the port accepts connections
+//!   `<PORT>` (and `<DEBUG_PORT>`, for `--debug-port`) in `args` become free 127.0.0.1
+//!   ports below the ephemeral range (see `free_port`); once the port accepts connections
 //!   the harness sends `server.requests` in order (`{"method", "path", "headers", "body"}`,
 //!   HTTP/1.1 with `Connection: close`), then SIGINT, and records every response's status,
 //!   headers (lower-cased names, sorted; `Date`, `Server` and `server.ignore_headers`
@@ -583,6 +584,16 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         0
     };
+    // `<DEBUG_PORT>`: a per-run `--debug-port` (a fixed number collides with every other
+    // run of the case on the shared Docker daemon).
+    let debug_port = if case.spec["args"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("<DEBUG_PORT>")))
+    {
+        free_port().map_err(|e| format!("free port: {e}"))?
+    } else {
+        0
+    };
 
     // One command line of this side, with the case's environment (`setup_args` and the
     // case's own run use the same).
@@ -649,6 +660,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         };
         cmd.args(args.iter().map(|a| {
             let a = a.replace("<PORT>", &port.to_string());
+            let a = a.replace("<DEBUG_PORT>", &debug_port.to_string());
             // `<FAKE>` (the AWS fake's endpoint) and `<CASE>` (the work dir): a URL the
             // fake's static server answers (`<FAKE>/m2-static<CASE>/x.zip`).
             let a = match &fake {
@@ -1769,7 +1781,37 @@ pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
     removed
 }
 
-fn free_port() -> std::io::Result<u16> {
+/// The lowest port of the kernel's ephemeral range (`ip_local_port_range`), from which every
+/// `bind(0)` on the host draws, Docker's own host-port picks included.
+pub fn ephemeral_low() -> u16 {
+    std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range")
+        .ok()
+        .and_then(|s| s.split_whitespace().next()?.parse().ok())
+        .unwrap_or(32768)
+}
+
+/// A free 127.0.0.1 port for a program to bind later (sam's `--port`, `--debug-port`, the
+/// durable emulator port), chosen BELOW the ephemeral range: a `bind(0)` port is the next one
+/// the kernel or Docker hands out, so a container created meanwhile could take it before the
+/// program binds it. Here only another harness's pick can collide, and the start is per
+/// process. Falls back to `bind(0)` when the range starts too low.
+pub fn free_port() -> std::io::Result<u16> {
+    const LOW: u32 = 10_000;
+    let high = u32::from(ephemeral_low());
+    if high > LOW + 100 {
+        let span = high - LOW;
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos())
+            ^ std::process::id().wrapping_mul(2_654_435_761);
+        for i in 0..512u32 {
+            let p = LOW + (seed.wrapping_add(i.wrapping_mul(7919)) % span);
+            let p = p as u16;
+            if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+                return Ok(p);
+            }
+        }
+    }
     Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
         .local_addr()?
         .port())

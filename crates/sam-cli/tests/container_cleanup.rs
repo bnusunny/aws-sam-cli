@@ -105,6 +105,33 @@ fn emulator_owner_and_liveness() {
     }
 }
 
+/// The ports the harness hands to a program that binds them later (`<PORT>`, `<DEBUG_PORT>`,
+/// the emulator port) come from below the kernel's ephemeral range, where Docker and every
+/// `bind(0)` cannot take them first, and are bindable on 127.0.0.1.
+#[test]
+fn harness_ports_avoid_the_ephemeral_range() {
+    let low = harness::ephemeral_low();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..50 {
+        let p = harness::free_port().expect("free port");
+        if low > 10_100 {
+            assert!((10_000..low).contains(&p), "{p} not below {low}");
+        }
+        // Bounded wait: a child another test thread forks while the probe socket is open holds
+        // a copy of it until its exec, so the port can read busy for a moment after the probe.
+        let free = (0..100).any(|_| {
+            let ok = std::net::TcpListener::bind(("127.0.0.1", p)).is_ok();
+            if !ok {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            ok
+        });
+        assert!(free, "port {p} stayed busy for 1 s");
+        seen.insert(p);
+    }
+    assert!(seen.len() > 1, "always the same port: {seen:?}");
+}
+
 /// The sweep's test fixtures are invisible to the production sweep: a planted name under
 /// [`harness::EMU_TEST_PREFIX`] is neither matched by the production `name=` filter nor owned
 /// under the production prefix, so no concurrent production sweep can remove it (the race

@@ -8,7 +8,7 @@
     "--warm-containers",
     "LAZY",
     "--debug-port",
-    "45867",
+    "<DEBUG_PORT>",
     "--debug-function",
     "HelloFunction"
   ],

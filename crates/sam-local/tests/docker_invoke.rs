@@ -39,7 +39,16 @@ async fn warm_containers_publish_on_loopback_and_are_cleaned_up() {
         .inspect_container(&ids[0], None::<InspectContainerOptions>)
         .await
         .unwrap();
+    // RIE's port is Docker's choice: requested with no host port, then read back.
+    let published = sam_local::docker::published_port(&info, 8080).expect("8080 published");
+    assert_ne!(published, 0);
     let bindings = info.host_config.unwrap().port_bindings.unwrap();
+    let rie = &bindings["8080/tcp"].as_ref().unwrap()[0];
+    assert_eq!(
+        rie.host_port.as_deref(),
+        Some(""),
+        "a fixed RIE host port was requested"
+    );
     for (port, b) in &bindings {
         for pb in b.as_ref().unwrap() {
             assert_eq!(

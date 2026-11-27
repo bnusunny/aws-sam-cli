@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
-use std::net::{IpAddr, SocketAddr, TcpListener};
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -363,10 +363,18 @@ pub struct LambdaContainer {
     report: Arc<tokio::sync::Notify>,
 }
 
-/// A free TCP port on the loopback interface.
-pub fn free_port(interface: &str) -> Result<u16, LocalError> {
-    let l = TcpListener::bind((interface, 0))?;
-    Ok(l.local_addr()?.port())
+/// The host port Docker published for container port `cport/tcp`, from the started
+/// container's `NetworkSettings.Ports`.
+pub fn published_port(info: &bollard::models::ContainerInspectResponse, cport: u16) -> Option<u16> {
+    info.network_settings
+        .as_ref()?
+        .ports
+        .as_ref()?
+        .get(&format!("{cport}/tcp"))?
+        .as_ref()?
+        .iter()
+        .find_map(|b| b.host_port.as_deref()?.parse().ok())
+        .filter(|p| *p != 0)
 }
 
 /// Where container output goes (`--log-file` or the terminal's stderr).
@@ -377,9 +385,11 @@ impl LambdaContainer {
     pub async fn create(docker: &Docker, spec: &ContainerSpec) -> Result<Self, LocalError> {
         check_loopback(&spec.container_host_interface)?;
         check_network(spec.network.as_deref())?;
-        let host_port = free_port(&spec.container_host_interface)?;
+        // RIE's port is published with no host port: Docker picks a free one when the
+        // container starts and [`Self::start`] reads it back. A port picked here and bound by
+        // Docker later could be taken in between.
         let host = spec.container_host.as_str();
-        let addr = tokio::net::lookup_host((host, host_port))
+        let addr = tokio::net::lookup_host((host, 0))
             .await
             .ok()
             .and_then(|a| container_addr(a, &spec.container_host_interface))
@@ -391,20 +401,22 @@ impl LambdaContainer {
             })?;
         let mut port_bindings: HashMap<String, Option<Vec<PortBinding>>> = HashMap::new();
         let mut exposed: HashMap<String, HashMap<(), ()>> = HashMap::new();
-        let mut bind = |cport: u16, hport: u16| {
+        // `hport: None` is an empty HostPort: Docker's choice (`-p <interface>::<cport>`).
+        let mut bind = |cport: u16, hport: Option<u16>| {
             let key = format!("{cport}/tcp");
             exposed.insert(key.clone(), HashMap::new());
             port_bindings.insert(
                 key,
                 Some(vec![PortBinding {
                     host_ip: Some(spec.container_host_interface.clone()),
-                    host_port: Some(hport.to_string()),
+                    host_port: Some(hport.map(|p| p.to_string()).unwrap_or_default()),
                 }]),
             );
         };
-        bind(RAPID_PORT_CONTAINER, host_port);
+        bind(RAPID_PORT_CONTAINER, None);
+        // Debug ports are the user's `--debug-port` numbers, published as given.
         for (c, h) in &spec.exposed_ports {
-            bind(*c, *h);
+            bind(*c, Some(*h));
         }
         let mut binds = Vec::new();
         if let Some(code) = &spec.code_dir {
@@ -461,7 +473,8 @@ impl LambdaContainer {
         }
         Ok(LambdaContainer {
             id,
-            host_port,
+            // Set by `start` from the port Docker published.
+            host_port: 0,
             container_host: spec.container_host.clone(),
             addr,
             network_host: spec.network_host.clone(),
@@ -493,6 +506,21 @@ impl LambdaContainer {
             )
             .await
             .map_err(|e| LocalError::Docker(e.to_string()))?;
+        let info = docker
+            .inspect_container(
+                &self.id,
+                None::<bollard::query_parameters::InspectContainerOptions>,
+            )
+            .await
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
+        let port = published_port(&info, RAPID_PORT_CONTAINER).ok_or_else(|| {
+            LocalError::Docker(format!(
+                "container {} has no published host port for {RAPID_PORT_CONTAINER}/tcp",
+                self.id
+            ))
+        })?;
+        self.host_port = port;
+        self.addr.set_port(port);
         let mut out = attach.output;
         let report = self.report.clone();
         self.logs = Some(tokio::spawn(async move {
@@ -728,6 +756,45 @@ mod tests {
         assert_eq!(container_addr([v6, v4], "127.0.0.1"), Some(v4));
         assert_eq!(container_addr([v4, v6], "::1"), Some(v6));
         assert_eq!(container_addr([v6], "127.0.0.1"), None);
+    }
+
+    /// RIE's host port comes from Docker (published with no host port), read back from the
+    /// started container.
+    #[test]
+    fn published_port_reads_the_started_containers_binding() {
+        use bollard::models::{ContainerInspectResponse, NetworkSettings};
+        let info = |ports: Vec<(&str, Option<&str>)>| ContainerInspectResponse {
+            network_settings: Some(NetworkSettings {
+                ports: Some(
+                    ports
+                        .into_iter()
+                        .map(|(k, p)| {
+                            let b = PortBinding {
+                                host_ip: Some("127.0.0.1".into()),
+                                host_port: p.map(str::to_owned),
+                            };
+                            (k.to_owned(), Some(vec![b]))
+                        })
+                        .collect(),
+                ),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let i = info(vec![
+            ("8080/tcp", Some("49153")),
+            ("5858/tcp", Some("5858")),
+        ]);
+        assert_eq!(published_port(&i, 8080), Some(49153));
+        assert_eq!(published_port(&i, 5858), Some(5858));
+        assert_eq!(published_port(&i, 9000), None);
+        for unset in [Some(""), Some("0"), None] {
+            assert_eq!(published_port(&info(vec![("8080/tcp", unset)]), 8080), None);
+        }
+        assert_eq!(
+            published_port(&ContainerInspectResponse::default(), 8080),
+            None
+        );
     }
 
     #[test]
