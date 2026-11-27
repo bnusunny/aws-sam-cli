@@ -1,0 +1,53 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "aws_lambda_function.root_lambda",
+    "--hook-name",
+    "terraform",
+    "--terraform-plan-file",
+    "custom-plan.json",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "files": [
+    ".aws-sam-iacs/iacs_metadata/template.json"
+  ],
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "note": "upstream testdata invoke/terraform/simple_application_no_building_logic with its custom-plan.json (runtime python3.9 -> python3.13, a local image)",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "normalize": [
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

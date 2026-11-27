@@ -1,0 +1,18 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "aws_lambda_function.hello",
+    "--hook-name",
+    "terraform",
+    "--terraform-plan-file",
+    "nope.json"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "note": "review r10/w4: a --terraform-plan-file that does not exist (open() OSError inside prepare's try: PrepareHookException 'OSError: ...'), before Docker",
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "ZipFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "covers": [
+    "mode:zip"
+  ],
+  "note": "fix r10/w4 F1: app.zip holds a -> ., a/b -> .., b/evil.txt. Upstream zip.py checks links lexically, creates b -> .. through a, writes evil.txt into the parent of its mkdtemp dir (the case TMPDIR) and invokes.",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "divergence": "upstream extracts outside the destination; sam-rs refuses (zip.py checks a/b -> .. only lexically, creates it through a -> . as b -> .. and writes b/evil.txt into its temp dir's parent, then invokes; sam-rs refuses the archive before Docker, exit 1)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Invoking app.lambda_handler (python3.13)\nDecompressing <CASE>/app.zip\nSymlink pointing outside the extraction directory. Use --mount-symlinks to allow symlinks pointing outside the extraction directory.\nError: Failed to extract file from the zip file. A symlink points outside the extraction directory\n"
+  }
+}

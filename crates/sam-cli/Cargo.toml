@@ -21,6 +21,7 @@ sam-translator.workspace = true
 lambda-builders.workspace = true
 sam-local.workspace = true
 sam-deploy.workspace = true
+sam-hook-terraform.workspace = true
 clap = { workspace = true, features = ["string"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["signal", "sync", "time"] }

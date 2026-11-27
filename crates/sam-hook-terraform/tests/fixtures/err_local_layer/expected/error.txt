@@ -1,0 +1,5 @@
+FunctionLayerLocalVariablesLinkingLimitationException
+AWS SAM CLI could not process a Terraform project that uses local variables to define linked resources. Destination resource(s) defined by local.layer_arn could not be linked to destination resource aws_lambda_function.f.
+Related issue: https://github.com/aws/aws-sam-cli/issues/4396.
+
+Run terraform apply to populate these values.

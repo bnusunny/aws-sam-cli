@@ -48,7 +48,8 @@
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
 //! - `env`: extra environment variables for both sides, applied last so they win (`AWS_*` and
-//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`).
+//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`). `<PATH>` is the harness's
+//!   own PATH, so `"PATH": "<CASE>/bin:<PATH>"` puts a case's fake tool first.
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
@@ -699,7 +700,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .unwrap_or("")
                 .replace("<CASE>", &cwd.display().to_string())
                 .replace("<ROOT>", &root.display().to_string())
-                .replace("<UPSTREAM>", &upstream.display().to_string());
+                .replace("<UPSTREAM>", &upstream.display().to_string())
+                // r10 W4: `PATH=<CASE>/bin:<PATH>` puts a case's fake tool (terraform) first.
+                .replace("<PATH>", &std::env::var("PATH").unwrap_or_default());
             cmd.env(k, v);
         }
         cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
@@ -1261,7 +1264,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
 /// in the args or the input names a real registry (a push from the host daemon, outside the
 /// netns, must only ever reach the 127.0.0.1 `<REGISTRY>`).
 fn docker_preflight(case: &Case) -> Result<(), String> {
-    let real = |s: &str| s.contains("amazonaws.com");
+    let real = names_aws_endpoint;
     if let Some(a) = case.args().iter().find(|a| real(a)) {
         return Err(format!(
             "{}: Docker case names a real registry ({a}); use <REGISTRY>",
@@ -2195,6 +2198,124 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+/// Whether `text` names an AWS host a client could connect to. The text is lower-cased and
+/// `\/`, `%2f`, `%3a` decoded first; every `*.amazonaws.com[.cn]`, `*.api.aws` and `*.on.aws`
+/// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
+/// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
+/// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
+pub fn names_aws_endpoint(text: &str) -> bool {
+    static HOST: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static PRINCIPAL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let host = HOST.get_or_init(|| {
+        regex::Regex::new(
+            r"[a-z0-9.-]*\.(?:amazonaws\.com(?:\.cn)?|api\.aws|on\.aws)\.?(?:[^a-z0-9-]|$)",
+        )
+        .expect("valid regex")
+    });
+    let principal = PRINCIPAL.get_or_init(|| {
+        regex::Regex::new(r"^[a-z0-9-]+\.amazonaws\.com(?:\.cn)?$").expect("valid regex")
+    });
+    let t = text
+        .to_lowercase()
+        .replace("\\/", "/")
+        .replace("%2f", "/")
+        .replace("%3a", ":");
+    host.find_iter(&t).any(|m| {
+        let tok = m
+            .as_str()
+            .trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+        let after = &t[m.start() + tok.len()..];
+        let before = &t[..m.start()];
+        let open = before.chars().next_back();
+        let close = after.chars().next();
+        let standalone = matches!(
+            open,
+            None | Some('"' | '\'' | ' ' | '\t' | '\n' | '[' | ',')
+        ) && matches!(
+            close,
+            None | Some('"' | '\'' | '\\' | ' ' | '\t' | '\r' | '\n' | ',' | ']' | '}')
+        );
+        // The key the value belongs to: the last word before it on its line.
+        let line = before.rsplit('\n').next().unwrap_or("");
+        let key = line
+            .trim_end_matches(|c: char| " \t\"'=:\\[,".contains(c))
+            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .next()
+            .unwrap_or("");
+        let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
+        !(principal.is_match(tok) && standalone && !endpoint_key)
+    })
+}
+
+#[cfg(test)]
+mod endpoint_guard_tests {
+    use super::names_aws_endpoint;
+
+    #[test]
+    fn endpoints_and_registries_are_flagged() {
+        for t in [
+            "https://s3.us-east-1.amazonaws.com/bucket",
+            "--endpoint-url http://lambda.us-east-1.amazonaws.com",
+            "AWS_ENDPOINT_URL=sts.amazonaws.com",
+            "host: dynamodb.us-west-2.amazonaws.com:443",
+            "123456789012.dkr.ecr.us-east-1.amazonaws.com/repo",
+            "F=1.dkr.ecr.us-east-1.amazonaws.com",
+            // A region-less host on an endpoint/url/host key is not a principal.
+            r#"endpoint = "sts.amazonaws.com""#,
+            r#"{"Url": "lambda.amazonaws.com"}"#,
+            "sts.amazonaws.com:443",
+            "https://m2hello.lambda-url.us-east-1.on.aws/",
+            "s3.cn-north-1.amazonaws.com.cn/b",
+        ] {
+            assert!(names_aws_endpoint(t), "{t}");
+        }
+    }
+
+    /// Review r10/w4 F3: real-endpoint spellings the narrowed guard lets through. The first
+    /// group was caught by the old `contains("amazonaws.com")` guard (regressions); the second
+    /// was missed by both (mixed case, dual-stack `api.aws` / `on.aws`).
+    #[test]
+    fn review_r10_w4_endpoint_spellings_are_flagged() {
+        let regressions = [
+            r#"{"Url": "https:\/\/s3.us-east-1.amazonaws.com\/b"}"#,
+            "https%3A%2F%2Fsts.us-east-1.amazonaws.com",
+            "endpoint_url = sts.us-east-1.amazonaws.com",
+            "s3.us-east-1.amazonaws.com.:443",
+            "123456789012.dkr.ecr-fips.us-east-1.amazonaws.com",
+            "host=lambda.us-east-1.amazonaws.com",
+        ];
+        let both_missed = [
+            "HTTPS://S3.US-EAST-1.AMAZONAWS.COM/b",
+            "https://lambda.us-east-1.api.aws",
+            "123456789012.dkr-ecr.us-east-1.on.aws/repo",
+        ];
+        let missed: Vec<&str> = regressions
+            .iter()
+            .chain(&both_missed)
+            .copied()
+            .filter(|t| !names_aws_endpoint(t))
+            .collect();
+        assert!(missed.is_empty(), "not flagged: {missed:#?}");
+    }
+
+    #[test]
+    fn service_principals_are_allowed() {
+        for t in [
+            r#"{"Principal": {"Service": "lambda.amazonaws.com"}, "Effect": "Allow"}"#,
+            r#""assume_role_policy":"{\"Service\":\"lambda.amazonaws.com\"}""#,
+            "Service = [\"apigateway.amazonaws.com\", \"states.amazonaws.com\"]",
+            r#"{"endpoint_configuration": [], "Service": "lambda.amazonaws.com"}"#,
+            "Principal:\n  Service: lambda.amazonaws.com\n",
+            r#"Service: ["states.amazonaws.com.cn"]"#,
+            r#"oidc_client_id = "sts.amazonaws.com""#,
+            "Service:\n  - cloudformation.amazonaws.com",
+            "no aws host at all",
+        ] {
+            assert!(!names_aws_endpoint(t), "{t}");
+        }
+    }
 }
 
 #[cfg(test)]

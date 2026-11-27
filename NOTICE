@@ -12,3 +12,11 @@ Copyright (c) 2006-2016 Kirill Simonov. Licensed under the MIT License.
 crates/sam-common/src/samconfig/tomlkit.rs ports the error behaviour of tomlkit
 0.15.1 (parser, source, exceptions), Copyright (c) 2018 Sébastien Eustace.
 Licensed under the MIT License.
+crates/sam-hook-terraform/py/copy_terraform_built_artifacts.py and
+crates/sam-hook-terraform/py/zip.py are verbatim copies of AWS SAM CLI's
+samcli/hook_packages/terraform/copy_terraform_built_artifacts.py and
+samcli/local/lambdafn/zip.py, Copyright Amazon.com, Inc. or its affiliates,
+Licensed under the Apache License, Version 2.0.
+They are kept verbatim; zip.py checks symlink entries lexically only and can
+write through a chained link outside its destination (sam-rs's own extractor,
+crates/sam-local/src/unzip.rs, refuses such archives).

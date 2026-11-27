@@ -13,6 +13,8 @@ use crate::spec;
 /// Handled for every command before it runs (`lib.rs`, `params.rs`).
 const SHARED: &[&str] = &[
     include_str!("../commands.rs"),
+    // `hook::apply` runs from the dispatcher for build and the local commands (r10 W4).
+    include_str!("hook.rs"),
     include_str!("../lib.rs"),
     include_str!("../params.rs"),
     include_str!("common.rs"),
@@ -97,16 +99,6 @@ fn no_reader(path: &[&str], name: &str) -> Option<&'static str> {
 /// Unread options another item owns, each with that item: the owner deletes the line when it
 /// reads or refuses the option. Not a pass: the item's command is not strict until it does.
 const PENDING: &[(&[&str], &str, &str)] = &[
-    (
-        &["build"],
-        "terraform_project_root_path",
-        "r10 W4 (Terraform hook)",
-    ),
-    (
-        &["build"],
-        "skip_prepare_infra",
-        "r10 W4 (upstream: Missing option --hook-name)",
-    ),
     (
         &["build"],
         "parallel",

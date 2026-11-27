@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Running Prepare Hook to prepare the current application\nExecuting prepare hook of hook \"terraform\"\nInitializing Terraform application\n.\nCreating terraform plan and getting JSON output\n.\nError: Error occurred when invoking a process:\nFailed to execute the subprocess. The process ['terraform', 'plan', '-out', '<TMPDIR>/tmp<RAND>', '-input=false'] returned a non-zero exit code 1.\nError: No valid credential sources found\n\n"
+}

@@ -1,0 +1,2 @@
+PrepareHookException
+There is no configuration resource for resource address aws_s3_bucket.b and configuration address aws_s3_bucket.b

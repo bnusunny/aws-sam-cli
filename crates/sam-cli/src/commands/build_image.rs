@@ -2,9 +2,10 @@
 //! (`samcli/lib/build/app_builder.py`) over bollard, with the docker-py SDK build client
 //! (`SDKBuildClient`, the classic builder) and `LogStreamer.stream_progress` for the log.
 //!
-//! shortcut: `--use-buildkit` (upstream's `docker buildx` CLI client) is not ported; the
-//! SDK client is always used. The build context is docker-py's `utils.tar` (its
-//! `.dockerignore` `PatternMatcher`, symlinks stored as symlinks, never followed).
+//! `--use-buildkit` runs upstream's `CLIBuildClient` (`docker buildx build ... --load`).
+//! shortcut: only the Docker engine; upstream also drives `finch build` for Finch.
+//! The SDK build context is docker-py's `utils.tar` (its `.dockerignore` `PatternMatcher`,
+//! symlinks stored as symlinks, never followed).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -104,6 +105,146 @@ impl LogStreamer {
     }
 }
 
+/// Why an image build stopped.
+#[derive(Debug)]
+pub enum BuildImageError {
+    /// `DockerBuildFailed` / `DockerfileOutSideOfContext`: "Build Failed", then the message.
+    Failed(String),
+    /// `BuildkitNotAvailableException`, a plain `UserException` raised past the build-failure
+    /// handlers.
+    BuildkitUnavailable(String),
+}
+
+impl From<String> for BuildImageError {
+    fn from(s: String) -> Self {
+        BuildImageError::Failed(s)
+    }
+}
+
+impl From<&str> for BuildImageError {
+    fn from(s: &str) -> Self {
+        BuildImageError::Failed(s.into())
+    }
+}
+
+/// `CLIBuildClient.build_image` for the Docker engine.
+struct CliBuild<'a> {
+    path: &'a Path,
+    dockerfile: &'a str,
+    tag: &'a str,
+    buildargs: &'a BTreeMap<String, String>,
+    platform: &'a str,
+    target: Option<&'a str>,
+    extra_params: &'a [String],
+}
+
+impl CliBuild<'_> {
+    /// `CLIBuildClient.is_available("docker")`.
+    fn check_available() -> Result<(), BuildImageError> {
+        let unavailable = |m: &str| Err(BuildImageError::BuildkitUnavailable(m.into()));
+        if which("docker").is_none() {
+            return unavailable("Docker CLI not found");
+        }
+        let ok = std::process::Command::new("docker")
+            .args(["buildx", "version"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !ok {
+            return unavailable("docker buildx plugin not available");
+        }
+        Ok(())
+    }
+
+    /// The `docker buildx build` argv.
+    fn argv(&self) -> Vec<String> {
+        let path = self.path.display().to_string();
+        let dockerfile = self.dockerfile.replace('\\', "/");
+        let dockerfile = if Path::new(&dockerfile).is_absolute() {
+            dockerfile
+        } else {
+            Path::new(&path).join(&dockerfile).display().to_string()
+        };
+        let mut cmd: Vec<String> = ["buildx", "build", "-f", &dockerfile, "-t", self.tag]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        cmd.extend(["--provenance=false", "--sbom=false", "--load"].map(String::from));
+        cmd.extend(["--platform".to_owned(), self.platform.to_owned()]);
+        for (k, v) in self.buildargs {
+            cmd.extend(["--build-arg".to_owned(), format!("{k}={v}")]);
+        }
+        if let Some(t) = self.target {
+            cmd.extend(["--target".to_owned(), t.to_owned()]);
+        }
+        cmd.push("--rm".into());
+        cmd.extend(self.extra_params.iter().cloned());
+        cmd.push(path);
+        cmd
+    }
+
+    /// Run the build, then stream its merged stdout/stderr as `{"stream": line}` entries
+    /// (`_stream_lambda_image_build_logs`), as upstream does once the process has exited.
+    fn run(&self, function_name: &str) -> Result<(), BuildImageError> {
+        Self::check_available()?;
+        let argv = self.argv();
+        tracing::debug!("Executing build command: docker {}", argv.join(" "));
+        // `stderr=subprocess.STDOUT`: both streams share one pipe, in write order (a socket
+        // pair, as `std::io::pipe` is above the MSRV).
+        let (mut reader, writer) =
+            std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
+        let writer = std::os::fd::OwnedFd::from(writer);
+        let mut child = std::process::Command::new("docker")
+            .args(&argv)
+            .stdin(std::process::Stdio::null())
+            .stdout(writer.try_clone().map_err(|e| e.to_string())?)
+            .stderr(writer)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        // Bytes, then lossy: a non-UTF-8 log must not leave the child unwaited (upstream's
+        // `text=True` would raise UnicodeDecodeError instead; review r10/w4 F10).
+        let mut raw = Vec::new();
+        let read = std::io::Read::read_to_end(&mut reader, &mut raw);
+        let status = child.wait().map_err(|e| e.to_string())?;
+        read.map_err(|e| e.to_string())?;
+        let out = String::from_utf8_lossy(&raw);
+        let lines: Vec<ProgressLine> = out
+            .split_inclusive('\n')
+            .map(|l| ProgressLine {
+                stream: l.to_owned(),
+                ..Default::default()
+            })
+            .collect();
+        if !status.success() {
+            tracing::error!("Failed building function {function_name}");
+            let mut ls = LogStreamer::new(false);
+            for l in &lines {
+                let _ = ls.entry(l);
+            }
+            ls.finish();
+            // `str(docker.errors.BuildError(reason, build_log))` is the reason.
+            let code = status.code().unwrap_or(-1);
+            return Err(format!("Build failed with exit code {code}").into());
+        }
+        let mut ls = LogStreamer::new(true);
+        for l in &lines {
+            ls.entry(l)
+                .map_err(|e| format!("{function_name} failed to build: {e}"))?;
+        }
+        ls.finish();
+        Ok(())
+    }
+}
+
+/// `shutil.which`.
+fn which(name: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+    })
+}
+
 /// `get_docker_platform`.
 fn docker_platform(architecture: &str) -> &'static str {
     if architecture == "arm64" {
@@ -121,7 +262,8 @@ pub async fn build_lambda_image(
     metadata: Option<&Value>,
     architecture: &str,
     base_dir: &Path,
-) -> Result<String, String> {
+    use_buildkit: bool,
+) -> Result<String, BuildImageError> {
     tracing::info!("Building image for {function_name} function");
     let empty = Value::Object(Default::default());
     let metadata = metadata.unwrap_or(&empty);
@@ -166,6 +308,27 @@ pub async fn build_lambda_image(
         }
     }
     tracing::info!("Setting DockerBuildArgs for {function_name} function");
+    if use_buildkit {
+        let extra: Vec<String> = metadata
+            .get("DockerBuildExtraParams")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let cli = CliBuild {
+            path: &context_dir,
+            dockerfile,
+            tag: &docker_tag,
+            buildargs: &build_args,
+            platform: docker_platform(architecture),
+            target: s("DockerBuildTarget"),
+            extra_params: &extra,
+        };
+        return cli.run(function_name).map(|()| docker_tag);
+    }
     if metadata
         .get("DockerBuildExtraParams")
         .and_then(Value::as_array)
@@ -224,11 +387,12 @@ pub async fn build_lambda_image(
                     .iter()
                     .any(|p| message.contains(p))
                 {
-                    return Err(message);
+                    return Err(message.into());
                 }
                 return Err(format!(
                     "{status_code} Server Error: Internal Server Error ({message})"
-                ));
+                )
+                .into());
             }
             Err(bollard::errors::Error::DockerStreamError { error: e }) => {
                 lines.push(ProgressLine {
@@ -238,7 +402,7 @@ pub async fn build_lambda_image(
                 error = Some(e);
                 break;
             }
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(e.to_string().into()),
         }
     }
     if let Some(e) = error {
@@ -248,7 +412,7 @@ pub async fn build_lambda_image(
             let _ = ls.entry(l);
         }
         ls.finish();
-        return Err(e);
+        return Err(e.into());
     }
     if !built
         && !lines
@@ -260,7 +424,7 @@ pub async fn build_lambda_image(
     let mut ls = LogStreamer::new(true);
     for l in &lines {
         if let Err(e) = ls.entry(l) {
-            return Err(format!("{function_name} failed to build: {e}"));
+            return Err(format!("{function_name} failed to build: {e}").into());
         }
     }
     ls.finish();
@@ -535,6 +699,26 @@ impl PatternMatcher {
 #[cfg(test)]
 mod review_r8_tests {
     use super::*;
+
+    #[test]
+    fn buildkit_argv_matches_cli_build_client() {
+        let args: BTreeMap<String, String> = [("A".to_owned(), "1".to_owned())].into();
+        let extra = vec!["--ssh".to_owned(), "default".to_owned()];
+        let cli = CliBuild {
+            path: Path::new("/ctx"),
+            dockerfile: "sub/Dockerfile",
+            tag: "fn:v1",
+            buildargs: &args,
+            platform: "linux/arm64",
+            target: Some("final"),
+            extra_params: &extra,
+        };
+        assert_eq!(
+            cli.argv().join(" "),
+            "buildx build -f /ctx/sub/Dockerfile -t fn:v1 --provenance=false --sbom=false --load \
+             --platform linux/arm64 --build-arg A=1 --target final --rm --ssh default /ctx"
+        );
+    }
 
     /// Review r8 (modes-a) finding: docker-py's `utils.tar` stores a symlink in the build
     /// context as a symlink (`TarFile.gettarinfo` lstat's it). `tar_context` follows it, so a

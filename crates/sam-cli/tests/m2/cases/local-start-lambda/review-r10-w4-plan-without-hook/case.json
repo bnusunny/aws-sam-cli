@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--terraform-plan-file",
+    "x.json"
+  ],
+  "note": "review r10/w4: --terraform-plan-file without --hook-name",
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}

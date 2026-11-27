@@ -37,8 +37,10 @@ tokio-rustls.workspace = true
 # System roots for HTTPS ARN layer downloads.
 rustls-native-certs.workspace = true
 
-[dev-dependencies]
+# Archive CodeUri extraction (`unzip.rs`).
 tempfile.workspace = true
+
+[dev-dependencies]
 rcgen.workspace = true
 
 [lints]

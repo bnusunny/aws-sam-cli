@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: /nonexistent-r10w4 is not a valid value for Terraform Project Root Path. It should be a parent of the current directory that contains the root module of the terraform project.\n"
+}

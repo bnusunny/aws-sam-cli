@@ -13,7 +13,6 @@ use super::{common, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
 pub async fn run(inv: &Invocation) -> CmdResult {
-    refuse_hook(inv)?;
     let function_identifier = inv
         .arguments
         .get("function_logical_id")
@@ -205,22 +204,6 @@ fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
         cur = x.source();
     }
     out
-}
-
-/// The Terraform hook options of `local invoke` (`hook_name_click_option`,
-/// `skip_prepare_infra_option`): `--hook-name` runs the prepare hook, not ported, so it is
-/// refused by name; `--skip-prepare-infra` without it is click's `BadOptionUsage`;
-/// `--terraform-plan-file` without it is never read upstream either.
-fn refuse_hook(inv: &Invocation) -> CmdResult {
-    if inv.str("hook_name").is_some() {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam local invoke --hook-name (Terraform hook support is not ported)".into(),
-        )));
-    }
-    if inv.flag("skip_prepare_infra") {
-        return Err(CmdError::Usage("Missing option --hook-name".into()));
-    }
-    Ok(())
 }
 
 fn local_error(e: LocalError) -> CmdError {

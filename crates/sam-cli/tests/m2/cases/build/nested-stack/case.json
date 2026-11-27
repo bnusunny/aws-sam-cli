@@ -1,0 +1,22 @@
+{
+  "args": [
+    "build"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build.toml",
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/ChildApp/template.yaml",
+    ".aws-sam/build/ChildApp/GrandChild/template.yaml",
+    ".aws-sam/build/PlainStack/template.yaml",
+    ".aws-sam/build/ChildApp/ChildFunction/app.py",
+    ".aws-sam/build/ChildApp/GrandChild/GrandFunction/app.py",
+    ".aws-sam/build/PlainStack/StackFunction/app.py",
+    ".aws-sam/build/RootFunction/app.py"
+  ],
+  "covers": [
+    "mode:nested-stack"
+  ]
+}

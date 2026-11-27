@@ -61,18 +61,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .unwrap_or(sam_local::DEFAULT_API_PORT);
     // sam-rs deviation (safety): refuse non-loopback hosts before anything starts.
     sam_local::http_server::check_host(&host).map_err(local_error)?;
-    if inv.str("hook_name").is_some() || inv.str("terraform_plan_file").is_some() {
-        // shortcut: the hook packages (terraform) are not ported.
-        return Err(user(
-            "--hook-name / --terraform-plan-file are not implemented in sam-rs yet",
-        ));
-    }
-    // Not ported yet (Terraform hook): refused by name rather than ignored.
-    if inv.flag("skip_prepare_infra") {
-        return Err(user(
-            "--skip-prepare-infra is not implemented in sam-rs yet",
-        ));
-    }
     // sam-rs deviation (safety), refused up front rather than on every request.
     sam_local::docker::check_network(inv.str("docker_network")).map_err(|e| user(e.to_string()))?;
     let warm = match inv.str("warm_containers") {
@@ -135,7 +123,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     match result? {
         Stop::Interrupt => {
-            print!("{NEXT_COMMANDS}");
+            // `if not hook_name:` the suggestions are not printed for a hooked project.
+            if inv.str("hook_name").is_none() {
+                print!("{NEXT_COMMANDS}");
+            }
             Ok(())
         }
         Stop::Terminate => Ok(()),

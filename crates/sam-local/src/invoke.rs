@@ -246,6 +246,9 @@ pub struct LocalLambdaRunner {
     live: Vec<String>,
     /// [`Self::invoke`] aborts on SIGINT/SIGTERM (off for servers, which own the signals).
     signal_abort: bool,
+    /// Archive `CodeUri`s extracted for mounting (`_temp_uncompressed_paths_to_be_cleaned`),
+    /// removed when the runner is dropped.
+    unzipped: std::sync::Mutex<Vec<tempfile::TempDir>>,
     /// The durable functions emulator, started for the first durable function
     /// (`LambdaRuntime.get_or_create_emulator_container`) and stopped by [`Self::shutdown`].
     emulator: Option<DurableEmulator>,
@@ -333,6 +336,7 @@ impl LocalLambdaRunner {
             cwd,
             sink,
             warm: HashMap::new(),
+            unzipped: Default::default(),
             live: Vec::new(),
             signal_abort: true,
             emulator: None,
@@ -576,6 +580,17 @@ impl LocalLambdaRunner {
         providers::normpath(&cwd.join(p))
     }
 
+    /// `_unzip_file`: extract an archive into a temp dir kept until the runner is dropped.
+    fn extract(&self, archive: &Path) -> Result<PathBuf, LocalError> {
+        let dir = crate::unzip::unzip_to_temp(archive, self.opts.mount_symlinks)?;
+        let real = dir.path().canonicalize()?;
+        self.unzipped
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(dir);
+        Ok(real)
+    }
+
     async fn container_spec(&self, f: &Function) -> Result<(ContainerSpec, i64), LocalError> {
         let runtime_name = self.opts.runtime.clone().or_else(|| f.runtime.clone());
         let arch = f.architecture()?;
@@ -616,6 +631,28 @@ impl LocalLambdaRunner {
         envs.memory = Some(memory);
         let mut env = envs.resolve();
 
+        // `LambdaRuntime.create`: `_get_code_dir` for the function's code, then
+        // `_unarchived_layer` for each layer, before the image is built.
+        let fn_archive = match (&f.codeuri, f.packagetype == IMAGE) {
+            (Some(c), false) => {
+                let p = self.code_path(c);
+                if p.is_file() && crate::unzip::is_archive(&p) {
+                    Some(self.extract(&p)?)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let mut layers = f.layers.clone();
+        for l in &mut layers {
+            if let Some(c) = &l.codeuri {
+                let p = Path::new(c);
+                if p.is_file() && crate::unzip::is_archive(p) {
+                    l.codeuri = Some(self.extract(p)?.display().to_string());
+                }
+            }
+        }
         let invoke_image = self.invoke_image_for(f);
         let layer_cache = self
             .opts
@@ -628,7 +665,7 @@ impl LocalLambdaRunner {
                 runtime: runtime_name.as_deref(),
                 packagetype: &f.packagetype,
                 imageuri: f.imageuri.as_deref(),
-                layers: &f.layers,
+                layers: &layers,
                 architecture: &arch,
                 invoke_image: invoke_image.as_deref(),
                 skip_pull_image: self.opts.skip_pull_image,
@@ -688,14 +725,8 @@ impl LocalLambdaRunner {
                     "Local code path '{}' does not exist. It will be mounted as an empty directory in the container, which will likely cause the invocation to fail. Verify the CodeUri/ContentUri of your function or layer, or run 'sam build' if the path is a build artifact.",
                     p.display()
                 );
-            } else if p.is_file() {
-                // shortcut: zip/jar CodeUri needs unzip into a temp dir; not ported yet.
-                return Err(LocalError::User(format!(
-                    "CodeUri {} is an archive; sam-rs local invoke supports directories only for now (run `sam build`)",
-                    p.display()
-                )));
             }
-            code_dir = Some(p);
+            code_dir = Some(fn_archive.clone().unwrap_or(p));
         }
         env.extend(debug_env);
 

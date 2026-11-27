@@ -1,0 +1,12 @@
+{
+  "args": [
+    "build",
+    "--hook-name",
+    "terraform",
+    "--template-file",
+    "main.tf"
+  ],
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}

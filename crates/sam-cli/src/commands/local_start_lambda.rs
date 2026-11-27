@@ -21,7 +21,6 @@ const NEXT_COMMANDS: &str = "\nCommands you can use next\n======================
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!("local start_lambda command is called");
-    refuse_unported(inv)?;
     let host = inv
         .str("host")
         .unwrap_or(sam_local::DEFAULT_HOST)
@@ -161,32 +160,6 @@ fn check_function_ids(runner: &LocalLambdaRunner, ids: &[String]) -> CmdResult {
     Err(user(format!(
         "Unable to find Function(s) with name(s) '{names}'"
     )))
-}
-
-/// Flags whose upstream behaviour sam-rs does not have yet: refused by name rather than
-/// ignored.
-fn refuse_unported(inv: &Invocation) -> CmdResult {
-    let refuse = |flag: &str, why: &str| {
-        Err(CmdError::Sam(sam_common::Error::NotImplemented(format!(
-            "sam local start-lambda {flag} ({why})"
-        ))))
-    };
-    if inv.str("hook_name").is_some() {
-        return refuse("--hook-name", "Terraform hook support is not ported");
-    }
-    if inv.str("terraform_plan_file").is_some() {
-        return refuse(
-            "--terraform-plan-file",
-            "Terraform hook support is not ported",
-        );
-    }
-    if inv.flag("skip_prepare_infra") {
-        return refuse(
-            "--skip-prepare-infra",
-            "Terraform hook support is not ported",
-        );
-    }
-    Ok(())
 }
 
 fn local_error(e: LocalError) -> CmdError {

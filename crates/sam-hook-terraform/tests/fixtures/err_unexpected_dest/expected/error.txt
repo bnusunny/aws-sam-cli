@@ -1,0 +1,2 @@
+UnexpectedDestinationResource
+An error occurred when attempting to link two resources: Could not use the value aws_lambda_function.f.arn as a destination for the source resource aws_lambda_function.f. The expected destination resources should be of destination resource type aws_lambda_layer_version. using arn property.

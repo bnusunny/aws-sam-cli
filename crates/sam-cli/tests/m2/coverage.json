@@ -47,7 +47,10 @@
     "mode:container-env-var",
     "mode:mount-with",
     "error:container-option-without-use-container",
-    "error:bad-build-image"
+    "error:bad-build-image",
+    "mode:nested-stack",
+    "mode:buildkit",
+    "mode:hook-terraform"
   ],
   "local invoke": [
     "success",
@@ -56,6 +59,7 @@
     "profile",
     "region",
     "mode:zip",
+    "mode:hook-terraform",
     "mode:sts-account",
     "mode:language-extensions",
     "mode:sts-failed",

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "build",
+    "--hook-name",
+    "terraform"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>",
+    "TF_CLI_ARGS_apply": "-input=false  -destroy"
+  },
+  "note": "review r10/w4: -destroy in TF_CLI_ARGS_apply, after a double space",
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}

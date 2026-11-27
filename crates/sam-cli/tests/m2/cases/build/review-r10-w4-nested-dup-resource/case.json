@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "Fn"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/Fn/app.py",
+    ".aws-sam/build/ChildApp/template.yaml",
+    ".aws-sam/build/ChildApp/Fn/app.py"
+  ],
+  "covers": [
+    "mode:nested-stack"
+  ],
+  "note": "review r10/w4: a resource id that names a function in the root and in a child stack (SamFunctionProvider.get picks one, sorted by full path, and warns)"
+}

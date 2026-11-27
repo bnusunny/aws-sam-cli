@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBuild Succeeded\n\nBuilt Artifacts  : .aws-sam/build\nBuilt Template   : .aws-sam/build/template.yaml\n\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Invoke Function: sam local invoke\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n",
+  "stderr": "Building codeuri: <CASE>/root runtime: python3.12 architecture: x86_64 functions: Fn\nrequirements.txt file not found. Continuing the build without dependencies.\n Running PythonPipBuilder:CopySource\n",
+  "files": {
+    ".aws-sam/build/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: Fn\n      Handler: app.handler\n      Runtime: python3.12\n    Metadata:\n      SamResourceId: Fn\n  ChildApp:\n    Type: AWS::Serverless::Application\n    Properties:\n      Location: ChildApp/template.yaml\n    Metadata:\n      SamResourceId: ChildApp\n",
+    ".aws-sam/build/Fn/app.py": "def handler(e, c):\n    return \"root\"\n",
+    ".aws-sam/build/ChildApp/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: ../../../child/fn\n      Handler: app.handler\n      Runtime: python3.12\n",
+    ".aws-sam/build/ChildApp/Fn/app.py": null
+  }
+}

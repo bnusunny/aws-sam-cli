@@ -1,0 +1,307 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_object.obj",
+          "mode": "managed",
+          "type": "aws_s3_object",
+          "name": "obj",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "bucket": "my-bucket",
+            "key": "func.zip",
+            "source": "./build/s3func.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_function.s3func",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "s3func",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "s3func",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "s3_bucket": "my-bucket",
+            "s3_key": "func.zip"
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_s3func",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_s3func",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_type": "ZIP_LAMBDA_FUNCTION",
+              "original_source_code": "./src/s3func",
+              "built_output_path": "./build/s3func.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_s3_object.obj2",
+          "mode": "managed",
+          "type": "aws_s3_object",
+          "name": "obj2",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "key": "f2.zip",
+            "source": "./build/f2.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_function.s3func2",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "s3func2",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "s3func2",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "s3_key": "f2.zip",
+            "s3_object_version": "3"
+          }
+        },
+        {
+          "address": "aws_lambda_function.imagefunc",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "imagefunc",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "imagefunc",
+            "package_type": "Image",
+            "architectures": [
+              "arm64"
+            ],
+            "image_config": [
+              {
+                "command": [
+                  "app.handler"
+                ],
+                "entry_point": null,
+                "working_directory": "/w"
+              }
+            ],
+            "timeout": 10
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_image",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_image",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_name": "aws_lambda_function.imagefunc",
+              "resource_type": "IMAGE_LAMBDA_FUNCTION",
+              "docker_context": "./src/image",
+              "docker_file": "Dockerfile",
+              "docker_build_args": "{\"A\": \"1\"}",
+              "docker_tag": "latest",
+              "built_image_uri": "img:latest"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.counted[0]",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "counted",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "counted0",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "c.zip"
+          },
+          "index": 0
+        },
+        {
+          "address": "aws_lambda_function.counted[1]",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "counted",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "counted1",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "c.zip"
+          },
+          "index": 1
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_object.obj",
+          "mode": "managed",
+          "type": "aws_s3_object",
+          "name": "obj",
+          "expressions": {
+            "bucket": {
+              "constant_value": "my-bucket"
+            },
+            "key": {
+              "constant_value": "func.zip"
+            },
+            "source": {
+              "constant_value": "./build/s3func.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.s3func",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "s3func",
+          "expressions": {
+            "s3_bucket": {
+              "constant_value": "my-bucket"
+            },
+            "s3_key": {
+              "constant_value": "func.zip"
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_s3func",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_s3func",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_s3_object.obj2",
+          "mode": "managed",
+          "type": "aws_s3_object",
+          "name": "obj2",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.b2.id",
+                "aws_s3_bucket.b2"
+              ]
+            },
+            "key": {
+              "constant_value": "f2.zip"
+            },
+            "source": {
+              "constant_value": "./build/f2.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.s3func2",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "s3func2",
+          "expressions": {
+            "s3_bucket": {
+              "references": [
+                "aws_s3_bucket.b2.id",
+                "aws_s3_bucket.b2"
+              ]
+            },
+            "s3_key": {
+              "constant_value": "f2.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.imagefunc",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "imagefunc",
+          "expressions": {
+            "package_type": {
+              "constant_value": "Image"
+            },
+            "image_uri": {
+              "references": [
+                "aws_ecr_repository.r.repository_url",
+                "aws_ecr_repository.r"
+              ]
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_image",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_image",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.counted",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "counted",
+          "expressions": {
+            "filename": {
+              "constant_value": "c.zip"
+            },
+            "count": {
+              "constant_value": 2
+            }
+          }
+        }
+      ]
+    }
+  }
+}

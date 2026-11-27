@@ -1,0 +1,2 @@
+InvalidSamMetadataPropertiesException
+sam cli expects the sam metadata resource null_resource.sam_metadata_f to contain a resource name that will be enriched using this metadata resource

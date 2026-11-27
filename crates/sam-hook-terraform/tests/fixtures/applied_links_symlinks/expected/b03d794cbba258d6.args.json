@@ -1,0 +1,1 @@
+{"expression": "|values|root_module|resources|[?address==\"null_resource.sam_metadata_f\"]|values|triggers|built_output_path", "target": "null_resource.sam_metadata_f"}

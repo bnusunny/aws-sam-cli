@@ -1,0 +1,9 @@
+{
+  "args": [
+    "build",
+    "--skip-prepare-infra"
+  ],
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}
