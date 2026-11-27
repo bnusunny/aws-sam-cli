@@ -468,7 +468,9 @@ impl LocalLambdaRunner {
 
     /// `_unzip_file`: extract an archive into a temp dir kept until the runner is dropped.
     fn extract(&self, archive: &Path) -> Result<PathBuf, LocalError> {
-        let dir = crate::unzip::unzip_to_temp(archive)?;
+        // shortcut: `--mount-symlinks` is not read by `local` commands on this branch; W5 adds
+        // `LocalInvokeOptions::mount_symlinks`, pass it here when the two merge.
+        let dir = crate::unzip::unzip_to_temp(archive, false)?;
         let real = dir.path().canonicalize()?;
         self.unzipped
             .lock()

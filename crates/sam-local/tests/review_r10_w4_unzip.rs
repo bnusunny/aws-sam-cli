@@ -38,7 +38,6 @@ fn write_zip(path: &Path, entries: &[Entry]) {
 /// written through it, outside the extraction dir. Upstream's `zip.py` has the same lexical
 /// check; a port should resolve the real parent (or refuse links whose parent is a link).
 #[test]
-#[ignore = "review-r10-w4 F1: zip-slip through a chained symlink (fails on 06ffb3e)"]
 fn chained_symlink_cannot_write_outside_the_extraction_dir() {
     let tmp = tempfile::tempdir().unwrap();
     let outer = tmp.path().join("outer");
@@ -82,8 +81,8 @@ fn direct_escapes_are_refused() {
     }
 }
 
-/// Regular entries with `..` or absolute names never leave the dir (they are skipped; Python's
-/// `ZipFile.extract` strips the bad parts and extracts them inside instead, a parity nit).
+/// Regular entries with `..` or absolute names never leave the dir: as Python's
+/// `ZipFile.extract`, sam-rs strips the bad parts and extracts them inside.
 #[test]
 fn dotdot_and_absolute_file_names_stay_inside() {
     let tmp = tempfile::tempdir().unwrap();
@@ -102,4 +101,6 @@ fn dotdot_and_absolute_file_names_stay_inside() {
     sam_local::unzip::unzip(&z, &out, false).unwrap();
     assert!(!outer.join("up.txt").exists());
     assert!(out.join("ok.txt").exists());
+    // fix r10/w4: sanitized as `ZipFile.extract` does, so they land inside (upstream parity).
+    assert!(out.join("up.txt").exists() && out.join("abs.txt").exists());
 }
