@@ -9,6 +9,8 @@
 //! - `stacks` / `objects`: fake state before the run (`{"name": "template file in input"}`,
 //!   `["bucket/key"]`).
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
+//!   Both sides reach the daemon only through [`docker_proxy`] (`DOCKER_HOST`): image pulls
+//!   are answered from local images, never from a registry; a refused pull fails the case.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `unordered`: `requests` and `stderr` compared as multisets ([`unorder`]); only for
@@ -76,6 +78,10 @@
 //!   `interrupt_on`, counted from the first fake request line containing that text. A child
 //!   still running `interrupt_kill_after_ms` (default 30000) after the SIGINT is SIGKILLed
 //!   with its whole process group (such a case's child is spawned as a group leader).
+//! - `edit_on` (r10 W6b, `sync --watch`): `{"on", "after_ms", "file", "append"}`: once the
+//!   fake logs a request line containing `on`, wait `after_ms`, then append `append` to
+//!   `file` (in the work dir), so a watcher sees one source change at the same point on both
+//!   sides.
 //! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
@@ -162,6 +168,8 @@
 
 #![allow(dead_code)]
 
+#[path = "docker_proxy.rs"]
+pub mod docker_proxy;
 #[path = "fake_aws.rs"]
 pub mod fake_aws;
 #[path = "fake_durable.rs"]
@@ -578,6 +586,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
+    // r10 W6b: Docker cases reach the daemon only through the no-pull proxy (both sides).
+    let docker_proxy = if case.docker() {
+        let daemon = docker_proxy::daemon_socket()?;
+        Some(docker_proxy::DockerProxy::start(&daemon).map_err(|e| format!("docker proxy: {e}"))?)
+    } else {
+        None
+    };
     let durable = match case.spec.get("durable") {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
@@ -705,6 +720,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.env(k, v);
             }
         }
+        if let Some(p) = &docker_proxy {
+            cmd.env("DOCKER_HOST", p.docker_host());
+        }
         // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
             // A case may move the app dir, but only into its own work dir.
@@ -785,6 +803,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         let fake = fake.clone();
         std::thread::spawn(move || interrupt(pid, ms, kill_ms, on.as_deref(), fake.as_ref()))
     });
+    let editor = case.spec.get("edit_on").map(|e| {
+        let on = e["on"].as_str().unwrap_or("").to_owned();
+        let after = e["after_ms"].as_u64().unwrap_or(0);
+        let file = cwd.join(e["file"].as_str().unwrap_or(""));
+        let append = e["append"].as_str().unwrap_or("").to_owned();
+        let fake = fake.clone();
+        let pid = child.id();
+        std::thread::spawn(move || edit_on(pid, &on, after, &file, &append, fake.as_ref()))
+    });
     let mut responses = None;
     let out = match case.spec.get("signal") {
         Some(sig) => wait_with_signal(child, sig, stdin)?,
@@ -813,6 +840,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(b) => Some(leftovers(b, &cwd)?),
         None => None,
     };
+    if let Some(t) = editor {
+        t.join()
+            .map_err(|_| "edit thread panicked".to_owned())?
+            .map_err(|e| format!("edit_on: {e}"))?;
+    }
     if let Some(t) = interrupter {
         t.join()
             .map_err(|_| "interrupt thread panicked".to_owned())?
@@ -824,6 +856,20 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .as_bool()
         .unwrap_or(false)
         .then(|| remove_case_containers(&root));
+    if let Some(p) = &docker_proxy {
+        let refused: Vec<String> = p
+            .intercepted()
+            .into_iter()
+            .filter(|l| l.contains("refused"))
+            .collect();
+        if !refused.is_empty() {
+            return Err(format!(
+                "{}: the Docker proxy refused registry access (tests never pull): {}",
+                case.id,
+                refused.join("; ")
+            ));
+        }
+    }
     let mut changed = real_home_changes(&real_home, &real_home_state());
     // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
     // (absolute, or relative to the case dir: a traversal's target past the temp dir).
@@ -1107,6 +1153,39 @@ fn oidc_offline(case: &Case) -> Result<(), String> {
     Ok(())
 }
 
+/// case.json `edit_on`: append to a work-dir file once the fake has logged `on` (+ `after_ms`).
+/// Nothing is written once the child has exited.
+fn edit_on(
+    pid: u32,
+    on: &str,
+    after_ms: u64,
+    file: &Path,
+    append: &str,
+    fake: Option<&fake_aws::FakeAws>,
+) -> Result<(), String> {
+    let alive = || Path::new(&format!("/proc/{pid}")).exists();
+    let fake = fake.ok_or("edit_on needs \"aws\": true")?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    while !fake.log().iter().any(|l| l.contains(on)) {
+        if !alive() {
+            return Ok(());
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(format!("no request matching {on:?} within 600 s"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(after_ms));
+    if !alive() {
+        return Ok(());
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(file)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    f.write_all(append.as_bytes()).map_err(|e| e.to_string())
+}
+
 /// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
 /// after the start, or after the fake first logs a request line containing `on` (the
 /// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
@@ -1133,6 +1212,10 @@ fn interrupt(
                 return Ok(());
             }
             if std::time::Instant::now() > deadline {
+                // The run must end (a `--watch` child waits forever): kill its group.
+                let _ = Command::new("kill")
+                    .args(["-KILL", "--", &format!("-{pid}")])
+                    .status();
                 return Err(format!("no request matching {on:?} within 600 s"));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
