@@ -233,6 +233,15 @@ async fn sync(
             "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?",
         ));
     }
+    if inv.flag("use_container") && (inv.flag("code") || inv.flag("watch")) {
+        // shortcut: a code flow's own container build (`--code`, `--watch` code triggers)
+        // always pulls the default build image upstream (ignoring --build-image), which no
+        // offline case can record; refused (REFUSED_MODES) rather than shipped untested.
+        // The queued code syncs reuse the infra build's artifacts and are not affected.
+        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
+            "sam sync --use-container with --code / --watch".into(),
+        )));
+    }
     if dependency_layer {
         let _ = ADL_STACK.set(stack_name.to_owned());
     }

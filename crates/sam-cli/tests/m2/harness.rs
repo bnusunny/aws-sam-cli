@@ -73,7 +73,8 @@
 //!   are held unanswered for 15 s, then refused (with `interrupt_*`).
 //! - `interrupt_after_ms`: send SIGINT (Ctrl-C) to the child after this many ms; with
 //!   `interrupt_on`, counted from the first fake request line containing that text. A child
-//!   still running `interrupt_kill_after_ms` (default 30000) after the SIGINT is SIGKILLed.
+//!   still running `interrupt_kill_after_ms` (default 30000) after the SIGINT is SIGKILLed
+//!   with its whole process group (such a case's child is spawned as a group leader).
 //! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
@@ -729,7 +730,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     };
     let spawn =
         |args: &[String]| -> Result<(std::process::Child, std::process::ChildStdin), String> {
-            let mut child = command(args)?.spawn().map_err(|e| format!("spawn: {e}"))?;
+            let mut cmd = command(args)?;
+            if case.spec["interrupt_after_ms"].is_u64() {
+                // Its own process group, so the hard kill reaches what it started too
+                // (sync's `sam build` child, Python's pip). SIGINT still goes to it alone.
+                use std::os::unix::process::CommandExt;
+                cmd.process_group(0);
+            }
+            let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
             let mut stdin = child.stdin.take().expect("piped stdin");
             if let Some(s) = case.spec["stdin"].as_str() {
                 let _ = stdin.write_all(s.as_bytes());
@@ -1129,12 +1137,11 @@ fn interrupt(
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
     while alive() {
         if std::time::Instant::now() > deadline {
-            // shortcut: only the direct child is killed (no process group), so its own
-            // children (sam-rs's `sam build`, Python's pip) can outlive it, and `/proc/<pid>`
-            // polling has a small pid-reuse window; upgrade to a process group if a case
-            // ever depends on the grandchildren being gone.
+            // The child's whole process group (it was spawned as its leader), so nothing it
+            // started outlives it. shortcut: `/proc/<pid>` polling has a small pid-reuse
+            // window; fine for the harness.
             Command::new("kill")
-                .args(["-KILL", &pid.to_string()])
+                .args(["-KILL", "--", &format!("-{pid}")])
                 .status()
                 .map_err(|e| format!("kill: {e}"))?;
             break;

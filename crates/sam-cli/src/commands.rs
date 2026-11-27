@@ -126,6 +126,12 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["pipeline", "init"],
         "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
     ),
+    // r10/W6 fix: upstream's per-resource container build in a code flow always pulls the
+    // default build image, so no offline case can record it.
+    (
+        &["sync"],
+        "--use-container with --code / --watch (a code flow's own container build)",
+    ),
 ];
 
 /// The refused modes of one command.
