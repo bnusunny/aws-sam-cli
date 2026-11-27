@@ -8,7 +8,7 @@
 //! `GetLayerVersion` with its session and returns `Content.Location`.
 
 use std::future::Future;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -309,125 +309,25 @@ fn tls_client_config(
     Ok(Arc::new(cfg))
 }
 
-/// `samcli.local.lambdafn.zip.unzip(..., permission=0o700)`: every extracted file and
-/// directory, and `dir` itself, ends with mode 0700. Member names are sanitized as Python's
-/// `zipfile.extract` does (`..`, `.` and leading `/` dropped), so nothing is written outside
-/// `dir`. The content may unpack to at most `max` bytes (zip bombs).
+/// `samcli.local.lambdafn.zip.unzip(..., permission=0o700)` through sam-local's one
+/// hardened extractor ([`crate::unzip::extract`]: names sanitized as `zipfile.extract`, no
+/// entry written through a link leaving `dir`, link chains resolved against the real tree,
+/// at most `max` bytes).
 ///
-/// Symlinks (sam-rs deviation, stricter than upstream): a link with an absolute target, or
-/// one that resolves outside `dir`, is refused even with `--mount-symlinks` (upstream allows
-/// those with the flag; the image build follows links, so one out of the layer would copy
-/// host files into the image). No entry may be written through an earlier link, and after
-/// extraction every link that resolves must still resolve inside `dir` (link chains).
+/// sam-rs deviation (stricter than upstream): layer links must resolve inside `dir` even with
+/// `--mount-symlinks` (the image build follows links, so one out of the layer would copy host
+/// files into the image).
 fn unzip(bytes: &[u8], dir: &Path, mount_symlinks: bool, max: u64) -> Result<(), LocalError> {
-    use std::os::unix::fs::PermissionsExt;
-    let bad = |m: &str| LocalError::User(format!("Failed to extract file from the zip file. {m}"));
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|e| LocalError::User(format!("File is not a zip file: {e}")))?;
-    std::fs::create_dir_all(dir)?;
-    let root = std::fs::canonicalize(dir)?;
-    let mut written: u64 = 0;
-    let mut extracted = false;
-    let mut links = Vec::new();
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| LocalError::User(e.to_string()))?;
-        let rel: PathBuf = f
-            .name()
-            .split(['/', '\\'])
-            .filter(|c| !c.is_empty() && *c != "." && *c != "..")
-            .collect();
-        if through_link(&root, &rel) {
-            return Err(bad(&format!(
-                "The '{}' is invalid: it goes through a symlink",
-                f.name()
-            )));
-        }
-        let target = root.join(&rel);
-        if f.is_symlink() {
-            let mut link = String::new();
-            (&mut f).take(4096).read_to_string(&mut link)?;
-            if Path::new(&link).is_absolute() {
-                if mount_symlinks {
-                    tracing::warn!("sam-rs does not extract layer symlinks pointing outside the layer directory, even with --mount-symlinks.");
-                } else {
-                    tracing::warn!("Use --mount-symlinks to allow symlinks pointing outside the extraction directory.");
-                }
-                return Err(bad("A symlink has an absolute target which is not allowed"));
-            }
-            let parent = target.parent().unwrap_or(&root);
-            let lexical = crate::providers::normpath(&parent.join(&link));
-            let rel_parent = parent.strip_prefix(&root).unwrap_or(Path::new(""));
-            let via_link = through_link(&root, &rel_parent.join(&link));
-            if !lexical.starts_with(&root) || via_link {
-                tracing::warn!("Symlink pointing outside the extraction directory. Use --mount-symlinks to allow symlinks pointing outside the extraction directory.");
-                return Err(bad("A symlink points outside the extraction directory"));
-            }
-            std::fs::create_dir_all(parent)?;
-            let _ = std::fs::remove_file(&target);
-            std::os::unix::fs::symlink(&link, &target)?;
-            let via = rel_parent.join(&link);
-            links.push((target, via));
-            continue;
-        }
-        if f.is_dir() || rel.as_os_str().is_empty() {
-            std::fs::create_dir_all(&target)?;
-        } else {
-            if let Some(p) = target.parent() {
-                std::fs::create_dir_all(p)?;
-            }
-            // A link at the target itself is replaced, never written through.
-            let _ = std::fs::symlink_metadata(&target)
-                .ok()
-                .filter(|m| m.file_type().is_symlink())
-                .map(|_| std::fs::remove_file(&target));
-            let mut out = std::fs::File::create(&target)?;
-            let n = std::io::copy(&mut (&mut f).take(max - written + 1), &mut out)?;
-            written += n;
-            if written > max {
-                drop(out);
-                let _ = std::fs::remove_file(&target);
-                return Err(bad(&format!("The content is larger than {max} bytes")));
-            }
-        }
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o700))?;
-        extracted = true;
+    let opts = crate::unzip::UnzipOptions {
+        mount_symlinks: false,
+        permission: Some(0o700),
+        max_bytes: max,
+    };
+    let r = crate::unzip::extract(std::io::Cursor::new(bytes), dir, &opts, "layer zip");
+    if mount_symlinks && r.as_ref().is_err_and(|e| e.to_string().contains("symlink")) {
+        tracing::warn!("sam-rs does not extract layer symlinks pointing outside the layer directory, even with --mount-symlinks.");
     }
-    for (l, via) in &links {
-        // A dangling link does not canonicalize: re-check its path through the links
-        // written after it (review r10 W5 F1).
-        let out = std::fs::canonicalize(l).is_ok_and(|real| !real.starts_with(&root))
-            || through_link(&root, via);
-        if out {
-            for (l, _) in &links {
-                let _ = std::fs::remove_file(l);
-            }
-            return Err(bad("A symlink points outside the extraction directory"));
-        }
-    }
-    if extracted {
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
-
-/// Whether some proper prefix of `rel` under `root` is a symlink (an entry would be written,
-/// or a link would resolve, through it).
-fn through_link(root: &Path, rel: &Path) -> bool {
-    let mut p = root.to_path_buf();
-    let comps: Vec<_> = rel.components().collect();
-    for c in comps.iter().take(comps.len().saturating_sub(1)) {
-        match c {
-            std::path::Component::Normal(n) => p.push(n),
-            std::path::Component::ParentDir => {
-                p.pop();
-            }
-            _ => continue,
-        }
-        if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
-            return true;
-        }
-    }
-    false
+    r
 }
 
 fn create_dir_0700(p: &Path) -> Result<(), LocalError> {
@@ -612,10 +512,6 @@ mod tests {
                 ],
                 false,
             ),
-            (
-                vec![("in", Some("."), &b""[..]), ("in/x.py", None, b"x")],
-                false,
-            ),
         ] {
             let d = outer
                 .path()
@@ -635,6 +531,16 @@ mod tests {
             assert!(!escaped, "{names:?} left a link out of the layer");
         }
         assert!(!outside("slip.py") && !outside("x.py"));
+        // Writing through a link that stays inside lands where it points (upstream parity).
+        let d = outer.path().join("in");
+        unzip(
+            &zip_of(&[("in", Some("."), b""), ("in/x.py", None, b"x")]),
+            &d,
+            false,
+            MAX_LAYER_BYTES,
+        )
+        .unwrap();
+        assert!(d.join("x.py").is_file() && !outside("x.py"));
     }
 
     /// Review r10 W5: adversarial zips. Every one is refused or stays inside the layer dir,

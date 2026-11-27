@@ -24,6 +24,8 @@ sha2.workspace = true
 md-5.workspace = true
 tar.workspace = true
 zip.workspace = true
+# Archive CodeUri extraction (`unzip.rs`).
+tempfile.workspace = true
 hex.workspace = true
 tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync", "net"] }
 # HTTP listener for start-api / start-lambda.
@@ -38,7 +40,6 @@ tokio-rustls.workspace = true
 rustls-native-certs.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 rcgen.workspace = true
 
 [lints]
