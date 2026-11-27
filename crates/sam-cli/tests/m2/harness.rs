@@ -10,7 +10,10 @@
 //!   `["bucket/key"]`).
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
 //!   Both sides reach the daemon only through [`docker_proxy`] (`DOCKER_HOST`): image pulls
-//!   are answered from local images, never from a registry; a refused pull fails the case.
+//!   are answered from local images, never from a registry, and routes that would reach a
+//!   registry or the network are refused; a refusal fails the case, and so does any image
+//!   pull in the daemon's `docker events` during the case (the backstop for pulls the proxy
+//!   cannot see, such as a `/build` whose `FROM` image is absent).
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `unordered`: `requests` and `stderr` compared as multisets ([`unorder`]); only for
@@ -587,6 +590,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     };
 
     // r10 W6b: Docker cases reach the daemon only through the no-pull proxy (both sides).
+    // The backstop's window: `docker events` pulls from here to the end of the run.
+    let docker_t0 = std::time::SystemTime::now();
     let docker_proxy = if case.docker() {
         let daemon = docker_proxy::daemon_socket()?;
         Some(docker_proxy::DockerProxy::start(&daemon).map_err(|e| format!("docker proxy: {e}"))?)
@@ -856,20 +861,6 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .as_bool()
         .unwrap_or(false)
         .then(|| remove_case_containers(&root));
-    if let Some(p) = &docker_proxy {
-        let refused: Vec<String> = p
-            .intercepted()
-            .into_iter()
-            .filter(|l| l.contains("refused"))
-            .collect();
-        if !refused.is_empty() {
-            return Err(format!(
-                "{}: the Docker proxy refused registry access (tests never pull): {}",
-                case.id,
-                refused.join("; ")
-            ));
-        }
-    }
     let mut changed = real_home_changes(&real_home, &real_home_state());
     // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
     // (absolute, or relative to the case dir: a traversal's target past the temp dir).
@@ -889,6 +880,35 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         let p = cwd.join(p.as_str().unwrap_or(""));
         if std::fs::symlink_metadata(&p).is_ok() {
             changed.push(format!("{} appeared outside the sandbox", p.display()));
+        }
+    }
+    if let Some(p) = &docker_proxy {
+        let mut why: Vec<String> = p
+            .intercepted()
+            .into_iter()
+            .filter(|l| l.contains("refused"))
+            .map(|l| format!("the Docker proxy {l}"))
+            .collect();
+        // Backstop: a pull the proxy cannot see (a `/build` whose `FROM` image is absent
+        // pulls inside the daemon). Read-only; another session's pull on the shared daemon
+        // shows up here too (loudly, by image name).
+        why.extend(
+            image_pulls_between(docker_t0, std::time::SystemTime::now())?
+                .into_iter()
+                .map(|img| format!("docker events: the daemon pulled {img} during the case")),
+        );
+        if !why.is_empty() {
+            if !changed.is_empty() {
+                why.push(format!(
+                    "and the run wrote outside its sandbox: {}",
+                    changed.join(", ")
+                ));
+            }
+            return Err(format!(
+                "{}: registry access in a test (tests never pull or reach a registry): {}",
+                case.id,
+                why.join("; ")
+            ));
         }
     }
     if !changed.is_empty() {
@@ -1488,6 +1508,38 @@ fn docker_cli(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
+/// `docker events` `--since` / `--until` value: Unix seconds with nanoseconds.
+fn docker_time(t: std::time::SystemTime) -> String {
+    let d = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    format!("{}.{:09}", d.as_secs(), d.subsec_nanos())
+}
+
+/// Images the daemon pulled in `[since, until]`, from its event log (read-only).
+fn image_pulls_between(
+    since: std::time::SystemTime,
+    until: std::time::SystemTime,
+) -> Result<Vec<String>, String> {
+    let out = docker_cli(&[
+        "events",
+        "--filter",
+        "type=image",
+        "--filter",
+        "event=pull",
+        "--since",
+        &docker_time(since),
+        "--until",
+        &docker_time(until),
+        "--format",
+        "{{.Actor.ID}}",
+    ])?;
+    Ok(out
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 /// Images a case creates; removed (with their untagged build parents) before and after.
 struct ImageCleanup(Vec<String>);
 
@@ -1535,6 +1587,9 @@ impl Registry {
             "m2-registry=1",
             "-p",
             "127.0.0.1:0:5000",
+            // Never from Docker Hub: a missing image fails the case.
+            "--pull",
+            "never",
             "registry:2",
         ])?;
         let mut reg = Registry {
