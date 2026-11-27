@@ -72,6 +72,8 @@ struct Gathered {
     local_sha: Option<String>,
     layer_arn: Option<String>,
     version: Option<i64>,
+    /// The build's first function definition (`self._build_graph`).
+    build_definition: Option<super::FunctionDefinition>,
 }
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -323,10 +325,9 @@ impl Flow {
                     ZipSource::ZipFile(p) => read_file(p)?,
                     ZipSource::Directory(p) => zip_folder(p)?,
                     ZipSource::Build => {
-                        let folder = match ctx.prebuilt.as_ref() {
-                            Some(a) => a.get(id).cloned(),
-                            None => (ctx.build)(id.clone()).await?,
-                        };
+                        let built = built(ctx, id).await?;
+                        g.build_definition = built.first_function;
+                        let folder = built.artifacts.get(id).cloned();
                         let folder = folder.ok_or_else(|| {
                             FlowError::Other(format!("No artifact was built for {id}"))
                         })?;
@@ -357,10 +358,7 @@ impl Flow {
                 g.zip = Some(zip);
             }
             Flow::Image { id } => {
-                let image = match ctx.prebuilt.as_ref() {
-                    Some(a) => a.get(id).cloned(),
-                    None => (ctx.build)(id.clone()).await?,
-                };
+                let image = built(ctx, id).await?.artifacts.get(id).cloned();
                 if let (Some(img), Some(docker)) = (&image, &ctx.clients.docker) {
                     g.local_sha = docker.image_id(img).await.ok().filter(|i| !i.is_empty());
                 }
@@ -751,10 +749,15 @@ impl Flow {
                     });
                 }
                 if adl {
-                    if let Some(dir) = ctx.dependencies_dirs.get(id).cloned() {
+                    // `AutoDependencyLayerParentSyncFlow.gather_dependencies`: the layer is
+                    // queued only when the build downloaded the dependencies again.
+                    let Some(d) = &g.build_definition else {
+                        return Err(FlowError::MissingBuildDefinition(id.clone()));
+                    };
+                    if d.download_dependencies {
                         out.push(Flow::AdlLayer {
                             function: id.clone(),
-                            dependencies_dir: dir,
+                            dependencies_dir: d.dependencies_dir.clone(),
                         });
                     }
                 }
@@ -785,6 +788,14 @@ impl Flow {
             }]),
             _ => Ok(Vec::new()),
         }
+    }
+}
+
+/// `_use_prebuilt_resources` (the infra build's result) or `_build_resources_from_scratch`.
+async fn built(ctx: &Context, id: &str) -> Result<super::BuildResult, FlowError> {
+    match &ctx.prebuilt {
+        Some(r) => Ok(r.clone()),
+        None => (ctx.build)(id.to_owned()).await,
     }
 }
 

@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -18,10 +19,7 @@ use serde_json::Value;
 use sam_deploy::sync_flows::{self as flows, Flow, FlowError, Handled};
 use sam_local::providers::FunctionProvider;
 
-use super::{
-    common, flow_context, infra_round, prebuilt_artifacts, Cleanup, CmdResult, InfraOutcome,
-    Invocation,
-};
+use super::{common, flow_context, infra_round, Cleanup, CmdResult, InfraOutcome, Invocation};
 
 const POLL: Duration = Duration::from_millis(500);
 /// `DEFAULT_WAIT_TIME`: a code change's flow runs this long after the change.
@@ -111,8 +109,9 @@ struct Manager<'a> {
     watch_exclude: BTreeMap<String, Vec<String>>,
     watches: Vec<Watch>,
     ctx: Option<flows::Context>,
-    /// `ContinuousSyncFlowExecutor`'s delayed queue: (flow, when it may run).
-    queue: Vec<(Flow, Instant)>,
+    /// `ContinuousSyncFlowExecutor`'s delayed queue: (flow, when it may run, the infra
+    /// build's result a queued-up code sync uses).
+    queue: Vec<(Flow, Instant, Option<Arc<flows::BuildResult>>)>,
     waiting_infra_sync: bool,
 }
 
@@ -356,8 +355,9 @@ impl Manager<'_> {
                         continue;
                     }
                     if let Some(f) = flows::create_sync_flow(ctx, &id, self.dependency_layer) {
-                        if !self.queue.iter().any(|(q, _)| q == &f) {
-                            self.queue.push((f, Instant::now() + DEFAULT_WAIT_TIME));
+                        if !self.queue.iter().any(|(q, _, _)| q == &f) {
+                            self.queue
+                                .push((f, Instant::now() + DEFAULT_WAIT_TIME, None));
                         }
                     }
                 }
@@ -371,18 +371,46 @@ impl Manager<'_> {
         let now = Instant::now();
         let (ready, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.queue)
             .into_iter()
-            .partition(|(_, t)| *t <= now);
+            .partition(|(_, t, _)| *t <= now);
         self.queue = later;
         if ready.is_empty() {
             return;
         }
-        let Some(ctx) = self.ctx.as_mut() else {
-            return;
-        };
-        let mut executor = flows::Executor::default();
-        for (f, _) in ready {
-            executor.add(f);
+        // Each flow keeps the build result it was created with: the queued-up code syncs
+        // run from the infra build's artifacts, the code triggers' flows build afresh.
+        // shortcut: one executor per build result, in queue order within each (flows are
+        // serialized anyway, see `sync_flows`).
+        let mut groups: Vec<(Option<Arc<flows::BuildResult>>, flows::Executor)> = Vec::new();
+        for (f, _, prebuilt) in ready {
+            let i = match groups.iter().position(|(p, _)| p == &prebuilt) {
+                Some(i) => i,
+                None => {
+                    groups.push((prebuilt, flows::Executor::default()));
+                    groups.len() - 1
+                }
+            };
+            groups[i].1.add(f);
         }
+        let mut infra = false;
+        for (prebuilt, executor) in groups {
+            infra |= self.run_executor(executor, prebuilt).await;
+        }
+        if infra {
+            self.queue_infra_sync();
+        }
+    }
+
+    /// One executor's run with `_watch_sync_flow_exception_handler`; true when an infra
+    /// sync must follow.
+    async fn run_executor(
+        &mut self,
+        mut executor: flows::Executor,
+        prebuilt: Option<Arc<flows::BuildResult>>,
+    ) -> bool {
+        let Some(ctx) = self.ctx.as_mut() else {
+            return false;
+        };
+        ctx.prebuilt = prebuilt.map(|p| (*p).clone());
         let mut infra = false;
         let mut handler = |e: FlowError| -> Handled {
             match e {
@@ -398,14 +426,13 @@ impl Manager<'_> {
                     );
                     infra = true;
                 }
-                other => eprintln!("{RED}Code sync encountered an error.{RESET}\n{other:?}"),
+                other => eprintln!("{RED}Code sync encountered an error.{RESET}\n{other}"),
             }
             Handled::Logged
         };
         let _ = executor.execute(ctx, &mut handler).await;
-        if infra {
-            self.queue_infra_sync();
-        }
+        ctx.prebuilt = None;
+        infra
     }
 
     /// `_execute_infra_sync`.
@@ -455,12 +482,12 @@ impl Manager<'_> {
                 self.start_sync(cleanup).await?;
                 if !executed {
                     // `_queue_up_code_syncs` from the infra build's artifacts.
-                    if let Some(ctx) = self.ctx.as_mut() {
-                        ctx.prebuilt = Some(prebuilt_artifacts(&code_sync));
+                    let prebuilt = Arc::new(cleanup.build_result.take().unwrap_or_default());
+                    if let Some(ctx) = self.ctx.as_ref() {
                         for id in &code_sync {
                             if let Some(f) = flows::create_sync_flow(ctx, id, self.dependency_layer)
                             {
-                                self.queue.push((f, Instant::now()));
+                                self.queue.push((f, Instant::now(), Some(prebuilt.clone())));
                             }
                         }
                     }

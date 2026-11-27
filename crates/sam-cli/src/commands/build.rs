@@ -809,6 +809,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .map(|s| (s, adl_functions.as_slice(), build_dir.as_path()));
     // build.toml is the build graph, written above (`bg.write`).
     write_template(root, &out_template, &artifacts, &images, adl)?;
+    if let Some(path) = std::env::var_os(SYNC_BUILD_RESULT_ENV) {
+        write_sync_build_result(Path::new(&path), &artifacts, &images, &bg)?;
+    }
 
     if json_output {
         let resources: Vec<Value> = selected
@@ -1059,6 +1062,7 @@ fn build_definition_with(
         let dependencies_dir = entry.dependencies_dir();
         let download_dependencies =
             graph::check_manifest(mh, &mut entry.manifest_hash, &dependencies_dir, &resources);
+        entry.download_dependencies = download_dependencies;
         let deps = graph::DepsOptions {
             dependencies_dir,
             download_dependencies,
@@ -1513,6 +1517,34 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
             std::fs::copy(entry.path(), target)?;
         }
     }
+    Ok(())
+}
+
+/// Set by `sam sync` on its build child: where the build writes its `ApplicationBuildResult`
+/// (see [`write_sync_build_result`]). Nothing else reads it.
+pub(crate) const SYNC_BUILD_RESULT_ENV: &str = "SAM_RS_SYNC_BUILD_RESULT";
+
+/// `ApplicationBuildResult` for the sync flows, as JSON: `artifacts` (a Zip function's or
+/// layer's folder, an Image function's image tag) and the build graph's first function
+/// definition's `dependencies_dir` / `download_dependencies` (what
+/// `AutoDependencyLayerParentSyncFlow` reads as `get_function_build_definitions()[0]`).
+fn write_sync_build_result(
+    path: &Path,
+    artifacts: &BTreeMap<String, PathBuf>,
+    images: &BTreeMap<String, String>,
+    bg: &graph::BuildGraph,
+) -> CmdResult {
+    let mut out: Map<String, Value> = artifacts
+        .iter()
+        .map(|(k, v)| (k.clone(), json!(common::abspath(v).display().to_string())))
+        .collect();
+    out.extend(images.iter().map(|(k, v)| (k.clone(), json!(v))));
+    let first = bg.functions.first().map(|e| {
+        json!({"dependencies_dir": e.dependencies_dir().display().to_string(),
+            "download_dependencies": e.download_dependencies})
+    });
+    let doc = json!({"artifacts": out, "first_function": first});
+    std::fs::write(path, doc.to_string())?;
     Ok(())
 }
 

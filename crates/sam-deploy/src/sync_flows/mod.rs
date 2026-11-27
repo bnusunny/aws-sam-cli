@@ -28,16 +28,34 @@ use crate::sync::SyncState;
 pub use flows::Flow;
 
 /// Builds one resource (`ApplicationBuilder(..., is_building_specific_resource=True)`) and
-/// returns its artifact: a folder for a Zip function or layer, an image name for an Image
-/// function. Dropping the future stops the build (an interrupted sync).
+/// returns its result. Dropping the future stops the build (an interrupted sync).
 pub type BuildFn = Arc<
     dyn Fn(
             String,
         ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<Option<String>, FlowError>> + Send>,
+            Box<dyn std::future::Future<Output = Result<BuildResult, FlowError>> + Send>,
         > + Send
         + Sync,
 >;
+
+/// `ApplicationBuildResult`: what a build produced.
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+pub struct BuildResult {
+    /// `artifacts`: a Zip function's or a layer's folder, an Image function's image tag.
+    #[serde(default)]
+    pub artifacts: HashMap<String, String>,
+    /// The build graph's first function definition
+    /// (`build_graph.get_function_build_definitions()[0]`), `None` when it has none.
+    #[serde(default)]
+    pub first_function: Option<FunctionDefinition>,
+}
+
+/// The parts of a `FunctionBuildDefinition` the auto dependency layer reads.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct FunctionDefinition {
+    pub dependencies_dir: String,
+    pub download_dependencies: bool,
+}
 
 /// A flow's failure (`SyncFlowException.exception`).
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +76,33 @@ pub enum FlowError {
     Other(String),
     /// The build failed with this exit code (its output already printed).
     BuildExit(i32),
+}
+
+/// `str(exception)`: what a log line with `exc_info` shows after the exception class.
+impl std::fmt::Display for FlowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FlowError::MissingPhysical(id) => write!(
+                f,
+                "{} is not found in remote.",
+                id.as_deref().unwrap_or("None")
+            ),
+            FlowError::InfraSyncRequired(id, _) => write!(f, "{id} cannot be code synced."),
+            FlowError::NoLayerVersions(arn) => {
+                write!(f, "{arn} doesn't have any versions in remote.")
+            }
+            FlowError::MissingBuildDefinition(id) => {
+                write!(f, "Build definition for {id} can't be found")
+            }
+            FlowError::InvalidRuntime(id) => write!(f, "Invalid Runtime definition for {id}"),
+            FlowError::MissingLocalDefinition(id, prop) => {
+                write!(f, "Resource {id} does not have {prop} specified.")
+            }
+            FlowError::Other(m) => f.write_str(m),
+            // The build's own output already said why.
+            FlowError::BuildExit(c) => write!(f, "Build failed (exit code {c})"),
+        }
+    }
 }
 
 /// `HELP_TEXT_FOR_SYNC_INFRA`.
@@ -89,12 +134,9 @@ pub struct Context {
     /// `--base-dir` (`BuildContext.use_base_dir`).
     pub base_dir: Option<PathBuf>,
     pub build: BuildFn,
-    /// `use_built_resources`: the infra build's artifacts (`build_result.artifacts`).
-    pub prebuilt: Option<HashMap<String, String>>,
+    /// `use_built_resources`: the infra build's result (`application_build_result`).
+    pub prebuilt: Option<BuildResult>,
     pub build_dir: PathBuf,
-    /// Auto dependency layer: functions whose build downloaded dependencies
-    /// (`download_dependencies`) and their dependencies folder.
-    pub dependencies_dirs: HashMap<String, String>,
     pub state: SyncState,
 }
 
@@ -385,5 +427,30 @@ impl Clients {
             ecr,
             docker,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_result_reads_what_sam_build_writes() {
+        let r: BuildResult = serde_json::from_str(
+            r#"{"artifacts":{"Fn":"/w/.aws-sam/build/Fn","Img":"img:v1"},
+                "first_function":{"dependencies_dir":".aws-sam/deps/u","download_dependencies":false}}"#,
+        )
+        .unwrap();
+        assert_eq!(r.artifacts["Img"], "img:v1");
+        assert_eq!(
+            r.first_function,
+            Some(FunctionDefinition {
+                dependencies_dir: ".aws-sam/deps/u".into(),
+                download_dependencies: false
+            })
+        );
+        let empty: BuildResult =
+            serde_json::from_str(r#"{"artifacts":{},"first_function":null}"#).unwrap();
+        assert_eq!(empty.first_function, None);
     }
 }

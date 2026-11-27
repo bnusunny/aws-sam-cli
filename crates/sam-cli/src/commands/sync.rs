@@ -97,6 +97,25 @@ impl Interrupt {
     }
 }
 
+/// `WEB_FUNCTION_WATCH_NOTE`.
+const WEB_FUNCTION_WATCH_NOTE: &str =
+    "Web Function code isn't watched; code changes are deployed with the next infrastructure sync.";
+
+/// `template_file_has_local_web_functions`: a Web Function with local code in the template
+/// or a nested stack; false when the stacks do not load.
+fn has_local_web_functions(inv: &Invocation, template: &Path) -> bool {
+    providers::get_stacks_with_language_extensions(
+        template,
+        &StackOptions::default(),
+        super::language_extensions_enabled(inv),
+    )
+    .is_ok_and(|(stacks, _)| {
+        stacks
+            .iter()
+            .any(|s| sam_deploy::web_function_code_bucket::has_local_web_functions(&s.resources()))
+    })
+}
+
 /// What the interrupted sync leaves behind (`SyncContext.__exit__`, the
 /// `tempfile_platform_independent` cleanup).
 #[derive(Default)]
@@ -105,6 +124,8 @@ pub(crate) struct Cleanup {
     pub packaged: Option<PathBuf>,
     /// `WatchManager.start` is running: Ctrl-C stops the watch (exit 0).
     pub watching: bool,
+    /// The last infra build's result (`BuildContext.build_result`).
+    pub build_result: Option<sam_deploy::sync_flows::BuildResult>,
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
@@ -120,6 +141,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     // click converts `--watch-exclude` before the command runs.
     watch::watch_exclude(inv)?;
     let template_str = template.display().to_string();
+
+    if inv.flag("watch") && has_local_web_functions(inv, &template) {
+        // Each Web Function code change creates a revision, so it isn't watched.
+        eprintln!("\x1b[33m{WEB_FUNCTION_WATCH_NOTE}\x1b[0m");
+    }
 
     // GlobalConfig accelerate opt-in.
     let config_dir = dsync::global_config_dir();
@@ -288,7 +314,7 @@ async fn sync(
             // `do_cli`: the resources whose code changed are code synced from the infra
             // build's artifacts (`use_built_resources=True`).
             eprintln!("Queuing up code sync for the resources that require an update");
-            let prebuilt = prebuilt_artifacts(&code_sync);
+            let prebuilt = cleanup.build_result.take().unwrap_or_default();
             code_sync_run(
                 inv,
                 template,
@@ -315,16 +341,6 @@ pub(crate) struct InfraOutcome {
     pub code_sync: Vec<String>,
 }
 
-/// `build_result.artifacts` of the infra build for these resources.
-pub(crate) fn prebuilt_artifacts(ids: &[String]) -> std::collections::HashMap<String, String> {
-    ids.iter()
-        .map(|id| {
-            let dir = common::abspath(&Path::new(build_dir()).join(id));
-            (id.clone(), dir.display().to_string())
-        })
-        .collect()
-}
-
 /// `InfraSyncExecutor.execute_infra_sync(first_sync)`: build, package to a temp template,
 /// (auto-skip), deploy. The sync state is `cleanup.state`; the temp template is removed
 /// when done.
@@ -345,7 +361,8 @@ pub(crate) async fn infra_round(
             let _ = st.write(state_path);
         }
     }
-    built?;
+    // `self._build_result`: the queued code sync uses these artifacts.
+    cleanup.build_result = Some(built?);
     console.echo("\nBuild Succeeded");
 
     let tmp = tempfile::Builder::new()
@@ -442,7 +459,8 @@ async fn infra_sync(
     let package_clients = || sam_deploy::package::Clients {
         s3: aws.s3.clone(),
         ecr: Some(aws.ecr.clone()),
-        docker: None,
+        // `PackageContext(no_progressbar=True)`.
+        docker: Some(Arc::new(super::image_push::DockerImageClient::new(true))),
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
         signer: None,
     };
@@ -551,7 +569,7 @@ async fn code_sync_run(
     aws: &common::Aws,
     state: &mut dsync::SyncState,
     ids: Option<(Vec<String>, Vec<String>)>,
-    prebuilt: Option<std::collections::HashMap<String, String>>,
+    prebuilt: Option<sam_deploy::sync_flows::BuildResult>,
 ) -> CmdResult {
     use sam_deploy::sync_flows as flows;
     let mut ctx = flow_context(
@@ -580,7 +598,7 @@ pub(crate) fn flow_result(r: Result<(), sam_deploy::sync_flows::FlowError>) -> C
         Ok(()) => Ok(()),
         Err(FlowError::BuildExit(c)) => Err(CmdError::Exit(c)),
         Err(FlowError::Other(m)) => Err(user(m)),
-        Err(e) => Err(user(format!("{e:?}"))),
+        Err(e) => Err(user(e.to_string())),
     }
 }
 
@@ -593,7 +611,7 @@ pub(crate) async fn flow_context(
     s3_bucket: &str,
     aws: &common::Aws,
     state: dsync::SyncState,
-    prebuilt: Option<std::collections::HashMap<String, String>>,
+    prebuilt: Option<sam_deploy::sync_flows::BuildResult>,
 ) -> CmdResult<sam_deploy::sync_flows::Context> {
     use sam_deploy::sync_flows as flows;
     let overrides = common::parameter_overrides(inv)?;
@@ -633,22 +651,35 @@ pub(crate) async fn flow_context(
         common::profile(inv),
         s3,
         Some(aws.ecr.clone() as Arc<_>),
-        None,
+        // `ImageFunctionSyncFlow`'s `ECRUploader(..., no_progressbar=False)`.
+        Some(Arc::new(super::image_push::DockerImageClient::new(false)) as Arc<_>),
     )
     .await;
     let build_args = build_args(inv)?;
     let build_template = template.to_path_buf();
+    // `ImageFunctionSyncFlow._build_resources_from_scratch` builds with `cached=False`
+    // (the Zip function and layer flows with `cached=True`).
+    let image_functions: std::collections::HashSet<String> =
+        sam_local::providers::FunctionProvider::new(stacks.clone())
+            .map(|p| {
+                p.get_all()
+                    .iter()
+                    .filter(|f| f.packagetype == providers::IMAGE)
+                    .map(|f| f.full_path())
+                    .collect()
+            })
+            .unwrap_or_default();
     let build: flows::BuildFn = Arc::new(move |id: String| {
-        let args = build_args.clone();
+        let mut args = build_args.clone();
+        if image_functions.contains(&id) {
+            args.retain(|a| a != "--cached");
+        }
         let template = build_template.clone();
         Box::pin(async move {
             let mut a = vec![id.clone()];
             a.extend(args);
             match build_child(&template, &a).await {
-                Ok(()) => {
-                    let dir = common::abspath(&Path::new(build_dir()).join(&id));
-                    Ok(dir.exists().then(|| dir.display().to_string()))
-                }
+                Ok(r) => Ok(r),
                 Err(CmdError::Exit(c)) => Err(flows::FlowError::BuildExit(c)),
                 Err(CmdError::Sam(e)) => Err(flows::FlowError::Other(e.to_string())),
                 Err(CmdError::Usage(m)) => Err(flows::FlowError::Other(m)),
@@ -671,7 +702,6 @@ pub(crate) async fn flow_context(
         build,
         prebuilt,
         build_dir: common::abspath(Path::new(build_dir())),
-        dependencies_dirs: Default::default(),
         state,
     })
 }
@@ -720,7 +750,10 @@ fn esbuild_configured(template: &Path) -> bool {
 
 /// `BuildContext(...).run()` with `print_success_message=False`: `sam build` in a child
 /// process (same binary), its stdout banner dropped on success.
-async fn build(inv: &Invocation, template: &Path) -> CmdResult {
+async fn build(
+    inv: &Invocation,
+    template: &Path,
+) -> CmdResult<sam_deploy::sync_flows::BuildResult> {
     build_child(template, &build_args(inv)?).await
 }
 
@@ -766,13 +799,11 @@ fn build_args(inv: &Invocation) -> CmdResult<Vec<String>> {
         None => {}
     }
     if build_dir() == ADL_BUILD_DIR {
-        // The dependency layer build: cached, dependencies kept out of the artifacts.
-        a.extend([
-            "--build-dir".into(),
-            ADL_BUILD_DIR.into(),
-            "--cached".into(),
-        ]);
+        // The dependency layer build: dependencies kept out of the artifacts.
+        a.extend(["--build-dir".into(), ADL_BUILD_DIR.into()]);
     }
+    // `BuildContext(cached=True)`: sync's builds are always cached.
+    a.push("--cached".into());
     // The child must not pick up `[*.build.parameters]` from samconfig: sync's own
     // section already resolved everything above.
     a.extend(["--config-env".into(), "__sam_sync_build__".into()]);
@@ -780,12 +811,20 @@ fn build_args(inv: &Invocation) -> CmdResult<Vec<String>> {
 }
 
 /// `sam build --template-file <template> <args>` in a child process; its stdout is printed
-/// only when it fails.
-async fn build_child(template: &Path, args: &[String]) -> CmdResult {
+/// only when it fails. Returns the build's result, which the child writes to a temp file.
+async fn build_child(
+    template: &Path,
+    args: &[String],
+) -> CmdResult<sam_deploy::sync_flows::BuildResult> {
     let exe = std::env::current_exe()?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("build").arg("--template-file").arg(template);
     cmd.args(args);
+    let result_file = tempfile::Builder::new()
+        .prefix("tmp")
+        .rand_bytes(8)
+        .tempfile()?;
+    cmd.env(super::build::SYNC_BUILD_RESULT_ENV, result_file.path());
     if let Some(stack) = ADL_STACK.get() {
         // `create_auto_dependency_layer` for this stack (read by `sam build` only).
         cmd.env("SAM_RS_SYNC_ADL_STACK", stack);
@@ -819,7 +858,9 @@ async fn build_child(template: &Path, args: &[String]) -> CmdResult {
     child.0 = None;
     let out = reader.join().unwrap_or_default();
     if status.success() {
-        return Ok(());
+        let text = std::fs::read_to_string(result_file.path())?;
+        return serde_json::from_str(&text)
+            .map_err(|e| user(format!("sam build wrote no build result: {e}")));
     }
     use std::io::Write;
     let _ = std::io::stdout().write_all(&out);
