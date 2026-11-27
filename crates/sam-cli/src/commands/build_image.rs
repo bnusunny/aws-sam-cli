@@ -201,9 +201,13 @@ impl CliBuild<'_> {
             .stderr(writer)
             .spawn()
             .map_err(|e| e.to_string())?;
-        let mut out = String::new();
-        std::io::Read::read_to_string(&mut reader, &mut out).map_err(|e| e.to_string())?;
+        // Bytes, then lossy: a non-UTF-8 log must not leave the child unwaited (upstream's
+        // `text=True` would raise UnicodeDecodeError instead; review r10/w4 F10).
+        let mut raw = Vec::new();
+        let read = std::io::Read::read_to_end(&mut reader, &mut raw);
         let status = child.wait().map_err(|e| e.to_string())?;
+        read.map_err(|e| e.to_string())?;
+        let out = String::from_utf8_lossy(&raw);
         let lines: Vec<ProgressLine> = out
             .split_inclusive('\n')
             .map(|l| ProgressLine {
@@ -696,10 +700,6 @@ impl PatternMatcher {
 mod review_r8_tests {
     use super::*;
 
-    /// Review r8 (modes-a) finding: docker-py's `utils.tar` stores a symlink in the build
-    /// context as a symlink (`TarFile.gettarinfo` lstat's it). `tar_context` follows it, so a
-    /// link to a file outside the context (e.g. a host secret) is sent to the daemon as a
-    /// regular file and can be `COPY`'d into an image that is later pushed.
     #[test]
     fn buildkit_argv_matches_cli_build_client() {
         let args: BTreeMap<String, String> = [("A".to_owned(), "1".to_owned())].into();
@@ -720,6 +720,10 @@ mod review_r8_tests {
         );
     }
 
+    /// Review r8 (modes-a) finding: docker-py's `utils.tar` stores a symlink in the build
+    /// context as a symlink (`TarFile.gettarinfo` lstat's it). `tar_context` follows it, so a
+    /// link to a file outside the context (e.g. a host secret) is sent to the daemon as a
+    /// regular file and can be `COPY`'d into an image that is later pushed.
     #[test]
     fn context_symlink_is_not_followed() {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();

@@ -43,5 +43,11 @@
       "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
       ""
     ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
   ]
 }

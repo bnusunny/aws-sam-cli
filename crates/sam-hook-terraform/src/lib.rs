@@ -16,6 +16,21 @@
 //!
 //! Safety: the hook runs only the local `terraform` and `python*` executables from PATH;
 //! it never contacts AWS itself.
+//!
+//! Known differences from upstream (review r10/w4):
+//! - Plan values go through `serde_json` without arbitrary precision: an integer beyond
+//!   `u64`/`i64` becomes a float (`12345678901234567890123` -> `1.2345678901234568e+22`),
+//!   and `NaN`/`Infinity`, which Python's `json` accepts, fail to parse or stay as the raw
+//!   OpenAPI body string. Terraform emits neither. Upgrade: a workspace-wide
+//!   `arbitrary_precision` (it changes every crate's numbers) or a plan-only number type.
+//! - Logical ids keep characters `char::is_alphanumeric` accepts and `str.isalnum` does not
+//!   (combining marks such as U+0345); see [`utils`].
+//! - Plans upstream crashes on (AttributeError/TypeError or a PrepareHookException) are
+//!   translated: a block attribute given as an expression (`image_config = var.ic`), an
+//!   Image function with `filename`, `"triggers": null`, a numeric `original_source_code`.
+//! - `py/zip.py` (copied into the build Makefile's tool dir) is upstream's verbatim and has
+//!   upstream's chained-symlink zip-slip; it runs only at `sam build` on archives terraform
+//!   produced. sam-rs's own extraction (`sam_local::unzip`) refuses those archives.
 
 pub mod apigw;
 pub mod constants;
