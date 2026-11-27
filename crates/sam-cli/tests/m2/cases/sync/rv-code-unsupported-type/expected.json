@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "Cannot create SyncFlow for MyTopic. Skipping.\nCannot create SyncFlow for NoSuchResource. Skipping.",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

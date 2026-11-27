@@ -11,6 +11,8 @@
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
+//! - `unordered`: `requests` and `stderr` compared as multisets ([`unorder`]); only for
+//!   runs whose order upstream leaves undefined (concurrent sync flows).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output); with
 //!   `stderr_tail: N` its last N lines still are.
 //! - `stdin`: text fed to stdin (default: none, closed).
@@ -971,9 +973,27 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(spec) = case.spec.get("image_files") {
         result["image_files"] = image_files(spec)?;
     }
+    if case.flag("unordered") {
+        unorder(&mut result);
+    }
     drop(registry);
     drop(images);
     Ok(result)
+}
+
+/// case.json `unordered`: `requests` and `stderr` lines are compared as multisets (sorted).
+/// For runs whose order is not defined upstream: `sam sync` runs independent flows in a
+/// thread pool and `get_unique_resource_ids` returns a `set`, so Python's own order changes
+/// run to run. Mask the executor's clock with `normalize` as the other sync cases do.
+fn unorder(result: &mut Value) {
+    if let Some(r) = result["requests"].as_array_mut() {
+        r.sort_by_key(|v| v.to_string());
+    }
+    if let Some(err) = result["stderr"].as_str() {
+        let mut lines: Vec<&str> = err.lines().collect();
+        lines.sort_unstable();
+        result["stderr"] = Value::String(lines.join("\n"));
+    }
 }
 
 /// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
@@ -1018,6 +1038,10 @@ fn interrupt(
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
     while alive() {
         if std::time::Instant::now() > deadline {
+            // shortcut: only the direct child is killed (no process group), so its own
+            // children (sam-rs's `sam build`, Python's pip) can outlive it, and `/proc/<pid>`
+            // polling has a small pid-reuse window; upgrade to a process group if a case
+            // ever depends on the grandchildren being gone.
             Command::new("kill")
                 .args(["-KILL", &pid.to_string()])
                 .status()

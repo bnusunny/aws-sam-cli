@@ -1,0 +1,59 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--resource-id",
+    "M2ImageFunction",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket",
+    "--image-repository",
+    "<REGISTRY>/m2-sync"
+  ],
+  "aws": true,
+  "docker": true,
+  "registry": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "M2ImageFunction": "image-fn"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "image-fn": {
+          "ImageUri": "m2-old:v0"
+        }
+      }
+    }
+  },
+  "load_images": [
+    "m2-pkg-image.tar"
+  ],
+  "cleanup_images": [
+    "m2-pkg-image:v1",
+    "m2imagefunction:v1"
+  ],
+  "images": [
+    "registry:2"
+  ],
+  "interrupt_after_ms": 180000,
+  "covers": [
+    "mode:image",
+    "mode:code"
+  ],
+  "note": "sam sync --code --resource-id M2ImageFunction (fix-r10-w6 F2): ImageFunctionSyncFlow builds the image (Dockerfile is only FROM the loaded m2-pkg-image:v1, so the built image id is that fixed one on both sides and no layer is pulled), logs in to the fake ECR's 127.0.0.1 registry, tags and pushes <REGISTRY>/m2-sync:m2imagefunction-<id12>-v1, then UpdateFunctionCode ImageUri and the AutoPublishAlias version. A safety interrupt_after_ms ends a run that would wait forever.",
+  "normalize": [
+    [
+      "\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2}",
+      "<T>"
+    ]
+  ]
+}

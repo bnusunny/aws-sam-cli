@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 image function code sync
+Resources:
+  M2ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      AutoPublishAlias: live
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./hello
+      DockerTag: v1
