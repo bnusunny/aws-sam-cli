@@ -519,3 +519,74 @@ pub(super) fn watch_exclude(inv: &Invocation) -> CmdResult<BTreeMap<String, Vec<
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir_watch(path: &Path, extra: &[&str]) -> Watch {
+        let mut ignore: Vec<String> = DEFAULT_IGNORED.iter().map(|s| s.to_string()).collect();
+        ignore.extend(extra.iter().map(|e| format!("^.*{e}.*$")));
+        Watch {
+            path: path.to_path_buf(),
+            dir: true,
+            ignore: ignore
+                .iter()
+                .map(|r| regex::Regex::new(r).unwrap())
+                .collect(),
+            target: Target::Code("F".into()),
+            last: None,
+        }
+    }
+
+    /// review-r10-w6: build output, node_modules and `--watch-exclude` paths never fire a
+    /// code trigger; a source edit does.
+    #[test]
+    fn code_trigger_ignores_build_dirs_and_excludes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let code = tmp.path().join("hello");
+        std::fs::create_dir_all(code.join(".aws-sam/build")).unwrap();
+        std::fs::create_dir_all(code.join("node_modules/x")).unwrap();
+        std::fs::create_dir_all(code.join("tmp-out")).unwrap();
+        std::fs::write(code.join("app.py"), "a").unwrap();
+        let w = dir_watch(&code, &["tmp-out"]);
+        let before = w.fingerprint();
+        std::fs::write(code.join(".aws-sam/build/x.py"), "b").unwrap();
+        std::fs::write(code.join("node_modules/x/i.js"), "b").unwrap();
+        std::fs::write(code.join("tmp-out/o"), "b").unwrap();
+        assert_eq!(
+            w.fingerprint(),
+            before,
+            "ignored paths changed the fingerprint"
+        );
+        std::fs::write(code.join("app.py"), "changed").unwrap();
+        assert_ne!(w.fingerprint(), before, "a source edit was not seen");
+    }
+
+    /// A definition file that stops parsing is no change; a parsed-content change is.
+    #[test]
+    fn file_trigger_reports_parsed_changes_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("api.yaml");
+        std::fs::write(&f, "a: 1\n").unwrap();
+        let w = Watch {
+            path: f.clone(),
+            dir: false,
+            ignore: Vec::new(),
+            target: Target::Template,
+            last: None,
+        };
+        let before = w.fingerprint();
+        assert!(before.is_some());
+        std::fs::write(&f, "a: 1   # comment\n").unwrap();
+        assert_eq!(w.fingerprint(), before, "a comment-only edit fired");
+        std::fs::write(&f, "a: [\n").unwrap();
+        assert_eq!(
+            w.fingerprint(),
+            None,
+            "an unparsable file must read as no fingerprint"
+        );
+        std::fs::write(&f, "a: 2\n").unwrap();
+        assert_ne!(w.fingerprint(), before);
+    }
+}

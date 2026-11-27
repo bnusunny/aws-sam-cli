@@ -1,0 +1,32 @@
+{
+  "args": [
+    "sync",
+    "--watch",
+    "--code",
+    "--no-dependency-layer",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": false,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "MyWebFunction": "web-fn"
+      }
+    }
+  },
+  "interrupt_after_ms": 4000,
+  "requires": [
+    "python3.12"
+  ],
+  "note": "review-r10-w6 probe: --watch --code with a local-code AWS::Serverless::WebFunction: upstream logs WEB_FUNCTION_WATCH_NOTE before the prompt. Ctrl-C 4 s after ListStackResources. stderr compared.",
+  "interrupt_on": "ListStackResources"
+}

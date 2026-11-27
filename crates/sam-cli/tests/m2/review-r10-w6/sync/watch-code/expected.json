@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "\u001b[33mYou have enabled the --code flag, which limits sam sync updates to code changes only. To do a complete infrastructure and code sync, remove the --code flag.\u001b[0m\n\u001b[32mSync watch started.\u001b[0m\n\u001b[36mShutting down sync watch...\u001b[0m\n\u001b[32mSync watch stopped.\u001b[0m\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--resource-id",
+    "HelloFunction",
+    "--resource-id",
+    "MyHttpApi",
+    "--no-dependency-layer",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn",
+        "HelloLayer": "arn:aws:lambda:us-east-1:123456789012:layer:hello-layer:1",
+        "MyApi": "api123",
+        "MyHttpApi": "http123",
+        "MyStateMachine": "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sm",
+        "SubstitutedStateMachine": "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sub"
+      }
+    },
+    "lambda": {
+      "functions": {},
+      "layers": {}
+    },
+    "apigateway": {
+      "stages": {
+        "api123": [
+          "prod"
+        ],
+        "http123": [
+          "$default"
+        ]
+      }
+    },
+    "states": {
+      "stateMachines": {
+        "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sm": {},
+        "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sub": {}
+      }
+    }
+  },
+  "interrupt_after_ms": 60000,
+  "requires": [
+    "python3.12"
+  ],
+  "note": "review-r10-w6 probe: --code where Lambda does not know hello-fn (ResourceNotFoundException -> 'Cannot find resource None in remote.') and the HTTP API still syncs. stderr not compared (build log).",
+  "ignore_stderr": true
+}
