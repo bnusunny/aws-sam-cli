@@ -462,11 +462,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let all_layers = all_layers(&provider, use_raw_codeuri);
     let (selected, selected_layers): (Vec<&Function>, Vec<&Layer>) = match &resource {
         Some(id) => {
-            let f: Vec<&Function> = root_functions
-                .iter()
-                .copied()
-                .filter(|f| &f.name == id || &f.full_path() == id || &f.functionname == id)
-                .collect();
+            // `SamFunctionProvider.get`: one function, the exact full path first, else the
+            // first match by lower-cased full path (with a warning listing them all).
+            let f: Vec<&Function> = provider.get(id).into_iter().collect();
             if !f.is_empty() {
                 // `_collect_single_function_and_dependent_layers`.
                 let refs: Vec<String> = f

@@ -512,10 +512,15 @@ impl FunctionProvider {
             .collect();
         if found.len() > 1 {
             found.sort_by_key(|f| f.full_path().to_lowercase());
-            tracing::warn!(
-                "Multiple functions found with keyword {name}! Function {} will be invoked!",
+            // `LOG.warning(Colored().yellow(..))` per line, written directly (the tracing
+            // formatter escapes ANSI codes).
+            eprintln!(
+                "\x1b[33mMultiple functions found with keyword {name}! Function {} will be invoked! If it's not the function you are going to invoke, please choose one of them from below:\x1b[0m",
                 found[0].full_path()
             );
+            for f in &found {
+                eprintln!("\x1b[33m{}\x1b[0m", f.full_path());
+            }
         }
         found.first().copied()
     }
