@@ -12,6 +12,7 @@
 //! - [`docker`]: rapid overlay image with upstream's prebuilt RIE, containers, RIE HTTP invoke
 //!   (`samcli/local/docker`).
 //! - [`events`]: sample event payloads (`samcli/lib/generated_sample_events`).
+//! - [`engine`]: Docker or Finch (`container_client_factory.py`, `platform_config.py`).
 //! - [`invoke`]: the invoke flow, cold and warm (`samcli/commands/local/lib/local_lambda.py`,
 //!   `samcli/local/lambdafn/runtime.py`).
 //!
@@ -22,6 +23,7 @@ pub mod apigw;
 pub mod auth;
 pub mod docker;
 pub mod durable;
+pub mod engine;
 pub mod env_vars;
 pub mod events;
 pub mod globals;

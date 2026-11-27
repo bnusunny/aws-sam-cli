@@ -125,12 +125,9 @@ pub fn container_addr(
     addrs.into_iter().find(|a| a.is_ipv6() == v6)
 }
 
+/// `get_validated_container_client()`: the Docker or Finch client ([`crate::engine`]).
 pub fn connect() -> Result<Docker, LocalError> {
-    Docker::connect_with_local_defaults().map_err(|e| {
-        LocalError::Docker(format!(
-            "Running AWS SAM projects locally requires a container runtime. Do you have Docker installed and running? ({e})"
-        ))
-    })
+    crate::engine::create_client().map(|c| c.docker)
 }
 
 /// `LambdaImage._generate_dockerfile`.
@@ -264,11 +261,22 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
     };
     let mut stream = docker.build_image(opts, None, Some(bollard::body_full(tar.into())));
     let mut errors = Vec::new();
+    // Finch reports a rebuild of an existing tag as an "image ... already exists" error or
+    // stream line; upstream treats that build as successful.
+    let already_exists = |m: &str| {
+        let m = m.to_lowercase();
+        m.contains("already exists") && m.contains("image")
+    };
+    let mut finch_already_exists = false;
     while let Some(item) = stream.next().await {
         eprint!(".");
         match item {
             Ok(info) => {
+                if info.stream.as_deref().is_some_and(already_exists) {
+                    finch_already_exists = true;
+                }
                 if let Some(e) = info.error {
+                    finch_already_exists |= already_exists(&e);
                     errors.push(e);
                 }
             }
@@ -276,7 +284,9 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
         }
     }
     eprintln!();
-    if !errors.is_empty() {
+    if finch_already_exists {
+        tracing::info!("Finch reported image already exists - treating as successful build");
+    } else if !errors.is_empty() {
         return Err(LocalError::Docker(format!(
             "Error building container image: {}",
             errors.join("; ")
