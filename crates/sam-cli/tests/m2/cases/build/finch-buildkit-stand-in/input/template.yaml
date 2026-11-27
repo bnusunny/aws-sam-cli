@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  M2BuildkitFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./hello
+      DockerTag: finch-v1
+      DockerBuildTarget: final
+      DockerBuildArgs:
+        GREETING: hi-from-buildkit
+      DockerBuildExtraParams: ["--label", "m2.case=buildkit"]
+  M2ZipFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.13
+      InlineCode: "def handler(e, c): return 1"

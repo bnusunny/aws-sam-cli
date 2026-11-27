@@ -1,0 +1,18 @@
+{
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image"
+  ],
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
+  },
+  "files": [
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:use-container",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: BuildContext.set_up's ContainerManager finds no runtime: a plain UserException before anything is built (no 'Build Failed')."
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2ImageFunction\nBuilding image for M2ImageFunction function\nSetting DockerBuildArgs for M2ImageFunction function\nAdministrator container preference detected.\nValid administrator container preference: Finch.\nError: Running AWS SAM projects locally requires Finch. Do you have Finch installed and running?\n"
+}

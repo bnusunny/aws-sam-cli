@@ -1,0 +1,19 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "env": {
+    "__SAM_RS_ADMIN_CONTAINER_PREFERENCE": " Docker ",
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
+  },
+  "covers": [
+    "mode:zip",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: an administrator preference for Docker (case and spacing normalised) with no Docker: the Docker-specific message. Upstream reads the preference from a macOS plist only; sam_oracle.py and sam-rs both take it from __SAM_RS_ADMIN_CONTAINER_PREFERENCE."
+}

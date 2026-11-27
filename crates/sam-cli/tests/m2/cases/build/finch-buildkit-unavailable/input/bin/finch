@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake finch CLI that does not work (no daemon call, nothing pulled).
+echo "FATA[0000] failed to connect to finch" >&2
+exit 1

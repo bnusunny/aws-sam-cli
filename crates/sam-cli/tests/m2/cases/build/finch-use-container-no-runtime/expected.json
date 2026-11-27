@@ -1,0 +1,8 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Starting Build inside a container\nError: Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?\n",
+  "files": {
+    ".aws-sam/build/template.yaml": null
+  }
+}

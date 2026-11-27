@@ -1,0 +1,25 @@
+{
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:use-container",
+    "mode:finch"
+  ],
+  "_note": "Pulls public.ecr.aws/sam/build-python3.12:latest-x86_64 (the pull progress dots are normalized). Recorded by oracle_docker.sh.",
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ],
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+  },
+  "note": "r11 Finch: --use-container on the Finch client (the Docker daemon standing in for finch-daemon). Pulls public.ecr.aws/sam/build-python3.12:latest-x86_64 (the pull progress dots are normalized). Recorded by oracle_docker.sh."
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "No current session found, using default AWS::AccountId\nAdministrator container preference detected.\nInvalid administrator container preference: podman.\nError: Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?\n"
+}

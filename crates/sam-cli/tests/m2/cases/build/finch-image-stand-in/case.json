@@ -1,0 +1,29 @@
+{
+  "args": [
+    "build"
+  ],
+  "docker": true,
+  "cleanup_images": [
+    "m2imagefunction:finch-v1"
+  ],
+  "files": [
+    ".aws-sam/build.toml",
+    ".aws-sam/build/template.yaml"
+  ],
+  "covers": [
+    "mode:image",
+    "mode:finch"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "image_files": {
+    "image": "m2imagefunction:finch-v1",
+    "prefix": "var/task/"
+  },
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+  },
+  "note": "r11 Finch: an Image function built through the SDK client on the Finch client (the Docker daemon standing in for finch-daemon)."
+}

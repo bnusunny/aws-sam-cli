@@ -1,0 +1,18 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
+  },
+  "covers": [
+    "mode:zip",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: Docker's socket does not exist and the Finch socket is the harness's dead default, so neither runtime answers (ContainerNotReachableException)."
+}

@@ -1,0 +1,24 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+  },
+  "covers": [
+    "mode:zip",
+    "mode:finch"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "note": "r11 Finch: Docker does not answer, so the Finch client is picked; the Docker daemon's socket stands in for finch-daemon (both speak the Docker API). stderr holds container logs."
+}

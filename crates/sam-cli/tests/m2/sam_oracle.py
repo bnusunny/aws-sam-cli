@@ -61,4 +61,18 @@ import samcli.local.docker.durable_functions_emulator_container as _durable_emul
 # existing local image too). Cases list the image in `images`, so the harness checks it exists.
 _durable_emulator.is_image_current = lambda *a, **k: True
 
+from samcli.local.docker import platform_config as _platform_config  # noqa: E402
+
+# Container runtime seams shared with sam-rs (sam_local::engine): the harness points the Finch
+# socket at a path of its own (never the host's /var/run/finch.sock), and a case may set an
+# administrator container preference, which upstream reads only from a macOS plist.
+_finch_socket = os.environ.get("__SAM_RS_FINCH_SOCKET")
+if _finch_socket is not None:
+    for _handler in (_platform_config.LinuxHandler, _platform_config.MacOSHandler):
+        _handler.get_finch_socket_path = lambda self, _s=_finch_socket: _s
+_admin_preference = os.environ.get("__SAM_RS_ADMIN_CONTAINER_PREFERENCE")
+if _admin_preference is not None:
+    for _handler in (_platform_config.LinuxHandler, _platform_config.MacOSHandler):
+        _handler._read_config = lambda self, _v=_admin_preference: _v
+
 cli(args=args, prog_name="sam")

@@ -705,6 +705,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.env(k, v);
             }
         }
+        // Neither side ever talks to the host's Finch socket: by default the Finch socket is
+        // one that does not exist (sam_oracle.py points upstream's platform handler at the
+        // same variable). A case may set its own stand-in.
+        cmd.env(
+            "__SAM_RS_FINCH_SOCKET",
+            format!("unix://{}/no-finch.sock", root.display()),
+        );
         // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
             // A case may move the app dir, but only into its own work dir.
@@ -724,6 +731,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .replace("<UPSTREAM>", &upstream.display().to_string())
                 // r10 W4: `PATH=<CASE>/bin:<PATH>` puts a case's fake tool (terraform) first.
                 .replace("<PATH>", &std::env::var("PATH").unwrap_or_default());
+            // A Finch stand-in is the case's own socket or the Docker daemon's, never the
+            // host's Finch socket.
+            if k == "__SAM_RS_FINCH_SOCKET" && !finch_stand_in_allowed(&v, &cwd) {
+                return Err(format!("case env may not point {k} at {v}"));
+            }
             cmd.env(k, v);
         }
         cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
@@ -2326,6 +2338,17 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 /// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
 /// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
 /// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
+/// A case's `__SAM_RS_FINCH_SOCKET`: a `unix://` socket inside the case's work dir, or the
+/// Docker daemon's own socket standing in for finch-daemon (both speak the Docker API).
+pub fn finch_stand_in_allowed(url: &str, case_dir: &Path) -> bool {
+    let Some(path) = url.strip_prefix("unix://") else {
+        return false;
+    };
+    let path = Path::new(path);
+    path == Path::new("/var/run/docker.sock")
+        || (path.starts_with(case_dir) && !path.components().any(|c| c.as_os_str() == ".."))
+}
+
 pub fn names_aws_endpoint(text: &str) -> bool {
     static HOST: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     static PRINCIPAL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
@@ -2372,7 +2395,8 @@ pub fn names_aws_endpoint(text: &str) -> bool {
 
 #[cfg(test)]
 mod endpoint_guard_tests {
-    use super::names_aws_endpoint;
+    use super::{finch_stand_in_allowed, names_aws_endpoint};
+    use std::path::Path;
 
     #[test]
     fn endpoints_and_registries_are_flagged() {
@@ -2419,6 +2443,26 @@ mod endpoint_guard_tests {
             .filter(|t| !names_aws_endpoint(t))
             .collect();
         assert!(missed.is_empty(), "not flagged: {missed:#?}");
+    }
+
+    #[test]
+    fn finch_stand_ins_never_name_the_host_finch_socket() {
+        let case = Path::new("/tmp/m2-x/sandbox/case");
+        assert!(finch_stand_in_allowed("unix:///var/run/docker.sock", case));
+        assert!(finch_stand_in_allowed(
+            "unix:///tmp/m2-x/sandbox/case/finch.sock",
+            case
+        ));
+        for bad in [
+            "unix:///var/run/finch.sock",
+            "unix:///run/finch.sock",
+            "unix:////Applications/Finch/lima/data/finch/sock/finch.sock",
+            "unix:///tmp/m2-x/sandbox/case/../../../../run/finch.sock",
+            "/tmp/m2-x/sandbox/case/finch.sock",
+            "tcp://127.0.0.1:2375",
+        ] {
+            assert!(!finch_stand_in_allowed(bad, case), "{bad}");
+        }
     }
 
     #[test]

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "build",
+    "--use-buildkit"
+  ],
+  "docker": true,
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock",
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "covers": [
+    "mode:buildkit",
+    "mode:finch"
+  ],
+  "note": "r11 Finch: --use-buildkit with Finch picked and a finch CLI whose `finch version` fails: BuildkitNotAvailableException 'finch CLI not working'. bin/finch is a fake; bin/docker (copied input) is never run."
+}

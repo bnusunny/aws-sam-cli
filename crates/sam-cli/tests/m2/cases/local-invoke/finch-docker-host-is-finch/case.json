@@ -1,0 +1,24 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "ignore_stderr": true,
+  "env": {
+    "DOCKER_HOST": "unix:///var/run/docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+  },
+  "covers": [
+    "mode:zip",
+    "mode:finch"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "note": "r11 Finch: DOCKER_HOST names the Finch socket, so no Docker client is made (ContainerInvalidSocketPathException, swallowed) and the Finch client is used."
+}
