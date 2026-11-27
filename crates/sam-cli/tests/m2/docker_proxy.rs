@@ -7,21 +7,34 @@
 //! daemon through this proxy instead: a Unix socket the harness creates per case and passes to
 //! BOTH sides as `DOCKER_HOST`.
 //!
-//! Every request goes to the real daemon unchanged, except:
-//! - `POST /images/create?fromImage=...` (a pull): if the image is present locally, the proxy
-//!   answers with the daemon's own "Image is up to date" stream (`Pulling from`, `Digest`,
-//!   `Status` lines), never contacting the registry; if it is absent, the pull fails with a
-//!   404 naming the image. Any other `/images/create` (`fromSrc` import) is refused.
-//! - `GET /distribution/<name>/json` (asks the registry for a digest) is refused.
+//! Routes are matched the way the daemon's router sees them: percent-decoded, cleaned
+//! (`//`, `.`, `..`) and without the `/vX.Y` prefix ([`route`]). Then ([`gate`]):
+//! - `POST /images/create?fromImage=...` (a pull): if the image is present locally for the
+//!   requested `platform`, the proxy answers with the daemon's own "Image is up to date"
+//!   stream (`Pulling from`, `Digest`, `Status` lines), never contacting the registry; if it
+//!   is absent (or only present for another platform), the pull fails with a 404 naming the
+//!   image. Any other `/images/create` (`fromSrc` import) is refused.
+//! - Refused, because the daemon would reach a registry or the network:
+//!   - `POST /build` with `pull` truthy (as the daemon parses it: anything but empty, `0`,
+//!     `no`, `false`, `none`) or with `remote` set (the daemon fetches the URL);
+//!   - `POST /images/{name}/push`, unless `name` starts with `127.0.0.1:` or `localhost:`
+//!     (the harness's own throwaway registry);
+//!   - `GET /images/search`, `/distribution/*`, `/auth`, `/plugins/*`;
+//!   - default-deny: any route family not listed in [`gate`] (`/swarm`, `/services`, ...).
+//! - Everything else goes to the real daemon unchanged, byte for byte.
+//!
+//! A `/build` whose `FROM` image is absent pulls inside the daemon, which no proxy can see;
+//! the harness's `docker events` backstop catches that (and any other pull) per case.
 //!
 //! Each intercepted request is logged (stderr and [`DockerProxy::intercepted`]). The socket
 //! is owner-only (0600, in a 0700 temp dir); there is no TCP listener.
 //!
-//! The proxy reads HTTP/1.1 requests one at a time per connection (Docker clients do not
-//! pipeline), streams request and response bodies by their framing (`Content-Length`,
-//! chunked, or until close), and switches to a raw two-way copy once a connection is
-//! hijacked (`101 Switching Protocols`, or a raw-stream response without framing: attach,
-//! exec start).
+//! The proxy reads HTTP/1.1 requests in order per connection (pipelined requests wait in
+//! the buffer and are answered in order), forwards `Expect: 100-continue` and interim 1xx
+//! heads, streams request and response bodies by their framing (`Content-Length`, chunked,
+//! or until close), and switches to a raw two-way copy once a connection is hijacked
+//! (`101 Switching Protocols`, or a raw-stream response without framing: attach, exec
+//! start).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -66,11 +79,23 @@ impl DockerProxy {
         let accept = {
             let (log, stop, daemon) = (log.clone(), stop.clone(), daemon.to_owned());
             std::thread::spawn(move || {
+                let mut backoff = std::time::Duration::from_millis(1);
                 for conn in listener.incoming() {
                     if stop.load(Ordering::SeqCst) {
                         break;
                     }
-                    let Ok(conn) = conn else { continue };
+                    let conn = match conn {
+                        Ok(c) => {
+                            backoff = std::time::Duration::from_millis(1);
+                            c
+                        }
+                        Err(_) => {
+                            // A persistent error (EMFILE) must not busy-spin.
+                            std::thread::sleep(backoff);
+                            backoff = (backoff * 2).min(std::time::Duration::from_secs(1));
+                            continue;
+                        }
+                    };
                     let (log, daemon) = (log.clone(), daemon.clone());
                     std::thread::spawn(move || {
                         let _ = serve(conn, &daemon, &log);
@@ -130,6 +155,14 @@ impl Head {
     fn has_token(&self, name: &str, token: &str) -> bool {
         self.header(name)
             .is_some_and(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case(token)))
+    }
+    /// A response's status code (0 if unparsable).
+    fn status(&self) -> u16 {
+        self.start
+            .split_whitespace()
+            .nth(1)
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0)
     }
     fn chunked(&self) -> bool {
         self.has_token("transfer-encoding", "chunked")
@@ -243,29 +276,103 @@ fn splice(
     let _ = up.join();
 }
 
-/// `/v1.44/images/create` → `/images/create` (and the query apart).
+/// The path the daemon's router matches, and the raw query: `/v1.44/images/create` →
+/// `/images/create`. The path is percent-decoded (`/images/%63reate` is `/images/create`
+/// to the daemon) and cleaned (`//`, `.`, `..`), as Go's router sees it.
 fn route(target: &str) -> (String, String) {
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let path = match path.strip_prefix("/v") {
-        Some(rest)
-            if rest.split('/').next().is_some_and(|v| {
-                !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.')
-            }) =>
-        {
-            rest.find('/').map_or("/", |i| &rest[i..])
+    let (raw_path, query) = target.split_once('?').unwrap_or((target, ""));
+    let decoded = percent_decode(raw_path, false);
+    let mut segs: Vec<&str> = Vec::new();
+    for s in decoded.split('/') {
+        match s {
+            "" | "." => {}
+            ".." => {
+                segs.pop();
+            }
+            s => segs.push(s),
         }
-        _ => path,
-    };
-    (path.to_owned(), query.to_owned())
+    }
+    if segs.first().is_some_and(|v| {
+        v.len() > 1 && v.starts_with('v') && v[1..].chars().all(|c| c.is_ascii_digit() || c == '.')
+    }) {
+        segs.remove(0);
+    }
+    (format!("/{}", segs.join("/")), query.to_owned())
 }
 
-fn percent_decode(s: &str) -> String {
+/// What the proxy does with one request.
+#[derive(Debug, PartialEq)]
+enum Gate {
+    Forward,
+    /// `POST /images/create`: answered from local images ([`answer_pull`]).
+    Pull,
+    /// Refused with 403; the reason is logged.
+    Refuse(String),
+}
+
+/// The route gate (see the module doc). `path` comes from [`route`].
+fn gate(method: &str, path: &str, query: &str) -> Gate {
+    let refuse = |why: &str| Gate::Refuse(format!("{method} {path}: {why}"));
+    let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
+    match first {
+        // Local daemon state only.
+        "_ping" | "version" | "info" | "events" | "system" | "containers" | "networks"
+        | "volumes" | "exec" | "session" | "grpc" | "commit" => Gate::Forward,
+        "build" if path == "/build" => {
+            if let Some(v) = query_values(query, "pull").find(|v| truthy(v)) {
+                refuse(&format!(
+                    "pull={v} makes the daemon pull every FROM image from its registry"
+                ))
+            } else if query_values(query, "remote").any(|v| !v.is_empty()) {
+                refuse("remote= makes the daemon fetch the build context from the network")
+            } else {
+                Gate::Forward
+            }
+        }
+        "build" => Gate::Forward,
+        "images" if path == "/images/create" && method == "POST" => Gate::Pull,
+        "images" if path == "/images/search" => refuse("image search asks Docker Hub"),
+        "images" if method == "POST" && path.ends_with("/push") => {
+            let name = path
+                .strip_prefix("/images/")
+                .and_then(|p| p.strip_suffix("/push"))
+                .unwrap_or("");
+            let host = name.split('/').next().unwrap_or("");
+            let local = ["127.0.0.1:", "localhost:"].iter().any(|h| {
+                host.strip_prefix(h).is_some_and(|port| {
+                    !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
+                })
+            });
+            if local && name.contains('/') {
+                Gate::Forward
+            } else {
+                refuse("push to a registry other than the harness's 127.0.0.1 one")
+            }
+        }
+        "images" => Gate::Forward,
+        "distribution" => refuse("distribution inspect asks the registry"),
+        "auth" => refuse("registry login"),
+        "plugins" => refuse("plugins are pulled from / pushed to a registry"),
+        _ => refuse("route not known to be local (default-deny)"),
+    }
+}
+
+/// The daemon's `httputils.BoolValue`: false only for empty, `0`, `no`, `false`, `none`.
+fn truthy(v: &str) -> bool {
+    !matches!(
+        v.trim().to_ascii_lowercase().as_str(),
+        "" | "0" | "no" | "false" | "none"
+    )
+}
+
+/// Percent-decode (`+` is a space in a query, a literal `+` in a path).
+fn percent_decode(s: &str, plus_is_space: bool) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         match b[i] {
-            b'+' => out.push(b' '),
+            b'+' if plus_is_space => out.push(b' '),
             b'%' if i + 2 < b.len() => {
                 match std::str::from_utf8(&b[i + 1..i + 3])
                     .ok()
@@ -286,12 +393,94 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn query_param(query: &str, name: &str) -> Option<String> {
+/// Every value of `name` in `query`, keys and values decoded (`p%75ll=1` is `pull=1`).
+fn query_values<'a>(query: &'a str, name: &'a str) -> impl Iterator<Item = String> + 'a {
     query
         .split('&')
-        .filter_map(|kv| kv.split_once('=').or(Some((kv, ""))))
-        .find(|(k, _)| *k == name)
-        .map(|(_, v)| percent_decode(v))
+        .filter(|kv| !kv.is_empty())
+        .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
+        .filter(move |(k, _)| percent_decode(k, true) == name)
+        .map(|(_, v)| percent_decode(v, true))
+}
+
+/// The first value, as the daemon's `FormValue`.
+fn query_param(query: &str, name: &str) -> Option<String> {
+    query_values(query, name).next()
+}
+
+/// `/images/{reference}/json`, the reference percent-encoded so a `?`, `#`, `%` or space
+/// cannot select another path.
+fn inspect_path(reference: &str) -> String {
+    let mut p = String::from("/images/");
+    for b in reference.bytes() {
+        if b.is_ascii_alphanumeric() || b"._-/:@".contains(&b) {
+            p.push(b as char);
+        } else {
+            p.push_str(&format!("%{b:02X}"));
+        }
+    }
+    p.push_str("/json");
+    p
+}
+
+/// `(os, arch, variant)` of a `platform` query, normalized as the daemon's `platforms.Parse`.
+fn parse_platform(p: &str) -> (String, String, String) {
+    let parts: Vec<String> = p
+        .split('/')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .collect();
+    let (os, arch, variant) = match parts.as_slice() {
+        [one] if matches!(one.as_str(), "linux" | "windows" | "darwin") => {
+            (one.clone(), String::new(), String::new())
+        }
+        [arch] => ("linux".to_owned(), arch.clone(), String::new()),
+        [os, arch] => (os.clone(), arch.clone(), String::new()),
+        [os, arch, variant, ..] => (os.clone(), arch.clone(), variant.clone()),
+        [] => Default::default(),
+    };
+    let (arch, variant) = normalize_arch(&arch, &variant);
+    (os, arch, variant)
+}
+
+fn normalize_arch(arch: &str, variant: &str) -> (String, String) {
+    let arch = arch.to_ascii_lowercase();
+    let variant = variant.to_ascii_lowercase();
+    match arch.as_str() {
+        "x86_64" | "x86-64" => ("amd64".into(), String::new()),
+        "i386" => ("386".into(), String::new()),
+        "aarch64" | "arm64" => (
+            "arm64".into(),
+            if variant == "v8" {
+                String::new()
+            } else {
+                variant
+            },
+        ),
+        "armhf" => ("arm".into(), "v7".into()),
+        "armel" => ("arm".into(), "v6".into()),
+        _ => (arch, variant),
+    }
+}
+
+/// `Some(local)` when the inspected image does not match the requested `platform`.
+fn platform_mismatch(platform: &str, inspect: &serde_json::Value) -> Option<String> {
+    let (os, arch, variant) = parse_platform(platform);
+    let have_os = inspect["Os"].as_str().unwrap_or("").to_ascii_lowercase();
+    let (have_arch, have_variant) = normalize_arch(
+        inspect["Architecture"].as_str().unwrap_or(""),
+        inspect["Variant"].as_str().unwrap_or(""),
+    );
+    let differs = (!os.is_empty() && os != have_os)
+        || (!arch.is_empty() && arch != have_arch)
+        || (!variant.is_empty() && variant != have_variant);
+    differs.then(|| {
+        let v = if have_variant.is_empty() {
+            String::new()
+        } else {
+            format!("/{have_variant}")
+        };
+        format!("{have_os}/{have_arch}{v}")
+    })
 }
 
 /// The image reference a pull names: `fromImage` plus `tag` (`latest` when neither has one).
@@ -320,12 +509,7 @@ fn daemon_get(daemon: &Path, path: &str) -> io::Result<(u16, Vec<u8>)> {
     let mut r = BufReader::new(s);
     let head = read_head(&mut r)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "no response"))?;
-    let status = head
-        .start
-        .split_whitespace()
-        .nth(1)
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(0);
+    let status = head.status();
     let mut body = Vec::new();
     if !copy_body(&head, &mut r, &mut body)? {
         r.read_to_end(&mut body)?;
@@ -390,7 +574,25 @@ fn answer_pull(daemon: &Path, query: &str, log: &Mutex<Vec<String>>) -> Vec<u8> 
             ],
         );
     };
-    let inspect = daemon_get(daemon, &format!("/images/{reference}/json"));
+    let inspect = daemon_get(daemon, &inspect_path(&reference));
+    let platform = query_param(query, "platform").unwrap_or_default();
+    let mismatch = match &inspect {
+        Ok((200, body)) if !platform.trim().is_empty() => {
+            serde_json::from_slice::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| platform_mismatch(&platform, &v))
+        }
+        _ => None,
+    };
+    if let Some(local) = mismatch {
+        note(format!("pull {reference} (platform {platform}): refused, the local image is {local}; tests never pull"));
+        return json_response(
+            "404 Not Found",
+            &[
+                serde_json::json!({"message": format!("m2 docker proxy: image {reference} is present locally only for {local}, not {platform}, and tests never pull it")}),
+            ],
+        );
+    }
     match inspect {
         Ok((200, body)) => {
             let from = reference
@@ -472,28 +674,35 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
         let method = parts.next().unwrap_or("").to_owned();
         let target = parts.next().unwrap_or("").to_owned();
         let (path, query) = route(&target);
-        let pull = method == "POST" && path == "/images/create";
-        let distribution = method == "GET" && path.starts_with("/distribution/");
-        if pull || distribution {
-            // Drain the request body (a pull has none; framing tells).
-            copy_body(&req, &mut client_r, &mut io::sink())?;
-            let resp = if pull {
-                answer_pull(daemon, &query, log)
-            } else {
-                let m = format!("refused {path} (asks the registry); tests never reach a registry");
-                eprintln!("m2 docker proxy: {m}");
-                if let Ok(mut l) = log.lock() {
-                    l.push(m);
+        let g = gate(&method, &path, &query);
+        if g != Gate::Forward {
+            let expect = req.has_token("expect", "100-continue");
+            if !expect {
+                // Drain the request body (framing tells; a pull has none).
+                copy_body(&req, &mut client_r, &mut io::sink())?;
+            }
+            let resp = match g {
+                Gate::Pull => answer_pull(daemon, &query, log),
+                Gate::Refuse(why) => {
+                    let m = format!("refused {why}; tests never reach a registry or the network");
+                    eprintln!("m2 docker proxy: {m}");
+                    if let Ok(mut l) = log.lock() {
+                        l.push(m.clone());
+                    }
+                    json_response(
+                        "403 Forbidden",
+                        &[serde_json::json!({"message": format!("m2 docker proxy: {m}")})],
+                    )
                 }
-                json_response(
-                    "403 Forbidden",
-                    &[
-                        serde_json::json!({"message": "m2 docker proxy: distribution inspect reaches the registry; refused in tests"}),
-                    ],
-                )
+                Gate::Forward => unreachable!(),
             };
             client_w.write_all(&resp)?;
             client_w.flush()?;
+            if expect {
+                // A final answer without `100 Continue`: the client may or may not send
+                // the body, so the connection cannot be reused.
+                return Ok(());
+            }
             continue;
         }
         if up.is_none() {
@@ -502,21 +711,42 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
         }
         let (up_r, up_w) = up.as_mut().expect("connected");
         up_w.write_all(&req.raw)?;
-        // No framing: no body (a hijack request answers 101 and the rest is raw).
-        copy_body(&req, &mut client_r, up_w)?;
         up_w.flush()?;
-        let resp = read_head(up_r)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?;
+        let mut close_after = false;
+        let mut resp = if req.has_token("expect", "100-continue") {
+            // The client waits for the daemon's `100 Continue` before it sends the body.
+            let first = read_head(up_r)?
+                .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?;
+            if first.status() == 100 {
+                client_w.write_all(&first.raw)?;
+                client_w.flush()?;
+                copy_body(&req, &mut client_r, up_w)?;
+                up_w.flush()?;
+                read_head(up_r)?
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?
+            } else {
+                // Final answer before the body: the body's fate is unknown on both sides.
+                close_after = first.status() != 101;
+                first
+            }
+        } else {
+            // No framing: no body (a hijack request answers 101 and the rest is raw).
+            copy_body(&req, &mut client_r, up_w)?;
+            up_w.flush()?;
+            read_head(up_r)?
+                .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?
+        };
+        // Interim 1xx heads (`102`, `103`, a late `100`): forward, then the final one.
+        while (100..200).contains(&resp.status()) && resp.status() != 101 {
+            client_w.write_all(&resp.raw)?;
+            client_w.flush()?;
+            resp = read_head(up_r)?
+                .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?;
+        }
         client_w.write_all(&resp.raw)?;
         client_w.flush()?;
-        let status: u16 = resp
-            .start
-            .split_whitespace()
-            .nth(1)
-            .and_then(|c| c.parse().ok())
-            .unwrap_or(0);
-        let no_body =
-            method == "HEAD" || (100..200).contains(&status) || status == 204 || status == 304;
+        let status = resp.status();
+        let no_body = method == "HEAD" || status == 204 || status == 304;
         if status == 101 {
             let (up_r, up_w) = up.take().expect("connected");
             splice(client_r, client_w, up_r, up_w);
@@ -532,7 +762,7 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
             splice(client_r, client_w, up_r, up_w);
             return Ok(());
         }
-        if resp.has_token("connection", "close") {
+        if close_after || resp.has_token("connection", "close") {
             return Ok(());
         }
     }
@@ -569,6 +799,9 @@ mod tests {
                     let mut w = c.try_clone().unwrap();
                     let mut r = BufReader::new(c);
                     while let Ok(Some(h)) = read_head(&mut r) {
+                        if h.has_token("expect", "100-continue") {
+                            w.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
+                        }
                         let mut body = Vec::new();
                         copy_body(&h, &mut r, &mut body).unwrap();
                         seen.lock().unwrap().push(format!(
@@ -579,14 +812,16 @@ mod tests {
                         let target = h.start.split_whitespace().nth(1).unwrap_or("").to_owned();
                         let (path, _) = route(&target);
                         let resp: Vec<u8> = if path == "/images/present:1/json" {
-                            let b = r#"{"Id":"sha256:abc","RepoDigests":["present@sha256:0123"]}"#;
+                            let b = r#"{"Id":"sha256:abc","RepoDigests":["present@sha256:0123"],"Os":"linux","Architecture":"amd64"}"#;
                             format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{b}", b.len())
                                 .into_bytes()
                         } else if path.starts_with("/images/") && path.ends_with("/json") {
                             b"HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\n{}".to_vec()
-                        } else if path == "/stream" {
+                        } else if path == "/containers/interim" {
+                            b"HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: x\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".to_vec()
+                        } else if path == "/containers/stream" {
                             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n".to_vec()
-                        } else if path == "/attach" {
+                        } else if path == "/containers/attach" {
                             w.write_all(b"HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n").unwrap();
                             // Echo raw bytes until close.
                             let _ = io::copy(&mut r, &mut w);
@@ -644,7 +879,10 @@ mod tests {
             "POST /containers/create HTTP/1.1\r\nHost: docker\r\nContent-Length: 4\r\n\r\n{\"a\"",
         );
         assert_eq!(b, b"OK");
-        let (_, b) = exchange(&mut s, "GET /stream HTTP/1.1\r\nHost: docker\r\n\r\n");
+        let (_, b) = exchange(
+            &mut s,
+            "GET /containers/stream HTTP/1.1\r\nHost: docker\r\n\r\n",
+        );
         assert_eq!(b, b"abcde");
         // Chunked request body forwarded verbatim.
         let (_, b) = exchange(
@@ -727,8 +965,10 @@ mod tests {
         let d = fake_daemon();
         let p = DockerProxy::start(&d.path).unwrap();
         let mut s = UnixStream::connect(p.socket()).unwrap();
-        s.write_all(b"POST /attach HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
-            .unwrap();
+        s.write_all(
+            b"POST /containers/attach HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n",
+        )
+        .unwrap();
         let mut r = BufReader::new(s.try_clone().unwrap());
         let h = read_head(&mut r).unwrap().unwrap();
         assert!(h.start.contains("101"));
@@ -768,6 +1008,260 @@ mod tests {
             route("/images/json"),
             ("/images/json".into(), String::new())
         );
-        assert_eq!(percent_decode("a%2Fb%3"), "a/b%3");
+        assert_eq!(percent_decode("a%2Fb%3", true), "a/b%3");
+        assert_eq!(percent_decode("a+b", true), "a b");
+        assert_eq!(percent_decode("a+b", false), "a+b");
+    }
+
+    fn gated(method: &str, target: &str) -> Gate {
+        let (path, query) = route(target);
+        gate(method, &path, &query)
+    }
+
+    fn refused(g: Gate) -> bool {
+        matches!(g, Gate::Refuse(_))
+    }
+
+    #[test]
+    fn routes_are_decoded_and_cleaned_as_the_daemon_sees_them() {
+        assert_eq!(route("/v1.44/images/%63reate?x").0, "/images/create");
+        assert_eq!(route("/images%2Fcreate").0, "/images/create");
+        assert_eq!(route("//images/./create").0, "/images/create");
+        assert_eq!(
+            route("/v1.44/containers/../images/create").0,
+            "/images/create"
+        );
+        assert_eq!(route("/v1.44").0, "/");
+        assert_eq!(route("/version").0, "/version");
+        for t in [
+            "/images/%63reate?fromImage=a",
+            "/v1.44/images%2Fcreate?fromImage=a",
+            "//v1.44//images/create",
+        ] {
+            assert_eq!(gated("POST", t), Gate::Pull, "{t}");
+        }
+    }
+
+    #[test]
+    fn build_refused_when_it_would_pull_or_fetch() {
+        for q in [
+            "pull=1",
+            "pull=true",
+            "pull=TRUE",
+            "pull=yes",
+            "pull=%31",
+            "p%75ll=1",
+            "pull=x",
+            "pull=0&pull=1",
+            "remote=https%3A%2F%2Fexample.com%2Fctx.tar",
+            "remote=git%40example.com%3Ax.git",
+            "t=a&r%65mote=x",
+        ] {
+            assert!(refused(gated("POST", &format!("/v1.44/build?{q}"))), "{q}");
+        }
+        for q in [
+            "",
+            "pull=",
+            "pull=0",
+            "pull=false",
+            "pull=No",
+            "pull=none",
+            "remote=",
+            "t=a&rm=1",
+        ] {
+            assert_eq!(
+                gated("POST", &format!("/v1.44/build?{q}")),
+                Gate::Forward,
+                "{q}"
+            );
+        }
+        assert_eq!(gated("POST", "/build/prune"), Gate::Forward);
+    }
+
+    #[test]
+    fn registry_routes_are_refused_and_local_ones_forwarded() {
+        for (m, t) in [
+            ("POST", "/v1.44/auth"),
+            ("POST", "/plugins/pull?remote=x"),
+            ("POST", "/plugins/x/upgrade"),
+            ("POST", "/plugins/x/push"),
+            ("GET", "/plugins/privileges?remote=x"),
+            ("POST", "/images/public.ecr.aws/x/push?tag=1"),
+            ("POST", "/images/docker.io%2Fx/push"),
+            ("POST", "/images/127.0.0.1.evil.com:5000/x/push"),
+            ("POST", "/images/localhost:5000x/x/push"),
+            ("POST", "/images/push"),
+            ("GET", "/images/search?term=x"),
+            ("GET", "/distribution/x/json"),
+            ("POST", "/swarm/init"),
+            ("POST", "/services/create"),
+            ("GET", "/no-such-family"),
+        ] {
+            assert!(refused(gated(m, t)), "{m} {t}");
+        }
+        for (m, t) in [
+            ("POST", "/v1.44/images/127.0.0.1:5000/m2-x/push?tag=1"),
+            ("POST", "/images/localhost:5000/a/b/push"),
+            ("GET", "/_ping"),
+            ("HEAD", "/_ping"),
+            ("GET", "/v1.44/version"),
+            ("GET", "/events?filters=x"),
+            ("POST", "/containers/create?name=x"),
+            ("POST", "/containers/abc/attach?stream=1"),
+            ("POST", "/exec/abc/start"),
+            ("GET", "/images/json"),
+            (
+                "GET",
+                "/images/public.ecr.aws/sam/build-python3.12:latest/json",
+            ),
+            ("POST", "/images/a/tag?repo=b"),
+            ("DELETE", "/images/foo/push"),
+            ("POST", "/images/load"),
+            ("GET", "/networks"),
+            ("GET", "/volumes"),
+            ("POST", "/session"),
+            ("POST", "/grpc"),
+            ("GET", "/system/df"),
+            ("POST", "/commit?container=x"),
+        ] {
+            assert_eq!(gated(m, t), Gate::Forward, "{m} {t}");
+        }
+    }
+
+    #[test]
+    fn refused_routes_never_reach_the_daemon() {
+        let d = fake_daemon();
+        let p = DockerProxy::start(&d.path).unwrap();
+        let mut s = UnixStream::connect(p.socket()).unwrap();
+        for req in [
+            "POST /v1.44/build?pull=1 HTTP/1.1\r\nContent-Length: 3\r\n\r\ntar",
+            "POST /build?remote=http%3A%2F%2Fx HTTP/1.1\r\nContent-Length: 0\r\n\r\n",
+            "POST /auth HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}",
+            "POST /plugins/pull?remote=x HTTP/1.1\r\n\r\n",
+            "POST /images/docker.io/x/push HTTP/1.1\r\n\r\n",
+            "POST /images/%63reate?fromSrc=- HTTP/1.1\r\n\r\n",
+        ] {
+            let (h, b) = exchange(&mut s, req);
+            assert!(h.start.contains("403"), "{req}: {}", h.start);
+            assert!(String::from_utf8_lossy(&b).contains("m2 docker proxy"));
+        }
+        // A local push and a no-pull build go through; keep-alive survives the refusals.
+        let (_, b) = exchange(
+            &mut s,
+            "POST /images/127.0.0.1:5000/x/push HTTP/1.1\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert_eq!(b, b"OK");
+        let (_, b) = exchange(
+            &mut s,
+            "POST /build?pull=0 HTTP/1.1\r\nContent-Length: 3\r\n\r\ntar",
+        );
+        assert_eq!(b, b"OK");
+        let seen = d.seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].starts_with("POST /images/127.0.0.1:5000/x/push"));
+        assert!(seen[1].starts_with("POST /build?pull=0"));
+        let log = p.intercepted();
+        assert_eq!(log.len(), 6, "{log:?}");
+        assert!(log.iter().all(|l| l.contains("refused")), "{log:?}");
+    }
+
+    #[test]
+    fn pull_for_another_platform_is_refused() {
+        let d = fake_daemon();
+        let p = DockerProxy::start(&d.path).unwrap();
+        let mut s = UnixStream::connect(p.socket()).unwrap();
+        let (h, b) = exchange(
+            &mut s,
+            "POST /images/create?fromImage=present&tag=1&platform=linux%2Farm64 HTTP/1.1\r\n\r\n",
+        );
+        assert!(h.start.contains("404"), "{}", h.start);
+        assert!(String::from_utf8_lossy(&b).contains("only for linux/amd64"));
+        for ok in ["linux/amd64", "linux/x86_64", "amd64", "linux", ""] {
+            let (h, _) = exchange(
+                &mut s,
+                &format!(
+                    "POST /images/create?fromImage=present&tag=1&platform={ok} HTTP/1.1\r\n\r\n"
+                ),
+            );
+            assert!(h.start.contains("200"), "{ok}: {}", h.start);
+        }
+        assert!(p.intercepted()[0].contains("refused"));
+        let v = serde_json::json!({"Os": "linux", "Architecture": "arm64", "Variant": "v8"});
+        assert_eq!(platform_mismatch("linux/arm64", &v), None);
+        assert_eq!(platform_mismatch("linux/aarch64/v8", &v), None);
+        assert_eq!(
+            platform_mismatch("linux/amd64", &v).as_deref(),
+            Some("linux/arm64")
+        );
+        assert!(platform_mismatch("windows/arm64", &v).is_some());
+    }
+
+    #[test]
+    fn inspect_reference_is_encoded() {
+        assert_eq!(
+            inspect_path("public.ecr.aws/sam/build-x:latest"),
+            "/images/public.ecr.aws/sam/build-x:latest/json"
+        );
+        assert_eq!(inspect_path("a@sha256:00"), "/images/a@sha256:00/json");
+        assert_eq!(inspect_path("a b?c#d%"), "/images/a%20b%3Fc%23d%25/json");
+    }
+
+    #[test]
+    fn expect_continue_and_interim_heads_are_forwarded() {
+        let d = fake_daemon();
+        let p = DockerProxy::start(&d.path).unwrap();
+        let mut s = UnixStream::connect(p.socket()).unwrap();
+        s.write_all(
+            b"POST /containers/create HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 4\r\n\r\n",
+        )
+        .unwrap();
+        let mut r = BufReader::new(s.try_clone().unwrap());
+        // The body is sent only after the daemon's 100 reaches the client.
+        let h = read_head(&mut r).unwrap().unwrap();
+        assert_eq!(h.status(), 100);
+        s.write_all(b"body").unwrap();
+        let h = read_head(&mut r).unwrap().unwrap();
+        assert_eq!(h.status(), 200);
+        let mut b = Vec::new();
+        copy_body(&h, &mut r, &mut b).unwrap();
+        assert_eq!(b, b"OK");
+        // Interim 102/103 heads are passed on, then the final response; keep-alive holds.
+        s.write_all(b"GET /containers/interim HTTP/1.1\r\n\r\n")
+            .unwrap();
+        assert_eq!(read_head(&mut r).unwrap().unwrap().status(), 102);
+        assert_eq!(read_head(&mut r).unwrap().unwrap().status(), 103);
+        let h = read_head(&mut r).unwrap().unwrap();
+        assert_eq!(h.status(), 200);
+        let mut b = Vec::new();
+        copy_body(&h, &mut r, &mut b).unwrap();
+        assert_eq!(b, b"OK");
+        let (_, b) = exchange(&mut s, "GET /_ping HTTP/1.1\r\n\r\n");
+        assert_eq!(b, b"OK");
+        let seen = d.seen.lock().unwrap().clone();
+        assert_eq!(seen[0], "POST /containers/create HTTP/1.1 body");
+    }
+
+    #[test]
+    fn pipelined_requests_are_answered_in_order() {
+        let d = fake_daemon();
+        let p = DockerProxy::start(&d.path).unwrap();
+        let mut s = UnixStream::connect(p.socket()).unwrap();
+        s.write_all(
+            b"GET /_ping HTTP/1.1\r\n\r\nPOST /auth HTTP/1.1\r\nContent-Length: 0\r\n\r\nGET /containers/stream HTTP/1.1\r\n\r\n",
+        )
+        .unwrap();
+        let mut r = BufReader::new(s.try_clone().unwrap());
+        let mut statuses = Vec::new();
+        let mut bodies = Vec::new();
+        for _ in 0..3 {
+            let h = read_head(&mut r).unwrap().unwrap();
+            let mut b = Vec::new();
+            copy_body(&h, &mut r, &mut b).unwrap();
+            statuses.push(h.status());
+            bodies.push(if h.chunked() { dechunk(&b) } else { b });
+        }
+        assert_eq!(statuses, [200, 403, 200]);
+        assert_eq!(bodies[0], b"OK");
+        assert_eq!(bodies[2], b"abcde");
     }
 }
