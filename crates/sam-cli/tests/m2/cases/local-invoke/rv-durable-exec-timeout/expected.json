@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nExecution Summary:\n=========================\nARN:      <UUID>/<UUID>\nName:     N/A\nDuration: <N>s\nStatus:   TIMED_OUT ⚠️\nInput:    {\"order\": 3}\nError:    Unknown: Execution timed out after 3 seconds.\n\nCommands you can use next\n=========================\n[*] Get execution details: sam local execution get <UUID>/<UUID>\n[*] View execution history: sam local execution history <UUID>/<UUID>\n\n",
+  "stderr": "Invoking app.handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\n\nDurable execution started\n=========================\nARN: <UUID>/<UUID>\n\nSTART RequestId: <UUID> Version: $LATEST\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n"
+}

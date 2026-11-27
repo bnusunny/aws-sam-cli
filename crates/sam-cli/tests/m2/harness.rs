@@ -29,6 +29,8 @@
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
+//!   `<DURABLE_ARN>` in a request's path or body is the `X-Amz-Durable-Execution-Arn` of the
+//!   latest earlier response that had one (a durable invoke, then its execution endpoints).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
 //! - `paired_lines`: `[[a, b], ..]` regexes; sam-rs's stderr must have as many lines
@@ -1644,8 +1646,24 @@ fn drive_server(
                 }
             }));
         } else {
+            // `<DURABLE_ARN>` in a request's path (percent-encoded) or body (as is) is the
+            // `X-Amz-Durable-Execution-Arn` of the latest response that had one.
+            let mut arn: Option<String> = None;
             for r in &requests {
-                out.push(send_request(addr, port, r, request_timeout, &ignore)?);
+                let mut r = r.clone();
+                if let Some(a) = &arn {
+                    if let Some(p) = r["path"].as_str() {
+                        r["path"] = json!(p.replace("<DURABLE_ARN>", &percent_encode(a)));
+                    }
+                    if let Some(b) = r["body"].as_str() {
+                        r["body"] = json!(b.replace("<DURABLE_ARN>", a));
+                    }
+                }
+                let resp = send_request(addr, port, &r, request_timeout, &ignore)?;
+                if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                    arn = Some(a.to_owned());
+                }
+                out.push(resp);
             }
         }
     }
@@ -1684,6 +1702,18 @@ fn drive_server(
         let _ = h.join();
     }
     Ok(out)
+}
+
+/// Every byte but RFC 3986 unreserved ones as `%XX` (a path segment).
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// One HTTP/1.1 request (`Connection: close`); the parsed response.
