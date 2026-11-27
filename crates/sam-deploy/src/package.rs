@@ -65,6 +65,9 @@ pub struct PackageOptions {
     /// `--parameter-overrides`: only read when `language_extensions` is on (expansion
     /// input, as upstream).
     pub parameter_overrides: serde_json::Map<String, Value>,
+    /// `web_function_stack_name` (`sam sync` without `--s3-bucket`): Web Function code
+    /// goes to this stack's code bucket.
+    pub web_function_stack_name: Option<String>,
 }
 
 /// The clients `package` uses. Only S3 is required; ECR/Docker are needed for image
@@ -177,8 +180,12 @@ pub async fn export(
         opts.image_repositories.clone(),
         console.clone(),
     );
-    let ctx = ExportContext {
-        uploaders: Uploaders { s3, ecr },
+    let mut ctx = ExportContext {
+        uploaders: Uploaders {
+            s3,
+            ecr,
+            web_function: None,
+        },
         code_signer: CodeSigner {
             signing_profiles: opts.signing_profiles.clone(),
             signer: clients.signer.clone(),
@@ -197,6 +204,32 @@ pub async fn export(
     })?;
     let value = sam_template::yaml::load_template(&text, sam_template::LoadMode::Cli)
         .map_err(|e| DeployError::Template(e.to_string()))?;
+    // `_web_function_code_uploader`: `sam sync` without `--s3-bucket` puts local Web
+    // Function code in the stack's own code bucket.
+    // shortcut: only the root template's Web Functions are looked at (upstream also checks
+    // nested stacks); look into nested templates when sync builds them.
+    if let Some(stack) = &opts.web_function_stack_name {
+        let resources = value.get("Resources").and_then(Value::as_object);
+        if resources.is_some_and(crate::web_function_code_bucket::has_local_web_functions) {
+            let cfn = clients.cloudformation.as_ref().ok_or_else(|| {
+                DeployError::User(
+                    "the Web Function code bucket needs a CloudFormation client".into(),
+                )
+            })?;
+            let (bucket, export) =
+                crate::web_function_code_bucket::manage_web_function_code_bucket(
+                    cfn.as_ref(),
+                    console,
+                    stack,
+                )
+                .await?;
+            let mut u = S3Uploader::new(clients.s3.clone(), Some(bucket), None, console.clone());
+            u.force_upload = opts.force_upload;
+            u.no_progressbar = opts.no_progressbar;
+            u.artifact_metadata = opts.metadata.clone();
+            ctx.uploaders.web_function = Some((u, export));
+        }
+    }
     // Structural fork on the opt-in flag, as upstream: with it off no language-extension
     // code runs at all.
     let exported = if opts.language_extensions {

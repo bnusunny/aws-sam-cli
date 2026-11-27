@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: \nBuild Succeeded\n\nSuccessfully packaged artifacts and wrote output template to file <TMPDIR>/tmp<RAND>.\nExecute the following command to deploy the packaged template\nsam deploy --template-file <TMPDIR>/tmp<RAND> --stack-name <YOUR STACK NAME>\n\n\n\tDeploying with following values\n\t===============================\n\tStack name                   : m2-sync\n\tRegion                       : us-east-1\n\tDisable rollback             : False\n\tDeployment s3 bucket         : m2-bucket\n\tCapabilities                 : [\"CAPABILITY_NAMED_IAM\", \"CAPABILITY_AUTO_EXPAND\"]\n\tParameter overrides          : {}\n\tSigning Profiles             : null\n\nInitiating deployment\n=====================\n\n\n<TIME nnnn-nn-nn nn:nn:nn +0m> - Waiting for stack create/update to complete\n\nCloudFormation events from stack operations (refresh every 0.1 seconds)\n-------------------------------------------------------------------------------------------------\nResourceStatus           ResourceType             LogicalResourceId        ResourceStatusReason   \n-------------------------------------------------------------------------------------------------\nCREATE_IN_PROGRESS       AWS::CloudFormation::S   m2-sync                  -                      \n                         tack                                                                     \nCREATE_IN_PROGRESS                                Fn::ForEach::Fns         -                      \nCREATE_COMPLETE                                   Fn::ForEach::Fns         -                      \nCREATE_COMPLETE          AWS::CloudFormation::S   m2-sync                  -                      \n                         tack                                                                     \n-------------------------------------------------------------------------------------------------\n\n",
+  "files": {
+    ".aws-sam/build/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform:\n- AWS::LanguageExtensions\n- AWS::Serverless-2016-10-31\nResources:\n  Fn::ForEach::Fns:\n  - Name\n  - - A\n    - B\n  - ${Name}Function:\n      Type: AWS::Serverless::Function\n      Properties:\n        CodeUri: AFunction\n        Handler: app.lambda_handler\n        Runtime: python3.12\n"
+  },
+  "aws_state": {
+    "objects": [
+      "m2-bucket/4f7b128e81b8f8bd958487c880825472.template",
+      "m2-bucket/dd1fc75a6dcfbb010465af805f2a01d1"
+    ],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "cfn_requests": [
+    "CFN GetTemplate StackName=m2-sync&TemplateStage=Original",
+    "CFN CreateStack Capabilities.member.1=CAPABILITY_NAMED_IAM&Capabilities.member.2=CAPABILITY_AUTO_EXPAND&DeploymentConfig.DisableRollback=false&DeploymentConfig.Mode=EXPRESS&Parameters=&StackName=m2-sync&Tags=&TemplateURL=http://<FAKE>/m2-bucket/4f7b128e81b8f8bd958487c880825472.template"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam sync [OPTIONS]\nTry 'sam sync -h' for help.\n\nError: Invalid value for 'nokeyvalue': Argument must be a key, value pair in the format Key=Value.\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "cfn_requests": []
+}

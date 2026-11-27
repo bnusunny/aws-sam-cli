@@ -16,6 +16,19 @@ const STOP: i64 = START + 2;
 pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
     let body = body_json(req);
     match target_op(req).as_str() {
+        // `sam sync`'s Step Functions flow (W6): the new definition is kept on the machine.
+        "UpdateStateMachine" => {
+            let sm = body["stateMachineArn"].as_str().unwrap_or("").to_owned();
+            let Some(m) = state["stateMachines"].get_mut(&sm) else {
+                return aws_json_err(
+                    400,
+                    "StateMachineDoesNotExist",
+                    &format!("State Machine Does Not Exist: '{sm}'"),
+                );
+            };
+            m["definition"] = body["definition"].clone();
+            json_ok(200, &json!({"updateDate": START}))
+        }
         // `seed.states.stateMachines.<arn>.loggingConfiguration`, for `sam logs`.
         "DescribeStateMachine" => {
             let sm = body["stateMachineArn"].as_str().unwrap_or("").to_owned();

@@ -24,8 +24,9 @@ fn main() {
         "record" => record(&cases, docker),
         "check" => std::process::exit(check(&cases, docker)),
         "show-rs" => show_rs(&cases, docker),
+        "show-py" => show_py(&cases),
         other => {
-            eprintln!("unknown mode {other}: use check, record or show-rs");
+            eprintln!("unknown mode {other}: use check, record, show-rs or show-py");
             std::process::exit(2);
         }
     }
@@ -94,6 +95,32 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
 fn show_rs(cases: &[harness::Case], docker: bool) {
     for c in cases.iter().filter(|c| docker || !c.docker()) {
         match harness::run_case(c, &Side::Rust { bin: bin() }) {
+            Ok(v) => println!(
+                "{}\n{}",
+                c.id,
+                serde_json::to_string_pretty(&v).expect("json")
+            ),
+            Err(e) => println!("ERROR {}: {e}", c.id),
+        }
+    }
+}
+
+/// `show-py <filter>` (netns oracle, `M2_ORACLE_MODE=show-py oracle.sh <filter>`) prints
+/// Python sam's normalized result for each non-Docker case, stderr included even under
+/// `ignore_stderr`, and writes nothing: a trace run never overwrites an expected.json.
+fn show_py(cases: &[harness::Case]) {
+    let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
+        .map(PathBuf::from)
+        .expect("SAM_UPSTREAM_DIR (the directory holding the aws-sam-cli checkout) must be set");
+    for c in cases.iter().filter(|c| !c.docker()) {
+        let mut c = c.clone();
+        c.spec["ignore_stderr"] = serde_json::Value::Bool(false);
+        match harness::run_case(
+            &c,
+            &Side::Python {
+                upstream: upstream.clone(),
+            },
+        ) {
             Ok(v) => println!(
                 "{}\n{}",
                 c.id,

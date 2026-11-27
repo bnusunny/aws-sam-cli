@@ -42,7 +42,7 @@ where
 /// `EndpointConnectionError`, timeouts -> `ConnectTimeoutError` / `ReadTimeoutError`,
 /// with `url` as the request URL botocore would print. Every SDK crate re-exports the
 /// same `SdkError`.
-fn map_sdk_error<E, R>(e: SdkError<E, R>, url: &str) -> AwsError
+pub(crate) fn map_sdk_error<E, R>(e: SdkError<E, R>, url: &str) -> AwsError
 where
     E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
     R: std::fmt::Debug + Send + Sync + 'static,

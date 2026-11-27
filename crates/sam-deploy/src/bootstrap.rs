@@ -122,23 +122,8 @@ pub async fn manage_stack(
     console: &Console,
     app_dir: &std::path::Path,
 ) -> Result<String> {
-    let stack = match cfn.describe_stacks(SAM_CLI_STACK_NAME).await {
-        Ok(stacks) if !stacks.is_empty() => {
-            let s = stacks[0].clone();
-            check_sanity(&s)?;
-            s
-        }
-        _ => {
-            let s = create_stack(cfn, console, app_dir)
-                .await
-                .map_err(|e| match e {
-                    DeployError::User(_) => e,
-                    other => DeployError::ManagedStack(other.to_string()),
-                })?;
-            check_sanity(&s)?;
-            s
-        }
-    };
+    let template = stack_template(&crate::sync::installation_id(app_dir));
+    let stack = manage_named_stack(cfn, console, SAM_CLI_STACK_NAME, &template).await?;
     output(&stack, "SourceBucket").ok_or_else(|| {
         DeployError::User(format!(
             "Stack {SAM_CLI_STACK_NAME} exists, but is missing the managed source bucket key. Failing as this stack was likely not created by the AWS SAM CLI."
@@ -146,17 +131,50 @@ pub async fn manage_stack(
     })
 }
 
+/// `managed_cloudformation_stack._create_or_get_stack`: describe `stack_name`, creating
+/// it from `template_body` when missing; either way it must carry the SAM CLI tag.
+pub async fn manage_named_stack(
+    cfn: &dyn CloudFormationApi,
+    console: &Console,
+    stack_name: &str,
+    template_body: &str,
+) -> Result<Stack> {
+    match cfn.describe_stacks(stack_name).await {
+        Ok(stacks) if !stacks.is_empty() => {
+            let s = stacks[0].clone();
+            check_sanity(&s)?;
+            Ok(s)
+        }
+        _ => {
+            let s = create_stack(cfn, console, stack_name, template_body)
+                .await
+                .map_err(|e| match e {
+                    DeployError::User(_) => e,
+                    other => DeployError::ManagedStack(other.to_string()),
+                })?;
+            check_sanity(&s)?;
+            Ok(s)
+        }
+    }
+}
+
+/// A stack output's value.
+pub fn stack_output(stack: &Stack, key: &str) -> Option<String> {
+    output(stack, key)
+}
+
 async fn create_stack(
     cfn: &dyn CloudFormationApi,
     console: &Console,
-    app_dir: &std::path::Path,
+    stack_name: &str,
+    template_body: &str,
 ) -> Result<Stack> {
     console.echo("\tCreating the required resources...");
     let resp = cfn
         .create_change_set(CreateChangeSetInput {
             change_set_name: "InitialCreation".into(),
-            stack_name: SAM_CLI_STACK_NAME.into(),
-            template_body: Some(stack_template(&crate::sync::installation_id(app_dir))),
+            stack_name: stack_name.into(),
+            template_body: Some(template_body.to_owned()),
             change_set_type: "CREATE".into(),
             tags: vec![Tag {
                 key: "ManagedStackSource".into(),
@@ -171,7 +189,7 @@ async fn create_stack(
     wait(
         cfn,
         Waiter::ChangeSetCreateComplete,
-        SAM_CLI_STACK_NAME,
+        stack_name,
         Some("InitialCreation"),
         15.0,
         60,
@@ -180,7 +198,7 @@ async fn create_stack(
     .map_err(|e| DeployError::Aws(e.message))?;
     cfn.execute_change_set(ExecuteChangeSetInput {
         change_set_name: "InitialCreation".into(),
-        stack_name: SAM_CLI_STACK_NAME.into(),
+        stack_name: stack_name.into(),
         disable_rollback: None,
     })
     .await
@@ -196,15 +214,14 @@ async fn create_stack(
     .await
     .map_err(|e| DeployError::Aws(e.message))?;
     let stacks = cfn
-        .describe_stacks(SAM_CLI_STACK_NAME)
+        .describe_stacks(stack_name)
         .await
         .map_err(|e| DeployError::Aws(client_error("DescribeStacks", &e)))?;
     console.echo("\tSuccessfully created!");
-    stacks.into_iter().next().ok_or_else(|| {
-        DeployError::Aws(format!(
-            "Stack {SAM_CLI_STACK_NAME} not found after creation"
-        ))
-    })
+    stacks
+        .into_iter()
+        .next()
+        .ok_or_else(|| DeployError::Aws(format!("Stack {stack_name} not found after creation")))
 }
 
 /// `print_managed_s3_bucket_info`.

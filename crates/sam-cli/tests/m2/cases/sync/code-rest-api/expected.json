@@ -1,0 +1,24 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "\u001b[36mSyncing RestApi MyApi...\u001b[0m\n\u001b[32m<T>: Finished syncing RestApi MyApi.\u001b[0m\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "apigateway PUT /restapis/api123?mode=overwrite openapi: 3.0.1\ninfo:\n  title: m2-rest\n  version: '1.0'\npaths:\n  /hello:\n    get:\n      responses:\n        '200':\n          description: ok",
+    "apigateway POST /restapis/api123/deployments {\"description\":\"Created by SAM Sync\"}",
+    "apigateway GET /restapis/api123/stages",
+    "apigateway GET /restapis/api123/stages/prod",
+    "apigateway PATCH /restapis/api123/stages/prod {\"patchOperations\":[{\"op\":\"replace\",\"path\":\"/deploymentId\",\"value\":\"m2dep1\"}]}",
+    "apigateway DELETE /restapis/api123/stages/prod/cache/data",
+    "apigateway DELETE /restapis/api123/stages/prod/cache/authorizers",
+    "apigateway DELETE /restapis/api123/deployments/m2dep"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

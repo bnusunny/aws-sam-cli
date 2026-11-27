@@ -11,6 +11,8 @@
 //! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
+//! - `unordered`: `requests` and `stderr` compared as multisets ([`unorder`]); only for
+//!   runs whose order upstream leaves undefined (concurrent sync flows).
 //! - `ignore_stderr`: stderr is not compared (debug logs, tool output); with
 //!   `stderr_tail: N` its last N lines still are.
 //! - `stdin`: text fed to stdin (default: none, closed).
@@ -71,7 +73,9 @@
 //! - `hang`: requests whose fake log line starts with this (`CFN CreateStack`, `S3 PUT`)
 //!   are held unanswered for 15 s, then refused (with `interrupt_*`).
 //! - `interrupt_after_ms`: send SIGINT (Ctrl-C) to the child after this many ms; with
-//!   `interrupt_on`, counted from the first fake request line containing that text.
+//!   `interrupt_on`, counted from the first fake request line containing that text. A child
+//!   still running `interrupt_kill_after_ms` (default 30000) after the SIGINT is SIGKILLed
+//!   with its whole process group (such a case's child is spawned as a group leader).
 //! - `list_dirs`: directories (relative to the work dir) whose entry names are compared.
 //! - `signer_fails`: every AWS Signer job the fake runs ends `Failed`.
 //! - `strip_tracebacks`: drop the Python tracebacks upstream logs with `LOG.error(...,
@@ -738,7 +742,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     };
     let spawn =
         |args: &[String]| -> Result<(std::process::Child, std::process::ChildStdin), String> {
-            let mut child = command(args)?.spawn().map_err(|e| format!("spawn: {e}"))?;
+            let mut cmd = command(args)?;
+            if case.spec["interrupt_after_ms"].is_u64() {
+                // Its own process group, so the hard kill reaches what it started too
+                // (sync's `sam build` child, Python's pip). SIGINT still goes to it alone.
+                use std::os::unix::process::CommandExt;
+                cmd.process_group(0);
+            }
+            let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
             let mut stdin = child.stdin.take().expect("piped stdin");
             if let Some(s) = case.spec["stdin"].as_str() {
                 let _ = stdin.write_all(s.as_bytes());
@@ -768,8 +779,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
         let pid = child.id();
         let on = case.spec["interrupt_on"].as_str().map(str::to_owned);
+        let kill_ms = case.spec["interrupt_kill_after_ms"]
+            .as_u64()
+            .unwrap_or(30_000);
         let fake = fake.clone();
-        std::thread::spawn(move || interrupt(pid, ms, on.as_deref(), fake.as_ref()))
+        std::thread::spawn(move || interrupt(pid, ms, kill_ms, on.as_deref(), fake.as_ref()))
     });
     let mut responses = None;
     let out = match case.spec.get("signal") {
@@ -957,7 +971,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // Only cases that asked for the fake record its state (Docker cases start it on the
     // Python side for safety alone).
     if let Some(f) = fake.as_ref().filter(|_| case.flag("aws")) {
-        result["aws_state"] = json!({"objects": f.object_keys(), "stacks": f.stacks()});
+        // `normalize` applies to object keys too (a template whose md5 key covers the
+        // fake's endpoint URL, e.g. a nested stack's TemplateURL).
+        let mut objects: Vec<String> = f.object_keys().iter().map(|k| norm(k)).collect();
+        objects.sort();
+        result["aws_state"] = json!({"objects": objects, "stacks": f.stacks()});
         if case.flag("requests") {
             result["requests"] = json!(f
                 .service_requests()
@@ -1022,16 +1040,29 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if let Some(spec) = case.spec.get("image_files") {
         result["image_files"] = image_files(spec)?;
     }
+    if case.flag("unordered") {
+        unorder(&mut result);
+    }
     drop(registry);
     drop(images);
     Ok(result)
 }
 
-/// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
-/// after the start, or after the fake first logs a request line containing `on` (the
-/// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
-/// interrupt lands at the same point on both sides however slow the start is. Nothing is
-/// sent once the child has exited.
+/// case.json `unordered`: `requests` and `stderr` lines are compared as multisets (sorted).
+/// For runs whose order is not defined upstream: `sam sync` runs independent flows in a
+/// thread pool and `get_unique_resource_ids` returns a `set`, so Python's own order changes
+/// run to run. Mask the executor's clock with `normalize` as the other sync cases do.
+fn unorder(result: &mut Value) {
+    if let Some(r) = result["requests"].as_array_mut() {
+        r.sort_by_key(|v| v.to_string());
+    }
+    if let Some(err) = result["stderr"].as_str() {
+        let mut lines: Vec<&str> = err.lines().collect();
+        lines.sort_unstable();
+        result["stderr"] = Value::String(lines.join("\n"));
+    }
+}
+
 /// The sam-rs side runs outside the netns, so `pipeline bootstrap` must never fetch a real
 /// OIDC provider (`thumbprint::generate`): every `--oidc-provider-url` is the fake
 /// (`<FAKE>…`), has no scheme or a loopback host, is already listed in `oidc_providers`
@@ -1076,9 +1107,17 @@ fn oidc_offline(case: &Case) -> Result<(), String> {
     Ok(())
 }
 
+/// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
+/// after the start, or after the fake first logs a request line containing `on` (the
+/// `cfn_requests` / `requests` line text, e.g. `CFN CreateStack`, `FilterLogEvents`), so the
+/// interrupt lands at the same point on both sides however slow the start is. Nothing is
+/// sent once the child has exited. A child still alive `kill_ms` after the SIGINT
+/// (`interrupt_kill_after_ms`, default 30 s) is killed (SIGKILL): a side that ignores the
+/// interrupt (Python sam under strace, §16) ends deterministically instead of hanging.
 fn interrupt(
     pid: u32,
     ms: u64,
+    kill_ms: u64,
     on: Option<&str>,
     fake: Option<&fake_aws::FakeAws>,
 ) -> Result<(), String> {
@@ -1100,11 +1139,26 @@ fn interrupt(
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(ms));
-    if alive() {
-        Command::new("kill")
-            .args(["-INT", &pid.to_string()])
-            .status()
-            .map_err(|e| format!("kill: {e}"))?;
+    if !alive() {
+        return Ok(());
+    }
+    Command::new("kill")
+        .args(["-INT", &pid.to_string()])
+        .status()
+        .map_err(|e| format!("kill: {e}"))?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
+    while alive() {
+        if std::time::Instant::now() > deadline {
+            // The child's whole process group (it was spawned as its leader), so nothing it
+            // started outlives it. shortcut: `/proc/<pid>` polling has a small pid-reuse
+            // window; fine for the harness.
+            Command::new("kill")
+                .args(["-KILL", "--", &format!("-{pid}")])
+                .status()
+                .map_err(|e| format!("kill: {e}"))?;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
     Ok(())
 }

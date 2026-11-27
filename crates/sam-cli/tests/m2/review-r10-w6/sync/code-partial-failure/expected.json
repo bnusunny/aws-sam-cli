@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "apigateway PUT /v2/apis/http123 {\"body\":\"openapi: 3.0.1\\ninfo:\\n  title: m2-http\\n  version: '1.0'\\npaths:\\n  /hello:\\n    get:\\n      responses:\\n        '200':\\n          description: ok\\n\"}",
+    "lambda GET /2015-03-31/functions/hello-fn"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

@@ -4,6 +4,7 @@
 # the in-process AWS fake on 127.0.0.1. Dummy credentials are set inside sam_oracle.py.
 #
 # Usage: SAM_UPSTREAM_DIR=<dir with aws-sam-cli> crates/sam-cli/tests/m2/oracle.sh [FILTER]
+# M2_ORACLE_MODE=show-py prints Python's results (stderr included) and writes no expected.json.
 # Docker cases are skipped (their expected.json is hand-recorded; see each case.json).
 # M2_CARGO_PROFILE=<custom profile> builds and runs from target/<profile> (a worktree that
 # shares CARGO_TARGET_DIR with others keeps its own artifacts; define the profile with
@@ -15,5 +16,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
 : "${SAM_UPSTREAM_DIR:?set SAM_UPSTREAM_DIR to the directory holding the aws-sam-cli checkout}"
 (cd "$REPO" && cargo build -q --offline --profile "$PROFILE" -p sam-cli --example m2)
-exec unshare -rn sh -c '/usr/sbin/ip link set lo up && exec "$0" record "$@"' \
-  "${CARGO_TARGET_DIR:-$REPO/target}/$PROFILE_DIR/examples/m2" "$@"
+MODE="${M2_ORACLE_MODE:-record}"
+case "$MODE" in record | show-py) ;; *) echo "M2_ORACLE_MODE must be record or show-py" >&2; exit 2 ;; esac
+exec unshare -rn sh -c '/usr/sbin/ip link set lo up && exec "$0" "$@"' \
+  "${CARGO_TARGET_DIR:-$REPO/target}/$PROFILE_DIR/examples/m2" "$MODE" "$@"

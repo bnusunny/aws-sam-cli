@@ -342,7 +342,11 @@ pub async fn delete(
             cfn: clients.cloudformation.clone(),
         },
         export: ExportContext {
-            uploaders: Uploaders { s3, ecr },
+            uploaders: Uploaders {
+                s3,
+                ecr,
+                web_function: None,
+            },
             code_signer: CodeSigner::default(),
             cwd: "/".into(),
             console: console.clone(),

@@ -17,7 +17,7 @@
     "m2-sync": "deployed.yaml"
   },
   "ignore_stderr": true,
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. The deployed template differs only in HelloFunction's code location, so Python skips the infra sync and code-syncs HelloFunction through Lambda (which the fake does not serve). stderr not compared (random .aws-sam/deps/<uuid>).",
+  "note": "The deployed template differs only in HelloFunction's code location, so the infra sync is skipped and HelloFunction is code synced from the infra build's artifacts. stderr not compared (random .aws-sam/deps/<uuid>).",
   "cfn_requests": true,
   "covers": [
     "mode:code-changed-template-unchanged"
@@ -28,8 +28,12 @@
       "physical": {
         "HelloFunction": "hello-fn"
       }
+    },
+    "lambda": {
+      "functions": {
+        "hello-fn": {}
+      }
     }
   },
-  "interrupt_after_ms": 180000,
-  "gap": "sam sync code sync of template-unchanged, code-changed resources"
+  "interrupt_after_ms": 180000
 }

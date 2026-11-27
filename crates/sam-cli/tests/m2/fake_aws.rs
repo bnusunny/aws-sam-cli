@@ -638,6 +638,11 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
             hs.join(" ; ")
         );
         st.header_log.push(hline);
+        // W6: a Lambda `ZipFile` body is logged as its entries' digest.
+        let redacted = (svc == "lambda")
+            .then(|| lambda::lambda_sync::redact_body(&req.body))
+            .flatten();
+        let body = redacted.as_deref().unwrap_or(&req.body);
         let line = format!(
             "{svc} {} {}{}{} {}",
             req.method,
@@ -645,9 +650,9 @@ fn handle(req: &Request, state: &Mutex<State>) -> Response {
             if req.query.is_empty() { "" } else { "?" },
             url_decode(&req.query),
             if req.header("x-amz-target").is_some() {
-                format!("{} {}", target_op(req), canonical_json(&req.body))
+                format!("{} {}", target_op(req), canonical_json(body))
             } else {
-                canonical_json(&req.body)
+                canonical_json(body)
             }
         );
         st.log.push(line.trim_end().to_owned());

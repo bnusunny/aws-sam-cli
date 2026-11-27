@@ -24,12 +24,16 @@
       "physical": {
         "HelloFunction": "hello-fn"
       }
+    },
+    "lambda": {
+      "functions": {
+        "hello-fn": {}
+      }
     }
   },
   "interrupt_after_ms": 180000,
-  "gap": "sam sync --code (code sync flows)",
   "covers": [
     "mode:code"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. Python code-syncs HelloFunction through Lambda (UpdateFunctionCode), which the fake does not serve."
+  "note": "sam sync --code: HelloFunction is built and code synced through Lambda (GetFunction, UpdateFunctionCode, the update waiters). stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a run that would wait forever."
 }

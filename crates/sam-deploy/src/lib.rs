@@ -32,8 +32,10 @@ pub mod pyyaml;
 pub mod remote;
 pub mod sdk;
 pub mod sync;
+pub mod sync_flows;
 pub mod table;
 pub mod uploaders;
+pub mod web_function_code_bucket;
 
 pub use console::Console;
 pub use delete::{delete, DeleteOptions, DeleteOutcome};

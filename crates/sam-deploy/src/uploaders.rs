@@ -699,6 +699,9 @@ async fn wait_for_signing_job(
 pub struct Uploaders {
     pub s3: S3Uploader,
     pub ecr: EcrUploader,
+    /// `Destination.WEB_FUNCTION_S3`: the stack's Web Function code bucket uploader and
+    /// the export holding its name (`sam sync` without `--s3-bucket`).
+    pub web_function: Option<(S3Uploader, String)>,
 }
 
 #[cfg(test)]

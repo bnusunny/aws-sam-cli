@@ -121,33 +121,11 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
+    // r10/W6 fix: upstream's per-resource container build in a code flow always pulls the
+    // default build image, so no offline case can record it.
     (
         &["sync"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (&["sync"], "--watch"),
-    (&["sync"], "--code (code sync flows on an existing stack)"),
-    (
-        &["sync"],
-        "code changed, template unchanged (queued code syncs)",
-    ),
-    (
-        &["sync"],
-        "auto dependency layer (--dependency-layer, the default)",
-    ),
-    (&["sync"], "--use-container"),
-    (
-        &["sync"],
-        "PackageType: Image functions (with or without --image-repository)",
-    ),
-    (
-        &["sync"],
-        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-    ),
-    (
-        &["sync"],
-        "AWS::Serverless::WebFunction local code without --s3-bucket (per-stack code bucket)",
+        "--use-container with --code / --watch (a code flow's own container build)",
     ),
 ];
 
