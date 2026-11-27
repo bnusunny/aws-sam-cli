@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init"
+  ],
+  "tree": [
+    "."
+  ],
+  "env": {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "url.file:///nonexistent-m2-offline/.insteadOf",
+    "GIT_CONFIG_VALUE_0": "https://"
+  },
+  "stdin": "1\n1\ny\nN\nN\nN\nbundled-app\n",
+  "covers": [
+    "mode:bundled-templates"
+  ]
+}

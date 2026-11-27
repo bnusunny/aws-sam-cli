@@ -6,6 +6,13 @@
 //!   "Versions": {"1": <content>, ...}}}}}}`. Content is stored as sent (a string); a seed
 //! may give it as a JSON object, which is served compactly serialized. The latest version
 //! is the highest number; `ListSchemaVersions` lists the versions in stored order. `GetDiscoveredSchema` answers a fixed OpenAPI 3 document.
+//!
+//! `sam init`'s EventBridge schema template (r10 W3): `ListRegistries` / `ListSchemas` (stored
+//! order, `limit` per page, `NextToken` = next index) and code bindings. A schema's
+//! `"CodeBindings": {"<Language>": {"<path>": "<text>", ...}}` are served by
+//! `GetCodeBindingSource` as a zip of those files (sorted, mode 0644); `PutCodeBinding` on a
+//! missing language generates `{"<schema>/<Language>.txt": "code binding"}`, and
+//! `DescribeCodeBinding` reports `CREATE_COMPLETE` for any present language.
 
 use super::*;
 
@@ -18,6 +25,34 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
     }
     match (req.method.as_str(), parts.as_slice()) {
         ("POST", ["v1", "discover"]) => json_ok(200, &json!({"Content": DISCOVERED})),
+        ("GET", ["v1", "registries"]) => {
+            let names: Vec<Value> = state["registries"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| registry(k))
+                .collect();
+            json_ok(200, &paged(req, "Registries", names))
+        }
+        ("GET", ["v1", "registries", "name", r, "schemas"]) => match state["registries"].get(*r) {
+            Some(reg) => {
+                let list: Vec<Value> = reg["schemas"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, sc)| {
+                        json!({
+                            "SchemaArn": schema_arn(r, k),
+                            "SchemaName": k,
+                            "VersionCount": versions(sc).len(),
+                            "Tags": {},
+                        })
+                    })
+                    .collect();
+                json_ok(200, &paged(req, "Schemas", list))
+            }
+            None => not_found(&format!("Registry with name {r} does not exist.")),
+        },
         ("GET", ["v1", "registries", "name", r]) => match state["registries"].get(*r) {
             Some(_) => json_ok(200, &registry(r)),
             None => not_found(&format!("Registry with name {r} does not exist.")),
@@ -122,6 +157,52 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
                     }
                     None => missing(),
                 },
+                (m @ ("GET" | "POST"), ["language", lang, tail @ ..]) => {
+                    let Some(sc) = schemas.get_mut(*s) else {
+                        return missing();
+                    };
+                    let version = get(&parse_form(&req.query), "schemaVersion")
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| latest(sc).0);
+                    let lang = lang.to_string();
+                    let present = sc["CodeBindings"].get(&lang).is_some();
+                    let binding_missing = || {
+                        not_found(&format!(
+                            "Code binding for language {lang} and schema version {version} does not exist."
+                        ))
+                    };
+                    match (m, tail) {
+                        ("GET", ["source"]) if present => (
+                            200,
+                            vec![("Content-Type".into(), "application/octet-stream".into())],
+                            binding_zip(&sc["CodeBindings"][&lang]),
+                        ),
+                        ("GET", []) if present => json_ok(
+                            200,
+                            &json!({"SchemaVersion": version, "Status": "CREATE_COMPLETE"}),
+                        ),
+                        ("GET", _) => binding_missing(),
+                        ("POST", []) => {
+                            if present {
+                                return rest_json_err(
+                                    409,
+                                    "ConflictException",
+                                    &format!("Code binding for language {lang} already exists."),
+                                );
+                            }
+                            if !sc["CodeBindings"].is_object() {
+                                sc["CodeBindings"] = json!({});
+                            }
+                            sc["CodeBindings"][&lang] =
+                                json!({ format!("{s}/{lang}.txt"): "code binding\n" });
+                            json_ok(
+                                202,
+                                &json!({"SchemaVersion": version, "Status": "CREATE_IN_PROGRESS"}),
+                            )
+                        }
+                        _ => unsupported(req),
+                    }
+                }
                 ("DELETE", ["version", v]) => {
                     let removed = schemas
                         .get_mut(*s)
@@ -208,4 +289,43 @@ fn latest(sc: &Value) -> (String, String) {
         other => other.to_string(),
     };
     (v, content)
+}
+
+/// A list page: `limit` items from `nextToken` (an index), with `NextToken` when more remain.
+fn paged(req: &Request, key: &str, list: Vec<Value>) -> Value {
+    let q = parse_form(&req.query);
+    let from = get(&q, "nextToken")
+        .and_then(|t| t.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(list.len());
+    let to = get(&q, "limit")
+        .and_then(|l| l.parse::<usize>().ok())
+        .map_or(list.len(), |n| (from + n).min(list.len()));
+    let mut resp = json!({ key: list[from..to] });
+    if to < list.len() {
+        resp["NextToken"] = json!(to.to_string());
+    }
+    resp
+}
+
+/// The code binding's files as a zip (sorted names, regular files, mode 0644).
+fn binding_zip(files: &Value) -> Vec<u8> {
+    use std::io::Write;
+    let mut names: Vec<(&String, &Value)> = files.as_object().into_iter().flatten().collect();
+    names.sort_by(|a, b| a.0.cmp(b.0));
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut z = zip::ZipWriter::new(&mut buf);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .unix_permissions(0o644)
+            .last_modified_time(zip::DateTime::default());
+        for (name, body) in names {
+            z.start_file(name.as_str(), opts).expect("zip entry");
+            z.write_all(body.as_str().unwrap_or_default().as_bytes())
+                .expect("zip write");
+        }
+        z.finish().expect("zip finish");
+    }
+    buf.into_inner()
 }

@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "\nYou can preselect a particular runtime or package type when using the `sam init` experience.\nCall `sam init --help` to learn more.\n\nWhich template source would you like to use?\n\t1 - AWS Quick Start Templates\n\t2 - Custom Template Location\nChoice: \nBased on your selections, the only Template available is Hello World Example.\nWe will proceed to selecting the Template as Hello World Example.\n\nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: Error: invalid input\n\nUse the most popular runtime and package type? (python3.15 and zip) [y/N]: ",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\nError: Lambda Runtime python3.15 is not supported for Hello World Example examples.\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

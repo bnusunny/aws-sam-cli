@@ -744,7 +744,7 @@ fn ini_sections(text: &str) -> Vec<String> {
 
 /// `region` of `profile` in an AWS config file (botocore `raw_config_parse`: `[default]`
 /// or `[profile name]`; indented lines are nested sub-sections and skipped).
-fn config_file_region(text: &str, profile: &str) -> Option<String> {
+pub(crate) fn config_file_region(text: &str, profile: &str) -> Option<String> {
     let mut in_section = false;
     for line in text.lines() {
         if line.starts_with([' ', '\t']) {

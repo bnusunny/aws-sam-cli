@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/.gitignore": "- 5afa9b8a935a965765649682dfabdbb5c73d92ef3eec00869b8fff295c3f8802",
+      "app/README.md": "- 19d0c3e0818143561f44727e00126a1f6eccf2cbe44f443caf027a58221d41e0",
+      "app/events/event.json": "- 3b6cad562e6acad711eebc45d9d66cc10f1bf5d93bd13bbe5b78fa1cb972d453",
+      "app/hello-world/.npmignore": "- c0aac7d8ba7fc785b1771071043aa9aa1b28bed6c45f6d4fd89c30d1be0ccb50",
+      "app/hello-world/app.js": "- ef5096a794359151b43ee8b65e7446a57354d4d0f06c33b99cdff408c274b68e",
+      "app/hello-world/package.json": "- 68837d926a03bd6b6a7f5a36700442069d5a26d0a97dd70cadf9e486938e4f9d",
+      "app/hello-world/tests/unit/test-handler.js": "- f802ca384f4525fa293fa4600f209be1a42c324a8da54d28d7b6993d0ced6bfa",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/template.yaml": "- 13ac09124d693d9c0554e334f31dd7e0dd0c31fa96391fb1f339b3a6065415e7"
+    }
+  }
+}

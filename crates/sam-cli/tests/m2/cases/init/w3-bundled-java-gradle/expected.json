@@ -1,0 +1,22 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/HelloWorldFunction/build.gradle": "- 6e72dcc0b5da911c2ea868145bb9bd012f9458ea2ff3ab7637ed89eabac735f6",
+      "app/HelloWorldFunction/gradle/wrapper/gradle-wrapper.jar": "- 76b12da7f4a7cdd025e5996811a2e49bf5df0fb62d72554ab555c0e434b63aae",
+      "app/HelloWorldFunction/gradle/wrapper/gradle-wrapper.properties": "- 3e402c9f5eea1b468cf81ffe552757b0190d0a3ade2ee723e65b643109e9d987",
+      "app/HelloWorldFunction/gradlew": "x ff18e7e3dbfe0f8d9094ce0ebe48e8c0024030c2da4044a6f1d3d76db97ba9ef",
+      "app/HelloWorldFunction/gradlew.bat": "- 243108dac5812721c633e75ca00fb22e69ee27d140544cfe0bb2cc19860a700d",
+      "app/HelloWorldFunction/src/main/java/helloworld/App.java": "- 188a72da1c8928a34fe73174ad1751af29fc71f76f0d2f6829346558e877ddcd",
+      "app/HelloWorldFunction/src/main/java/helloworld/GatewayResponse.java": "- 5f16afbfb57cb97342e1be4c972514d8215198bfe7339585988cb450d0971223",
+      "app/HelloWorldFunction/src/test/java/helloworld/AppTest.java": "- 6df44d079a2f558a3d9cc05151218dfd5752e7da54268b87ae793abdc8b68eb6",
+      "app/README.md": "- 44cea487fc1d244c7ae98a45ee5efa0a2edb8fbcb61bedfffedf5faefe740fd2",
+      "app/events/event.json": "- bdb2bac4adeec55840bedd80b2748c709492cf930657cfa59c0a844b4970e85c",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/template.yaml": "- eca7c162c917779b5f41cfcc5ab02e17074853cb51448f8f9e16a4b73a05c63e"
+    }
+  }
+}

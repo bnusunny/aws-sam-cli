@@ -1,0 +1,35 @@
+{
+  "args": [
+    "init",
+    "-r",
+    "python3.12",
+    "--app-template",
+    "eventBridge-schema-app",
+    "-n",
+    "eb",
+    "--no-tracing",
+    "--no-application-insights",
+    "--no-structured-logging"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "\n",
+  "seed": {
+    "schemas": {
+      "registries": {}
+    }
+  },
+  "aws": true,
+  "app_templates_cache": true,
+  "requests": true,
+  "covers": [
+    "mode:interactive-eventbridge-schema"
+  ],
+  "normalize": [
+    [
+      "\\?nextToken=([^& ]+)&limit=(\\d+)",
+      "?limit=${2}&nextToken=${1}"
+    ]
+  ]
+}

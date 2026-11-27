@@ -1,0 +1,128 @@
+{
+  "args": [
+    "init",
+    "-r",
+    "python3.12",
+    "--app-template",
+    "eventBridge-schema-app",
+    "-n",
+    "eb",
+    "--no-tracing",
+    "--no-application-insights",
+    "--no-structured-logging"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "\n1\n3\n",
+  "seed": {
+    "schemas": {
+      "registries": {
+        "zeta": {
+          "schemas": {}
+        },
+        "discovered-schemas": {
+          "schemas": {
+            "a.one": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": {
+                  "openapi": "3.0.0",
+                  "info": {
+                    "version": "1.0.0",
+                    "title": "One"
+                  },
+                  "paths": {},
+                  "components": {
+                    "schemas": {
+                      "AWSEvent": {
+                        "type": "object",
+                        "x-amazon-events-source": "a",
+                        "x-amazon-events-detail-type": "One",
+                        "properties": {
+                          "detail": {
+                            "$ref": "#/components/schemas/One"
+                          }
+                        }
+                      },
+                      "One": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "b.two": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": {
+                  "openapi": "3.0.0",
+                  "info": {
+                    "version": "1.0.0",
+                    "title": "Two"
+                  },
+                  "paths": {},
+                  "components": {
+                    "schemas": {
+                      "AWSEvent": {
+                        "type": "object",
+                        "x-amazon-events-source": "b",
+                        "x-amazon-events-detail-type": "Two",
+                        "properties": {
+                          "detail": {
+                            "$ref": "#/components/schemas/Two"
+                          }
+                        }
+                      },
+                      "Two": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "My-Custom@Event": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "3": {
+                  "openapi": "3.0.0",
+                  "components": {
+                    "schemas": {
+                      "Plain-Root": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                },
+                "10": {
+                  "openapi": "3.0.0",
+                  "components": {
+                    "schemas": {
+                      "Plain-Root": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "aws": true,
+  "app_templates_cache": true,
+  "requests": true,
+  "covers": [
+    "mode:interactive-eventbridge-schema"
+  ],
+  "normalize": [
+    [
+      "\\?nextToken=([^& ]+)&limit=(\\d+)",
+      "?limit=${2}&nextToken=${1}"
+    ]
+  ]
+}

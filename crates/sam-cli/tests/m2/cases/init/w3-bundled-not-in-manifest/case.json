@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--name",
+    "old",
+    "--runtime",
+    "python3.8",
+    "--dependency-manager",
+    "pip",
+    "--app-template",
+    "hello-world",
+    "--no-interactive"
+  ],
+  "tree": [
+    "."
+  ],
+  "app_templates_cache": true,
+  "covers": [
+    "mode:bundled-templates"
+  ]
+}

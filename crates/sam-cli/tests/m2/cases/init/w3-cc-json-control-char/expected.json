@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : JSON decoding error while loading '<CASE>/tmpl/cookiecutter.json'. Decoding error details: 'Invalid control character at: line 1 column 20 (char 19)'\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- 1af6d797940dc53e79713a3411b4f317a01339515783558f5affad4040c03f94",
+      "tmpl/{{cookiecutter.project_name}}/a.txt": "- 87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+    }
+  }
+}

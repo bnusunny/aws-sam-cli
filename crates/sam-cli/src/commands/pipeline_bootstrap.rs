@@ -358,7 +358,7 @@ struct Guided<'a> {
 
 /// botocore's `Session().available_profiles`: config-file profiles, then credentials-file
 /// sections not already listed.
-fn available_profiles() -> Vec<String> {
+pub(crate) fn available_profiles() -> Vec<String> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let read = |var: &str, default: &str| {
         let file = env(var)

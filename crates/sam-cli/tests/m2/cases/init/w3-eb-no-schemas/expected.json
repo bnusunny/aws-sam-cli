@@ -1,0 +1,18 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBased on your selections, the only Template available is Infrastructure event management.\nWe will proceed to selecting the Template as Infrastructure event management.\n\nBased on your selections, the only Package type available is Zip.\nWe will proceed to selecting the Package type as Zip.\n\nBased on your selections, the only dependency manager available is pip.\nWe will proceed copying the template using pip.\n\nDo you want to use the default AWS profile [default] and region [us-east-1]? [Y/n]: ",
+  "stderr": "Error: No Schemas found for registry empty\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "schemas GET /v1/registries?limit=10",
+    "schemas GET /v1/registries/name/empty/schemas?limit=10"
+  ]
+}

@@ -40,7 +40,7 @@ const INIT: &[&str] = &[
     include_str!("init/interactive.rs"),
     include_str!("init/modifiers.rs"),
     include_str!("init/data.rs"),
-    include_str!("../cookiecutter.rs"),
+    include_str!("../cookiecutter/mod.rs"),
 ];
 const REMOTE: &[&str] = &[
     include_str!("remote_invoke.rs"),
@@ -67,7 +67,7 @@ fn sources(path: &[&str]) -> Vec<&'static str> {
         ["pipeline", "init"] => vec![
             include_str!("pipeline_init.rs"),
             include_str!("pipeline_bootstrap.rs"),
-            include_str!("../cookiecutter.rs"),
+            include_str!("../cookiecutter/mod.rs"),
         ],
         ["init"] => INIT.to_vec(),
         ["sync"] => [&[include_str!("sync.rs")], BUILD, DEPLOY, PACKAGE].concat(),

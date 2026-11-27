@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/README.md": "- 7281dd6c5e15f2838dfff871c7d837d380f3578f53ffb91789babdb37671ebb2",
+      "app/hello-world/go.mod": "- af2d6edc7498f8f2a27dcc95bb44a891634a070ae0808217ac859067b1203e62",
+      "app/hello-world/main.go": "- 01781de5d65c152527a1c4c3325f9b16a85fefb0ff2092fc24fd8676ea832f29",
+      "app/hello-world/main_test.go": "- 60371c0bb33eaf07e212ac9a38b2d408156e9bdc763af249fc756dec23de163d",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/template.yaml": "- 47de3c4db7eeb022cf0226ea6528aa44bd33b50ce959343c20ed81a893549d72"
+    }
+  }
+}

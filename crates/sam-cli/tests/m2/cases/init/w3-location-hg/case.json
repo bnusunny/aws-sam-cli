@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "hg+file://<CASE>/hgrepo",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "covers": [
+    "mode:location-hg"
+  ]
+}

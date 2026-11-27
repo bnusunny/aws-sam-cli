@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "2\nmine\n",
+  "covers": [
+    "mode:nested-template"
+  ]
+}

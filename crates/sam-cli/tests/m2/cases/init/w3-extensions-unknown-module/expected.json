@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : Unable to load extension: No module named 'jinja2_time'\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- 220cb145b3a91b59694a1de48b984b998433394d97e677a4ef6a36de3c27f740",
+      "tmpl/{{cookiecutter.project_name}}/out.txt": "- 73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+    }
+  }
+}

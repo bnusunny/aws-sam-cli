@@ -14,6 +14,5 @@
   "covers": [
     "mode:interactive-eventbridge-schema"
   ],
-  "gap": "EventBridge schema template refused (AWS profile/region prompt and EventBridge Schemas API)",
   "app_templates_cache": true
 }

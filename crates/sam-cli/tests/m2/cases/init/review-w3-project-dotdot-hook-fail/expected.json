@@ -1,0 +1,8 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because pre_gen_project hook script didn't exit successfully\nError: An error occurred while generating this project x/..: [Errno 2] No such file or directory: '<CASE>'\n",
+  "tree": {
+    ".": null
+  }
+}

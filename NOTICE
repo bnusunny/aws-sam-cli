@@ -20,3 +20,10 @@ Licensed under the Apache License, Version 2.0.
 They are kept verbatim; zip.py checks symlink entries lexically only and can
 write through a chained link outside its destination (sam-rs's own extractor,
 crates/sam-local/src/unzip.rs, refuses such archives).
+
+This binary embeds SAM CLI's bundled `sam init` templates
+(crates/sam-cli/assets/init-templates: cookiecutter-aws-sam-hello-dotnet, -golang,
+-java-gradle, -java-maven, -nodejs, -python, -ruby) and its bundled manifest
+(crates/sam-cli/assets/local_manifest.json), copied unchanged from aws-sam-cli 1.174.1
+(samcli/lib/init/templates and samcli/lib/init/local_manifest.json), Copyright Amazon.com,
+Inc. or its affiliates. All Rights Reserved. Licensed under the Apache License, Version 2.0.

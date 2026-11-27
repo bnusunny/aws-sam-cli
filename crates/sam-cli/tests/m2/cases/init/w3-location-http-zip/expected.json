@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "from-http/README.md": "- a3dfacc739852ad4527aa74568c1f1be7ce42320bf38ae05552e0424b4a75f7e",
+      "src/cookiecutter.json": "- 52344039ef4223a11e3d93d4d6e29ea55d5d371c8d920dae1921c9112fa70bdb",
+      "src/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5",
+      "tmpl.zip": "- 62930a86b0b97c5260a24a000a90902b2842710ee541de2a13f8c49c50fc5c75"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

@@ -48,8 +48,10 @@
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
 //! - `env`: extra environment variables for both sides, applied last so they win (`AWS_*` and
-//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`). `<PATH>` is the harness's
-//!   own PATH, so `"PATH": "<CASE>/bin:<PATH>"` puts a case's fake tool first.
+//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`). `<PATH>` in a value is the
+//!   harness's own PATH (a case prepends `<CASE>/bin` for a fake tool such as `hg`).
+//! - `args` may name `<FAKE>` (the AWS fake's endpoint, with `aws`) and `<CASE>` (the work
+//!   dir): the fake serves case files at `<FAKE>/m2-static<CASE>/<file>` (`fake/http_static.rs`).
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
@@ -647,10 +649,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         };
         cmd.args(args.iter().map(|a| {
             let a = a.replace("<PORT>", &port.to_string());
+            // `<FAKE>` (the AWS fake's endpoint) and `<CASE>` (the work dir): a URL the
+            // fake's static server answers (`<FAKE>/m2-static<CASE>/x.zip`).
             let a = match &fake {
                 Some(f) => a.replace("<FAKE>", &f.endpoint()),
                 None => a,
             };
+            let a = a.replace("<CASE>", &cwd.display().to_string());
             match &registry {
                 Some(r) => a.replace("<REGISTRY>", &r.addr),
                 None => a,

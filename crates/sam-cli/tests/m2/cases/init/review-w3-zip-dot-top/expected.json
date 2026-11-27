@@ -1,0 +1,16 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : [Errno 22] Invalid argument: '<TMPDIR>/tmp<RAND>/.'\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e",
+      "tmpl.zip": "- b8b854c78fd4987e5220dd2398ac881a67d28d3d052ac04d6e64c8c7dfecd300"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

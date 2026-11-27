@@ -1,0 +1,101 @@
+{
+  "args": [
+    "init",
+    "-r",
+    "python3.12",
+    "--app-template",
+    "eventBridge-schema-app",
+    "-n",
+    "eb",
+    "--no-tracing",
+    "--no-application-insights",
+    "--no-structured-logging"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "\n",
+  "seed": {
+    "schemas": {
+      "registries": {
+        "aws.events": {
+          "schemas": {
+            "aws.ec2@EC2InstanceStateChangeNotification": {
+              "Type": "OpenApi3",
+              "Versions": {
+                "1": {
+                  "openapi": "3.0.0",
+                  "info": {
+                    "version": "1.0.0",
+                    "title": "EC2InstanceStateChangeNotification"
+                  },
+                  "paths": {},
+                  "components": {
+                    "schemas": {
+                      "AWSEvent": {
+                        "type": "object",
+                        "x-amazon-events-source": "aws.ec2",
+                        "x-amazon-events-detail-type": "EC2 Instance State-change Notification",
+                        "properties": {
+                          "detail": {
+                            "$ref": "#/components/schemas/EC2InstanceStateChangeNotification"
+                          }
+                        }
+                      },
+                      "EC2InstanceStateChangeNotification": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                },
+                "2": {
+                  "openapi": "3.0.0",
+                  "info": {
+                    "version": "1.0.0",
+                    "title": "EC2InstanceStateChangeNotification"
+                  },
+                  "paths": {},
+                  "components": {
+                    "schemas": {
+                      "AWSEvent": {
+                        "type": "object",
+                        "x-amazon-events-source": "aws.ec2",
+                        "x-amazon-events-detail-type": "EC2 Instance State-change Notification",
+                        "properties": {
+                          "detail": {
+                            "$ref": "#/components/schemas/EC2InstanceStateChangeNotification"
+                          }
+                        }
+                      },
+                      "EC2InstanceStateChangeNotification": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "CodeBindings": {
+                "Python36": {
+                  "../escaped.py": "x = 1\n",
+                  "schema/aws/ec2/ok.py": "y = 2\n"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "aws": true,
+  "app_templates_cache": true,
+  "requests": true,
+  "covers": [
+    "mode:interactive-eventbridge-schema"
+  ],
+  "normalize": [
+    [
+      "\\?nextToken=([^& ]+)&limit=(\\d+)",
+      "?limit=${2}&nextToken=${1}"
+    ]
+  ]
+}

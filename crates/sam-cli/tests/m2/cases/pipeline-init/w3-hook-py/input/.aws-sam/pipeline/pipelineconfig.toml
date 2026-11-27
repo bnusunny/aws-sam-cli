@@ -1,0 +1,19 @@
+version = 0.1
+
+[default.pipeline_bootstrap.parameters]
+pipeline_user = "arn:aws:iam::123456789012:user/my-user"
+permissions_provider = "AWS IAM"
+
+[dev.pipeline_bootstrap.parameters]
+pipeline_execution_role = "arn:aws:iam::123456789012:role/e"
+cloudformation_execution_role = "arn:aws:iam::123456789012:role/c"
+artifacts_bucket = "b1"
+image_repository = ""
+region = "us-east-1"
+
+[prod.pipeline_bootstrap.parameters]
+pipeline_execution_role = "arn:aws:iam::123456789012:role/pe"
+cloudformation_execution_role = "arn:aws:iam::123456789012:role/pc"
+artifacts_bucket = "b2"
+image_repository = ""
+region = "eu-west-1"

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "divergence": "template-supplied Python Jinja extension; sam-rs has no Python runtime by design",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: Cannot load the template's Jinja2 extension local_ext.Upper (Python module local_ext in the template): sam-rs has no Python runtime, so it cannot load Python Jinja extensions\n"
+  }
+}

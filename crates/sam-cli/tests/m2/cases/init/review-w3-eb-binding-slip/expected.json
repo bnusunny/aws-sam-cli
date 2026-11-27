@@ -1,0 +1,37 @@
+{
+  "exit_code": 0,
+  "stdout": "\nBased on your selections, the only Template available is Infrastructure event management.\nWe will proceed to selecting the Template as Infrastructure event management.\n\nBased on your selections, the only Package type available is Zip.\nWe will proceed to selecting the Package type as Zip.\n\nBased on your selections, the only dependency manager available is pip.\nWe will proceed copying the template using pip.\n\nDo you want to use the default AWS profile [default] and region [us-east-1]? [Y/n]: \n    -----------------------\n    Generating application:\n    -----------------------\n    Name: eb\n    Runtime: python3.12\n    Architectures: x86_64\n    Dependency Manager: pip\n    Application Template: eventBridge-schema-app\n    Output Directory: .\n    Configuration file: eb/samconfig.toml\n    \n    Next steps can be found in the README file at eb/README.md\n        \n\nCommands you can use next\n=========================\n[*] Create pipeline: cd eb && sam pipeline init --bootstrap\n[*] Validate SAM template: cd eb && sam validate\n[*] Test Function in the Cloud: cd eb && sam sync --stack-name {stack-name} --watch\n\nTrying to get package schema code\nEvent code binding Registry: aws.events and Schema: aws.ec2@EC2InstanceStateChangeNotification\nGenerating code bindings...\nMerging code bindings...\n",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/README.md": "- 69b598de9ae6bdeab4ab4bc5421ed3c3cc8e025df532bc21071449a245b599e8",
+      "eb/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/conftest.py": "- 66ec45b6f90cc4419fdb495480c03dfa49390d1b8644eb501318eabbaa25369d",
+      "eb/events/event.json": "- fce37a643c0d476500c223b98a3ff7cef38c3ccb1e1023448f80016a9648e156",
+      "eb/hello_world_function/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/hello_world_function/escaped.py": "- 9e26bf369911c45c243c684147b23fc9e1dcfcf257d299a1c632016a6fcd33f4",
+      "eb/hello_world_function/hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/hello_world_function/hello_world/app.py": "- b34cbfa7ebed2090bd7f13c465f72d32402bd1da0dff5254c540f9bcf7bddd2e",
+      "eb/hello_world_function/requirements.txt": "- 4ded6fe90cf6d22872c5fcfc57f987105e1eee093ceda3ce9cf832bdee9c784b",
+      "eb/hello_world_function/schema/aws/ec2/ok.py": "- f469842763db3981070764f968bbc779cb0779f326e386b99bbe3431f8f30c49",
+      "eb/samconfig.toml": "- ec8ccb80eb2b10d92841e4eceea96db88b8edfe52beb86102feba07d79479d3a",
+      "eb/template.yaml": "- b65a7ed34f4142938816dcc158edcfa68836f3cc57f7ee2a4adaeb748061d54e",
+      "eb/tests/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/tests/requirements.txt": "- 6165e24e03bf1865b3e96be7d5688a3bf5a7a57f06317fad4506987782173576",
+      "eb/tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eb/tests/unit/test_handler.py": "- cfa1f8c4eee3c21b5bd19369f55a00d735f878bec607bd4b59f09b0fdf15597b"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  },
+  "requests": [
+    "schemas GET /v1/registries?limit=10",
+    "schemas GET /v1/registries/name/aws.events/schemas?limit=10",
+    "schemas GET /v1/registries/name/aws.events/schemas/name/aws.ec2@EC2InstanceStateChangeNotification/versions",
+    "schemas GET /v1/registries/name/aws.events/schemas/name/aws.ec2@EC2InstanceStateChangeNotification",
+    "schemas GET /v1/registries/name/aws.events/schemas/name/aws.ec2@EC2InstanceStateChangeNotification/language/Python36/source?schemaVersion=2"
+  ]
+}

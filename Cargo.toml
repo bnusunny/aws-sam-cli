@@ -54,6 +54,7 @@ aws-sdk-xray = "1"
 aws-smithy-mocks = "0.3"
 base64 = "0.22"
 bollard = "0.19"
+bytes = "1"
 bzip2 = "0.5"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 crc32fast = "1"

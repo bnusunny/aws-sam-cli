@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "divergence": "sam-rs has no Python interpreter: a .py hook is refused with the UnsupportedTemplateHookError text SAM CLI's own PyInstaller bundle prints (samcli/lib/utils/template_hooks.py); Python sam from pip runs it with sys.executable",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stderr": "Error: Cannot run the template hook pre_prompt.py: this SAM CLI installation has no Python interpreter available to run it. To unblock, either re-install SAM CLI from pip, or remove the hook from the template.\n"
+  }
+}

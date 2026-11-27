@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "outside.sh": "x 9d644c8526cad23ff496e1cae05ad433cb8f455114f48637e5cad760f4635168",
+      "proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e",
+      "proj/outside-hook-ran": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+      "tmpl/hooks/pre_gen_project.sh": "link ../../outside.sh",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

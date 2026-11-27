@@ -1,0 +1,8 @@
+{{ cookiecutter.data|jsonify }}
+{{ cookiecutter.data|jsonify(2) }}
+{{ 'Ünïcode & Straße'|slugify }} {{ 'a b c d'|slugify(separator='_') }}
+{{ random_ascii_string(12)|length }} {{ random_ascii_string(5, punctuation=True)|length }}
+{{ uuid4()|length }}
+year={% now 'utc', '%Y' %} local={% now 'local', '%d' %}
+shift={% now 'utc' + 'days=1', '%H' %} {% now 'utc' - 'hours=2, minutes=30', '%M' %}
+default={% now 'utc' %}

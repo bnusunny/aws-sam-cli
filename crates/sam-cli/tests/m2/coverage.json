@@ -309,7 +309,10 @@
     "mode:no-stages",
     "mode:bootstrap",
     "error:clone-failed",
-    "error:prompt-eof"
+    "error:prompt-eof",
+    "mode:hooks",
+    "mode:nested-template",
+    "mode:jinja-extensions"
   ],
   "init": [
     "success",
@@ -350,7 +353,19 @@
     "error:bad-runtime",
     "error:multiple-image-templates",
     "error:interactive-eof",
-    "error:interactive-output-json"
+    "error:interactive-output-json",
+    "mode:hooks",
+    "mode:nested-template",
+    "mode:jinja-extensions",
+    "mode:jinja-env-vars",
+    "mode:location-hg",
+    "mode:location-http",
+    "error:hook-failed",
+    "error:unknown-extension",
+    "error:vcs-missing",
+    "error:invalid-zip",
+    "error:cc-json",
+    "mode:bundled-templates"
   ],
   "sync": [
     "success",

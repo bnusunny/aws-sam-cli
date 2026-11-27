@@ -36,6 +36,8 @@ aws-sdk-lambda.workspace = true
 aws-sdk-cloudformation.workspace = true
 aws-sdk-iam.workspace = true
 aws-sdk-secretsmanager.workspace = true
+# sam init's EventBridge schema template (registries, schemas, code bindings).
+aws-sdk-schemas.workspace = true
 aws-config.workspace = true
 hex.workspace = true
 indexmap.workspace = true
@@ -43,8 +45,14 @@ regex.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 # Jinja2 rendering for cookiecutter templates.
-minijinja.workspace = true
+minijinja = { workspace = true, features = ["custom_syntax", "loop_controls"] }
 minijinja-contrib.workspace = true
+# cookiecutter's `{% now %}` tag.
+chrono.workspace = true
+# http(s) zip template URLs (init) and the OIDC thumbprint (pipeline bootstrap): a hyper
+# client over rustls with an explicit aws-lc-rs provider (hyper, hyper-util, hyper-rustls,
+# rustls and http-body-util below).
+bytes.workspace = true
 zip.workspace = true
 serde.workspace = true
 bollard.workspace = true

@@ -1,0 +1,32 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input",
+    "--name",
+    "x/.."
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "error:hook-failed"
+  ],
+  "strip_tracebacks": true,
+  "divergence": "upstream deletes the working directory; sam-rs refuses the name (review-r10-w3 F1: a project dir name must be one plain directory name inside the output dir; checked before anything is created, and clean-up removes only a project dir this run created)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: An error occurred while generating this project x/..: The project directory name 'x/..' is not a single directory name; sam-rs refuses to create it\n",
+    "tree": {
+      ".": {
+        ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "keep.txt": "- 4911eb2c975b420c05858857050b0fedd93f03ca500074525c088b0f0fe3b65e",
+        "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+        "tmpl/hooks/pre_gen_project.sh": "x 275239824e00e61b0a220e61a41791c7e9b4bd726f8b0c27077a338f8131c9dc",
+        "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+      }
+    }
+  }
+}

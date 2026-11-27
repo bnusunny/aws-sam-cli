@@ -1,0 +1,8 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project x/..: [Errno 2] No such file or directory: '<CASE>'\n",
+  "tree": {
+    ".": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "from-pre-prompt/README.md": "- 22c17ff5091e8bd99a95126f63fce544b9a7849bb72efbb4a717ba95062fe5c1",
+      "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+      "tmpl/hooks/pre_prompt.sh": "x 5d318c1daeece91abf5fc0b2ecaec1be56e9eb99b7005b8ba79adb5ab9e01e0c",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

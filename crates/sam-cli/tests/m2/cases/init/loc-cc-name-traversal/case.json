@@ -9,5 +9,14 @@
   ],
   "tree": [
     "out"
-  ]
+  ],
+  "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream writes a template-named '../escaped' project outside the output dir",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: An error occurred while generating this project : The project directory name '../escaped' is not a single directory name; sam-rs refuses to create it\n",
+    "tree": {
+      "out": null
+    }
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : ../../secret.txt\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "secret.txt": "- 836cf3853f0713528e4b556cf5f60cfdb0efe0cc3bba1a051b07b536f63ccf9c",
+      "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 49ea90a08bee008a4eacedbeba1f9e8e2d20c5fe5f9ac2f1898594a1279c5faa"
+    }
+  }
+}

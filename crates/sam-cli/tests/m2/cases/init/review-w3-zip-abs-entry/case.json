@@ -1,0 +1,15 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "<FAKE>/m2-static<CASE>/tmpl.zip",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "aws": true,
+  "covers": [
+    "mode:location-http"
+  ]
+}

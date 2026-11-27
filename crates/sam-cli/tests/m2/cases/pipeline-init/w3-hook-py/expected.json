@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "\nsam pipeline init generates a pipeline configuration file that your CI/CD system\ncan use to deploy serverless applications using AWS SAM.\nWe will guide you through the process to bootstrap resources for each stage,\nthen walk through the details necessary for creating the pipeline config file.\n\nPlease ensure you are in the root folder of your SAM application before you begin.\n\nSelect a pipeline template to get started:\n\t1 - AWS Quick Start Pipeline Templates\n\t2 - Custom Pipeline Template Location\nChoice: Template Git location: You are using the 2-stage pipeline template.\n _________    _________ \n|         |  |         |\n| Stage 1 |->| Stage 2 |\n|_________|  |_________|\n\nChecking for existing stages...\n\n2 stage(s) were detected, matching the template requirements. If these are incorrect, delete .aws-sam/pipeline/pipelineconfig.toml and rerun\nSure? [y/N]: SUMMARY\nWe will generate a pipeline config file based on the following information:\n\tSure?: True\nSuccessfully created the pipeline configuration file(s):\n\t- c.txt\n\t- py.txt\n",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".aws-sam/pipeline/pipelineconfig.toml": "- 5b5bc72a99aa76978aae2e033079c6cf0a40003ba7c510a6acd1b6a61ed546e2",
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "c.txt": "- a9ac0c3ac83c40e1b4c3416066d63d324ee9f8c144641dfeed72d140b6557245",
+      "py.txt": "- 2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "tmpl/cookiecutter.json": "- 916fa2c29db6225ab8b5f17bcbd22f5895c734c99ed6a5f687a7e1f262e81f66",
+      "tmpl/hooks/post_gen_project.py": "- 5de234a53efda2ef817d29ceb5ff6b0c56cc605a32bafbe467e8bd89af13ffdb",
+      "tmpl/metadata.json": "- 179d70a7eaa7592d47c3aa944ae94265cb4392cef217b930a532e5f8d867d780",
+      "tmpl/questions.json": "- fc38330af9223e2a4f7e862d500f15c344f5e4b76b266cbda95a6c03fccf66b7",
+      "tmpl/{{cookiecutter.outputDir}}/c.txt": "- d41420650e0acdc0ab78f6f021ec03f5d0c5ccc5fc822506ff0fd9a20aacebb0"
+    }
+  }
+}

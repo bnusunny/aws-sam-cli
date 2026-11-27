@@ -1,0 +1,1 @@
+first {{ cookiecutter.project_name }}

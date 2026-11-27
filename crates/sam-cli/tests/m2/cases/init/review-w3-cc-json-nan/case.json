@@ -1,0 +1,20 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "error:cc-json"
+  ],
+  "divergence": "cookiecutter.json with NaN/Infinity is refused with a clean JSON decoding error (review-r10-w3 F6): they are not JSON (RFC 8259) and serde_json has no value for them; CPython's json accepts them",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: An error occurred while generating this project : JSON decoding error while loading '<CASE>/tmpl/cookiecutter.json'. Decoding error details: 'expected value at line 1 column 31'\n"
+  }
+}

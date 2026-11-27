@@ -1,0 +1,29 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [],
+  "covers": [
+    "mode:jinja-extensions"
+  ],
+  "files": [
+    "my-fancy-project/out.txt"
+  ],
+  "normalize": [
+    [
+      "year=\\d{4} local=\\d{2}",
+      "year=<Y> local=<D>"
+    ],
+    [
+      "shift=\\d{2} \\d{2}",
+      "shift=<H> <M>"
+    ],
+    [
+      "default=\\d{4}-\\d{2}-\\d{2}",
+      "default=<DATE>"
+    ]
+  ]
+}

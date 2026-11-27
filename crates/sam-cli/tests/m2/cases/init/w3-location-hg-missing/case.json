@@ -1,0 +1,15 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "hg+file://<CASE>/hgrepo",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:location-hg",
+    "error:vcs-missing"
+  ]
+}

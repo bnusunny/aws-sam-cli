@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "divergence": "sam-rs keeps a nested template inside the template repository (upstream resolves '../' and symlinks anywhere on the host), like the H3 symlink rule",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stderr": "Error: An error occurred while generating this project : sam-rs does not use the nested template ../other: it is outside the template repository, or the repository itself\n"
+  }
+}

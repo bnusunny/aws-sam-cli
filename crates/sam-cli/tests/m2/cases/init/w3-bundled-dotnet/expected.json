@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/.gitignore": "- cee138a8a7d8ae3a832024e14b0c9557889f459b52089531ba23a0f9c53dd8b2",
+      "app/README.md": "- 6c1476b7daa8b30de6703cf4854e658ef14150db1150aa0bdbc66e6e8bbb9767",
+      "app/events/event.json": "- bdb2bac4adeec55840bedd80b2748c709492cf930657cfa59c0a844b4970e85c",
+      "app/omnisharp.json": "- 768e285f875532b730b8128155077204f916bc9036ad5d0be39bfb3d20cc33a1",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/src/HelloWorld/Function.cs": "- dbf3223ec7f1c007e637bf1dc8498905c68dd5506fcd11d89e472d766d0fe55f",
+      "app/src/HelloWorld/HelloWorld.csproj": "- 7bb712e89d27afa800499648f1741a737876c61ef42dff15ed6ca8e5bc9f5526",
+      "app/src/HelloWorld/aws-lambda-tools-defaults.json": "- 2a1ddd2f09734e8fe8721f47a426c3aa8f056d07ca643703e3c98e5cca474e03",
+      "app/template.yaml": "- f6a2cdde7d20d668d50d48be4692b7e801685e62793b94b4ffd69f3de6de84f4",
+      "app/test/HelloWorld.Test/FunctionTest.cs": "- 499b5488596682a4edc37985430b3e251c64ef01828118a52e1c3394388972b5",
+      "app/test/HelloWorld.Test/HelloWorld.Tests.csproj": "- 56b4eeabefdbbbe9e13453cca392c5f85a687925638f4bf13f377fb0eba65539"
+    }
+  }
+}
