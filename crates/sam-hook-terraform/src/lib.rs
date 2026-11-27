@@ -344,7 +344,10 @@ fn tf_cloud_help_message() -> String {
 
 /// `_validate_environment_variables`: `TF_CLI_ARGS*` must not carry `-target`/`-destroy`.
 fn validate_environment_variables() -> Result<(), PrepareError> {
-    validate_environment_variables_with(|k| std::env::var(k).ok())
+    // `os.environ` keeps a non-UTF-8 value (surrogate-escaped), so it is still checked.
+    validate_environment_variables_with(|k| {
+        std::env::var_os(k).map(|v| v.to_string_lossy().into_owned())
+    })
 }
 
 fn validate_environment_variables_with(

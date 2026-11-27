@@ -9,7 +9,6 @@ use std::os::unix::ffi::OsStringExt;
 use sam_hook_terraform::{prepare_with, PrepareParams};
 
 #[test]
-#[ignore = "review-r10-w4 F2: a non-UTF-8 TF_CLI_ARGS skips the -target/-destroy check (fails on 06ffb3e)"]
 fn non_utf8_tf_cli_args_is_still_checked() {
     let project = tempfile::tempdir().unwrap();
     let root = project.path();

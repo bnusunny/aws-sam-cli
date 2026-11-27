@@ -121,12 +121,12 @@ fn find_gateway_integration(
         for &i in indices {
             let props = cfn[i].get("Properties");
             if identifier(props) == *key {
-                return Some(
-                    props
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default(),
-                );
+                // The callers' `if not integration_properties`: an empty first match is
+                // skipped as if none was found.
+                return props
+                    .and_then(Value::as_object)
+                    .filter(|m| !m.is_empty())
+                    .cloned();
             }
         }
     }
@@ -159,6 +159,26 @@ fn reference_from_string_or_intrinsic(props: Option<&Value>, key: &str) -> Strin
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Review r10/w4 F7: an integration (or response) whose planned values are all unknown
+    /// (`{}`) matches a method with `{}` too, and is skipped, as upstream's falsy check does.
+    #[test]
+    fn empty_integrations_are_not_folded() {
+        let mut cfn = vec![
+            json!({"Type": "AWS::ApiGateway::Method", "Properties": {}}),
+            json!({"Type": "Internal::ApiGateway::Method::Integration", "Properties": {}}),
+            json!({"Type": "Internal::ApiGateway::Method::Integration::Response", "Properties": {}}),
+        ];
+        let methods: IndexMap<String, Vec<usize>> = [("m".to_string(), vec![0])].into();
+        let integrations: IndexMap<String, Vec<usize>> = [("i".to_string(), vec![1])].into();
+        let responses: IndexMap<String, Vec<usize>> = [("r".to_string(), vec![2])].into();
+        add_integrations_to_methods(&methods, &integrations, &mut cfn);
+        add_integration_responses_to_methods(&methods, &responses, &mut cfn);
+        assert_eq!(
+            cfn[0],
+            json!({"Type": "AWS::ApiGateway::Method", "Properties": {}})
+        );
+    }
 
     // test_apigw.py::test_add_integrations_to_methods / responses
     #[test]
