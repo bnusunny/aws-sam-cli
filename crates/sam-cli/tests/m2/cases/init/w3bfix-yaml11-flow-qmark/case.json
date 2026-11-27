@@ -1,0 +1,28 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--tracing",
+    "--application-insights",
+    "--structured-logging"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "covers": [
+    "mode:ruamel-constructs"
+  ],
+  "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: ParserError: while parsing a flow mapping: expected ',' or '}', but got \"?\" (line 9, column 26)\n",
+    "files": {
+      "app/template.yaml": "%YAML 1.1\n---\nAWSTemplateFormatVersion: '2010-09-09'\nResources:\n  Fn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Handler: app.handler\n      U: {k: http://x.y/z?q=1}\n"
+    }
+  }
+}

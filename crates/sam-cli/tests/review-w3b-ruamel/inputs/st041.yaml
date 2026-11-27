@@ -1,0 +1,16 @@
+# h
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    L:
+    - ~
+    L:
+    - "bell\x07"
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      M: {k: "\0\a\b\e\f\n\r\v\N\_\L\P\/\ \""}

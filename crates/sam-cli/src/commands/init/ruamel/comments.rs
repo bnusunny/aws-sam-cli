@@ -23,6 +23,9 @@ pub struct CommentToken {
     pub column: i64,
     /// The emitter's `pre_done` attribute (cleared by `reset()`).
     pub pre_done: bool,
+    /// A plain Python `str` in the comment list, not a `CommentToken`: the comment after
+    /// a block scalar indicator (`| # c`), which the scanner stores as text.
+    pub raw: bool,
 }
 
 pub type Ct = Rc<RefCell<CommentToken>>;
@@ -34,6 +37,18 @@ pub fn ct(value: String, line: usize, column: i64) -> Ct {
         line,
         column,
         pre_done: false,
+        raw: false,
+    }))
+}
+
+/// A plain `str` element (see [`CommentToken::raw`]).
+pub fn raw_str(value: String) -> Ct {
+    Rc::new(RefCell::new(CommentToken {
+        value,
+        line: 0,
+        column: 0,
+        pre_done: false,
+        raw: true,
     }))
 }
 

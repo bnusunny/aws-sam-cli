@@ -1,0 +1,10 @@
+Base: &f
+  Timeout: 3
+Globals:
+  Function: *f
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12

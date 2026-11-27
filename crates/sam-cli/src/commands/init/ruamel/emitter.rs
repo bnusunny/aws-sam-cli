@@ -2,7 +2,7 @@
 //! sequences), dash offset 0, width 80, `allow_unicode=True`, no explicit document markers.
 
 use super::comments::{get, CList, Ct, Slot};
-use super::{Error, Tag};
+use super::{DocInfo, Error, Tag};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EK {
@@ -28,6 +28,7 @@ pub struct EEv {
     pub comment: Option<CList>,
     pub flow_style: Option<bool>,
     pub nr_items: usize,
+    pub anchor: Option<String>,
 }
 
 impl EEv {
@@ -41,6 +42,7 @@ impl EEv {
             comment: Some(comment),
             flow_style: None,
             nr_items: 0,
+            anchor: None,
         }
     }
     fn comment_truthy(&self) -> bool {
@@ -122,9 +124,12 @@ struct Emitter {
     prepared_tag: Option<String>,
     analysis: Option<Analysis>,
     style: Option<Option<Sty>>,
+    /// `tag_prefixes`: `(prefix, handle)`.
+    tag_prefixes: Vec<(String, String)>,
+    info: DocInfo,
 }
 
-pub fn emit(events: Vec<EEv>) -> Result<String, Error> {
+pub fn emit(events: Vec<EEv>, info: &DocInfo) -> Result<String, Error> {
     let mut e = Emitter {
         out: String::new(),
         events,
@@ -146,12 +151,41 @@ pub fn emit(events: Vec<EEv>) -> Result<String, Error> {
         prepared_tag: None,
         analysis: None,
         style: None,
+        tag_prefixes: default_tag_prefixes(),
+        info: info.clone(),
     };
     while e.pos < e.events.len() {
         e.step()?;
         e.pos += 1;
     }
     Ok(e.out)
+}
+
+/// `RoundTripEmitter.DEFAULT_TAG_PREFIXES`.
+fn default_tag_prefixes() -> Vec<(String, String)> {
+    vec![
+        ("!".into(), "!".into()),
+        ("tag:yaml.org,2002:".into(), "!!".into()),
+        ("!!".into(), "!!".into()),
+    ]
+}
+
+/// `prepare_tag_prefix`: characters outside the URI set as `%XX`.
+fn prepare_tag_prefix(prefix: &str, version: Option<&(String, String)>) -> String {
+    let mut set = String::from("-;/?:@&=+$,_.~*'()[]");
+    let v12 = version.is_none_or(|(a, b)| (a.as_str(), b.as_str()) != ("1", "1") && a != "0");
+    if v12 {
+        set.push('#');
+    }
+    let mut out = String::new();
+    for (i, ch) in prefix.chars().enumerate() {
+        if (i == 0 && ch == '!') || ch.is_ascii_alphanumeric() || set.contains(ch) {
+            out.push(ch);
+        } else {
+            out.push_str(&format!("%{:02X}", ch as u32));
+        }
+    }
+    out
 }
 
 fn is_break(c: char) -> bool {
@@ -196,7 +230,34 @@ impl Emitter {
             St::FirstDocumentStart | St::DocumentStart => {
                 match self.ev().k {
                     EK::DocumentStart => {
-                        // implicit start: no version, no tags, not an empty document
+                        let version = self.info.version.clone();
+                        let tags = self.info.tags.clone();
+                        if (version.is_some() || !tags.is_empty()) && self.open_ended {
+                            self.write_indicator("...", true, false, false);
+                            self.write_indent();
+                        }
+                        if let Some((major, minor)) = &version {
+                            self.write_raw(&format!("%YAML {major}.{minor}"));
+                            self.write_line_break();
+                        }
+                        self.tag_prefixes = default_tag_prefixes();
+                        let mut handles = tags.clone();
+                        handles.sort();
+                        for (handle, prefix) in handles {
+                            match self.tag_prefixes.iter_mut().find(|(p, _)| *p == prefix) {
+                                Some(e) => e.1 = handle.clone(),
+                                None => self.tag_prefixes.push((prefix.clone(), handle.clone())),
+                            }
+                            let prefix_text = prepare_tag_prefix(&prefix, version.as_ref());
+                            self.write_raw(&format!("%TAG {handle} {prefix_text}"));
+                            self.write_line_break();
+                        }
+                        // implicit start: no version, no tags (an empty document cannot
+                        // be a modified template)
+                        if version.is_some() || !tags.is_empty() {
+                            self.write_indent();
+                            self.write_indicator("---", true, false, false);
+                        }
                         self.state = St::DocumentRoot;
                     }
                     EK::StreamEnd => {
@@ -315,6 +376,13 @@ impl Emitter {
         self.mapping_context = mapping;
         self.simple_key_context = simple_key;
         let k = self.ev().k;
+        if matches!(k, EK::Scalar | EK::SequenceStart | EK::MappingStart)
+            && self.process_anchor()?
+            && k == EK::Scalar
+            && self.sequence_context
+        {
+            self.sequence_context = false;
+        }
         match k {
             EK::Scalar => {
                 self.process_tag()?;
@@ -569,6 +637,9 @@ impl Emitter {
     fn check_simple_key(&mut self) -> Result<bool, Error> {
         let mut length = 0;
         let k = self.ev().k;
+        if let Some(a) = &self.ev().anchor {
+            length += a.chars().count();
+        }
         if matches!(k, EK::Scalar | EK::SequenceStart | EK::MappingStart) {
             if self.prepared_tag.is_none() {
                 self.prepared_tag = Some(self.prepare_tag(&self.ev().tag.clone()));
@@ -696,10 +767,21 @@ impl Emitter {
             Some(Sty::Double) => self.write_double_quoted(&text, split),
             Some(Sty::Single) => self.write_single_quoted(&text, split),
             Some(s @ (Sty::Folded | Sty::Literal)) => {
+                // cmx = comment[1][0]: only a plain str (the comment after the indicator)
+                // is written
+                let cmx = match self.ev().comment_at(1) {
+                    Slot::Toks(l) => l
+                        .borrow()
+                        .first()
+                        .filter(|c| c.borrow().raw)
+                        .map(|c| c.borrow().value.clone())
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
                 if s == Sty::Folded {
-                    self.write_folded(&text)?;
+                    self.write_folded(&text, &cmx)?;
                 } else {
-                    self.write_literal(&text);
+                    self.write_literal(&text, &cmx);
                 }
                 let ev = self.ev();
                 if ev.comment_truthy() {
@@ -726,6 +808,21 @@ impl Emitter {
         Ok(())
     }
 
+    /// `process_anchor('&')`.
+    fn process_anchor(&mut self) -> Result<bool, Error> {
+        let Some(a) = self.ev().anchor.clone() else {
+            return Ok(false);
+        };
+        if a.is_empty() {
+            return Err(Error::Python(
+                "EmitterError: anchor must not be empty".into(),
+            ));
+        }
+        self.write_indicator(&format!("&{a}"), true, false, false);
+        self.no_newline = false;
+        Ok(true)
+    }
+
     /// `RoundTripEmitter.prepare_tag`.
     fn prepare_tag(&self, tag: &Tag) -> String {
         let t = tag.trval();
@@ -734,10 +831,12 @@ impl Emitter {
         }
         let (mut handle, mut suffix) = (tag.handle.clone(), tag.suffix.clone());
         if handle.is_none() {
-            // DEFAULT_TAG_PREFIXES, sorted: '!', '!!', 'tag:yaml.org,2002:'
-            for (prefix, h) in [("!", "!"), ("!!", "!!"), ("tag:yaml.org,2002:", "!!")] {
-                if t.starts_with(prefix) && (prefix == "!" || prefix.len() < t.len()) {
-                    handle = Some(h.to_owned());
+            // sorted(self.tag_prefixes): each matching prefix strips the suffix again
+            let mut prefixes = self.tag_prefixes.clone();
+            prefixes.sort();
+            for (prefix, h) in prefixes {
+                if t.starts_with(&prefix) && (prefix == "!" || prefix.len() < t.len()) {
+                    handle = Some(h);
                     suffix = suffix.chars().skip(prefix.chars().count()).collect();
                 }
             }
@@ -821,7 +920,8 @@ impl Emitter {
                 let unicode = (ch == '\u{85}'
                     || ('\u{a0}'..='\u{d7ff}').contains(&ch)
                     || ('\u{e000}'..='\u{fffd}').contains(&ch)
-                    || ('\u{10000}'..='\u{10ffff}').contains(&ch))
+                    || (('\u{10000}'..='\u{10ffff}').contains(&ch)
+                        && super::surrogate(ch).is_none()))
                     && ch != '\u{feff}';
                 if !unicode {
                     special_characters = true;
@@ -962,6 +1062,11 @@ impl Emitter {
         self.write_line_break_ch('\n');
     }
 
+    /// `self.stream.write(data)` (directives: the column is reset by the line break).
+    fn write_raw(&mut self, data: &str) {
+        self.out.push_str(data);
+    }
+
     fn write_chunk(&mut self, text: &[char], start: usize, end: usize) {
         let data: String = text[start..end].iter().collect();
         self.column += (end - start) as i64;
@@ -1032,7 +1137,8 @@ impl Emitter {
                         || !(('\x20'..='\x7e').contains(&c)
                             || ('\u{a0}'..='\u{d7ff}').contains(&c)
                             || ('\u{e000}'..='\u{fffd}').contains(&c)
-                            || ('\u{10000}'..='\u{10ffff}').contains(&c))
+                            || (('\u{10000}'..='\u{10ffff}').contains(&c)
+                                && super::surrogate(c).is_none()))
                 }
             };
             if needs_escape {
@@ -1057,6 +1163,9 @@ impl Emitter {
                         '\u{a0}' => "\\_".into(),
                         '\u{2028}' => "\\L".into(),
                         '\u{2029}' => "\\P".into(),
+                        c if super::surrogate(c).is_some() => {
+                            format!("\\u{:04X}", super::surrogate(c).unwrap_or(0))
+                        }
                         c if (c as u32) <= 0xff => format!("\\x{:02X}", c as u32),
                         c if (c as u32) <= 0xffff => format!("\\u{:04X}", c as u32),
                         c => format!("\\U{:08X}", c as u32),
@@ -1147,9 +1256,9 @@ impl Emitter {
         (hints, indent, indicator)
     }
 
-    fn write_folded(&mut self, text: &[char]) -> Result<(), Error> {
+    fn write_folded(&mut self, text: &[char], cmx: &str) -> Result<(), Error> {
         let (hints, _indent, indicator) = self.determine_block_hints(text);
-        self.write_indicator(&format!(">{hints}"), true, false, false);
+        self.write_indicator(&format!(">{hints}{cmx}"), true, false, false);
         if indicator == "+" {
             self.open_ended = true;
         }
@@ -1211,9 +1320,9 @@ impl Emitter {
         Ok(())
     }
 
-    fn write_literal(&mut self, text: &[char]) {
+    fn write_literal(&mut self, text: &[char], cmx: &str) {
         let (hints, indent_hint, indicator) = self.determine_block_hints(text);
-        self.write_indicator(&format!("|{hints}"), true, false, false);
+        self.write_indicator(&format!("|{hints}{cmx}"), true, false, false);
         if indicator == "+" {
             self.open_ended = true;
         }

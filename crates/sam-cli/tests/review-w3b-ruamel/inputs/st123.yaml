@@ -1,0 +1,16 @@
+%YAML 1.1
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Api:
+    Cors: x
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      L: [a #b, x]
+      Desc: a #b
+      Q: '-.Inf'

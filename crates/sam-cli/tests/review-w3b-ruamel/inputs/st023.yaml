@@ -1,0 +1,13 @@
+%YAML 1.1
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Q: '0b1010'
+      Desc: 2001-12-14t21:59:43.10-05:00
+      Q: '- not a seq'

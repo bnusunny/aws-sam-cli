@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+? [k]
+: v
+Transform: AWS::Serverless-2016-10-31
+# c
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Vals:
+        - -0x1A
+        - x

@@ -1,0 +1,1 @@
+--- {a: 1, Resources: {F: {Type: AWS::Serverless::Function}}}

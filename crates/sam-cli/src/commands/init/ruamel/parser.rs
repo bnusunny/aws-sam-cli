@@ -1,6 +1,5 @@
 //! `ruamel.yaml.parser.RoundTripParser` (and, through the scanner's PyYAML mode, PyYAML's
-//! `Parser` for the sanity check). No directives, anchors or explicit documents: the
-//! scanner refuses those.
+//! `Parser` for the sanity check).
 
 use super::comments::{clist, get, set, CList, Slot};
 use super::scanner::{move_old_comment, Mark, Scanner, Token, K};
@@ -17,6 +16,7 @@ pub enum EvK {
     SequenceEnd,
     MappingStart,
     MappingEnd,
+    Alias,
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +29,8 @@ pub struct Event {
     pub value: String,
     pub style: Option<char>,
     pub flow_style: Option<bool>,
+    /// Node anchor, or the alias name of an `Alias` event.
+    pub anchor: Option<String>,
 }
 
 impl Event {
@@ -43,6 +45,7 @@ impl Event {
             value: String::new(),
             style: None,
             flow_style: None,
+            anchor: None,
         }
     }
 }
@@ -80,6 +83,19 @@ pub struct Parser {
     states: Vec<St>,
     marks: Vec<Mark>,
     state: St,
+    /// `tag_handles` of the current document (`DEFAULT_TAGS` plus its `%TAG`s).
+    tag_handles: Vec<(String, String)>,
+    /// What `process_directives` leaves on the loader for the dump: `YAML.version`
+    /// and `YAML.tags` (the `%TAG` handles, in directive order).
+    pub version: Option<(String, String)>,
+    pub tags: Vec<(String, String)>,
+}
+
+fn default_tags() -> Vec<(String, String)> {
+    vec![
+        ("!".into(), "!".into()),
+        ("!!".into(), "tag:yaml.org,2002:".into()),
+    ]
 }
 
 fn perr(context: &str, problem: String, m: Mark) -> Error {
@@ -99,6 +115,9 @@ impl Parser {
             states: Vec::new(),
             marks: Vec::new(),
             state: St::StreamStart,
+            tag_handles: default_tags(),
+            version: None,
+            tags: Vec::new(),
         })
     }
 
@@ -173,6 +192,21 @@ impl Parser {
         }
     }
 
+    /// `Tag(handle, suffix, handles=self.tag_handles)`.
+    fn make_tag(&self, t: &Token) -> Tag {
+        let prefix = t.handle.as_ref().and_then(|h| {
+            self.tag_handles
+                .iter()
+                .find(|(k, _)| k == h)
+                .map(|(_, p)| p.clone())
+        });
+        Tag {
+            handle: t.handle.clone(),
+            suffix: t.value.clone(),
+            prefix,
+        }
+    }
+
     fn pop_state(&mut self) -> St {
         self.states.pop().unwrap_or(St::Done)
     }
@@ -198,6 +232,7 @@ impl Parser {
             .scanner
             .check_token(&[K::Directive, K::DocumentStart, K::StreamEnd])?
         {
+            self.tag_handles = default_tags();
             let m = self.scanner.peek_token()?.start;
             self.states.push(St::DocumentEnd);
             self.state = St::BlockNode;
@@ -212,7 +247,7 @@ impl Parser {
             self.scanner.get_token()?;
         }
         if !self.scanner.check_token(&[K::StreamEnd])? {
-            // (directives are refused by the scanner)
+            self.process_directives()?;
             if !self.scanner.check_token(&[K::DocumentStart])? {
                 let t = self.scanner.peek_token()?;
                 return Err(perr(
@@ -235,6 +270,65 @@ impl Parser {
         Ok(e)
     }
 
+    fn process_directives(&mut self) -> Result<(), Error> {
+        let mut yaml_version: Option<(String, String)> = None;
+        let mut handles: Vec<(String, String)> = Vec::new();
+        while self.scanner.check_token(&[K::Directive])? {
+            let t = self.scanner.get_token()?;
+            match (t.value.as_str(), t.directive) {
+                ("YAML", Some((major, minor))) => {
+                    if yaml_version.is_some() {
+                        return Err(perr("", "found duplicate YAML directive".into(), t.start));
+                    }
+                    if major != "1" {
+                        return Err(perr(
+                            "",
+                            "found incompatible YAML document (version 1.* is required)".into(),
+                            t.start,
+                        ));
+                    }
+                    yaml_version = Some((major, minor));
+                }
+                ("TAG", Some((handle, prefix))) => {
+                    if handles.iter().any(|(h, _)| *h == handle) {
+                        return Err(perr(
+                            "",
+                            format!("duplicate tag handle {handle:?}"),
+                            t.start,
+                        ));
+                    }
+                    handles.push((handle, prefix));
+                }
+                _ => {}
+            }
+        }
+        if !self.pyyaml {
+            // the loader keeps them for the dump (`self.loader.version = yaml_version`),
+            // whose setter asserts the minor version
+            if let Some((_, minor)) = &yaml_version {
+                if minor != "1" && minor != "2" {
+                    return Err(Error::Python(format!(
+                        "AssertionError: version minor part can only be 2 or 1, got (1, {minor})"
+                    )));
+                }
+            }
+            self.version = yaml_version;
+            for (h, p) in &handles {
+                match self.tags.iter_mut().find(|(k, _)| k == h) {
+                    Some(e) => e.1 = p.clone(),
+                    None => self.tags.push((h.clone(), p.clone())),
+                }
+            }
+        }
+        for (k, v) in default_tags() {
+            if !handles.iter().any(|(h, _)| *h == k) {
+                handles.push((k, v));
+            }
+        }
+        self.tag_handles = handles;
+        Ok(())
+    }
+
     fn parse_document_end(&mut self) -> Result<Event, Error> {
         let m = self.scanner.peek_token()?.start;
         let mut explicit = false;
@@ -254,7 +348,7 @@ impl Parser {
             explicit = true;
         }
         // YAML 1.2: an explicit end can be followed by an implicit document
-        self.state = if explicit && !self.pyyaml {
+        self.state = if explicit && !self.pyyaml && self.scanner.processing_version() != (1, 1) {
             St::ImplicitDocumentStart
         } else {
             St::DocumentStart
@@ -277,26 +371,58 @@ impl Parser {
     }
 
     fn parse_node(&mut self, block: bool, indentless_sequence: bool) -> Result<Event, Error> {
+        if self.scanner.check_token(&[K::Alias])? {
+            let t = self.scanner.get_token()?;
+            let mut e = Event::new(EvK::Alias, t.start, t.end);
+            e.anchor = Some(t.value);
+            self.state = self.pop_state();
+            return Ok(e);
+        }
+        let mut anchor: Option<String> = None;
         let mut tag: Option<Tag> = None;
         let mut start_mark: Option<Mark> = None;
         let mut end_mark: Option<Mark> = None;
-        if self.scanner.check_token(&[K::Alias, K::Anchor])? {
-            return Err(Error::unsupported("anchors and aliases"));
-        }
-        if self.scanner.check_token(&[K::Tag])? {
+        let mut tag_mark: Option<Mark> = None;
+        if self.scanner.check_token(&[K::Anchor])? {
+            let mut t = self.scanner.get_token()?;
+            self.move_token_comment(&mut t, false)?;
+            start_mark = Some(t.start);
+            end_mark = Some(t.end);
+            anchor = Some(t.value.clone());
+            if self.scanner.check_token(&[K::Tag])? {
+                let t = self.scanner.get_token()?;
+                tag_mark = Some(t.start);
+                end_mark = Some(t.end);
+                tag = Some(self.make_tag(&t));
+            }
+        } else if self.scanner.check_token(&[K::Tag])? {
             let mut t = self.scanner.get_token()?;
             match self.move_token_comment(&mut t, false) {
                 Err(Error::NotImplemented(_)) | Ok(()) => {}
                 Err(e) => return Err(e),
             }
             start_mark = Some(t.start);
+            tag_mark = Some(t.start);
             end_mark = Some(t.end);
-            tag = Some(Tag {
-                handle: t.handle.clone(),
-                suffix: t.value.clone(),
-            });
+            tag = Some(self.make_tag(&t));
             if self.scanner.check_token(&[K::Anchor])? {
-                return Err(Error::unsupported("anchors and aliases"));
+                let t = self.scanner.get_token()?;
+                start_mark = Some(t.start);
+                tag_mark = Some(t.start);
+                end_mark = Some(t.end);
+                anchor = Some(t.value.clone());
+            }
+        }
+        if let Some(t) = &tag {
+            if t.handle.is_some() && t.prefix.is_none() {
+                return Err(perr(
+                    "while parsing a node",
+                    format!(
+                        "found undefined tag handle {:?}",
+                        t.handle.as_deref().unwrap_or("")
+                    ),
+                    tag_mark.unwrap_or_default(),
+                ));
             }
         }
         let start_mark = match start_mark {
@@ -332,6 +458,7 @@ impl Parser {
             end_mark = pt.end;
             let mut e = Event::new(EvK::SequenceStart, start_mark, end_mark);
             e.tag = tag;
+            e.anchor = anchor;
             e.implicit = (implicit, false);
             e.flow_style = Some(false);
             e.comment = comment;
@@ -351,6 +478,7 @@ impl Parser {
             };
             let mut e = Event::new(EvK::Scalar, start_mark, end_mark);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = dimplicit;
             e.value = t.value;
             e.style = t.style;
@@ -362,6 +490,7 @@ impl Parser {
             let pt = self.scanner.peek_token()?;
             let mut e = Event::new(EvK::SequenceStart, start_mark, pt.end);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = (implicit, false);
             e.flow_style = Some(true);
             e.comment = pt.comment.clone();
@@ -372,6 +501,7 @@ impl Parser {
             let pt = self.scanner.peek_token()?;
             let mut e = Event::new(EvK::MappingStart, start_mark, pt.end);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = (implicit, false);
             e.flow_style = Some(true);
             e.comment = pt.comment.clone();
@@ -387,6 +517,7 @@ impl Parser {
             }
             let mut e = Event::new(EvK::SequenceStart, start_mark, end);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = (implicit, false);
             e.flow_style = Some(false);
             e.comment = comment;
@@ -397,15 +528,18 @@ impl Parser {
             let pt = self.scanner.peek_token()?;
             let mut e = Event::new(EvK::MappingStart, start_mark, pt.start);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = (implicit, false);
             e.flow_style = Some(false);
             e.comment = pt.comment.clone();
             self.state = St::BlockMappingFirstKey;
             return Ok(e);
         }
-        if tag.is_some() {
+        if tag.is_some() || anchor.is_some() {
+            // empty scalars are allowed even if a tag or an anchor is specified
             let mut e = Event::new(EvK::Scalar, start_mark, end_mark);
             e.tag = tag;
+            e.anchor = anchor.clone();
             e.implicit = (implicit, false);
             self.state = self.pop_state();
             return Ok(e);

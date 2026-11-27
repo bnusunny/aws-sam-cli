@@ -1,0 +1,19 @@
+%YAML 1.1
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    X: &g289 שלום
+    L:
+    - 2001-13-45
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Desc: 2001-13-45
+      E: &e289 ""
+      F: *e289
+      # 1.2.3

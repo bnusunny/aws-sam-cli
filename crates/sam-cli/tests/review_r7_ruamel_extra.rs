@@ -299,9 +299,11 @@ impl Rng {
 #[test]
 #[ignore = "review r7 probe: run with --ignored"]
 fn no_panic_on_garbage() {
-    let mut seeds: Vec<String> = std::fs::read_dir(here().join("inputs"))
-        .unwrap()
-        .flatten()
+    // r7's inputs plus the W3b construct corpus (anchors, tags, directives, ...)
+    let w3b = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/w3b-ruamel/inputs");
+    let mut seeds: Vec<String> = [here().join("inputs"), w3b]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).unwrap().flatten())
         .map(|e| std::fs::read_to_string(e.path()).unwrap_or_default())
         .collect();
     seeds.sort();
@@ -316,16 +318,68 @@ fn no_panic_on_garbage() {
         }
     }
     const SPECIAL: &[&str] = &[
-        ":", "-", "?", "#", "!", "&", "*", "|", ">", "'", "\"", "{", "}", "[", "]", ",", "%", "@",
-        "`", "\t", "\n", "\r", " ", "  ", "---", "...", "\\", "\u{feff}", "\u{85}", "\u{2028}",
-        "é", "🚀", "\0", "!Ref ", "&a ", "*a", "<<: ", "|-\n", ">+2\n",
+        ":",
+        "-",
+        "?",
+        "#",
+        "!",
+        "&",
+        "*",
+        "|",
+        ">",
+        "'",
+        "\"",
+        "{",
+        "}",
+        "[",
+        "]",
+        ",",
+        "%",
+        "@",
+        "`",
+        "\t",
+        "\n",
+        "\r",
+        " ",
+        "  ",
+        "---",
+        "...",
+        "\\",
+        "\u{feff}",
+        "\u{85}",
+        "\u{2028}",
+        "é",
+        "🚀",
+        "\0",
+        "!Ref ",
+        "&a ",
+        "*a",
+        "<<: ",
+        "|-\n",
+        ">+2\n",
+        "%YAML 1.1\n---\n",
+        "%TAG !e! tag:x:\n---\n",
+        "!!",
+        "!<x>",
+        "!e!",
+        "%2",
+        "? ",
+        "--- ",
+        "...\n",
+        "0x",
+        "1e",
+        ".inf",
+        "2001-12-14 1:2:3",
+        "| # c\n",
+        "<<: [*a, *b]",
+        "\\ud800",
     ];
     let mut rng = Rng(0x5eed_1234_abcd_0042);
     let mut panics = Vec::new();
     let mut hangs = Vec::new();
     let mut errs = 0;
     let mut oks = 0;
-    let n = 2000;
+    let n = 6000;
     for i in 0..n {
         let base = &seeds[rng.below(seeds.len())];
         let chars: Vec<char> = base.chars().collect();

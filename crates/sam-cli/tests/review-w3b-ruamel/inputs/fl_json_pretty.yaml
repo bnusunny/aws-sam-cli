@@ -1,0 +1,10 @@
+{
+    "Resources": {
+        "Fn": {
+            "Type": "AWS::Serverless::Function",
+            "Properties": {
+                "Handler": "a"
+            }
+        }
+    }
+}

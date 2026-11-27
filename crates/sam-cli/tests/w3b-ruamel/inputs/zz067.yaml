@@ -1,0 +1,12 @@
+%TAG !e! tag:example.com,2000:app/
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: 'q'AWS::Serverless-2016-10-31
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      - 
+      X: !e!foo bar

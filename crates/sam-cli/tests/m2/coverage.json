@@ -365,7 +365,8 @@
     "error:vcs-missing",
     "error:invalid-zip",
     "error:cc-json",
-    "mode:bundled-templates"
+    "mode:bundled-templates",
+    "mode:ruamel-constructs"
   ],
   "sync": [
     "success",

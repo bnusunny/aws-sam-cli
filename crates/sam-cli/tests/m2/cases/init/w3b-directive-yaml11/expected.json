@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "%YAML 1.1\n---\nAWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nGlobals:\n  Function:\n    Timeout: 3\n    Tracing: Active\n    # You can add LoggingConfig parameters such as the Logformat, Log Group, and SystemLogLevel or ApplicationLogLevel. Learn more here https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-resource-function.html#sam-function-loggingconfig.\n    LoggingConfig:\n      LogFormat: JSON\n  Api:\n    TracingEnabled: true\nResources:\n  HelloFn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Handler: app.handler\n      Runtime: python3.12\n      Flags: [true, false, true, false]\n      Mode: 0755\n      Minutes: 90\n  ApplicationResourceGroup:\n    Type: AWS::ResourceGroups::Group\n    Properties:\n      Name:\n        Fn::Sub: ApplicationInsights-SAM-${AWS::StackName}\n      ResourceQuery:\n        Type: CLOUDFORMATION_STACK_1_0\n  ApplicationInsightsMonitoring:\n    Type: AWS::ApplicationInsights::Application\n    Properties:\n      ResourceGroupName:\n        Ref: ApplicationResourceGroup\n      AutoConfigurationEnabled: 'true'\n"
+  }
+}

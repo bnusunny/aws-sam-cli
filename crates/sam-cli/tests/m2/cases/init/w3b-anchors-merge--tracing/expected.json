@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nMappings:\n  Defaults:\n    Timeout: 3\n    MemorySize: 128\nGlobals:\n  Function:\n    <<:\n      Timeout: 3\n      MemorySize: 128\n    Runtime: python3.12 # rt\n    Tracing: Active\n  Api:\n    TracingEnabled: true\nResources:\n  HelloFn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Handler: app.handler\n      Runtime: python3.12\n      Environment:\n        Variables:\n          A: b\n  Other:\n    Type: AWS::Serverless::Function\n    Properties:\n      Handler: o.h\n      Environment:\n        Variables:\n          A: b\n"
+  }
+}

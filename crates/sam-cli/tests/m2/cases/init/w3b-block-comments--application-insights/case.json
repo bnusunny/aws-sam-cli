@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "t.zip",
+    "--no-input",
+    "-n",
+    "app",
+    "--application-insights"
+  ],
+  "files": [
+    "app/template.yaml"
+  ],
+  "covers": [
+    "mode:ruamel-constructs"
+  ]
+}

@@ -1,0 +1,24 @@
+%YAML 1.2
+---
+# header
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Mappings: &m
+  M:
+    0x1F: 1e3
+    true: .inf
+Globals:
+  Function:
+    Timeout: 0o17
+    Desc: | # d
+      x
+Resources:
+  HelloFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      When: 2001-12-14T21:59:43Z
+      Tag: !<tag:yaml.org,2002:str> x
+      Copy: *m
+...

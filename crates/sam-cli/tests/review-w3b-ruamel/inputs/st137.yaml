@@ -1,0 +1,13 @@
+%YAML 1.1
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      "\0\a\b\e\f\n\r\v\N\_\L\P\/\ \"": keyed
+      Desc: 1.2.3
+      L: [0755, x]

@@ -1,0 +1,6 @@
+Resources:
+  Fn: &fn
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: a
+  Fn2: *fn

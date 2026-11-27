@@ -1,0 +1,7 @@
+X: &r
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+Resources: *r

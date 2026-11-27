@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    X: &g78 1_000_000
+    # http://x.y/z?q=1#f
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      M: {k: 0b1010}
+      M: {k: 2001-12-14t21:59:43.10-05:00}

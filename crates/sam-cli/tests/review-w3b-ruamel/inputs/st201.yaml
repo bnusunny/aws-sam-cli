@@ -1,0 +1,17 @@
+%YAML 1.2
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Api:
+    Cors: x
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      E: &e201 -0.0
+      F: *e201
+      # "\0\a\b\e\f\n\r\v\N\_\L\P\/\ \""
+      L: [2001-12-15T02:59:43.1Z, x]

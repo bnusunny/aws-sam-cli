@@ -1,0 +1,12 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  HelloFn:
+    !Ref 
+    Type: AWS::Serverless::Function
+    "\ud800"
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      Whens:
+      - 2020-02-29T12:00:00.5+05:30

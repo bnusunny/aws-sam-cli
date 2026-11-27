@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "app/template.yaml": "AWSTemplateFormatVersion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nDescription: > # about\n  multi\n  line\nGlobals:\n  Function:\n    Timeout: 3\n    Layers: |- # layers\n      a\n      b\n    # You can add LoggingConfig parameters such as the Logformat, Log Group, and SystemLogLevel or ApplicationLogLevel. Learn more here https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-resource-function.html#sam-function-loggingconfig.\n    LoggingConfig:\n      LogFormat: JSON\nResources:\n  HelloFn:\n    Type: AWS::Serverless::Function\n    Properties:\n      Handler: app.handler\n      Runtime: python3.12\n      InlineCode: | # code\n        def h(e, c):\n          return 1\n      Lines:\n      - |\n        x\n      - y\n"
+  }
+}

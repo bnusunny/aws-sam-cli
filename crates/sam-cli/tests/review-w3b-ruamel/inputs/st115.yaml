@@ -1,0 +1,17 @@
+# h
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    Env: {V: שלום}
+    # 2001-12-14
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      # 'it''s'
+      E: &e115 2001-12-15T02:59:43.1Z
+      F: *e115
+      Desc: 2001-12-14t21:59:43.10-05:00

@@ -1,0 +1,12 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    Timeout: 3
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      M: {k00: v00, k01: v01, k02: v02, k03: v03, k04: v04, k05: v05, k06: v06, k07: v07, k08: v08, k09: v09, k10: v10, k11: v11, k12: v12, k13: v13, k14: v14, k15: v15, k16: v16, k17: v17, k18: v18, k19: v19, k20: v20, k21: v21, k22: v22, k23: v23, k24: v24, k25: v25, k26: v26, k27: v27, k28: v28, k29: v29, k30: v30, k31: v31, k32: v32, k33: v33, k34: v34, k35: v35, k36: v36, k37: v37, k38: v38, k39: v39}

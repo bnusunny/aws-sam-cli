@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    Env: {V: yes}
+    Desc: - not a seq
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      T: !Tag ''
+      L: ["\0\a\b\e\f\n\r\v\N\_\L\P\/\ \"", x]

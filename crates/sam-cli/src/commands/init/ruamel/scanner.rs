@@ -81,6 +81,8 @@ pub struct Token {
     pub plain: bool,
     pub style: Option<char>,
     pub ct: Option<Ct>,
+    /// Directive value: `%YAML` (major, minor) or `%TAG` (handle, prefix).
+    pub directive: Option<(String, String)>,
 }
 
 impl Token {
@@ -95,6 +97,7 @@ impl Token {
             plain: false,
             style: None,
             ct: None,
+            directive: None,
         }
     }
 
@@ -105,7 +108,7 @@ impl Token {
             Some(l) => {
                 let n = l.borrow().len();
                 if n != 2 && n != 5 {
-                    return Err(Error::unsupported("comment layout (add_post_comment)"));
+                    return Err(Error::Python("AssertionError: ".into()));
                 }
                 set(l, 0, Slot::Tok(c));
             }
@@ -119,7 +122,7 @@ impl Token {
             None => self.comment = Some(clist(vec![Slot::None, Slot::Toks(toklist(cs))])),
             Some(l) => {
                 if l.borrow().len() != 2 || !get(l, 1).is_none() {
-                    return Err(Error::unsupported("comment layout (add_pre_comments)"));
+                    return Err(Error::Python("AssertionError: ".into()));
                 }
                 set(l, 1, Slot::Toks(toklist(cs)));
             }
@@ -196,6 +199,19 @@ struct SimpleKey {
 const THE_END: &str = "\n\0\r\u{85}\u{2028}\u{2029}";
 const THE_END_SPACE_TAB: &str = " \n\0\t\r\u{85}\u{2028}\u{2029}";
 
+/// `check_anchorname_char` (ruamel.yaml.compat): not a flow indicator, and a
+/// `check_namespace_char`.
+fn check_anchorname_char(ch: char) -> bool {
+    if is_in(ch, ",[]{}") {
+        return false;
+    }
+    let c = ch as u32;
+    (0x21..=0x7E).contains(&c)
+        || (0xA0..=0xD7FF).contains(&c)
+        || ((0xE000..=0xFFFD).contains(&c) && c != 0xFEFF)
+        || (0x10000..=0x10FFFF).contains(&c)
+}
+
 fn is_in(ch: char, set: &str) -> bool {
     set.contains(ch)
 }
@@ -215,6 +231,8 @@ pub struct Scanner {
     indents: Vec<i64>,
     allow_simple_key: bool,
     possible_simple_keys: BTreeMap<usize, SimpleKey>,
+    /// `yaml_version`, set by a `%YAML` directive.
+    pub yaml_version: Option<(u32, u32)>,
 }
 
 impl Scanner {
@@ -244,6 +262,7 @@ impl Scanner {
             indents: Vec::new(),
             allow_simple_key: true,
             possible_simple_keys: BTreeMap::new(),
+            yaml_version: None,
         };
         let m = s.mark();
         s.tokens.push_back(Token::new(K::StreamStart, m, m));
@@ -475,7 +494,7 @@ impl Scanner {
             return self.fetch_stream_end();
         }
         if ch == '%' && self.column == 0 {
-            return Err(Error::unsupported("YAML directives"));
+            return self.fetch_directive();
         }
         if ch == '-' && self.check_document_start() {
             return self.fetch_document_indicator(K::DocumentStart);
@@ -501,7 +520,12 @@ impl Scanner {
             return self.fetch_value();
         }
         if ch == '*' || ch == '&' {
-            return Err(Error::unsupported("anchors and aliases"));
+            // fetch_alias / fetch_anchor
+            self.save_possible_simple_key()?;
+            self.allow_simple_key = false;
+            let t = self.scan_anchor(if ch == '*' { K::Alias } else { K::Anchor })?;
+            self.tokens.push_back(t);
+            return Ok(());
         }
         if ch == '!' {
             return self.fetch_tag();
@@ -534,19 +558,21 @@ impl Scanner {
     }
 
     fn stale_possible_simple_keys(&mut self) -> Result<(), Error> {
-        let levels: Vec<usize> = self.possible_simple_keys.keys().copied().collect();
-        for level in levels {
-            let key = &self.possible_simple_keys[&level];
-            if key.line != self.line || self.ptr - key.index > 1024 {
-                if key.required {
-                    return Err(Error::Scanner(format!(
-                        "while scanning a simple key (line {}): could not find expected ':'",
-                        key.mark.line + 1
-                    )));
-                }
-                self.possible_simple_keys.remove(&level);
-            }
+        let (line, ptr) = (self.line, self.ptr);
+        let stale = |k: &SimpleKey| k.line != line || ptr - k.index > 1024;
+        // the first stale required key raises (the stale keys before it are dropped, but
+        // the error ends the scan anyway); otherwise every stale key goes
+        if let Some(k) = self
+            .possible_simple_keys
+            .values()
+            .find(|k| stale(k) && k.required)
+        {
+            return Err(Error::Scanner(format!(
+                "while scanning a simple key (line {}): could not find expected ':'",
+                k.mark.line + 1
+            )));
         }
+        self.possible_simple_keys.retain(|_, k| !stale(k));
         Ok(())
     }
 
@@ -619,6 +645,229 @@ impl Scanner {
         self.tokens.push_back(Token::new(K::StreamEnd, m, m));
         self.done = true;
         Ok(())
+    }
+
+    fn fetch_directive(&mut self) -> Result<(), Error> {
+        self.unwind_indent(-1);
+        self.remove_possible_simple_key()?;
+        self.allow_simple_key = false;
+        let t = self.scan_directive()?;
+        self.tokens.push_back(t);
+        Ok(())
+    }
+
+    /// `scanner_processing_version` while loading: the `%YAML` version, else 1.2 (the
+    /// PyYAML scanner of the sanity check is YAML 1.1).
+    pub fn processing_version(&self) -> (u32, u32) {
+        if self.pyyaml {
+            return (1, 1);
+        }
+        self.yaml_version.unwrap_or((1, 2))
+    }
+
+    fn scan_directive(&mut self) -> Result<Token, Error> {
+        let start = self.mark();
+        self.forward(1);
+        let name = self.scan_directive_name()?;
+        let mut value = None;
+        let end;
+        if name == "YAML" {
+            value = Some(self.scan_yaml_directive_value()?);
+            end = self.mark();
+        } else if name == "TAG" {
+            value = Some(self.scan_tag_directive_value()?);
+            end = self.mark();
+        } else {
+            end = self.mark();
+            while !is_in(self.ch(), THE_END) {
+                self.forward(1);
+            }
+        }
+        // scan_directive_ignored_line
+        while self.ch() == ' ' {
+            self.forward(1);
+        }
+        if self.ch() == '#' {
+            while !is_in(self.ch(), THE_END) {
+                self.forward(1);
+            }
+        }
+        let ch = self.ch();
+        if !is_in(ch, THE_END) {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected a comment or a line break, but found {ch:?}"),
+            ));
+        }
+        self.scan_line_break(false);
+        let mut t = Token::new(K::Directive, start, end);
+        t.value = name;
+        t.directive = value;
+        Ok(t)
+    }
+
+    fn scan_directive_name(&mut self) -> Result<String, Error> {
+        let mut length = 0;
+        let mut ch = self.peek(length);
+        while ch.is_ascii_alphanumeric() || is_in(ch, "-_:.") {
+            length += 1;
+            ch = self.peek(length);
+        }
+        if length == 0 {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected alphabetic or numeric character, but found {ch:?}"),
+            ));
+        }
+        let value = self.prefix(length);
+        self.forward(length);
+        let ch = self.ch();
+        if !is_in(ch, "\0 \r\n\u{85}\u{2028}\u{2029}") {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected alphabetic or numeric character, but found {ch:?}"),
+            ));
+        }
+        Ok(value)
+    }
+
+    fn scan_yaml_directive_value(&mut self) -> Result<(String, String), Error> {
+        while self.ch() == ' ' {
+            self.forward(1);
+        }
+        let major = self.scan_yaml_directive_number()?;
+        if self.ch() != '.' {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected a digit or '.', but found {:?}", self.ch()),
+            ));
+        }
+        self.forward(1);
+        let minor = self.scan_yaml_directive_number()?;
+        if !is_in(self.ch(), "\0 \r\n\u{85}\u{2028}\u{2029}") {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected a digit or '.', but found {:?}", self.ch()),
+            ));
+        }
+        // shortcut: a version number past u32 saturates (Python ints do not); no
+        // template has one.
+        let n = |s: &str| s.parse::<u32>().unwrap_or(u32::MAX);
+        let (major, minor) = (n(&major), n(&minor));
+        self.yaml_version = Some((major, minor));
+        // `int(...)`: the token value (and what the dump writes back) has no leading zeros
+        Ok((major.to_string(), minor.to_string()))
+    }
+
+    fn scan_yaml_directive_number(&mut self) -> Result<String, Error> {
+        let ch = self.ch();
+        if !ch.is_ascii_digit() {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected a digit, but found {ch:?}"),
+            ));
+        }
+        let mut length = 0;
+        while self.peek(length).is_ascii_digit() {
+            length += 1;
+        }
+        let v = self.prefix(length);
+        self.forward(length);
+        // int(...): leading zeros dropped
+        let t = v.trim_start_matches('0');
+        Ok(if t.is_empty() { "0".into() } else { t.into() })
+    }
+
+    fn scan_tag_directive_value(&mut self) -> Result<(String, String), Error> {
+        while self.ch() == ' ' {
+            self.forward(1);
+        }
+        let handle = self.scan_tag_handle("directive")?;
+        if self.ch() != ' ' {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected ' ', but found {:?}", self.ch()),
+            ));
+        }
+        while self.ch() == ' ' {
+            self.forward(1);
+        }
+        let prefix = self.scan_tag_uri("directive")?;
+        if !is_in(self.ch(), "\0 \r\n\u{85}\u{2028}\u{2029}") {
+            return Err(self.err(
+                "while scanning a directive",
+                format!("expected ' ', but found {:?}", self.ch()),
+            ));
+        }
+        Ok((handle, prefix))
+    }
+
+    fn scan_anchor(&mut self, k: K) -> Result<Token, Error> {
+        let start = self.mark();
+        let name = if k == K::Alias { "alias" } else { "anchor" };
+        self.forward(1);
+        let mut length = 0;
+        let mut ch = self.peek(length);
+        // PyYAML (sanity check): `[0-9A-Za-z_-]` only
+        while if self.pyyaml {
+            ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'
+        } else {
+            check_anchorname_char(ch)
+        } {
+            length += 1;
+            ch = self.peek(length);
+        }
+        if length == 0 {
+            return Err(self.err(
+                &format!("while scanning an {name}"),
+                format!("expected alphabetic or numeric character, but found {ch:?}"),
+            ));
+        }
+        let value = self.prefix(length);
+        self.forward(length);
+        let ends = if self.pyyaml {
+            "\0 \t\r\n\u{85}\u{2028}\u{2029}?:,]}%@`"
+        } else {
+            "\0 \t\r\n\u{85}\u{2028}\u{2029}?:,[]{}%@`"
+        };
+        if !is_in(ch, ends) {
+            return Err(self.err(
+                &format!("while scanning an {name}"),
+                format!("expected alphabetic or numeric character, but found {ch:?}"),
+            ));
+        }
+        let mut t = Token::new(k, start, self.mark());
+        t.value = value;
+        Ok(t)
+    }
+
+    fn scan_tag_handle(&mut self, name: &str) -> Result<String, Error> {
+        let ch = self.ch();
+        if ch != '!' {
+            return Err(self.err(
+                &format!("while scanning an {name}"),
+                format!("expected '!', but found {ch:?}"),
+            ));
+        }
+        let mut length = 1;
+        let mut ch = self.peek(length);
+        if ch != ' ' {
+            while ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                length += 1;
+                ch = self.peek(length);
+            }
+            if ch != '!' {
+                self.forward(length);
+                return Err(self.err(
+                    &format!("while scanning an {name}"),
+                    format!("expected '!' but found {ch:?}"),
+                ));
+            }
+            length += 1;
+        }
+        let value = self.prefix(length);
+        self.forward(length);
+        Ok(value)
     }
 
     fn fetch_document_indicator(&mut self, k: K) -> Result<(), Error> {
@@ -922,7 +1171,16 @@ impl Scanner {
         }
         let (handle, suffix);
         if ch == '<' {
-            return Err(Error::unsupported("verbatim tags (!<...>)"));
+            handle = None;
+            self.forward(2);
+            suffix = self.scan_tag_uri("tag")?;
+            if self.ch() != '>' {
+                return Err(self.err(
+                    "while parsing a tag",
+                    format!("expected '>' but found {:?}", self.ch()),
+                ));
+            }
+            self.forward(1);
         } else if is_in(ch, THE_END_SPACE_TAB) {
             handle = None;
             suffix = short_handle.to_owned();
@@ -939,11 +1197,12 @@ impl Scanner {
                 ch = self.peek(length);
             }
             if use_handle {
-                return Err(Error::unsupported("named tag handles"));
+                handle = Some(self.scan_tag_handle("tag")?);
+            } else {
+                handle = Some(short_handle.to_owned());
+                self.forward(1);
             }
-            handle = Some(short_handle.to_owned());
-            self.forward(1);
-            suffix = self.scan_tag_uri(start)?;
+            suffix = self.scan_tag_uri("tag")?;
         }
         let ch = self.ch();
         if !is_in(ch, "\0 \r\n\u{85}\u{2028}\u{2029}") {
@@ -958,28 +1217,69 @@ impl Scanner {
         Ok(t)
     }
 
-    fn scan_tag_uri(&mut self, _start: Mark) -> Result<String, Error> {
+    fn scan_tag_uri(&mut self, name: &str) -> Result<String, Error> {
+        let mut chunks = String::new();
         let mut length = 0;
         let mut ch = self.peek(length);
+        let hash = self.processing_version() > (1, 1);
         while ch.is_ascii_alphanumeric()
-            || is_in(ch, "-;/?:@&=+$,_.!~*'()[]")
-            || (!self.pyyaml && ch == '#')
+            || is_in(ch, "-;/?:@&=+$,_.!~*'()[]%")
+            || (hash && ch == '#')
         {
             if ch == '%' {
-                return Err(Error::unsupported("URI escapes in tags"));
+                chunks.push_str(&self.prefix(length));
+                self.forward(length);
+                length = 0;
+                chunks.push_str(&self.scan_uri_escapes(name)?);
+            } else {
+                length += 1;
             }
-            length += 1;
             ch = self.peek(length);
         }
-        if length == 0 {
+        if length != 0 {
+            chunks.push_str(&self.prefix(length));
+            self.forward(length);
+        }
+        if chunks.is_empty() {
             return Err(self.err(
-                "while parsing a tag",
+                &format!("while parsing an {name}"),
                 format!("expected URI, but found {ch:?}"),
             ));
         }
-        let s = self.prefix(length);
-        self.forward(length);
-        Ok(s)
+        Ok(chunks)
+    }
+
+    /// `scan_uri_escapes`: the round-trip scanner keeps the escapes as written (it only
+    /// checks they decode); PyYAML's decodes them.
+    fn scan_uri_escapes(&mut self, name: &str) -> Result<String, Error> {
+        let mut bytes = Vec::new();
+        let mut chunk = String::new();
+        while self.ch() == '%' {
+            chunk.push('%');
+            self.forward(1);
+            for k in 0..2 {
+                if !self.peek(k).is_ascii_hexdigit() {
+                    return Err(self.err(
+                        &format!("while scanning an {name}"),
+                        format!(
+                            "expected URI escape sequence of 2 hexdecimal numbers, but found {:?}",
+                            self.peek(k)
+                        ),
+                    ));
+                }
+            }
+            let hex = self.prefix(2);
+            bytes.push(u8::from_str_radix(&hex, 16).expect("hex digits"));
+            chunk.push_str(&hex);
+            self.forward(2);
+        }
+        match String::from_utf8(bytes) {
+            Ok(decoded) => Ok(if self.pyyaml { decoded } else { chunk }),
+            Err(_) => Err(self.err(
+                &format!("while scanning an {name}"),
+                "'utf-8' codec can't decode bytes",
+            )),
+        }
     }
 
     fn scan_block_scalar(&mut self, style: char) -> Result<Token, Error> {
@@ -989,9 +1289,8 @@ impl Scanner {
         let start = self.mark();
         self.forward(1);
         let (chomping, increment) = self.scan_block_scalar_indicators()?;
-        if self.scan_block_scalar_ignored_line()?.is_some() && !self.pyyaml {
-            return Err(Error::unsupported("comment after a block scalar indicator"));
-        }
+        // block scalar comment e.g. `|+  # comment text`: kept as a plain str
+        let block_scalar_comment = self.scan_block_scalar_ignored_line()?;
         let mut min_indent = self.indent + 1;
         let indent;
         let mut breaks;
@@ -1060,6 +1359,9 @@ impl Scanner {
         let mut token = Token::new(K::Scalar, start, end);
         token.value = chunks;
         token.style = Some(style);
+        if let Some(c) = block_scalar_comment.filter(|_| !self.pyyaml) {
+            token.add_pre_comments(vec![super::comments::raw_str(c)])?;
+        }
         if !trailing.is_empty() && !self.pyyaml {
             let mut comment = self.scan_to_next_token()?;
             while let Some((value, s, _)) = comment {
@@ -1269,8 +1571,14 @@ impl Scanner {
                         }
                     }
                     let code = u32::from_str_radix(&self.prefix(n), 16).unwrap_or(0);
-                    let c = char::from_u32(code).ok_or_else(|| {
-                        Error::unsupported("surrogate escapes in double-quoted scalars")
+                    // chr(code): a lone surrogate is a valid Python str character; it is
+                    // carried as its plane-16 stand-in (see `super::surrogate`)
+                    let c = match code {
+                        0xD800..=0xDFFF => char::from_u32(super::SURROGATE_BASE + code - 0xD800),
+                        _ => char::from_u32(code),
+                    }
+                    .ok_or_else(|| {
+                        Error::Python("ValueError: chr() arg not in range(0x110000)".into())
                     })?;
                     chunks.push(c);
                     self.forward(n);
@@ -1365,8 +1673,8 @@ impl Scanner {
                     }
                 } else if ch == ':' && !is_in(self.peek(length + 1), THE_END_SPACE_TAB) {
                     // part of the scalar
-                } else if ch == '?' {
-                    // YAML 1.2: part of the scalar
+                } else if ch == '?' && self.processing_version() != (1, 1) {
+                    // YAML 1.2: part of the scalar (under `%YAML 1.1` it ends a flow one)
                 } else if is_in(ch, THE_END_SPACE_TAB)
                     || (!fl && ch == ':' && is_in(self.peek(length + 1), THE_END_SPACE_TAB))
                     || (fl && is_in(ch, ",:?[]{}"))

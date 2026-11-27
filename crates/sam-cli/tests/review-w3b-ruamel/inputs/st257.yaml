@@ -1,0 +1,18 @@
+%YAML 1.1
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    Desc: a b
+    # -17
+Resources:
+  Fn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+      T: !Tag 0o17
+      E: &e257 ''
+      F: *e257
+      M: {k: "tab\there"}

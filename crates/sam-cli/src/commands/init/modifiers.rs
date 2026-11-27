@@ -44,21 +44,15 @@ fn s(v: &str) -> Data {
     Data::Str(v.to_owned())
 }
 
-/// `template.get(key)` on the loaded root (`AttributeError` unless it is a mapping).
-fn root_map(template: &Data) -> Result<ruamel::MapRef, Error> {
-    match template {
-        Data::Map(m) => Ok(m.clone()),
-        other => Err(py(format!(
-            "AttributeError: '{}' object has no attribute 'get'",
-            other.kind_name()
-        ))),
-    }
+/// A `CommentedSet` (`!!set`) is a `MutableSet`: no `.get`, no `[key]`.
+fn is_set(m: &ruamel::MapRef) -> bool {
+    m.borrow().kind == ruamel::MapKind::Set
 }
 
-/// `CommentedMap.get(key)` / `dict.get(key)` on a value that must be a mapping.
+/// `CommentedMap.get(key)` / `dict.get(key)` on a value (or the root) that must be a mapping.
 fn map_of(d: &Data) -> Result<ruamel::MapRef, Error> {
     match d {
-        Data::Map(m) => Ok(m.clone()),
+        Data::Map(m) if !is_set(m) => Ok(m.clone()),
         other => Err(py(format!(
             "AttributeError: '{}' object has no attribute 'get'",
             other.kind_name()
@@ -69,10 +63,11 @@ fn map_of(d: &Data) -> Result<ruamel::MapRef, Error> {
 /// `container[key] = value` where `container` came out of the template.
 fn setitem(container: &Data, key: &str, value: Data) -> Result<(), Error> {
     match container {
-        Data::Map(m) => {
+        Data::Map(m) if !is_set(m) => {
             let mut m = m.borrow_mut();
             // CommentedMap.__setitem__ keeps a ScalarString subtype for a plain str
-            let value = match (m.get(key), &value, m.plain) {
+            let existing = m.get(key).map(|d| d.inner().clone());
+            let value = match (existing.as_ref(), &value, m.plain) {
                 (Some(Data::Block(b)), Data::Str(v), false) => {
                     Data::Block(std::rc::Rc::new(ruamel::BlockStr {
                         literal: b.literal,
@@ -159,9 +154,10 @@ fn set_comment_before_key(
     Ok(())
 }
 
-/// `CommentedMap(self.template)`: same items, no comments / format / tag of the root.
+/// `CommentedMap(self.template)`: same items (merged ones become own keys), no
+/// comments / format / tag / merge of the root.
 fn rewrap(template: &Data) -> Result<Data, Error> {
-    let m = root_map(template)?;
+    let m = map_of(template)?;
     let items = m.borrow().items.clone();
     let new = ruamel::CMap {
         items,
@@ -175,7 +171,7 @@ fn get(m: &ruamel::MapRef, key: &str) -> Option<Data> {
 }
 
 fn xray(template: Data) -> Result<Data, Error> {
-    let root = root_map(&template)?;
+    let root = map_of(&template)?;
     match get(&root, "Globals").filter(Data::truthy) {
         Some(globals) => {
             let g = map_of(&globals)?;
@@ -214,7 +210,24 @@ fn xray(template: Data) -> Result<Data, Error> {
 }
 
 fn app_insights(template: Data) -> Result<Data, Error> {
-    let root = root_map(&template)?;
+    // `self.template[...]`: subscripting, not `.get`
+    let root = match &template {
+        Data::Map(m) if !is_set(m) => m.clone(),
+        Data::Seq(_) => {
+            return Err(py(
+                "TypeError: list indices must be integers or slices, not str",
+            ))
+        }
+        d if d.str_value().is_some() => {
+            return Err(py("TypeError: string indices must be integers, not 'str'"))
+        }
+        other => {
+            return Err(py(format!(
+                "TypeError: '{}' object is not subscriptable",
+                other.kind_name()
+            )))
+        }
+    };
     let resources = get(&root, "Resources").ok_or_else(|| py("KeyError: 'Resources'"))?;
     let group = Data::new_map(
         vec![
@@ -266,7 +279,7 @@ fn app_insights(template: Data) -> Result<Data, Error> {
 }
 
 fn structured_logging(template: Data) -> Result<Data, Error> {
-    let root = root_map(&template)?;
+    let root = map_of(&template)?;
     let json_format = || Data::new_map(vec![("LogFormat", s("JSON"))], false);
     match get(&root, "Globals").filter(Data::truthy) {
         Some(globals) => {
@@ -316,40 +329,109 @@ pub fn modify(text: &str, m: Modifier) -> Result<Modified, Error> {
 }
 
 /// [`modify`] on the (universal-newline) text of the file `name`, which a load error names.
+/// On an error after the dump (the sanity check's own), the file would hold the dump: see
+/// [`apply`].
 pub fn modify_named(text: &str, m: Modifier, name: &str) -> Result<Modified, Error> {
-    let template = ruamel::load(text).map_err(|e| e.with_name(name))?;
+    let mut out = String::new();
+    let warning = modify_with(text, m, name, &mut |t| {
+        out = t.to_owned();
+        Ok(())
+    })
+    .map_err(|e| match e {
+        Failed::Yaml(e) => e,
+        Failed::Write(e) => unreachable!("{e}"),
+    })?;
+    Ok(Modified { text: out, warning })
+}
+
+enum Failed {
+    Yaml(Error),
+    Write(std::io::Error),
+}
+
+impl From<Error> for Failed {
+    fn from(e: Error) -> Failed {
+        Failed::Yaml(e)
+    }
+}
+
+/// `TemplateModifier(location).modify_template()`: load and edit, then `_write` the dump
+/// (`write`) *before* the PyYAML sanity check, so a check that raises (anything but a
+/// `ParserError`) leaves the modified template in the file.
+fn modify_with(
+    text: &str,
+    m: Modifier,
+    name: &str,
+    write: &mut dyn FnMut(&str) -> std::io::Result<()>,
+) -> Result<Option<&'static str>, Failed> {
+    let (template, info) = ruamel::load(text).map_err(|e| e.with_name(name))?;
     let template = match m {
         Modifier::Tracing => xray(template)?,
         Modifier::ApplicationInsights => app_insights(template)?,
         Modifier::StructuredLogging => structured_logging(template)?,
     };
-    let mut out = ruamel::dump(&template)?;
-    let mut warning = None;
+    // shortcut: a dump error leaves the file as it was; Python has already truncated it
+    // and may have written part of the dump (no template seen so far fails the dump).
+    let out = ruamel::dump(&template, &info)?;
+    write(&out).map_err(Failed::Write)?;
     match ruamel::pyyaml_check(&out)? {
-        Check::Ok => {}
+        Check::Ok => Ok(None),
         Check::ParserError(_) => {
-            warning = Some(m.sanity_warning());
-            out = ruamel::dump(&template)?;
+            // `_write(copy_of_original_template)`: the argument is ignored, the same dump
+            write(&ruamel::dump(&template, &info)?).map_err(Failed::Write)?;
+            Ok(Some(m.sanity_warning()))
         }
     }
-    Ok(Modified { text: out, warning })
 }
 
-/// Python text-mode read: universal newlines.
-fn read_text(path: &Path) -> std::io::Result<String> {
-    let raw = std::fs::read_to_string(path)?;
+/// Python text-mode read (UTF-8): universal newlines.
+fn read_text(path: &Path) -> Result<String, (&'static str, String)> {
+    let raw = std::fs::read(path)
+        .map_err(|e| ("FileNotFoundError", format!("{}: {e}", path.display())))?;
+    let raw = String::from_utf8(raw).map_err(|e| ("UnicodeDecodeError", decode_error(&e)))?;
     Ok(raw.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+/// The message of the `UnicodeDecodeError` Python's utf-8 codec raises.
+/// shortcut: the position is counted from the start of the file; Python counts from its
+/// 8 KiB read chunk, so it differs past the first chunk (the class is the contract).
+fn decode_error(e: &std::string::FromUtf8Error) -> String {
+    let bytes = e.as_bytes();
+    let pos = e.utf8_error().valid_up_to();
+    let b = bytes[pos];
+    let (span, why) = match e.utf8_error().error_len() {
+        None if bytes.len() - pos > 1 => (
+            format!("bytes in position {pos}-{}", bytes.len() - 1),
+            "unexpected end of data",
+        ),
+        None => (
+            format!("byte {b:#04x} in position {pos}"),
+            "unexpected end of data",
+        ),
+        Some(_) if (0xC2..=0xF4).contains(&b) => (
+            format!("byte {b:#04x} in position {pos}"),
+            "invalid continuation byte",
+        ),
+        Some(_) => (
+            format!("byte {b:#04x} in position {pos}"),
+            "invalid start byte",
+        ),
+    };
+    format!("UnicodeDecodeError: 'utf-8' codec can't decode {span}: {why}")
 }
 
 /// Apply `m` to the template at `path`, printing the sanity warning to stderr. The error
 /// is `(exception class, message)`.
 pub fn apply(path: &Path, m: Modifier) -> Result<(), (&'static str, String)> {
-    let text =
-        read_text(path).map_err(|e| ("FileNotFoundError", format!("{}: {e}", path.display())))?;
-    let r = modify_named(&text, m, &path.display().to_string())
-        .map_err(|e| (e.class(), e.to_string()))?;
-    std::fs::write(path, r.text).map_err(|e| ("OSError", e.to_string()))?;
-    if let Some(w) = r.warning {
+    let text = read_text(path)?;
+    let warning = modify_with(&text, m, &path.display().to_string(), &mut |t| {
+        std::fs::write(path, t)
+    })
+    .map_err(|e| match e {
+        Failed::Yaml(e) => (e.class(), e.to_string()),
+        Failed::Write(e) => ("OSError", e.to_string()),
+    })?;
+    if let Some(w) = warning {
         eprintln!("{w}");
     }
     Ok(())
@@ -406,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn python_errors_and_unsupported_constructs_fail() {
+    fn python_errors_fail() {
         // structured logging assigns into the plain dict it created for Function
         let e = modify(
             "Globals:\n  Api:\n    Cors: x\nResources: {}\n",
@@ -416,8 +498,9 @@ mod tests {
         assert_eq!(e.class(), "AttributeError");
         let e = modify("Globals: {}\n", Modifier::ApplicationInsights).unwrap_err();
         assert_eq!(e.class(), "KeyError");
+        // the dump writes `&x` on both values; PyYAML's sanity check rejects the anchor
         let e = modify("Resources:\n  A: &x 1\n  B: *x\n", Modifier::Tracing).unwrap_err();
-        assert!(matches!(e, Error::Unsupported(_)), "{e}");
+        assert_eq!(e.class(), "ComposerError");
         let e = modify("CodeUri: Hello:\n", Modifier::Tracing).unwrap_err();
         assert_eq!(e.class(), "ScannerError");
     }
