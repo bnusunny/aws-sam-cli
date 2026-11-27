@@ -105,6 +105,26 @@ fn emulator_owner_and_liveness() {
     }
 }
 
+/// The sweep's test fixtures are invisible to the production sweep: a planted name under
+/// [`harness::EMU_TEST_PREFIX`] is neither matched by the production `name=` filter nor owned
+/// under the production prefix, so no concurrent production sweep can remove it (the race
+/// that made `sweep_removes_only_dead_owners_emulators` fail about half the time).
+#[test]
+fn test_emulators_are_outside_the_production_sweep() {
+    let me = std::process::id();
+    let run = harness::proc_start_time(me).expect("own start time");
+    let planted = harness::emulator_name_in(harness::EMU_TEST_PREFIX, dead_pid(), &run, 1);
+    assert!(!planted.contains("sam-m2-emu-"), "{planted}");
+    assert_eq!(harness::emulator_owner(&planted), None);
+    let owner = harness::emulator_owner_in(harness::EMU_TEST_PREFIX, &planted);
+    assert!(owner.is_some_and(|(_, r)| r == run));
+    let prod = harness::emulator_name(me, &run, 1);
+    assert_eq!(
+        harness::emulator_owner_in(harness::EMU_TEST_PREFIX, &prod),
+        None
+    );
+}
+
 /// Review r10/w2 F3: the start-of-run sweep removes an emulator whose harness died (SIGKILL
 /// skips `Drop`) and leaves a live harness's emulator and unlabelled names alone. The
 /// containers are only created (never started: no port, no network), from a local image.
@@ -116,9 +136,12 @@ fn sweep_removes_only_dead_owners_emulators() {
     let me = std::process::id();
     let run = harness::proc_start_time(me).expect("own start time");
     let tag = u64::from(me) << 16;
-    let dead = harness::emulator_name(dead_pid(), &run, tag | 1);
-    let live = harness::emulator_name(me, &run, tag | 2);
-    let unlabelled = format!("sam-m2-emu-{me}-{:016x}", tag | 3);
+    // Under the test prefix: a production sweep running concurrently (another test of this
+    // binary reaching `CaseEmulator::for_case`, or another harness) must not see these.
+    let p = harness::EMU_TEST_PREFIX;
+    let dead = harness::emulator_name_in(p, dead_pid(), &run, tag | 1);
+    let live = harness::emulator_name_in(p, me, &run, tag | 2);
+    let unlabelled = format!("{p}{me}-{:016x}", tag | 3);
     let exists = |n: &str| {
         std::process::Command::new("docker")
             .args(["container", "inspect", n])
@@ -135,7 +158,7 @@ fn sweep_removes_only_dead_owners_emulators() {
             .is_ok_and(|s| s.success());
         assert!(ok, "docker create {n}");
     }
-    let removed = harness::sweep_dead_emulators();
+    let removed = harness::sweep_dead_emulators_in(p);
     let (gone, kept) = (!exists(&dead), [exists(&live), exists(&unlabelled)]);
     for n in [&dead, &live, &unlabelled] {
         let _ = std::process::Command::new("docker")

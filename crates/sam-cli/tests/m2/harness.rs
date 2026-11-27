@@ -1677,17 +1677,32 @@ impl Drop for CaseEmulator {
 }
 
 const EMU_PREFIX: &str = "sam-m2-emu-";
+/// The prefix of the containers the sweep's own tests plant. It is not a substring of
+/// [`EMU_PREFIX`]'s `name=` filter and never parses as an [`emulator_owner`], so a concurrent
+/// production sweep (another thread of the same test binary running an M2 case, or another
+/// harness on the shared daemon) cannot remove a test's planted "dead" emulator first.
+pub const EMU_TEST_PREFIX: &str = "sam-m2-emutest-";
 
 /// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
 /// started at `run` (its `/proc/<pid>/stat` start time).
 pub fn emulator_name(pid: u32, run: &str, hash: u64) -> String {
-    format!("{EMU_PREFIX}{pid}-{run}-{hash:016x}")
+    emulator_name_in(EMU_PREFIX, pid, run, hash)
+}
+
+/// [`emulator_name`] under another prefix ([`EMU_TEST_PREFIX`] in the sweep's tests).
+pub fn emulator_name_in(prefix: &str, pid: u32, run: &str, hash: u64) -> String {
+    format!("{prefix}{pid}-{run}-{hash:016x}")
 }
 
 /// The owner `(pid, run id)` of an [`emulator_name`]; `None` for any other name (including
 /// the older `sam-m2-emu-<pid>-<hash>` form, which carries no run id).
 pub fn emulator_owner(name: &str) -> Option<(u32, String)> {
-    let mut parts = name.strip_prefix(EMU_PREFIX)?.split('-');
+    emulator_owner_in(EMU_PREFIX, name)
+}
+
+/// [`emulator_owner`] for names under `prefix`.
+pub fn emulator_owner_in(prefix: &str, name: &str) -> Option<(u32, String)> {
+    let mut parts = name.strip_prefix(prefix)?.split('-');
     let (pid, run, hash) = (parts.next()?, parts.next()?, parts.next()?);
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let ok = parts.next().is_none()
@@ -1721,8 +1736,13 @@ pub fn owner_alive(pid: u32, run: &str) -> bool {
 /// `Drop`). Containers of live harnesses and every other name are left alone. Returns the
 /// removed names.
 pub fn sweep_dead_emulators() -> Vec<String> {
+    sweep_dead_emulators_in(EMU_PREFIX)
+}
+
+/// [`sweep_dead_emulators`] over the names under `prefix` only.
+pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
     let names = Command::new("docker")
-        .args(["ps", "-a", "--filter", &format!("name={EMU_PREFIX}")])
+        .args(["ps", "-a", "--filter", &format!("name={prefix}")])
         .args(["--format", "{{.Names}}"])
         .stderr(Stdio::null())
         .output()
@@ -1730,7 +1750,7 @@ pub fn sweep_dead_emulators() -> Vec<String> {
         .unwrap_or_default();
     let mut removed = Vec::new();
     for name in names.lines().map(str::trim) {
-        let Some((pid, run)) = emulator_owner(name) else {
+        let Some((pid, run)) = emulator_owner_in(prefix, name) else {
             continue;
         };
         if owner_alive(pid, &run) {
