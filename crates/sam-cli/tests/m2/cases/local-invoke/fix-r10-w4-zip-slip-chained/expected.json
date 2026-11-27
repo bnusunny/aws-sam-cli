@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"ok\": true}",
+  "stderr": "Invoking app.lambda_handler (python3.13)\nDecompressing <CASE>/app.zip\nRequested to skip pulling images ...\n\nMounting <TMPDIR>/tmp<RAND> as /var/task:ro,delegated, inside runtime container\nNot mounting symlink (<TMPDIR>/tmp<RAND>/a -> <TMPDIR>/tmp<RAND>) by default. Use --mount-symlinks to always mount symlinks in the container\nNot mounting symlink (<TMPDIR>/tmp<RAND>/b -> <ROOT>/tmp) by default. Use --mount-symlinks to always mount symlinks in the container\nSAM_CONTAINER_ID: <ID>\nSTART RequestId: <UUID> Version: $LATEST\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: 0.02 ms\tDuration: 39.15 ms\tBilled Duration: 40 ms\tMemory Size: 128 MB\tMax Memory Used: 128 MB\t\n\n"
+}

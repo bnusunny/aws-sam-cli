@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "files": {
+    "my-fancy-project/out.txt": "{\n    \"a\": \"x\",\n    \"b\": [\n        \"1\",\n        \"2\"\n    ]\n}\n{\n  \"a\": \"x\",\n  \"b\": [\n    \"1\",\n    \"2\"\n  ]\n}\nunicode-strasse a_b_c_d\n12 5\n36\nyear=<Y> local=<D>\nshift=<H> <M>\ndefault=<DATE>\n"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "failing\n<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because post_gen_project hook script didn't exit successfully\nError: An error occurred while generating this project : Hook script failed (exit status: 3)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+      "tmpl/hooks/post_gen_project.sh": "x 48899a41411618feeb767afb36ba1f9b6a2fb5d8a4ee335f3c641c519013055b",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

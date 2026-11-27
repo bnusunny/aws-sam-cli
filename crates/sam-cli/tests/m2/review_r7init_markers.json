@@ -2,14 +2,12 @@
   "docs/sub-help": {
     "help": true
   },
-  "init/loc-cc-bad-json": {
-    "gap": "known difference: Python json's JSONDecodeError text for a malformed cookiecutter.json (sam-rs prints serde_json's)"
-  },
-  "init/loc-hook-post-gen-sh": {
-    "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
-  },
   "init/loc-hook-pre-gen": {
-    "gap": "refused mode: templates with hooks (commands::REFUSED_MODES)"
+    "divergence": "sam-rs has no Python interpreter: a .py hook is refused with the UnsupportedTemplateHookError text SAM CLI's own PyInstaller bundle prints (samcli/lib/utils/template_hooks.py); Python sam from pip runs it with sys.executable",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "Error: Cannot run the template hook pre_gen_project.py: this SAM CLI installation has no Python interpreter available to run it. To unblock, either re-install SAM CLI from pip, or remove the hook from the template.\n"
+    }
   },
   "init/ni-extra-context-0": {
     "divergence": "upstream crashes with a traceback (exit code and files match; the traceback text is not reproduced)"
@@ -58,5 +56,46 @@
   },
   "pipeline-init/custom-bad-questions": {
     "gap": "known difference: PyYAML's parse-error text for a malformed questions.json"
+  },
+  "init/ni-name-slash": {
+    "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream creates the nested dir a/b",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project a/b: The project directory name 'a/b' is not a single directory name; sam-rs refuses to create it\n",
+      "tree": {
+        "a": null
+      }
+    }
+  },
+  "init/ni-name-dotdot": {
+    "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream writes the project outside the output dir (out/x)",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project ../x: The project directory name '../x' is not a single directory name; sam-rs refuses to create it\n",
+      "tree": {
+        "out": null
+      }
+    }
+  },
+  "init/ni-name-abs": {
+    "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream tries to create the absolute path and fails with 'Unable to create directory'",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project /m2-review-abs-name: The project directory name '/m2-review-abs-name' is not a single directory name; sam-rs refuses to create it\n"
+    }
+  },
+  "init/loc-cc-name-traversal": {
+    "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream writes a template-named '../escaped' project outside the output dir",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project : The project directory name '../escaped' is not a single directory name; sam-rs refuses to create it\n",
+      "tree": {
+        "out": null
+      }
+    }
   }
 }

@@ -47,7 +47,10 @@
     "mode:container-env-var",
     "mode:mount-with",
     "error:container-option-without-use-container",
-    "error:bad-build-image"
+    "error:bad-build-image",
+    "mode:nested-stack",
+    "mode:buildkit",
+    "mode:hook-terraform"
   ],
   "local invoke": [
     "success",
@@ -56,6 +59,7 @@
     "profile",
     "region",
     "mode:zip",
+    "mode:hook-terraform",
     "mode:sts-account",
     "mode:language-extensions",
     "mode:sts-failed",
@@ -65,7 +69,12 @@
     "error:missing-template",
     "error:bad-overrides",
     "error:profile-missing",
-    "mode:image"
+    "mode:image",
+    "mode:shutdown",
+    "mode:mount-symlinks",
+    "mode:hook-terraform",
+    "mode:layer-arn",
+    "mode:durable"
   ],
   "package": [
     "success",
@@ -205,7 +214,11 @@
     "error:no-apis",
     "error:bad-lambda-output",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch",
+    "mode:durable"
   ],
   "local start-lambda": [
     "success",
@@ -224,7 +237,11 @@
     "error:function-not-found",
     "error:invocation-type",
     "error:profile-missing",
-    "error:unknown-option"
+    "error:unknown-option",
+    "mode:shutdown",
+    "mode:language-extensions",
+    "mode:code-watch",
+    "mode:durable"
   ],
   "docs": [
     "success",
@@ -292,7 +309,10 @@
     "mode:no-stages",
     "mode:bootstrap",
     "error:clone-failed",
-    "error:prompt-eof"
+    "error:prompt-eof",
+    "mode:hooks",
+    "mode:nested-template",
+    "mode:jinja-extensions"
   ],
   "init": [
     "success",
@@ -333,7 +353,19 @@
     "error:bad-runtime",
     "error:multiple-image-templates",
     "error:interactive-eof",
-    "error:interactive-output-json"
+    "error:interactive-output-json",
+    "mode:hooks",
+    "mode:nested-template",
+    "mode:jinja-extensions",
+    "mode:jinja-env-vars",
+    "mode:location-hg",
+    "mode:location-http",
+    "error:hook-failed",
+    "error:unknown-extension",
+    "error:vcs-missing",
+    "error:invalid-zip",
+    "error:cc-json",
+    "mode:bundled-templates"
   ],
   "sync": [
     "success",

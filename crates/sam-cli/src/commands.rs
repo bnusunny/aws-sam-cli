@@ -7,6 +7,7 @@ mod common;
 mod delete;
 mod deploy;
 pub mod docs;
+mod hook;
 mod image_push;
 mod image_repos;
 pub mod init;
@@ -19,6 +20,8 @@ mod local_invoke;
 mod local_start_api;
 mod local_start_lambda;
 mod logs;
+#[cfg(test)]
+mod option_audit;
 mod package;
 mod pipeline_bootstrap;
 mod pipeline_init;
@@ -118,71 +121,7 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    (&["build"], "--hook-name"),
-    (&["build"], "--use-buildkit (PackageType: Image functions)"),
-    (
-        &["build"],
-        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-    ),
-    (
-        &["local", "start-api"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
-        &["local", "start-api"],
-        "--ssl-cert-file / --ssl-key-file (HTTPS)",
-    ),
-    (
-        &["local", "start-api"],
-        "--hook-name / --terraform-plan-file",
-    ),
-    (&["local", "start-api"], "--skip-prepare-infra"),
-    (&["local", "start-api"], "--debug-function"),
-    (&["local", "start-api"], "--shutdown"),
-    (
-        &["local", "start-api"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--language-extensions / SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--hook-name / --terraform-plan-file",
-    ),
-    (&["local", "start-lambda"], "--skip-prepare-infra"),
-    (
-        &["local", "start-lambda"],
-        "warm-container code watching (only the --no-watch behaviour exists)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "durable-function endpoints (answer 500 ServiceException)",
-    ),
-    (
-        &["local", "start-lambda"],
-        "--shutdown (the shutdown event always fires)",
-    ),
-    (&["local", "invoke"], DURABLE_REFUSED),
-    (&["local", "start-api"], DURABLE_REFUSED),
-    (&["local", "start-lambda"], DURABLE_REFUSED),
-    (
-        &["pipeline", "bootstrap"],
-        "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
-    ),
-    (&["init"], "interactive EventBridge schema template (eventBridge-schema-app: AWS profile/region prompt and EventBridge Schemas API calls)"),
     (&["init"], "--tracing / --application-insights / --structured-logging on a template using YAML constructs outside the ruamel round-trip emulation (%YAML/%TAG directives, anchors/aliases, collection/bool/float/null mapping keys, explicit !! tags, verbatim/named tag handles or %-escapes in tags, hex/octal/binary/underscored ints, exponent/inf/nan floats, timestamps with a time, a comment after a block scalar indicator)"),
-    (&["init"], "SAM CLI's bundled templates (app-templates repo unavailable, or runtime absent from the manifest)"),
-    (&["init"], "--location http(s) zip URL"),
-    // Shared cookiecutter port (`crate::cookiecutter`), for both init and pipeline init.
-    (&["init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
-    (&["init"], "Mercurial (hg+) template locations"),
-    (&["init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
-    (&["init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
-    (&["pipeline", "init"], "templates with hooks (pre_prompt / pre_gen_project / post_gen_project; .sh hooks run upstream, only .py ones are refused there)"),
-    (&["pipeline", "init"], "nested cookiecutter templates (`templates` in cookiecutter.json)"),
-    (&["pipeline", "init"], "cookiecutter's built-in Jinja extensions (jsonify, random_ascii_string, slugify, now/time, uuid4) and `_extensions`"),
     (
         &["pipeline", "init"],
         "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
@@ -194,11 +133,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
     ),
 ];
-
-/// Review H2: upstream invokes `DurableConfig` functions through the durable emulator; sam-rs
-/// refuses them by name (`sam_local::invoke::refuse_durable`) instead of running them as
-/// plain Lambdas.
-const DURABLE_REFUSED: &str = "DurableConfig functions (durable invoke through the emulator)";
 
 /// The refused modes of one command.
 pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {
@@ -225,7 +159,11 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     // resolved flag into `cfn-language-extensions` (through sam-local, sam-translator and
     // sam-deploy; `sam build` writes the `Fn::ForEach` form back with
     // `cfn_language_extensions::build`).
-    let r = dispatch(inv).await;
+    // `--hook-name`: run the prepare hook and build / invoke its metadata template.
+    let r = match hook::apply(inv) {
+        Ok(hooked) => dispatch(hooked.as_ref().unwrap_or(inv)).await,
+        Err(e) => Err(e),
+    };
     // Every exit path (normal, error, signal) removes the Lambda containers this process
     // created and still has (none registered: no Docker call).
     sam_local::docker::shutdown_all().await;

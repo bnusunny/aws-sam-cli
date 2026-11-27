@@ -595,8 +595,12 @@ fn load_config(
     }
     let dir = path.parent().unwrap_or(config_dir);
     let name = path.file_name().and_then(|f| f.to_str());
-    let config = SamConfig::new(dir, name)
-        .map_err(|e| Error::User(format!("Error reading configuration: {e}")))?;
+    // Upstream builds `SamConfig` (which reads and checks the file) before the `try` that
+    // adds "Error reading configuration: ", so its errors print as they are.
+    let config = SamConfig::new(dir, name).map_err(|e| match e {
+        Error::Config { message, .. } => Error::User(message),
+        e => Error::User(format!("Error reading configuration: {e}")),
+    })?;
     if !config.exists() {
         tracing::debug!("Config file '{}' does not exist", config.path().display());
         return Ok((Map::new(), None));
@@ -740,7 +744,7 @@ fn ini_sections(text: &str) -> Vec<String> {
 
 /// `region` of `profile` in an AWS config file (botocore `raw_config_parse`: `[default]`
 /// or `[profile name]`; indented lines are nested sub-sections and skipped).
-fn config_file_region(text: &str, profile: &str) -> Option<String> {
+pub(crate) fn config_file_region(text: &str, profile: &str) -> Option<String> {
     let mut in_section = false;
     for line in text.lines() {
         if line.starts_with([' ', '\t']) {

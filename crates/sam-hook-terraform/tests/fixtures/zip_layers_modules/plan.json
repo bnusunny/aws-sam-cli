@@ -1,0 +1,446 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_layer_version.layer1",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "layer1",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "layer_name": "layer1",
+            "compatible_runtimes": [
+              "python3.12"
+            ],
+            "filename": "./build/layer1.zip",
+            "compatible_architectures": null
+          }
+        },
+        {
+          "address": "aws_lambda_function.func1",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "func1",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "func1",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [
+              {
+                "variables": {
+                  "A": "b",
+                  "UNICODE": "caf\u00e9"
+                }
+              }
+            ],
+            "image_config": [],
+            "filename": "./build/func1.zip"
+          }
+        },
+        {
+          "address": "aws_lambda_function.func_existing_layer",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "func_existing_layer",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "func_existing_layer",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "/abs/path/existing.zip",
+            "layers": [
+              "arn:aws:lambda:us-east-1:123456789012:layer:existing:1"
+            ]
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_func1",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_func1",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_name": "aws_lambda_function.func1",
+              "resource_type": "ZIP_LAMBDA_FUNCTION",
+              "original_source_code": "./src/func1",
+              "built_output_path": "./build/func1.zip"
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_layer1",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_layer1",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_type": "LAMBDA_LAYER",
+              "original_source_code": "[\"./src/layer1\"]",
+              "built_output_path": "./build/layer1.zip"
+            }
+          }
+        },
+        {
+          "address": "data.aws_caller_identity.current",
+          "mode": "data",
+          "type": "aws_caller_identity",
+          "name": "current",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "account_id": "123456789012"
+          }
+        },
+        {
+          "address": "random_id.x",
+          "mode": "managed",
+          "type": "random_id",
+          "name": "x",
+          "provider_name": "registry.terraform.io/hashicorp/random",
+          "values": {
+            "byte_length": 4
+          }
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.m1",
+          "resources": [
+            {
+              "address": "module.m1.aws_lambda_function.f",
+              "mode": "managed",
+              "type": "aws_lambda_function",
+              "name": "f",
+              "provider_name": "registry.terraform.io/hashicorp/aws",
+              "values": {
+                "function_name": "m1func",
+                "handler": "app.handler",
+                "runtime": "python3.12",
+                "architectures": [
+                  "x86_64"
+                ],
+                "package_type": "Zip",
+                "timeout": 3,
+                "memory_size": 128,
+                "environment": [],
+                "image_config": [],
+                "filename": "./build/m1f.zip"
+              }
+            },
+            {
+              "address": "module.m1.null_resource.sam_metadata_f",
+              "mode": "managed",
+              "type": "null_resource",
+              "name": "sam_metadata_f",
+              "provider_name": "registry.terraform.io/hashicorp/null",
+              "values": {
+                "triggers": {
+                  "resource_name": "aws_lambda_function.f",
+                  "resource_type": "ZIP_LAMBDA_FUNCTION",
+                  "original_source_code": "{\"path\": \"./src/m1f\"}",
+                  "source_code_property": "path",
+                  "built_output_path": "./build/m1f.zip"
+                }
+              }
+            }
+          ],
+          "child_modules": [
+            {
+              "address": "module.m1.module.m2",
+              "resources": [
+                {
+                  "address": "module.m1.module.m2.aws_lambda_function.g",
+                  "mode": "managed",
+                  "type": "aws_lambda_function",
+                  "name": "g",
+                  "provider_name": "registry.terraform.io/hashicorp/aws",
+                  "values": {
+                    "function_name": "m2func",
+                    "handler": "app.handler",
+                    "runtime": "python3.12",
+                    "architectures": [
+                      "x86_64"
+                    ],
+                    "package_type": "Zip",
+                    "timeout": 3,
+                    "memory_size": 128,
+                    "environment": [],
+                    "image_config": [],
+                    "filename": "./build/m2f.zip"
+                  }
+                },
+                {
+                  "address": "module.m1.module.m2.null_resource.sam_metadata_g",
+                  "mode": "managed",
+                  "type": "null_resource",
+                  "name": "sam_metadata_g",
+                  "provider_name": "registry.terraform.io/hashicorp/null",
+                  "values": {
+                    "triggers": {
+                      "resource_type": "ZIP_LAMBDA_FUNCTION",
+                      "original_source_code": "./src/m2f",
+                      "built_output_path": "./build/m2f.zip"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_layer_version.layer1",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "layer1",
+          "expressions": {
+            "layer_name": {
+              "constant_value": "layer1"
+            },
+            "filename": {
+              "constant_value": "./build/layer1.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.func1",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "func1",
+          "expressions": {
+            "function_name": {
+              "constant_value": "func1"
+            },
+            "filename": {
+              "constant_value": "./build/func1.zip"
+            },
+            "layers": {
+              "references": [
+                "aws_lambda_layer_version.layer1.arn",
+                "aws_lambda_layer_version.layer1"
+              ]
+            },
+            "environment": [
+              {
+                "variables": {
+                  "constant_value": {
+                    "A": "b"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_lambda_function.func_existing_layer",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "func_existing_layer",
+          "expressions": {
+            "function_name": {
+              "constant_value": "func_existing_layer"
+            },
+            "layers": {
+              "constant_value": [
+                "arn:aws:lambda:us-east-1:123456789012:layer:existing:1"
+              ]
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_func1",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_func1",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_layer1",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_layer1",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        },
+        {
+          "address": "data.aws_caller_identity.current",
+          "mode": "data",
+          "type": "aws_caller_identity",
+          "name": "current",
+          "expressions": {}
+        },
+        {
+          "address": "random_id.x",
+          "mode": "managed",
+          "type": "random_id",
+          "name": "x",
+          "expressions": {
+            "byte_length": {
+              "constant_value": 4
+            }
+          }
+        }
+      ],
+      "module_calls": {
+        "m1": {
+          "source": "./modules/m",
+          "expressions": {
+            "layer_arn": {
+              "references": [
+                "aws_lambda_layer_version.layer1.arn",
+                "aws_lambda_layer_version.layer1"
+              ]
+            },
+            "name": {
+              "constant_value": "m1func"
+            }
+          },
+          "module": {
+            "variables": {
+              "layer_arn": {},
+              "name": {
+                "default": "dflt"
+              }
+            },
+            "outputs": {
+              "fn_arn": {
+                "expression": {
+                  "references": [
+                    "aws_lambda_function.f.arn",
+                    "aws_lambda_function.f"
+                  ]
+                }
+              }
+            },
+            "resources": [
+              {
+                "address": "aws_lambda_function.f",
+                "mode": "managed",
+                "type": "aws_lambda_function",
+                "name": "f",
+                "expressions": {
+                  "function_name": {
+                    "references": [
+                      "var.name"
+                    ]
+                  },
+                  "filename": {
+                    "constant_value": "./build/m1f.zip"
+                  },
+                  "layers": {
+                    "references": [
+                      "var.layer_arn"
+                    ]
+                  }
+                }
+              },
+              {
+                "address": "null_resource.sam_metadata_f",
+                "mode": "managed",
+                "type": "null_resource",
+                "name": "sam_metadata_f",
+                "expressions": {
+                  "triggers": {
+                    "references": [
+                      "local.x"
+                    ]
+                  }
+                }
+              }
+            ],
+            "module_calls": {
+              "m2": {
+                "source": "./m2",
+                "expressions": {
+                  "layer_arn": {
+                    "references": [
+                      "var.layer_arn"
+                    ]
+                  }
+                },
+                "module": {
+                  "variables": {
+                    "layer_arn": {}
+                  },
+                  "resources": [
+                    {
+                      "address": "aws_lambda_function.g",
+                      "mode": "managed",
+                      "type": "aws_lambda_function",
+                      "name": "g",
+                      "expressions": {
+                        "function_name": {
+                          "constant_value": "m2func"
+                        },
+                        "filename": {
+                          "constant_value": "./build/m2f.zip"
+                        },
+                        "layers": {
+                          "references": [
+                            "var.layer_arn"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "address": "null_resource.sam_metadata_g",
+                      "mode": "managed",
+                      "type": "null_resource",
+                      "name": "sam_metadata_g",
+                      "expressions": {
+                        "triggers": {
+                          "references": [
+                            "local.x"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "variables": {
+    "region": {
+      "value": "us-east-1"
+    }
+  }
+}

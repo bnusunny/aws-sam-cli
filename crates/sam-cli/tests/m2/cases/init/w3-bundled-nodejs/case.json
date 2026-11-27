@@ -1,0 +1,25 @@
+{
+  "args": [
+    "init",
+    "--name",
+    "app",
+    "--runtime",
+    "nodejs22.x",
+    "--dependency-manager",
+    "npm",
+    "--app-template",
+    "hello-world",
+    "--no-interactive"
+  ],
+  "tree": [
+    "."
+  ],
+  "env": {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "url.file:///nonexistent-m2-offline/.insteadOf",
+    "GIT_CONFIG_VALUE_0": "https://"
+  },
+  "covers": [
+    "mode:bundled-templates"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "2\ntmpl\ny\n",
+  "covers": [
+    "mode:hooks"
+  ]
+}

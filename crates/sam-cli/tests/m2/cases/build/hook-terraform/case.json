@@ -1,0 +1,26 @@
+{
+  "args": [
+    "build",
+    "--hook-name",
+    "terraform"
+  ],
+  "requires": [
+    "make",
+    "python3"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/AwsLambdaFunctionHelloEEEE9573/app.py",
+    ".aws-sam-iacs/iacs_metadata/template.json",
+    ".aws-sam-iacs/iacs_metadata/Makefile",
+    ".aws-sam-iacs/iacs_metadata/ceee7c6617974594.args.json",
+    ".aws-sam/build.toml"
+  ],
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "note": "bin/terraform is a fake that replays bin/plan.json (prepare) and bin/state.json (the Makefile's copy script); no Terraform provider or network is used"
+}

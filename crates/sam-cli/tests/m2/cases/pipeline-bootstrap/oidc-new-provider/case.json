@@ -11,7 +11,7 @@
     "--cicd-provider",
     "github-actions",
     "--oidc-provider-url",
-    "https://token.actions.githubusercontent.com",
+    "<FAKE>/oidc",
     "--oidc-client-id",
     "sts.amazonaws.com",
     "--github-org",
@@ -28,6 +28,6 @@
   "covers": [
     "mode:oidc-new-provider"
   ],
-  "note": "no IAM identity provider for the URL: upstream downloads the provider's TLS thumbprint",
-  "gap": "--permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)"
+  "note": "no IAM identity provider for the URL: the TLS thumbprint comes from the fake OIDC provider (fake/oidc.rs)",
+  "cfn_requests": true
 }

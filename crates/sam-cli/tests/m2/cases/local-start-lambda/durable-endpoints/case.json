@@ -1,0 +1,81 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "docker": true,
+  "images": [
+    "public.ecr.aws/durable-functions/aws-durable-execution-emulator:latest",
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "note": "W2 (r10), DOCKER ONLY: start-lambda's durable endpoints (GetDurableExecution, history, stop, callback succeed/fail/heartbeat) for an execution and a callback the per-case emulator does not know. Each request runs in a DurableContext: the emulator container is started and stopped per request.",
+  "normalize": [
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "Duration: \\d+(\\.\\d+)?s",
+      "Duration: <N>s"
+    ]
+  ],
+  "server": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3ADurableFunction%3A%24LATEST%2Fdurable-execution%2Fmissing%2F0"
+      },
+      {
+        "method": "GET",
+        "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3ADurableFunction%3A%24LATEST%2Fdurable-execution%2Fmissing%2F0/history?IncludeExecutionData=true"
+      },
+      {
+        "method": "POST",
+        "path": "/2025-12-01/durable-executions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3ADurableFunction%3A%24LATEST%2Fdurable-execution%2Fmissing%2F0/stop",
+        "body": "{\"Error\": {\"ErrorMessage\": \"x\"}}"
+      },
+      {
+        "method": "POST",
+        "path": "/2025-12-01/durable-execution-callbacks/missing-cb/succeed",
+        "body": "{\"Result\": \"ok\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/2025-12-01/durable-execution-callbacks/missing-cb/fail",
+        "body": "{\"ErrorMessage\": \"no\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/2025-12-01/durable-execution-callbacks/missing-cb/heartbeat"
+      }
+    ],
+    "ready_timeout": 60
+  },
+  "covers": [
+    "mode:durable-endpoints"
+  ],
+  "strip_tracebacks": true
+}

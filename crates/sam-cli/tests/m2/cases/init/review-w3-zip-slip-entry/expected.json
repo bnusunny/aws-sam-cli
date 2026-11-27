@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e",
+      "tmpl.zip": "- 175983636c4a689d11340a88338ce47710d2a197c3bfdb20f42d2bfd0869f2a7"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

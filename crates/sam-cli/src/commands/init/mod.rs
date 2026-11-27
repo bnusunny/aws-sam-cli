@@ -9,10 +9,12 @@
 //! ruamel.yaml emulation in [`ruamel`]. The EventBridge schema template, and toggles on a
 //! template outside the emulated YAML subset, are refused loudly (see `commands::REFUSED_MODES`).
 
+mod bundled;
 mod data;
 mod interactive;
 pub mod modifiers;
 pub mod ruamel;
+mod schemas;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -437,25 +439,38 @@ impl InitTemplates {
     }
 }
 
-/// `_init_options_from_bundle`: SAM CLI's bundled templates, used when the app-templates repo
-/// is unavailable or the manifest lacks the runtime.
+/// `_init_options_from_bundle`: SAM CLI's bundled templates ([`bundled`]), used when the
+/// app-templates repo is unavailable or the manifest lacks the runtime.
 fn bundle_options(
     package_type: &str,
     runtime: &str,
     dependency_manager: Option<&str>,
 ) -> Result<Vec<Value>, Failure> {
-    for (runtimes, dm, _dir) in data::RUNTIME_DEP_TEMPLATE_MAPPING {
+    for (runtimes, dm, dir) in data::RUNTIME_DEP_TEMPLATE_MAPPING {
         if (runtimes.contains(&runtime) || runtimes.iter().any(|r| r.starts_with(runtime)))
             && dependency_manager.is_none_or(|d| d == *dm)
         {
-            // shortcut: the bundled cookiecutter templates of samcli/lib/init/templates are
-            // not shipped with sam-rs; upgrade by embedding them.
-            return Err(Failure::new(
-                "NotImplemented",
-                format!(
-                    "SAM CLI's bundled init templates ({package_type} {runtime}) are not implemented yet in sam-rs"
-                ),
-            ));
+            let (app_template, location) = if package_type == "Image" {
+                // get_local_lambda_images_location: `image_templates/<runtime>/<dir>-lambda-image`,
+                // which aws-sam-cli does not ship (so cookiecutter finds no template there).
+                let name = if dir.ends_with("-lambda-image") {
+                    (*dir).to_owned()
+                } else {
+                    format!("{dir}-lambda-image")
+                };
+                (
+                    "hello-world-lambda-image",
+                    bundled::location(&format!("image_templates/{runtime}/{name}")),
+                )
+            } else {
+                ("hello-world", bundled::location(dir))
+            };
+            return Ok(vec![json!({
+                "runtimes": runtimes,
+                "dependency_manager": dm,
+                "init_location": location,
+                "appTemplate": app_template,
+            })]);
         }
     }
     Err(Failure::new(
@@ -616,13 +631,19 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
     }
     let template = match (a.location, &template) {
         (Some(l), _) => l.to_owned(),
-        (None, Some(_)) => {
-            return Err(Failure::new(
-                "NotImplemented",
-                "SAM CLI's bundled init templates are not implemented yet in sam-rs",
-            ))
-        }
+        (None, Some(dir)) => bundled::location(dir),
         (None, None) => String::new(),
+    };
+    // A bundled template is written out for this run (and removed when `_bundle` drops).
+    let _bundle;
+    let template = match bundled::extract(&template) {
+        Some(r) => {
+            let b = r.map_err(|e| generate_failed(a.name.unwrap_or(""), e))?;
+            let path = b.dir.display().to_string();
+            _bundle = b;
+            path
+        }
+        None => template,
     };
     let mut no_input = a.no_input;
     if a.location.is_none() && a.name.is_some() {
@@ -651,9 +672,12 @@ fn generate_project(a: GenerateArgs<'_>) -> Result<Option<PathBuf>, Failure> {
             ))
         }
         Err(CcError::Hooks(m)) => return Err(Failure::new("UnsupportedTemplateHookError", m)),
+        Err(CcError::PythonExtension(m)) => return Err(Failure::new("UnknownExtension", m)),
         Err(CcError::Aborted) => return Err(Failure::new("Abort", "Aborted!")),
-        Err(e @ CcError::Unsupported(_)) => {
-            return Err(Failure::new("NotImplemented", e.to_string()))
+        // `except TypeError as ex: LOG.debug(...)`: upstream carries on without a project.
+        Err(CcError::TypeError(m)) => {
+            tracing::debug!("Error from cookiecutter: {m}");
+            None
         }
         Err(e) => return Err(generate_failed(a.name.unwrap_or(""), e)),
     };
@@ -691,7 +715,7 @@ fn generate_non_cookiecutter_project(
     let location = cookiecutter::expand_abbreviations(location);
     let tmp = tempfile::tempdir().map_err(|e| generate_failed("", e))?;
     let downloaded = if cookiecutter::is_zip_file(&location) {
-        cookiecutter::unzip(&location)
+        cookiecutter::unzip_from(&location, tmp.path(), true)
     } else if cookiecutter::is_repo_url(&location) {
         cookiecutter::vcs_clone(&location, tmp.path(), true)
     } else {

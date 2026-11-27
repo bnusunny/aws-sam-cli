@@ -1,0 +1,61 @@
+{
+  "docker": true,
+  "images": [
+    "public.ecr.aws/durable-functions/aws-durable-execution-emulator:latest",
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "normalize": [
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "Duration: \\d+(\\.\\d+)?s",
+      "Duration: <N>s"
+    ],
+    [
+      "\\b1\\d{9}(\\.\\d+)?\\b",
+      "<EPOCH>"
+    ],
+    [
+      "[A-Z][a-z]{2}, \\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2} GMT",
+      "<HTTPDATE>"
+    ],
+    [
+      "\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2},\\d{3}",
+      "<RIETIME>"
+    ]
+  ],
+  "covers": [
+    "mode:durable"
+  ],
+  "note": "review r10/w2, DOCKER ONLY: a DurableConfig function through the per-case durable emulator (harness CaseEmulator); the handler answers PENDING with no operations and ExecutionTimeout is 3 s.",
+  "args": [
+    "local",
+    "invoke",
+    "DurableFunction",
+    "--event",
+    "event.json",
+    "--skip-pull-image"
+  ]
+}

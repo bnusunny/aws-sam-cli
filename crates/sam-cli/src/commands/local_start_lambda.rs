@@ -21,7 +21,6 @@ const NEXT_COMMANDS: &str = "\nCommands you can use next\n======================
 
 pub async fn run(inv: &Invocation) -> CmdResult {
     tracing::debug!("local start_lambda command is called");
-    refuse_unported(inv)?;
     let host = inv
         .str("host")
         .unwrap_or(sam_local::DEFAULT_HOST)
@@ -54,6 +53,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut opts = invoke_options(inv).await?;
     opts.warm_containers = warm;
     opts.debug_function = inv.str("debug_function").map(str::to_owned);
+    opts.no_watch = inv.flag("no_watch");
 
     // The signal handlers go in before EAGER warm-up creates containers: a Ctrl-C or
     // SIGTERM there stops the warm-up, and `commands::run` removes what it created.
@@ -61,9 +61,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         r = LocalLambdaRunner::new(opts) => r.map_err(local_error)?,
         sig = sam_local::invoke::interrupted() => return interrupted_during_startup(sig),
     };
-    // Review H2: refuse durable functions by name at start-up (exit 2), not at the first
-    // request.
-    sam_local::invoke::refuse_durable(runner.provider().get_all()).map_err(local_error)?;
     if !functions.is_empty() {
         check_function_ids(&runner, &functions)?;
     }
@@ -163,44 +160,6 @@ fn check_function_ids(runner: &LocalLambdaRunner, ids: &[String]) -> CmdResult {
     Err(user(format!(
         "Unable to find Function(s) with name(s) '{names}'"
     )))
-}
-
-/// Flags whose upstream behaviour sam-rs does not have yet: refused by name rather than
-/// ignored.
-fn refuse_unported(inv: &Invocation) -> CmdResult {
-    let refuse = |flag: &str, why: &str| {
-        Err(CmdError::Sam(sam_common::Error::NotImplemented(format!(
-            "sam local start-lambda {flag} ({why})"
-        ))))
-    };
-    if inv.str("hook_name").is_some() {
-        return refuse("--hook-name", "Terraform hook support is not ported");
-    }
-    if inv.str("terraform_plan_file").is_some() {
-        return refuse(
-            "--terraform-plan-file",
-            "Terraform hook support is not ported",
-        );
-    }
-    if inv.flag("skip_prepare_infra") {
-        return refuse(
-            "--skip-prepare-infra",
-            "Terraform hook support is not ported",
-        );
-    }
-    // LANGUAGE-EXTENSIONS: upstream resolves `--language-extensions` /
-    // SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS (`resolve_language_extensions_enabled`) and expands
-    // AWS::LanguageExtensions (Fn::ForEach, ...) in the template before the function
-    // provider reads it. Call crates/cfn-language-extensions here once it lands.
-    let env_on = std::env::var("SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS")
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
-    if inv.get("language_extensions").as_bool().unwrap_or(env_on) {
-        return refuse(
-            "--language-extensions",
-            "AWS::LanguageExtensions expansion is not ported",
-        );
-    }
-    Ok(())
 }
 
 fn local_error(e: LocalError) -> CmdError {

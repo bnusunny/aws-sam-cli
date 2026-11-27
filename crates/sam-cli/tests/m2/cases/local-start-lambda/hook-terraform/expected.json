@@ -1,0 +1,31 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Running Prepare Hook to prepare the current application\nExecuting prepare hook of hook \"terraform\"\nUsing provided plan file: custom-plan.json\nGenerating metadata file\nFinished generating metadata file. Storing in <CASE>/.aws-sam-iacs/iacs_metadata/template.json\nPrepare hook completed and metadata file generated at: <CASE>/.aws-sam-iacs/iacs_metadata/template.json\nThe resource AWS::Lambda::Function 'AwsLambdaFunctionRemoteLambdaCodeFDAD9893' has specified S3 location for Code. It will not be built and SAM CLI does not support invoking it locally.\nStarting the Local Lambda Service. You can now invoke your Lambda Functions defined in your template through the endpoint.\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[33mPress CTRL+C to quit\u001b[0m\nInvoking app.lambda_handler (python3.13)\nDecompressing <CASE>/HelloWorldFunction.zip\nRequested to skip pulling images ...\n\nMounting <TMPDIR>/tmp<RAND> as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"POST /2015-03-31/functions/aws_lambda_function.root_lambda/invocations HTTP/1.1\" 200 -\nInvoking app.lambda_handler (python3.13)\nDecompressing <CASE>/HelloWorldFunction.zip\nRequested to skip pulling images ...\n\nMounting <TMPDIR>/tmp<RAND> as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"POST /2015-03-31/functions/module.level1_lambda.aws_lambda_function.this/invocations HTTP/1.1\" 200 -\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-length": "61",
+        "content-type": "application/json"
+      },
+      "body": "{\"statusCode\": 200, \"body\": \"{\\\"message\\\": \\\"hello world\\\"}\"}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-length": "61",
+        "content-type": "application/json"
+      },
+      "body": "{\"statusCode\": 200, \"body\": \"{\\\"message\\\": \\\"hello world\\\"}\"}"
+    }
+  ],
+  "paired_lines": [
+    [
+      2,
+      2
+    ]
+  ]
+}

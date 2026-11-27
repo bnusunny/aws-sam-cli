@@ -1,0 +1,67 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--shutdown"
+  ],
+  "docker": true,
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "server": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/HelloFunction/invocations",
+        "body": "{}"
+      }
+    ]
+  },
+  "covers": [
+    "mode:shutdown"
+  ],
+  "note": "--shutdown: each cold container gets docker stop before removal. Recorded from Python sam 1.174.1 with make m2-oracle-docker (r10 W5). Upstream prints nothing on stop, so this case only checks that the run succeeds; the SHUTDOWN event itself (docker stop, kill signal=15, vs force-remove without the flag) is asserted on Docker events by tests/shutdown_events.rs (review r10/w5 F3).",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "All (\\d+) containers running after [0-9.]+ seconds",
+      "All \\1 containers running after <N> seconds"
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
+}

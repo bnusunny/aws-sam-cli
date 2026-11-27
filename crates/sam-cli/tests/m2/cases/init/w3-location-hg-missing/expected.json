@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : 'hg' is not installed.\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hgrepo/cookiecutter.json": "- 65987f398acf0a6d3e029ac2720a53359ad71fb1b9b079d554a749e822434b18",
+      "hgrepo/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

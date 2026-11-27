@@ -1,0 +1,95 @@
+{
+  "docker": true,
+  "images": [
+    "public.ecr.aws/durable-functions/aws-durable-execution-emulator:latest",
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "normalize": [
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "Duration: \\d+(\\.\\d+)?s",
+      "Duration: <N>s"
+    ],
+    [
+      "\\b1\\d{9}(\\.\\d+)?\\b",
+      "<EPOCH>"
+    ],
+    [
+      "[A-Z][a-z]{2}, \\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2} GMT",
+      "<HTTPDATE>"
+    ],
+    [
+      "\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2},\\d{3}",
+      "<RIETIME>"
+    ]
+  ],
+  "covers": [
+    "mode:durable",
+    "mode:durable-endpoints"
+  ],
+  "note": "review r10/w2, DOCKER ONLY: a DurableConfig function through the per-case durable emulator (harness CaseEmulator); start-lambda: a durable invoke, then GetDurableExecution / history (with and without data) and StopDurableExecution of that finished execution, by the ARN of the invoke's X-Amz-Durable-Execution-Arn header (harness <DURABLE_ARN>). content-length is ignored: the epoch floats' digit count varies per run.",
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image"
+  ],
+  "strip_tracebacks": true,
+  "server": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/DurableFunction/invocations",
+        "headers": {
+          "X-Amz-Durable-Execution-Name": "order-5"
+        },
+        "body": "{\"order\": 5}"
+      },
+      {
+        "method": "GET",
+        "path": "/2025-12-01/durable-executions/<DURABLE_ARN>"
+      },
+      {
+        "method": "GET",
+        "path": "/2025-12-01/durable-executions/<DURABLE_ARN>/history?IncludeExecutionData=true"
+      },
+      {
+        "method": "GET",
+        "path": "/2025-12-01/durable-executions/<DURABLE_ARN>/history"
+      },
+      {
+        "method": "POST",
+        "path": "/2025-12-01/durable-executions/<DURABLE_ARN>/stop",
+        "body": "{\"Error\": {\"ErrorMessage\": \"late\"}}"
+      }
+    ],
+    "ready_timeout": 60,
+    "ignore_headers": [
+      "content-length"
+    ]
+  }
+}

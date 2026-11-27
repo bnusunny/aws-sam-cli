@@ -1,0 +1,187 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_layer_version.l",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "filename": "l.zip",
+            "arn": "arn:aws:lambda:us-east-1:1:layer:l:3"
+          }
+        },
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "f",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "filename": "f.zip",
+            "invoke_arn": "arn:invoke:f",
+            "layers": [
+              "arn:aws:lambda:us-east-1:1:layer:l:3",
+              "arn:aws:lambda:us-east-1:1:layer:other:1"
+            ]
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_f",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_f",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "values": {
+            "triggers": {
+              "resource_name": "aws_lambda_function.f",
+              "resource_type": "ZIP_LAMBDA_FUNCTION",
+              "original_source_code": "src/f"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_rest_api.api",
+          "mode": "managed",
+          "type": "aws_api_gateway_rest_api",
+          "name": "api",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "name": "api",
+            "id": "abc",
+            "root_resource_id": "r00t"
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.m",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "m",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "ANY",
+            "rest_api_id": "abc",
+            "resource_id": "r00t"
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.i",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "i",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "http_method": "ANY",
+            "rest_api_id": "abc",
+            "resource_id": "r00t",
+            "type": "AWS_PROXY",
+            "uri": "arn:invoke:f"
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_layer_version.l",
+          "mode": "managed",
+          "type": "aws_lambda_layer_version",
+          "name": "l",
+          "expressions": {
+            "filename": {
+              "constant_value": "l.zip"
+            }
+          }
+        },
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "expressions": {
+            "filename": {
+              "constant_value": "f.zip"
+            },
+            "layers": {
+              "references": [
+                "aws_lambda_layer_version.l.arn",
+                "aws_lambda_layer_version.l"
+              ]
+            }
+          }
+        },
+        {
+          "address": "null_resource.sam_metadata_f",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_f",
+          "expressions": {
+            "triggers": {
+              "references": [
+                "local.x"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_rest_api.api",
+          "mode": "managed",
+          "type": "aws_api_gateway_rest_api",
+          "name": "api",
+          "expressions": {
+            "name": {
+              "constant_value": "api"
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_method.m",
+          "mode": "managed",
+          "type": "aws_api_gateway_method",
+          "name": "m",
+          "expressions": {
+            "rest_api_id": {
+              "references": [
+                "aws_api_gateway_rest_api.api.id",
+                "aws_api_gateway_rest_api.api"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_api_gateway_integration.i",
+          "mode": "managed",
+          "type": "aws_api_gateway_integration",
+          "name": "i",
+          "expressions": {
+            "type": {
+              "constant_value": "AWS_PROXY"
+            },
+            "uri": {
+              "references": [
+                "aws_lambda_function.f.invoke_arn",
+                "aws_lambda_function.f"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

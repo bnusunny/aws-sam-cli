@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"type\": \"result\", \"status\": \"success\", \"project_directory\": \"<CASE>/app\", \"template_file\": \"<CASE>/app/template.yaml\", \"runtime\": \"python3.12\", \"package_type\": \"Zip\", \"dependency_manager\": \"pip\", \"app_template\": \"hello-world\", \"architectures\": [\"x86_64\"]}\n",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/.gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "app/README.md": "- b0987c13c2464391c4be61b0ed3ec7b88cee6388cb3a2082ad8eb4a093ff1d01",
+      "app/events/event.json": "- 3b6cad562e6acad711eebc45d9d66cc10f1bf5d93bd13bbe5b78fa1cb972d453",
+      "app/hello_world/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/hello_world/app.py": "- 16c6b8c463502e58be4edfd1d061a099f43f94c58628173b7d92661489f22f58",
+      "app/hello_world/requirements.txt": "- ec72420df5dfbdce4111f715c96338df3b7cb75f58e478d2449c9720e560de8c",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/template.yaml": "- 6621241b9103ce935aab7cf201549d3a762eb3da67d319ba20c5313bb85d029c",
+      "app/tests/unit/__init__.py": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/tests/unit/test_handler.py": "- 589a85f0fb41d794ca88e6873e1931b52080be9043a6e4f80485ff7c0add8a5d"
+    }
+  }
+}

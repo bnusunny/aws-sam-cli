@@ -4,8 +4,8 @@
 //! app-templates manifest, the X-Ray / Application Insights / structured logging questions,
 //! the project name, then the summary and the generation.
 //!
-//! The EventBridge schema template (`isDynamicTemplate`) is refused: it calls the Schemas API
-//! (registries, schemas, code bindings) after an AWS profile / region prompt.
+//! The EventBridge schema template (`isDynamicTemplate`) runs the Schemas flow of
+//! [`super::schemas`] (AWS profile / region prompt, registries, schemas, code bindings).
 
 use std::cmp::Ordering;
 
@@ -139,15 +139,12 @@ fn manifest(templates: &mut InitTemplates) -> Result<Value, Failure> {
         .as_ref()
         .map(|l| l.join(MANIFEST_FILE_NAME))
         .filter(|p| p.exists());
-    let Some(path) = path else {
-        // shortcut: get_local_manifest_path (SAM CLI's bundled manifest) is not shipped.
-        return Err(Failure::new(
-            "NotImplemented",
-            "SAM CLI's bundled init templates manifest (app-templates repo unavailable) is not implemented yet in sam-rs",
-        ));
+    // get_manifest_path: the clone's manifest, else SAM CLI's bundled one.
+    let body = match path {
+        Some(path) => std::fs::read_to_string(&path)
+            .map_err(|e| Failure::new("FileNotFoundError", e.to_string()))?,
+        None => super::bundled::LOCAL_MANIFEST.to_owned(),
     };
-    let body = std::fs::read_to_string(&path)
-        .map_err(|e| Failure::new("FileNotFoundError", e.to_string()))?;
     serde_json::from_str(&body).map_err(|e| Failure::new("JSONDecodeError", e.to_string()))
 }
 
@@ -585,13 +582,20 @@ fn from_use_case(a: Inputs) -> CmdResult {
         .iter()
         .find(|o| o["appTemplate"].as_str() == Some(&app_template))
         .is_some_and(|o| truthy(o.get("isDynamicTemplate")));
-    if dynamic {
-        // shortcut: get_schemas_api_caller (AWS profile / region prompt) and the Schemas API
-        // calls (registries, schemas, code binding download) are not ported.
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(format!(
-            "the sam init EventBridge schema template {app_template} (EventBridge Schemas API)"
-        ))));
-    }
+    // The EventBridge schema template: its registry / schema choice fills the context.
+    let schemas = if dynamic {
+        let caller = super::schemas::api_caller()?;
+        let details = super::schemas::template_details(&caller)?;
+        let mut ctx = super::schemas::template_parameter(&details);
+        // `{**schemas_template_parameter, **extra_context}`.
+        for (k, v) in extra_context {
+            ctx.insert(k, v);
+        }
+        extra_context = ctx;
+        Some((caller, details))
+    } else {
+        None
+    };
 
     echo(&summary_message(
         &package_type,
@@ -621,6 +625,16 @@ fn from_use_case(a: Inputs) -> CmdResult {
         structured_logging,
     })
     .map_err(fail)?;
+    if let Some((caller, details)) = schemas {
+        super::schemas::package_code(
+            lambda_runtime.as_deref().unwrap_or_default(),
+            &caller,
+            &details,
+            &a.output_dir,
+            &name,
+            std::path::Path::new(&location),
+        )?;
+    }
     Ok(())
 }
 

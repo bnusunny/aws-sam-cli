@@ -4,6 +4,5 @@
   ],
   "covers": [
     "error:yaml-syntax"
-  ],
-  "gap": "known difference: YAML syntax-error wording. PyYAML's MarkedYAMLError text (context, problem with the token found, marks with a source snippet) cannot be rebuilt from saphyr-parser's (info, marker); the error class prefix 'Failed to parse template:' and exit code 1 match. Needs a PyYAML-faithful error port"
+  ]
 }

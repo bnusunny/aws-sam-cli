@@ -1,0 +1,68 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--port",
+    "<PORT>",
+    "--skip-pull-image",
+    "--hook-name",
+    "terraform",
+    "--terraform-plan-file",
+    "custom-plan.json"
+  ],
+  "docker": true,
+  "server": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/aws_lambda_function.root_lambda/invocations",
+        "body": "{}"
+      },
+      {
+        "method": "POST",
+        "path": "/2015-03-31/functions/module.level1_lambda.aws_lambda_function.this/invocations",
+        "body": "{}"
+      }
+    ]
+  },
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ],
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "note": "upstream testdata invoke/terraform/simple_application_no_building_logic with its custom-plan.json (runtime python3.9 -> python3.13, a local image)",
+  "images": [
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "normalize_note": "Python sam drops a cold container's START RequestId line at random (as in local-start-api/rest-hello); START lines are removed on both sides and paired_lines checks sam-rs prints one per END."
+}

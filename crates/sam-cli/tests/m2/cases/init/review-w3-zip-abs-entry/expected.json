@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "proj/README.md": "- 4938981bf4feb29a29b40b0eddf589fcc0ec05de4ffb3826a5223cc45400859e",
+      "proj/abs.txt": "- dae00478f0c0251654a6fddfaebb26c12136cb630a9811d07cfe2e0f144e18c7",
+      "tmpl.zip": "- 7751b06bd9376f1b05544541390988332a57a72c24fd9ade5e4adcfd44f39bc5"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

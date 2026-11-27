@@ -1,0 +1,5 @@
+start
+    {% if true %}
+kept
+    {% endif %}
+end

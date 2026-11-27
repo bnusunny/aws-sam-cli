@@ -1,0 +1,16 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "al/x.txt": "- b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060",
+      "tmpl/alpha/cookiecutter.json": "- b1fc20281ad225d20f156fc0acccc994c5bccfe0b7aed4d383207a76f5383284",
+      "tmpl/alpha/{{cookiecutter.project_name}}/x.txt": "- b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060",
+      "tmpl/beta/cookiecutter.json": "- e094b06f66ac2b7c4ffd282ec841baebd90a375ced7f62013aba41af7a4fbda8",
+      "tmpl/beta/{{cookiecutter.project_name}}/y.txt": "- f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad",
+      "tmpl/cookiecutter.json": "- 1c447da43f187bcecbef3b76a4d2637df93aab9e800c71fde6cdda81a3522fa6"
+    }
+  }
+}

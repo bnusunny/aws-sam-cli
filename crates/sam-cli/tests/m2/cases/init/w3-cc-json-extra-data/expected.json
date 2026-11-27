@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : JSON decoding error while loading '<CASE>/tmpl/cookiecutter.json'. Decoding error details: 'Extra data: line 2 column 1 (char 22)'\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- 7c995187580489048639f5e1109dda32a85ca15420341df454e3d4e11703d226",
+      "tmpl/{{cookiecutter.project_name}}/a.txt": "- 87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+    }
+  }
+}

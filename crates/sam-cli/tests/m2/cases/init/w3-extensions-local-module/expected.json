@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "p/out.txt": "- 7058299627365fc7a3dd7840fd3d56f29306cd30c0f2c13cb500fe79617290ff",
+      "tmpl/__pycache__/local_ext.cpython-312.pyc": "- 7d05269b3482f47651cae3e88c5bc640ea7a9c23c5d2a7316e5bb46863faafd2",
+      "tmpl/cookiecutter.json": "- ee3c85d2e737904b456f7a7e54ed9bea71d8f72ad185438301be9abf2f151038",
+      "tmpl/local_ext.py": "- b6ac2f215408c5bf687f9d3ee6e6b58ad41d9ed271b8b5e0da74861f872138a0",
+      "tmpl/{{cookiecutter.project_name}}/out.txt": "- 739aa33173db259bc9f6e18fc7555aaa8c485dace775c44cad291d9a059a5101"
+    }
+  }
+}

@@ -8,8 +8,10 @@
 //!
 //! Image functions are built in `build_image.rs`.
 //!
-//! shortcut (wave 1): no nested stacks or `--parallel` scheduling (builds
-//! run one after another); each is refused or skipped with a message below.
+//! Nested stacks (local `AWS::Serverless::Application` / `AWS::CloudFormation::Stack`) are
+//! built into `<build dir>/<stack path>/` with their own `template.yaml`.
+//!
+//! shortcut (wave 1): no `--parallel` scheduling (builds run one after another).
 
 mod container;
 pub(crate) mod graph;
@@ -22,6 +24,7 @@ use lambda_builders::{BuildParams, LambdaBuilder};
 use sam_local::providers::{self, Function, FunctionProvider, Stack, StackOptions};
 use serde_json::{json, Map, Value};
 
+use super::build_image::BuildImageError;
 use super::{common, user, CmdError, CmdResult};
 use crate::params::Invocation;
 
@@ -205,9 +208,10 @@ fn layer_subfolder(build_method: &str) -> Result<&'static str, String> {
     })
 }
 
-/// A root-stack layer (`SamLayerProvider._extract_layers` + `LayerVersion`).
+/// A layer of any local stack (`SamLayerProvider._extract_layers` + `LayerVersion`).
 struct Layer {
     name: String,
+    stack_path: String,
     codeuri: String,
     build_method: Option<String>,
     compatible_runtimes: Option<Vec<String>>,
@@ -218,6 +222,16 @@ struct Layer {
 }
 
 impl Layer {
+    /// `LayerVersion.full_path`.
+    fn full_path(&self) -> String {
+        providers::full_path(&self.stack_path, &self.name)
+    }
+
+    /// `_get_build_dir`: `<build dir>/<stack path>/<name>`.
+    fn build_dir(&self, root: &Path) -> PathBuf {
+        root.join(&self.stack_path).join(&self.name)
+    }
+
     /// `BuildContext.is_layer_buildable`.
     fn is_buildable(&self) -> bool {
         self.build_method.as_deref().is_some_and(|m| !m.is_empty())
@@ -234,12 +248,22 @@ fn str_list(v: Option<&Value>) -> Option<Vec<String>> {
     })
 }
 
-fn root_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer> {
-    let Some(stack) = provider.stacks.iter().find(|s| s.is_root()) else {
-        return Vec::new();
-    };
-    let resources = stack.resources();
+/// `_get_build_dir` of a function: `<build dir>/<stack path>/<logical id>` (the logical id,
+/// not the `SamResourceId` a CDK or Terraform-hook resource carries).
+fn function_build_dir(root: &Path, f: &Function) -> PathBuf {
+    root.join(&f.stack_path).join(&f.name)
+}
+
+fn all_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer> {
     let mut out = Vec::new();
+    for stack in &provider.stacks {
+        stack_layers(stack, use_raw_codeuri, &mut out);
+    }
+    out
+}
+
+fn stack_layers(stack: &Stack, use_raw_codeuri: bool, out: &mut Vec<Layer>) {
+    let resources = stack.resources();
     for (name, r) in &resources {
         let ty = r.get("Type").and_then(Value::as_str).unwrap_or("");
         let key = match ty {
@@ -262,6 +286,7 @@ fn root_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer>
         let meta = |k: &str| metadata.as_ref().and_then(|m| m.get(k));
         out.push(Layer {
             name: name.clone(),
+            stack_path: stack.stack_path(),
             // `SamLayerProvider._convert_lambda_layer_resource`: raw with --base-dir.
             codeuri: if use_raw_codeuri {
                 raw.to_owned()
@@ -286,7 +311,6 @@ fn root_layers(provider: &FunctionProvider, use_raw_codeuri: bool) -> Vec<Layer>
             metadata,
         });
     }
-    out
 }
 
 /// Python truthiness of a JSON value.
@@ -354,6 +378,9 @@ struct BuildExtras<'a> {
     /// `Metadata.BuildMethod` (the container image for `dotnet7`, the `custom` check).
     specified_workflow: Option<&'a str>,
     deps: Option<graph::DepsOptions>,
+    /// The resource's `Metadata` (`ProjectRootDirectory` / `ContextPath` / `WorkingDirectory`
+    /// of `provided` builds, which the Terraform hook sets).
+    metadata: Option<&'a Value>,
 }
 
 fn strs(inv: &Invocation, k: &str) -> Vec<String> {
@@ -368,11 +395,6 @@ fn strs(inv: &Invocation, k: &str) -> Vec<String> {
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
-    if inv.str("hook_name").is_some() {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam build --hook-name".into(),
-        )));
-    }
     let cached = inv.flag("cached");
     let use_container = inv.flag("use_container");
     if cached {
@@ -401,7 +423,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if let Some(r) = inv.str("region") {
         global.insert("AWS::Region".into(), Value::String(r.into()));
     }
-    let (stacks, _remote) = providers::get_stacks_with_language_extensions(
+    let (stacks, remote) = providers::get_stacks_with_language_extensions(
         &template,
         &StackOptions {
             parameter_overrides: common::overrides_map(&overrides),
@@ -410,20 +432,18 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         super::language_extensions_enabled(inv),
     )
     .map_err(|e| CmdError::Sam(e.into()))?;
+    if !remote.is_empty() {
+        let list: Vec<String> = remote.iter().map(|p| format!("- {p}")).collect();
+        tracing::warn!(
+            "Below nested stacks(s) specify non-local URL(s), which are unsupported:\n{}\nSkipping building resources inside these nested stacks.",
+            list.join("\n")
+        );
+    }
     // `BuildContext._use_raw_codeuri = bool(base_dir)`: with --base-dir, every CodeUri /
     // ContentUri / DockerContext is resolved against it, not against the template's directory.
     let use_raw_codeuri = inv.str("base_dir").is_some();
     let provider = FunctionProvider::with_raw_codeuri(stacks, use_raw_codeuri)
         .map_err(|e| CmdError::Sam(e.into()))?;
-    // shortcut: local child stacks are not built yet (upstream builds them and rewrites
-    // Location/TemplateURL); refuse rather than write a half-built template. Remote ones
-    // (s3/https) are not built upstream either and stay untouched.
-    if provider.stacks.iter().any(|s| !s.is_root()) {
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam build for nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)"
-                .into(),
-        )));
-    }
     let excludes: Vec<String> = inv
         .get("exclude")
         .as_array()
@@ -437,33 +457,31 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .and_then(Value::as_str)
         .map(str::to_owned);
 
-    let root_functions: Vec<&Function> = provider
-        .functions
-        .iter()
-        .filter(|f| f.stack_path.is_empty())
-        .collect();
-    let all_layers = root_layers(&provider, use_raw_codeuri);
+    // Every local stack's functions and layers (`SamFunctionProvider(self.stacks)`).
+    let root_functions: Vec<&Function> = provider.functions.iter().collect();
+    let all_layers = all_layers(&provider, use_raw_codeuri);
     let (selected, selected_layers): (Vec<&Function>, Vec<&Layer>) = match &resource {
         Some(id) => {
-            let f: Vec<&Function> = root_functions
-                .iter()
-                .copied()
-                .filter(|f| &f.name == id || &f.full_path() == id || &f.functionname == id)
-                .collect();
+            // `SamFunctionProvider.get`: one function, the exact full path first, else the
+            // first match by lower-cased full path (with a warning listing them all).
+            let f: Vec<&Function> = provider.get(id).into_iter().collect();
             if !f.is_empty() {
                 // `_collect_single_function_and_dependent_layers`.
-                let refs: Vec<&str> = f
+                let refs: Vec<String> = f
                     .iter()
                     .flat_map(|f| f.layers.iter())
                     .filter(|l| l.is_defined_within_template())
-                    .map(|l| l.arn.as_str())
+                    .map(|l| providers::full_path(&l.stack_path, &l.arn))
                     .collect();
                 let ls = all_layers
                     .iter()
-                    .filter(|l| refs.contains(&l.name.as_str()) && l.is_buildable())
+                    .filter(|l| refs.contains(&l.full_path()) && l.is_buildable())
                     .collect();
                 (f, ls)
-            } else if let Some(l) = all_layers.iter().find(|l| &l.name == id) {
+            } else if let Some(l) = all_layers
+                .iter()
+                .find(|l| &l.name == id || &l.full_path() == id)
+            {
                 // `_collect_single_buildable_layer`.
                 // shortcut: upstream also logs `Layer <function provider repr> is missing
                 // BuildMethod Metadata.` (an object repr), which is not reproduced.
@@ -586,7 +604,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         let architecture = f.architecture().map_err(|e| CmdError::Sam(e.into()))?;
         let metadata = f.metadata.clone().map(|mut m| {
             if let Some(o) = m.as_object_mut() {
-                o.remove("SamResourceId");
+                o.shift_remove("SamResourceId");
             }
             m
         });
@@ -642,7 +660,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             .and_then(Value::as_object)
             .map(|m| {
                 let mut m = m.clone();
-                m.remove("SamNormalized");
+                m.shift_remove("SamNormalized");
                 m
             })
             .unwrap_or_default();
@@ -665,14 +683,14 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut layer_entry: Vec<usize> = Vec::new();
     for (l, env) in selected_layers.iter().zip(&layer_env_vars) {
         let e = graph::LayerEntry::new(
-            l.name.clone(),
+            l.full_path(),
             Some(l.codeuri.clone()),
             l.build_method.clone(),
             l.compatible_runtimes.clone(),
             l.build_architecture.clone(),
             env.clone(),
         );
-        layer_entry.push(bg.put_layer(e, &l.name));
+        layer_entry.push(bg.put_layer(e, &l.full_path()));
     }
     let building_specific = resource.is_some();
     let (fmap, lmap) = bg.clean_redundant();
@@ -704,7 +722,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     let mut images: BTreeMap<String, String> = BTreeMap::new();
     // `DefaultBuildStrategy.build` (`with self:`): layers first, then functions; the cached
     // wrapper's `__exit__` below runs whether or not a definition failed.
-    let built: Result<(), String> = 'build: {
+    let built: Result<(), BuildImageError> = 'build: {
         for ((l, env), ei) in selected_layers
             .iter()
             .zip(&layer_env_vars)
@@ -721,24 +739,19 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 &mut artifacts,
             );
             if let Err(msg) = r {
-                break 'build Err(msg);
+                break 'build Err(msg.into());
             }
         }
         for (d, ei) in defs.iter().zip(&def_entry) {
             let r = if d.functions[0].packagetype == providers::IMAGE {
-                if inv.flag("use_buildkit") {
-                    // shortcut: the BuildKit path (`docker buildx build`) is not ported; refused
-                    // rather than silently building with the classic builder (REFUSED_MODES).
-                    return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-                        "sam build --use-buildkit for PackageType: Image functions".into(),
-                    )));
-                }
                 // `get_validated_container_client`: an unreachable runtime is raised as is
-                // (no "Build Failed").
-                if !docker_reachable().await {
-                    break 'build Err(CONTAINER_UNREACHABLE.into());
+                // (no "Build Failed"). The BuildKit path goes through the docker CLI.
+                if !inv.flag("use_buildkit") && !docker_reachable().await {
+                    break 'build Err(BuildImageError::BuildkitUnavailable(
+                        CONTAINER_UNREACHABLE.into(),
+                    ));
                 }
-                build_image_definition(d, &base_dir, &mut images).await
+                build_image_definition(d, &base_dir, inv.flag("use_buildkit"), &mut images).await
             } else {
                 build_definition_with(
                     inv,
@@ -749,6 +762,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                     &base_dir,
                     &mut artifacts,
                 )
+                .map_err(BuildImageError::from)
             };
             if let Err(msg) = r {
                 break 'build Err(msg);
@@ -767,48 +781,63 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             graph::clean_redundant_folders(Path::new(graph::DEPENDENCIES_DIR), &uuids);
         }
     }
-    if let Err(msg) = built {
-        if msg == CONTAINER_UNREACHABLE {
-            return Err(user(msg));
-        }
-        return fail(json_output, msg);
+    match built {
+        Err(BuildImageError::Failed(msg)) => return fail(json_output, msg),
+        // A plain user error past the build-failure handlers (BuildKit unavailable, or no
+        // container runtime).
+        Err(BuildImageError::BuildkitUnavailable(msg)) => return Err(user(msg)),
+        Ok(()) => {}
     }
 
     let out_template = build_dir.join("template.yaml");
-    let root = provider
+    // `_handle_build_post_processing`: every stack's template goes to
+    // `<build dir>/<stack path>/template.yaml`, and a parent's Location / TemplateURL points at
+    // its child's. build.toml is the build graph, written above (`bg.write`).
+    let stack_outputs: BTreeMap<String, PathBuf> = provider
         .stacks
         .iter()
-        .find(|s| s.is_root())
-        .expect("get_stacks returns the root stack");
-    // `sam sync --dependency-layer`: the dependency layers' nested stack (sync sets
-    // SAM_RS_SYNC_ADL_STACK on its build child; `create_auto_dependency_layer`).
+        .map(|s| {
+            let p = s.stack_path();
+            let out = build_dir.join(&p).join("template.yaml");
+            (p, out)
+        })
+        .collect();
+    // `sam sync --dependency-layer`: each stack's dependency layers go into its own nested
+    // stack (sync sets SAM_RS_SYNC_ADL_STACK on its build child;
+    // `create_auto_dependency_layer`).
     let adl_stack = std::env::var("SAM_RS_SYNC_ADL_STACK").ok();
-    let adl_functions: Vec<sam_deploy::sync_flows::adl::AdlFunction> = match &adl_stack {
-        Some(_) => provider
-            .get_all()
-            .iter()
-            .filter(|f| f.packagetype == "Zip" && f.stack_path.is_empty())
-            .filter(|f| artifacts.contains_key(&f.name))
-            .filter_map(|f| {
-                let entry = bg
-                    .functions
-                    .iter()
-                    .find(|e| e.functions.contains(&f.full_path()))?;
-                Some(sam_deploy::sync_flows::adl::AdlFunction {
-                    full_path: f.full_path(),
-                    name: f.name.clone(),
-                    runtime: f.runtime.clone(),
-                    dependencies_dir: entry.dependencies_dir().display().to_string(),
+    for stack in &provider.stacks {
+        let out = &stack_outputs[&stack.stack_path()];
+        if let Some(dir) = out.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let adl_functions: Vec<sam_deploy::sync_flows::adl::AdlFunction> = match &adl_stack {
+            Some(_) => provider
+                .get_all()
+                .iter()
+                .filter(|f| f.packagetype == "Zip" && f.stack_path == stack.stack_path())
+                .filter(|f| artifacts.contains_key(&f.full_path()))
+                .filter_map(|f| {
+                    let entry = bg
+                        .functions
+                        .iter()
+                        .find(|e| e.functions.contains(&f.full_path()))?;
+                    Some(sam_deploy::sync_flows::adl::AdlFunction {
+                        full_path: f.full_path(),
+                        name: f.name.clone(),
+                        runtime: f.runtime.clone(),
+                        dependencies_dir: entry.dependencies_dir().display().to_string(),
+                    })
                 })
-            })
-            .collect(),
-        None => Vec::new(),
-    };
-    let adl = adl_stack
-        .as_deref()
-        .map(|s| (s, adl_functions.as_slice(), build_dir.as_path()));
-    // build.toml is the build graph, written above (`bg.write`).
-    write_template(root, &out_template, &artifacts, &images, adl)?;
+                .collect(),
+            None => Vec::new(),
+        };
+        let out_dir = out.parent().unwrap_or(build_dir.as_path());
+        let adl = adl_stack
+            .as_deref()
+            .map(|s| (s, adl_functions.as_slice(), out_dir));
+        write_template(stack, out, &artifacts, &images, &stack_outputs, adl)?;
+    }
     if let Some(path) = std::env::var_os(SYNC_BUILD_RESULT_ENV) {
         write_sync_build_result(Path::new(&path), &artifacts, &images, &bg)?;
     }
@@ -822,7 +851,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                     "runtime": f.runtime, "architecture": f.architecture().unwrap_or_default()})
             })
             .chain(selected_layers.iter().map(|l| {
-                json!({"resource_id": l.name, "type": "layer",
+                json!({"resource_id": l.full_path(), "type": "layer",
                     "compatible_runtimes": l.compatible_runtimes})
             }))
             .collect();
@@ -845,7 +874,12 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     println!("\nBuild Succeeded");
     println!(
         "{}",
-        success_message(&shown_dir, &shown_template, is_default)
+        success_message(
+            &shown_dir,
+            &shown_template,
+            is_default,
+            inv.str("hook_name")
+        )
     );
     Ok(())
 }
@@ -988,8 +1022,9 @@ fn setup_build_dir(build_dir: &str, project_dirs: &[PathBuf]) -> CmdResult<PathB
 async fn build_image_definition(
     d: &Definition<'_>,
     base_dir: &Path,
+    use_buildkit: bool,
     images: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<(), BuildImageError> {
     let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
     tracing::info!(
         "Building codeuri: {} runtime: {} architecture: {} functions: {}",
@@ -1004,10 +1039,11 @@ async fn build_image_definition(
         d.metadata.as_ref(),
         &d.architecture,
         base_dir,
+        use_buildkit,
     )
     .await?;
     for f in &d.functions {
-        images.insert(f.name.clone(), tag.clone());
+        images.insert(f.full_path(), tag.clone());
     }
     Ok(())
 }
@@ -1072,7 +1108,7 @@ fn build_definition_with(
     let dests: Vec<PathBuf> = d
         .functions
         .iter()
-        .map(|f| build_dir.join(&f.function_id))
+        .map(|f| function_build_dir(build_dir, f))
         .collect();
     let deps = graph::DepsOptions {
         dependencies_dir: entry.dependencies_dir(),
@@ -1090,7 +1126,7 @@ fn build_definition_with(
     )?;
     if hit {
         for f in &d.functions {
-            artifacts.insert(f.name.clone(), build_dir.join(&f.function_id));
+            artifacts.insert(f.full_path(), function_build_dir(build_dir, f));
         }
     }
     Ok(())
@@ -1134,7 +1170,7 @@ fn build_layer_with(
             Some(deps),
         );
     }
-    let dests = vec![build_dir.join(&l.name)];
+    let dests = vec![l.build_dir(build_dir)];
     let deps = graph::DepsOptions {
         dependencies_dir: entry.dependencies_dir(),
         download_dependencies: true,
@@ -1161,7 +1197,7 @@ fn build_layer_with(
         },
     )?;
     if hit {
-        artifacts.insert(l.name.clone(), build_dir.join(&l.name));
+        artifacts.insert(l.full_path(), l.build_dir(build_dir));
     }
     Ok(())
 }
@@ -1176,7 +1212,7 @@ fn build_definition(
     artifacts: &mut BTreeMap<String, PathBuf>,
     deps: Option<graph::DepsOptions>,
 ) -> Result<(), String> {
-    let names: Vec<&str> = d.functions.iter().map(|f| f.function_id.as_str()).collect();
+    let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
     tracing::info!(
         "Building codeuri: {} runtime: {} architecture: {} functions: {}",
         d.shown_codeuri,
@@ -1191,7 +1227,7 @@ fn build_definition(
         .and_then(Value::as_str);
     let config = workflow_config(d.runtime.as_deref(), &d.codeuri, base_dir, specified)?;
     let first = d.functions[0];
-    let artifacts_dir = build_dir.join(&first.function_id);
+    let artifacts_dir = function_build_dir(build_dir, first);
     // `specified_workflow` names the runtime for `custom` / build-method builds.
     let runtime = match (d.runtime.as_deref(), specified) {
         (Some("custom") | None, Some(s)) if by_runtime(s).is_some() => Some(s.to_owned()),
@@ -1219,6 +1255,7 @@ fn build_definition(
         env_vars: &d.env_vars,
         specified_workflow: specified,
         deps,
+        metadata: d.metadata.as_ref(),
     };
     run_builder(
         inv,
@@ -1234,11 +1271,11 @@ fn build_definition(
         extras,
     )?;
     for f in &d.functions {
-        let dest = build_dir.join(&f.function_id);
+        let dest = function_build_dir(build_dir, f);
         if dest != artifacts_dir {
             copy_tree(&artifacts_dir, &dest).map_err(|e| e.to_string())?;
         }
-        artifacts.insert(f.name.clone(), dest);
+        artifacts.insert(f.full_path(), dest);
     }
     Ok(())
 }
@@ -1256,11 +1293,11 @@ fn build_layer(
     artifacts: &mut BTreeMap<String, PathBuf>,
     deps: Option<graph::DepsOptions>,
 ) -> Result<(), String> {
-    tracing::info!("Building layer '{}'", l.name);
+    tracing::info!("Building layer '{}'", l.full_path());
     let build_method = l.build_method.as_deref().ok_or_else(|| {
         format!(
             "Layer {} cannot be build without BuildMethod. Please provide BuildMethod in Metadata.",
-            l.name
+            l.full_path()
         )
     })?;
     if build_method == "makefile" && !["x86_64", "arm64"].contains(&l.build_architecture.as_str()) {
@@ -1281,7 +1318,7 @@ fn build_layer(
             l.build_architecture
         );
     }
-    let artifact_dir = build_dir.join(&l.name);
+    let artifact_dir = l.build_dir(build_dir);
     let code_dir = resolve_codeuri(base_dir, &l.codeuri);
     let config = workflow_config(None, &code_dir, base_dir, Some(build_method))?;
     let subfolder = layer_subfolder(build_method)?;
@@ -1329,6 +1366,7 @@ fn build_layer(
         env_vars,
         specified_workflow: Some(build_method),
         deps,
+        metadata: l.metadata.as_ref(),
     };
     run_builder(
         inv,
@@ -1343,7 +1381,7 @@ fn build_layer(
         true,
         extras,
     )?;
-    artifacts.insert(l.name.clone(), artifact_dir);
+    artifacts.insert(l.full_path(), artifact_dir);
     Ok(())
 }
 
@@ -1362,10 +1400,49 @@ fn run_builder(
     is_building_layer: bool,
     extras: BuildExtras,
 ) -> Result<(), String> {
+    let meta = |k: &str| {
+        extras
+            .metadata
+            .filter(|_| config.language == "provided")
+            .and_then(|m| m.get(k))
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+            .map(|v| resolve(&base_dir.join(v)))
+    };
+    // `ProjectRootDirectory` replaces the code dir and `ContextPath` holds the Makefile.
+    let project_root = meta("ProjectRootDirectory");
+    let code_dir = project_root.as_deref().unwrap_or(code_dir);
     let manifest = match inv.str("manifest") {
         Some(m) => common::abspath(Path::new(m)),
-        None => code_dir.join(config.manifest_name.unwrap_or_default()),
+        None => meta("ContextPath")
+            .as_deref()
+            .unwrap_or(code_dir)
+            .join(config.manifest_name.unwrap_or_default()),
     };
+    // `osutils.mkdir_temp()` -> `tempfile.mkdtemp()`: `<TMPDIR>/tmp` + 8 random characters.
+    // The name reaches logs (python-uv) and debug info (go), so keep Python's shape.
+    let scratch = tempfile::Builder::new()
+        .prefix("tmp")
+        .rand_bytes(8)
+        .tempdir()
+        .map_err(|e| e.to_string())?;
+    // `_get_working_directory_path`: a `WorkingDirectory` inside the source moves into the
+    // scratch dir the source is copied to.
+    let mut options = options;
+    if let Some(wd) = meta("WorkingDirectory") {
+        let scratch_dir = match st.container {
+            Some(_) => PathBuf::from(container::CONTAINER_SCRATCH_DIR),
+            None => scratch.path().to_path_buf(),
+        };
+        let wd = match wd.strip_prefix(normpath(code_dir)) {
+            Ok(rel) => normpath(&scratch_dir.join(rel)),
+            Err(_) => wd,
+        };
+        options.get_or_insert_with(Map::new).insert(
+            "working_directory".into(),
+            Value::String(wd.display().to_string()),
+        );
+    }
     if let Some(c) = &st.container {
         // `_build_function_on_container` / the container branch of `_build_layer`.
         let mode = std::env::var("SAM_BUILD_MODE")
@@ -1399,13 +1476,6 @@ fn run_builder(
         };
         return container::block_on(build.run());
     }
-    // `osutils.mkdir_temp()` -> `tempfile.mkdtemp()`: `<TMPDIR>/tmp` + 8 random characters.
-    // The name reaches logs (python-uv) and debug info (go), so keep Python's shape.
-    let scratch = tempfile::Builder::new()
-        .prefix("tmp")
-        .rand_bytes(8)
-        .tempdir()
-        .map_err(|e| e.to_string())?;
     let mut params = BuildParams::new(code_dir, artifacts_dir, scratch.path(), manifest);
     if let Some(d) = extras.deps {
         params.dependencies_dir = Some(d.dependencies_dir);
@@ -1559,8 +1629,10 @@ fn write_template(
     out: &Path,
     artifacts: &BTreeMap<String, PathBuf>,
     images: &BTreeMap<String, String>,
+    stack_outputs: &BTreeMap<String, PathBuf>,
     adl: Option<(&str, &[sam_deploy::sync_flows::adl::AdlFunction], &Path)>,
 ) -> CmdResult {
+    let stack_path = stack.stack_path();
     let template = Path::new(&stack.location);
     let mut doc = stack.template.clone();
     let original_dir = template
@@ -1582,13 +1654,22 @@ fn write_template(
     );
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (id, r) in resources.iter_mut() {
-            let image = images.get(id);
+            // `ResourceMetadataNormalizer.get_resource_id` then `get_full_path`.
+            let iac_id = r
+                .get("Metadata")
+                .and_then(|m| m.get("SamResourceId"))
+                .and_then(Value::as_str)
+                .unwrap_or(id);
+            let fp = providers::full_path(&stack_path, iac_id);
+            let image = images.get(&fp);
+            let child = stack_outputs.get(&fp).filter(|_| !fp.is_empty());
             let Some(dir) = artifacts
-                .get(id)
+                .get(&fp)
                 .map(PathBuf::as_path)
                 .or(image.map(|_| Path::new("")))
+                .or(child.map(PathBuf::as_path))
             else {
-                // Not built (or a nested stack): no path to update, metadata untouched.
+                // Not built and not a local nested stack: no path to update.
                 continue;
             };
             let Some(r) = r.as_object_mut() else { continue };
@@ -1640,8 +1721,18 @@ fn write_template(
                 }
                 continue;
             }
-            let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+            let dir = resolve(dir);
             let store = Value::String(relpath_from(&dir, &original_dir));
+            if child.is_some() && !artifacts.contains_key(&fp) {
+                // `update_template`'s `is_stack` branch.
+                let key = match ty.as_str() {
+                    providers::AWS_SERVERLESS_APPLICATION => "Location",
+                    providers::AWS_CLOUDFORMATION_STACK => "TemplateURL",
+                    _ => continue,
+                };
+                p.insert(key.into(), store);
+                continue;
+            }
             let zip = p
                 .get("PackageType")
                 .and_then(Value::as_str)
@@ -1671,11 +1762,11 @@ fn write_template(
     {
         // `build_result.artifacts`: zip artifact dirs and Image function tags.
         let built: BTreeSet<String> = artifacts.keys().chain(images.keys()).cloned().collect();
-        // Nested stacks are refused, so no child stack has an output template.
+        let stacks: BTreeSet<String> = stack_outputs.keys().cloned().collect();
         let outputs = cfn_language_extensions::build::BuildOutputs {
             artifacts: &built,
-            stack_outputs: &BTreeSet::new(),
-            stack_path: "",
+            stack_outputs: &stacks,
+            stack_path: &stack_path,
         };
         doc = cfn_language_extensions::build::template_for_output(
             original,
@@ -1692,6 +1783,25 @@ fn write_template(
     update_relative_paths(&mut doc, &original_dir, &new_root);
     std::fs::write(out, sam_deploy::pyyaml::dump(&doc))?;
     Ok(())
+}
+
+/// `pathlib.Path.resolve()` (non-strict): symlinks resolved on the longest existing prefix.
+fn resolve(p: &Path) -> PathBuf {
+    let abs = normpath(&common::abspath(p));
+    let mut head = abs.clone();
+    let mut tail = Vec::new();
+    loop {
+        if let Ok(c) = head.canonicalize() {
+            return tail.iter().rev().fold(c, |acc: PathBuf, n| acc.join(n));
+        }
+        match (head.file_name().map(ToOwned::to_owned), head.parent()) {
+            (Some(n), Some(parent)) => {
+                tail.push(n);
+                head = parent.to_path_buf();
+            }
+            _ => return abs,
+        }
+    }
 }
 
 /// A deep copy with every mapping's keys sorted, as PyYAML dumps a plain `dict`.
@@ -1969,19 +2079,31 @@ fn update_aws_include_relative_path(v: &mut Value, original_root: &Path, new_roo
 }
 
 /// `_gen_success_msg`.
-fn success_message(artifacts_dir: &str, template: &str, is_default: bool) -> String {
+fn success_message(
+    artifacts_dir: &str,
+    template: &str,
+    is_default: bool,
+    hook_name: Option<&str>,
+) -> String {
     let mut invoke = "Invoke Function: sam local invoke".to_owned();
     let mut deploy = "Deploy: sam deploy --guided".to_owned();
-    if !is_default {
+    if !is_default && hook_name.is_none() {
         invoke.push_str(&format!(" -t {template}"));
         deploy.push_str(&format!(" --template-file {template}"));
     }
-    let commands = [
-        "Validate SAM template: sam validate".to_owned(),
-        invoke,
-        "Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch".to_owned(),
-        deploy,
-    ];
+    let commands = match hook_name {
+        // A hook build suggests the hooked local commands only.
+        Some(h) => vec![
+            format!("{invoke} --hook-name {h}"),
+            format!("Emulate local Lambda functions: sam local start-lambda --hook-name {h}"),
+        ],
+        None => vec![
+            "Validate SAM template: sam validate".to_owned(),
+            invoke,
+            "Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch".to_owned(),
+            deploy,
+        ],
+    };
     format!(
         "\nBuilt Artifacts  : {artifacts_dir}\nBuilt Template   : {template}\n\nCommands you can use next\n=========================\n[*] {}",
         commands.join("\n[*] ")
@@ -2019,7 +2141,7 @@ mod tests {
         assert_eq!(relpath_from(Path::new("/a/b/c"), Path::new("/a/b")), "c");
         assert_eq!(relpath_from(Path::new("/a/x"), Path::new("/a/b")), "../x");
         assert!(
-            success_message(".aws-sam/build", ".aws-sam/build/template.yaml", true)
+            success_message(".aws-sam/build", ".aws-sam/build/template.yaml", true, None)
                 .ends_with("[*] Deploy: sam deploy --guided")
         );
         assert_eq!(snake_case("EntryPoints"), "entry_points");

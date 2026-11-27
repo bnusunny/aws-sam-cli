@@ -48,6 +48,9 @@ pub enum LoadMode {
 
 #[derive(Debug, thiserror::Error)]
 pub enum YamlError {
+    /// PyYAML's own error text (`str(exc)`, see [`crate::pyyaml`]).
+    #[error("{0}")]
+    PyYaml(String),
     #[error("YAML syntax error: {0}")]
     Syntax(String),
     #[error("{message} (line {line}, column {column})")]
@@ -812,6 +815,7 @@ pub fn load(text: &str, mode: LoadMode) -> Result<Value, YamlError> {
 
 /// [`load`], also returning which mapping keys were not strings in the YAML.
 pub fn load_keyed(text: &str, mode: LoadMode) -> Result<(Value, NonStringKeys), YamlError> {
+    crate::pyyaml::check(text).map_err(YamlError::PyYaml)?;
     let mut text = std::borrow::Cow::Borrowed(text);
     loop {
         match load_once(&text, mode) {
@@ -904,10 +908,12 @@ fn join_surrogate_escapes(text: &str, quote: usize) -> Option<String> {
 }
 
 /// Parse a template the way the named upstream loader does. In [`LoadMode::Cli`] the text
-/// is tried as JSON first (`samcli.yamlhelper.yaml_parse`), then as YAML.
+/// is tried as JSON first with Python `json.loads`'s grammar
+/// (`samcli.yamlhelper.yaml_parse`), then as YAML; the PyYAML check only sees text that
+/// `json.loads` refused.
 pub fn load_template(text: &str, mode: LoadMode) -> Result<Value, YamlError> {
     if mode == LoadMode::Cli {
-        if let Ok(v) = serde_json::from_str::<Value>(text) {
+        if let Ok(v) = pyjson::loads(text) {
             return Ok(v);
         }
     }

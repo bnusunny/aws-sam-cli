@@ -1,0 +1,1 @@
+{"project_name": "My Fancy Project!", "slug": "{{ cookiecutter.project_name|slugify }}", "data": {"b": [1, 2], "a": "x"}}

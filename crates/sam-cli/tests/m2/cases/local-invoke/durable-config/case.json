@@ -1,0 +1,51 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "DurableFunction",
+    "--event",
+    "event.json",
+    "--skip-pull-image",
+    "--durable-execution-name",
+    "order-7"
+  ],
+  "docker": true,
+  "images": [
+    "public.ecr.aws/durable-functions/aws-durable-execution-emulator:latest",
+    "public.ecr.aws/lambda/python:3.13-x86_64"
+  ],
+  "note": "W2 (r10), DOCKER ONLY: a DurableConfig function runs through the durable emulator (DurableLambdaContainer): each side starts its own emulator container (per-case name and port from the harness) and a Lambda container on the sam-durable-execution network. app.py answers the emulator's invocation input by hand (no durable SDK in the Lambda images).",
+  "normalize": [
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?",
+      "<TS>"
+    ],
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "Duration: \\d+(\\.\\d+)?s",
+      "Duration: <N>s"
+    ]
+  ],
+  "covers": [
+    "mode:durable"
+  ]
+}

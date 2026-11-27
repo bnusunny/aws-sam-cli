@@ -1,0 +1,2 @@
+TypeError
+Object of type ResolvedReference is not JSON serializable

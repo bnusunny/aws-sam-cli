@@ -1,0 +1,6 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "Error: Missing required parameters, with --ssl-cert-file set.\nMust provide one of the following required parameter combinations:\n\t--ssl-key-file\n\n",
+  "responses": []
+}

@@ -6,6 +6,8 @@ use super::*;
 mod lambda_durable;
 #[path = "lambda_invoke.rs"]
 mod lambda_invoke;
+#[path = "lambda_layers.rs"]
+pub(super) mod lambda_layers;
 #[path = "lambda_sync.rs"]
 pub(super) mod lambda_sync;
 
@@ -17,6 +19,9 @@ pub(super) fn handle(req: &Request, state: &mut Value) -> Response {
         return r;
     }
     if let Some(r) = lambda_invoke::handle(req, state) {
+        return r;
+    }
+    if let Some(r) = lambda_layers::handle(req, state) {
         return r;
     }
     rest_json_err(

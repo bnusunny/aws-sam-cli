@@ -1,0 +1,2 @@
+InvalidSamMetadataPropertiesException
+The resource type FOO found in the sam metadata resource null_resource.sam_metadata_f is not a correct resource type. The resource type should be one of these values dict_keys(['ZIP_LAMBDA_FUNCTION', 'IMAGE_LAMBDA_FUNCTION', 'LAMBDA_LAYER'])

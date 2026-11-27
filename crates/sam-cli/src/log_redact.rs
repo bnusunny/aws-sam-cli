@@ -47,6 +47,7 @@ const OWN: &[&str] = &[
     "lambda_builders",
     "sam_local",
     "sam_deploy",
+    "sam_hook_terraform",
 ];
 
 /// The log filter: `SAM_LOG` when set, else upstream's levels; the capped crates never go
@@ -58,7 +59,8 @@ pub fn filter(debug: bool, sam_log: Option<&str>) -> EnvFilter {
             let own: Vec<String> = OWN.iter().map(|c| format!("{c}=debug")).collect();
             format!("warn,{}", own.join(","))
         }
-        None => "warn,sam_cli=info,sam_local=info,lambda_builders=info".to_owned(),
+        None => "warn,sam_cli=info,sam_local=info,lambda_builders=info,sam_hook_terraform=info"
+            .to_owned(),
     };
     let mut f = EnvFilter::try_new(&base).unwrap_or_else(|_| EnvFilter::new("warn"));
     // The built-in filters leave the capped crates at `warn`; an `info` directive there would

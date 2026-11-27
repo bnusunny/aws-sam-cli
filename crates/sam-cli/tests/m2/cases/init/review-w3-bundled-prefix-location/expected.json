@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Please verify your location. The following types of location are supported:\n\n* Github: gh:user/repo (or) https://github.com/user/repo (or) git@github.com:user/repo.git\n          For Git repositories, you must use location of the root of the repository.\n\n* Mercurial: hg+ssh://hg@bitbucket.org/repo\n\n* Http(s): https://example.com/code.zip\n\n* Local Path: /path/to/code.zip\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "tab-indented JSON that Python json accepts (NaN) but serde_json does not; PyYAML rejects the tabs"
+}

@@ -27,10 +27,17 @@
 //!   HTTP/1.1 with `Connection: close`), then SIGINT, and records every response's status,
 //!   headers (lower-cased names, sorted; `Date`, `Server` and `server.ignore_headers`
 //!   dropped) and body under `responses`. `server.ready_timeout` (seconds, default 120).
+//!   `server.tls`: the harness writes a fresh self-signed certificate for 127.0.0.1 to
+//!   `ssl/cert.pem` and `ssl/key.pem` in the work dir (both sides; pass them with
+//!   `--ssl-cert-file/--ssl-key-file`) and sends the requests over HTTPS, trusting only it.
+//!   A request entry `{"write_file": path, "content": text, "wait_ms": n}` is no request:
+//!   it writes the file (relative to the work dir) and waits (code-watching cases).
 //!   Signal tests: `server.signal` (`INT`/`TERM`), `server.signal_on_stderr` (signal once
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
+//!   `<DURABLE_ARN>` in a request's path or body is the `X-Amz-Durable-Execution-Arn` of the
+//!   latest earlier response that had one (a durable invoke, then its execution endpoints).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
 //! - `paired_lines`: `[[a, b], ..]` regexes; sam-rs's stderr must have as many lines
@@ -43,7 +50,10 @@
 //!   key) and point `DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT` at it on both sides (`port`
 //!   overrides the value); its received requests are compared as `durable_requests`.
 //! - `env`: extra environment variables for both sides, applied last so they win (`AWS_*` and
-//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`).
+//!   `HOME` refused; `__SAM_CLI_APP_DIR` only inside `<CASE>`). `<PATH>` in a value is the
+//!   harness's own PATH (a case prepends `<CASE>/bin` for a fake tool such as `hg`).
+//! - `args` may name `<FAKE>` (the AWS fake's endpoint, with `aws`) and `<CASE>` (the work
+//!   dir): the fake serves case files at `<FAKE>/m2-static<CASE>/<file>` (`fake/http_static.rs`).
 //! - `aws_config`: a file in `input` that becomes `AWS_CONFIG_FILE` for the child on both
 //!   sides (test profiles for `--profile` cases; `~/.aws` is never read).
 //! - `aws_access_keys`: add the access key ids that signed requests to the fake's state.
@@ -96,6 +106,9 @@
 //! - `managed_stacks`: `{"name": {"template": file in input, "parameters": {k: v}}}`,
 //!   stacks a managed-stack deploy left (`ManagedStackSource` tag, evaluated outputs).
 //! - `oidc_providers`: IAM OIDC identity provider ARNs the fake lists.
+//! - `oidc_offline`: why a case whose `--oidc-provider-url` is a real host never fetches
+//!   it (it fails earlier); without it such a case is refused, as sam-rs runs outside the
+//!   netns.
 //! - `outside_sandbox`: paths (absolute, or relative to the work dir) a traversal case aims
 //!   at past its sandbox; the run fails if one exists afterwards. Every run also fails when
 //!   anything appears beside its sandbox root (a `../` past it) or in the real HOME.
@@ -111,6 +124,7 @@
 //! clone from the snapshots under the upstream dir, and any other `https://` remote is
 //! rewritten to a path that does not exist. `<CASE>`, `<ROOT>` and `<UPSTREAM>` in `env`
 //! values expand to the work dir, the temp root and the upstream dir.
+//! `<FAKE>` in `args` expands to the AWS fake's endpoint (`http://127.0.0.1:<port>`).
 //!
 //! M2 markers (they decide how a case counts, see [`report`]):
 //! - `covers`: coverage tags of `coverage.json` this case exercises (`samconfig`,
@@ -468,6 +482,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     if case.spec.get("signal").is_some() && case.spec.get("server").is_some() {
         return Err("`signal` and `server` do not combine (use `server.signal`)".into());
     }
+    let tls = if case.spec["server"]["tls"].as_bool() == Some(true) {
+        Some(write_tls_cert(&cwd)?)
+    } else {
+        None
+    };
 
     let images = ImageCleanup(
         case.spec["cleanup_images"]
@@ -551,6 +570,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         for a in case.spec["oidc_providers"].as_array().into_iter().flatten() {
             f.put_oidc_provider(a.as_str().unwrap_or(""));
         }
+        oidc_offline(case)?;
         Some(f)
     } else {
         None
@@ -560,6 +580,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
     };
+    let emulator = CaseEmulator::for_case(case)?;
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
@@ -619,11 +640,25 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                     Some(f) => c.env("AWS_ENDPOINT_URL", f.endpoint()),
                     None => c.env("AWS_ENDPOINT_URL", "http://127.0.0.1:9"),
                 };
+                // The fake OIDC TLS server is on 443 only inside a netns (fake/oidc.rs).
+                if fake.is_some() && fake_aws::oidc::tls_port() != 443 {
+                    c.env(
+                        "SAM_RS_OIDC_TLS_PORT",
+                        fake_aws::oidc::tls_port().to_string(),
+                    );
+                }
                 c
             }
         };
         cmd.args(args.iter().map(|a| {
             let a = a.replace("<PORT>", &port.to_string());
+            // `<FAKE>` (the AWS fake's endpoint) and `<CASE>` (the work dir): a URL the
+            // fake's static server answers (`<FAKE>/m2-static<CASE>/x.zip`).
+            let a = match &fake {
+                Some(f) => a.replace("<FAKE>", &f.endpoint()),
+                None => a,
+            };
+            let a = a.replace("<CASE>", &cwd.display().to_string());
             match &registry {
                 Some(r) => a.replace("<REGISTRY>", &r.addr),
                 None => a,
@@ -634,6 +669,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .as_str()
                 .map_or_else(|| d.port().to_string(), str::to_owned);
             cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
+        }
+        if let Some(e) = &emulator {
+            e.apply(&mut cmd);
         }
         cmd.current_dir(&cwd);
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
@@ -670,7 +708,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .unwrap_or("")
                 .replace("<CASE>", &cwd.display().to_string())
                 .replace("<ROOT>", &root.display().to_string())
-                .replace("<UPSTREAM>", &upstream.display().to_string());
+                .replace("<UPSTREAM>", &upstream.display().to_string())
+                // r10 W4: `PATH=<CASE>/bin:<PATH>` puts a case's fake tool (terraform) first.
+                .replace("<PATH>", &std::env::var("PATH").unwrap_or_default());
             cmd.env(k, v);
         }
         cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
@@ -733,10 +773,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             // `stdout_closed`: the child's stdout is the closed socket pair, nothing to capture.
             let stdout = child.stdout.take().map(capture);
             let stderr = capture(child.stderr.take().expect("piped stderr"));
-            responses = case
-                .spec
-                .get("server")
-                .map(|server| drive_server(&mut child, port, server, &stderr.0));
+            responses = case.spec.get("server").map(|server| {
+                let client = Client {
+                    port,
+                    tls: tls.clone(),
+                    cwd: cwd.clone(),
+                };
+                drive_server(&mut child, &client, server, &stderr.0)
+            });
             let status = child.wait().map_err(|e| e.to_string())?;
             std::process::Output {
                 status,
@@ -821,6 +865,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if let Some(p) = &durable_port {
             s = s.replace(p.as_str(), "localhost:<DURABLE>");
+        }
+        if let Some(e) = &emulator {
+            s = e.normalize(&s);
         }
         if let Some(re) = &sort_lines {
             s = sort_line_runs(&s, re);
@@ -994,6 +1041,50 @@ fn unorder(result: &mut Value) {
         lines.sort_unstable();
         result["stderr"] = Value::String(lines.join("\n"));
     }
+}
+
+/// The sam-rs side runs outside the netns, so `pipeline bootstrap` must never fetch a real
+/// OIDC provider (`thumbprint::generate`): every `--oidc-provider-url` is the fake
+/// (`<FAKE>…`), has no scheme or a loopback host, is already listed in `oidc_providers`
+/// (no new provider is created), or the case says in `oidc_offline` why it fails earlier.
+fn oidc_offline(case: &Case) -> Result<(), String> {
+    if case.spec["oidc_offline"].is_string() {
+        return Ok(());
+    }
+    let args: Vec<&str> = case.spec["args"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let urls = args
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| match a.split_once('=') {
+            Some(("--oidc-provider-url", v)) => Some(v),
+            _ if *a == "--oidc-provider-url" => args.get(i + 1).copied(),
+            _ => None,
+        });
+    for url in urls {
+        let Some((_, rest)) = url.split_once("://") else {
+            continue;
+        };
+        let host = rest.split(['/', ':']).next().unwrap_or("");
+        let listed = case.spec["oidc_providers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(|arn| arn.ends_with(&format!("oidc-provider/{rest}")));
+        if !(url.starts_with("<FAKE>") || matches!(host, "127.0.0.1" | "localhost") || listed) {
+            return Err(format!(
+                "{}: --oidc-provider-url {url} could reach the internet (not <FAKE>, not in \
+                 oidc_providers); set oidc_offline to why it never fetches",
+                case.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// case.json `interrupt_after_ms` (+ `interrupt_on`): Ctrl-C (SIGINT, to the child only) `ms`
@@ -1225,7 +1316,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
 /// in the args or the input names a real registry (a push from the host daemon, outside the
 /// netns, must only ever reach the 127.0.0.1 `<REGISTRY>`).
 fn docker_preflight(case: &Case) -> Result<(), String> {
-    let real = |s: &str| s.contains("amazonaws.com");
+    let real = names_aws_endpoint;
     if let Some(a) = case.args().iter().find(|a| real(a)) {
         return Err(format!(
             "{}: Docker case names a real registry ({a}); use <REGISTRY>",
@@ -1559,6 +1650,152 @@ fn remove_case_containers(root: &Path) -> usize {
     left.len()
 }
 
+/// A Docker case's own durable emulator: a container name
+/// (`sam-m2-emu-<pid>-<run id>-<case hash>`) and a free loopback port, given to both sides as
+/// `DURABLE_EXECUTIONS_CONTAINER_NAME` / `DURABLE_EXECUTIONS_EMULATOR_PORT` (both honour them:
+/// upstream `durable_functions_emulator_container.py:78,84`, `sam-local/src/durable/emulator.rs`),
+/// so no case reuses another's (or another session's) `sam-durable-execution-emulator`. Dropping
+/// it removes that one container, by its name only. Not used with a `durable` fake (external
+/// emulator: no container). The shared `sam-durable-execution` network stays as it is.
+///
+/// The owner label lives in the name: the container is created by the side under test (Python
+/// or sam-rs), and neither takes labels for it, so `<pid>-<run id>` (the harness's pid and its
+/// kernel start time) is the only owner mark both sides carry. A SIGKILLed harness never runs
+/// `Drop`; [`sweep_dead_emulators`] removes such containers on the next harness start.
+struct CaseEmulator {
+    name: String,
+    port: u16,
+}
+
+impl CaseEmulator {
+    fn for_case(case: &Case) -> Result<Option<Self>, String> {
+        if !case.docker() || case.spec.get("durable").is_some() {
+            return Ok(None);
+        }
+        static SWEEP: std::sync::Once = std::sync::Once::new();
+        SWEEP.call_once(|| {
+            for name in sweep_dead_emulators() {
+                eprintln!("m2: removed leaked emulator {name} (its harness is gone)");
+            }
+        });
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        case.id.hash(&mut h);
+        let pid = std::process::id();
+        let run = proc_start_time(pid).ok_or("no start time in /proc/self/stat")?;
+        let emu = CaseEmulator {
+            name: emulator_name(pid, &run, h.finish()),
+            port: free_port().map_err(|e| format!("free port: {e}"))?,
+        };
+        emu.remove();
+        Ok(Some(emu))
+    }
+
+    fn apply(&self, cmd: &mut Command) {
+        cmd.env("DURABLE_EXECUTIONS_CONTAINER_NAME", &self.name);
+        cmd.env("DURABLE_EXECUTIONS_EMULATOR_PORT", self.port.to_string());
+    }
+
+    /// The per-run port and name read the same on every run.
+    fn normalize(&self, s: &str) -> String {
+        let mut s = s.to_owned();
+        for host in ["localhost", "127.0.0.1"] {
+            s = s.replace(
+                &format!("{host}:{}", self.port),
+                &format!("{host}:<EMULATOR>"),
+            );
+        }
+        s.replace(&self.name, "<EMULATOR_NAME>")
+    }
+
+    fn remove(&self) {
+        let _ = Command::new("docker")
+            .args(["rm", "-f", "-v", &self.name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+impl Drop for CaseEmulator {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+const EMU_PREFIX: &str = "sam-m2-emu-";
+
+/// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
+/// started at `run` (its `/proc/<pid>/stat` start time).
+pub fn emulator_name(pid: u32, run: &str, hash: u64) -> String {
+    format!("{EMU_PREFIX}{pid}-{run}-{hash:016x}")
+}
+
+/// The owner `(pid, run id)` of an [`emulator_name`]; `None` for any other name (including
+/// the older `sam-m2-emu-<pid>-<hash>` form, which carries no run id).
+pub fn emulator_owner(name: &str) -> Option<(u32, String)> {
+    let mut parts = name.strip_prefix(EMU_PREFIX)?.split('-');
+    let (pid, run, hash) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let ok = parts.next().is_none()
+        && digits(pid)
+        && digits(run)
+        && hash.len() == 16
+        && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    if !ok {
+        return None;
+    }
+    Some((pid.parse().ok()?, run.to_owned()))
+}
+
+/// Field 22 of `/proc/<pid>/stat` (start time in clock ticks since boot): with the pid it
+/// names one process for the life of the host, so a reused pid does not look like the owner.
+pub fn proc_start_time(pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // `comm` (field 2) may hold spaces and parens: fields after it follow the last `)`.
+    let rest = stat.rsplit_once(')')?.1;
+    rest.split_whitespace().nth(19).map(str::to_owned)
+}
+
+/// Whether the harness that owns an emulator is still running.
+/// shortcut: a pid hidden by `hidepid` reads as gone; upgrade to `kill(pid, 0)` (EPERM = alive)
+/// if the harness ever runs beside other users' harnesses on such a host.
+pub fn owner_alive(pid: u32, run: &str) -> bool {
+    proc_start_time(pid).as_deref() == Some(run)
+}
+
+/// Remove the `sam-m2-emu-<pid>-<run id>-*` containers whose harness is gone (a SIGKILL skips
+/// `Drop`). Containers of live harnesses and every other name are left alone. Returns the
+/// removed names.
+pub fn sweep_dead_emulators() -> Vec<String> {
+    let names = Command::new("docker")
+        .args(["ps", "-a", "--filter", &format!("name={EMU_PREFIX}")])
+        .args(["--format", "{{.Names}}"])
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut removed = Vec::new();
+    for name in names.lines().map(str::trim) {
+        let Some((pid, run)) = emulator_owner(name) else {
+            continue;
+        };
+        if owner_alive(pid, &run) {
+            continue;
+        }
+        let ok = Command::new("docker")
+            .args(["rm", "-f", "-v", name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            removed.push(name.to_owned());
+        }
+    }
+    removed
+}
+
 fn free_port() -> std::io::Result<u16> {
     Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
         .local_addr()?
@@ -1575,12 +1812,13 @@ fn free_port() -> std::io::Result<u16> {
 /// and their responses are not recorded (a signal while an invoke is in flight).
 fn drive_server(
     child: &mut std::process::Child,
-    port: u16,
+    client: &Client,
     server: &Value,
     stderr: &std::sync::Mutex<Vec<u8>>,
 ) -> Result<Vec<Value>, String> {
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
+    let port = client.port;
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     let timeout = Duration::from_secs(server["ready_timeout"].as_u64().unwrap_or(120));
     let sig = format!("-{}", server["signal"].as_str().unwrap_or("INT"));
@@ -1618,14 +1856,32 @@ fn drive_server(
         if signal_after.is_some() || on_stderr.is_some() {
             let ign = ignore.clone();
             let reqs = requests.clone();
+            let client = client.clone();
             background = Some(std::thread::spawn(move || {
                 for r in &reqs {
-                    let _ = send_request(addr, port, r, request_timeout, &ign);
+                    let _ = client.step(r, request_timeout, &ign);
                 }
             }));
         } else {
+            // `<DURABLE_ARN>` in a request's path (percent-encoded) or body (as is) is the
+            // `X-Amz-Durable-Execution-Arn` of the latest response that had one.
+            let mut arn: Option<String> = None;
             for r in &requests {
-                out.push(send_request(addr, port, r, request_timeout, &ignore)?);
+                let mut r = r.clone();
+                if let Some(a) = &arn {
+                    if let Some(p) = r["path"].as_str() {
+                        r["path"] = json!(p.replace("<DURABLE_ARN>", &percent_encode(a)));
+                    }
+                    if let Some(b) = r["body"].as_str() {
+                        r["body"] = json!(b.replace("<DURABLE_ARN>", a));
+                    }
+                }
+                if let Some(resp) = client.step(&r, request_timeout, &ignore)? {
+                    if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                        arn = Some(a.to_owned());
+                    }
+                    out.push(resp);
+                }
             }
         }
     }
@@ -1666,15 +1922,95 @@ fn drive_server(
     Ok(out)
 }
 
-/// One HTTP/1.1 request (`Connection: close`); the parsed response.
-fn send_request(
-    addr: std::net::SocketAddr,
+/// Every byte but RFC 3986 unreserved ones as `%XX` (a path segment).
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// How the harness reaches a case's server: its port, HTTPS trust (`server.tls`) and the
+/// work dir (for `write_file` steps).
+#[derive(Clone)]
+struct Client {
     port: u16,
-    r: &Value,
-    timeout: u64,
-    ignore: &[String],
-) -> Result<Value, String> {
-    use std::io::Read;
+    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    cwd: PathBuf,
+}
+
+impl Client {
+    /// One `server.requests` entry: a request (its parsed response) or a `write_file` step.
+    fn step(&self, r: &Value, timeout: u64, ignore: &[String]) -> Result<Option<Value>, String> {
+        if let Some(path) = r["write_file"].as_str() {
+            let content = r["content"].as_str().unwrap_or("");
+            std::fs::write(self.cwd.join(path), content).map_err(|e| format!("{path}: {e}"))?;
+            let ms = r["wait_ms"].as_u64().unwrap_or(0);
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            return Ok(None);
+        }
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], self.port));
+        let raw = request_text(self.port, r);
+        let mut s = std::net::TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(timeout)))
+            .ok();
+        let resp = match &self.tls {
+            None => exchange(&mut s, &raw)?,
+            Some(cfg) => https_exchange(cfg, s, &raw)?,
+        };
+        Ok(Some(parse_response(&resp, ignore)))
+    }
+}
+
+/// A fresh self-signed certificate for `127.0.0.1`/`localhost` at `ssl/cert.pem` and
+/// `ssl/key.pem` under `cwd`; the client config that trusts only it.
+fn write_tls_cert(cwd: &Path) -> Result<std::sync::Arc<rustls::ClientConfig>, String> {
+    let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into(), "localhost".into()])
+        .map_err(|e| e.to_string())?;
+    let dir = cwd.join("ssl");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("cert.pem"), ck.cert.pem()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("key.pem"), ck.signing_key.serialize_pem())
+        .map_err(|e| e.to_string())?;
+    let mut roots = rustls::RootCertStore::empty();
+    roots
+        .add(ck.cert.der().clone())
+        .map_err(|e| e.to_string())?;
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(std::sync::Arc::new(cfg))
+}
+
+/// [`exchange`] over TLS (server name `127.0.0.1`).
+fn https_exchange(
+    cfg: &std::sync::Arc<rustls::ClientConfig>,
+    tcp: std::net::TcpStream,
+    raw: &[u8],
+) -> Result<Vec<u8>, String> {
+    let name = rustls_pki_types::ServerName::try_from("127.0.0.1").map_err(|e| e.to_string())?;
+    let conn = rustls::ClientConnection::new(cfg.clone(), name).map_err(|e| e.to_string())?;
+    let mut tls = rustls::StreamOwned::new(conn, tcp);
+    exchange(&mut tls, raw)
+}
+
+/// Write the request, read the response until the server closes.
+fn exchange<S: std::io::Read + std::io::Write>(s: &mut S, raw: &[u8]) -> Result<Vec<u8>, String> {
+    s.write_all(raw).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    Ok(out)
+}
+
+/// One HTTP/1.1 request (`Connection: close`) as sent.
+fn request_text(port: u16, r: &Value) -> Vec<u8> {
     let method = r["method"].as_str().unwrap_or("GET");
     let path = r["path"].as_str().unwrap_or("/");
     let body = r["body"].as_str().unwrap_or("");
@@ -1688,13 +2024,7 @@ fn send_request(
     }
     req.push_str("\r\n");
     req.push_str(body);
-    let mut s = std::net::TcpStream::connect(addr).map_err(|e| format!("connect: {e}"))?;
-    s.set_read_timeout(Some(std::time::Duration::from_secs(timeout)))
-        .ok();
-    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut raw = Vec::new();
-    let _ = s.read_to_end(&mut raw);
-    Ok(parse_response(&raw, ignore))
+    req.into_bytes()
 }
 
 fn parse_response(raw: &[u8], ignore: &[String]) -> Value {
@@ -1920,6 +2250,124 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+/// Whether `text` names an AWS host a client could connect to. The text is lower-cased and
+/// `\/`, `%2f`, `%3a` decoded first; every `*.amazonaws.com[.cn]`, `*.api.aws` and `*.on.aws`
+/// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
+/// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
+/// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
+pub fn names_aws_endpoint(text: &str) -> bool {
+    static HOST: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static PRINCIPAL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let host = HOST.get_or_init(|| {
+        regex::Regex::new(
+            r"[a-z0-9.-]*\.(?:amazonaws\.com(?:\.cn)?|api\.aws|on\.aws)\.?(?:[^a-z0-9-]|$)",
+        )
+        .expect("valid regex")
+    });
+    let principal = PRINCIPAL.get_or_init(|| {
+        regex::Regex::new(r"^[a-z0-9-]+\.amazonaws\.com(?:\.cn)?$").expect("valid regex")
+    });
+    let t = text
+        .to_lowercase()
+        .replace("\\/", "/")
+        .replace("%2f", "/")
+        .replace("%3a", ":");
+    host.find_iter(&t).any(|m| {
+        let tok = m
+            .as_str()
+            .trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+        let after = &t[m.start() + tok.len()..];
+        let before = &t[..m.start()];
+        let open = before.chars().next_back();
+        let close = after.chars().next();
+        let standalone = matches!(
+            open,
+            None | Some('"' | '\'' | ' ' | '\t' | '\n' | '[' | ',')
+        ) && matches!(
+            close,
+            None | Some('"' | '\'' | '\\' | ' ' | '\t' | '\r' | '\n' | ',' | ']' | '}')
+        );
+        // The key the value belongs to: the last word before it on its line.
+        let line = before.rsplit('\n').next().unwrap_or("");
+        let key = line
+            .trim_end_matches(|c: char| " \t\"'=:\\[,".contains(c))
+            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .next()
+            .unwrap_or("");
+        let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
+        !(principal.is_match(tok) && standalone && !endpoint_key)
+    })
+}
+
+#[cfg(test)]
+mod endpoint_guard_tests {
+    use super::names_aws_endpoint;
+
+    #[test]
+    fn endpoints_and_registries_are_flagged() {
+        for t in [
+            "https://s3.us-east-1.amazonaws.com/bucket",
+            "--endpoint-url http://lambda.us-east-1.amazonaws.com",
+            "AWS_ENDPOINT_URL=sts.amazonaws.com",
+            "host: dynamodb.us-west-2.amazonaws.com:443",
+            "123456789012.dkr.ecr.us-east-1.amazonaws.com/repo",
+            "F=1.dkr.ecr.us-east-1.amazonaws.com",
+            // A region-less host on an endpoint/url/host key is not a principal.
+            r#"endpoint = "sts.amazonaws.com""#,
+            r#"{"Url": "lambda.amazonaws.com"}"#,
+            "sts.amazonaws.com:443",
+            "https://m2hello.lambda-url.us-east-1.on.aws/",
+            "s3.cn-north-1.amazonaws.com.cn/b",
+        ] {
+            assert!(names_aws_endpoint(t), "{t}");
+        }
+    }
+
+    /// Review r10/w4 F3: real-endpoint spellings the narrowed guard lets through. The first
+    /// group was caught by the old `contains("amazonaws.com")` guard (regressions); the second
+    /// was missed by both (mixed case, dual-stack `api.aws` / `on.aws`).
+    #[test]
+    fn review_r10_w4_endpoint_spellings_are_flagged() {
+        let regressions = [
+            r#"{"Url": "https:\/\/s3.us-east-1.amazonaws.com\/b"}"#,
+            "https%3A%2F%2Fsts.us-east-1.amazonaws.com",
+            "endpoint_url = sts.us-east-1.amazonaws.com",
+            "s3.us-east-1.amazonaws.com.:443",
+            "123456789012.dkr.ecr-fips.us-east-1.amazonaws.com",
+            "host=lambda.us-east-1.amazonaws.com",
+        ];
+        let both_missed = [
+            "HTTPS://S3.US-EAST-1.AMAZONAWS.COM/b",
+            "https://lambda.us-east-1.api.aws",
+            "123456789012.dkr-ecr.us-east-1.on.aws/repo",
+        ];
+        let missed: Vec<&str> = regressions
+            .iter()
+            .chain(&both_missed)
+            .copied()
+            .filter(|t| !names_aws_endpoint(t))
+            .collect();
+        assert!(missed.is_empty(), "not flagged: {missed:#?}");
+    }
+
+    #[test]
+    fn service_principals_are_allowed() {
+        for t in [
+            r#"{"Principal": {"Service": "lambda.amazonaws.com"}, "Effect": "Allow"}"#,
+            r#""assume_role_policy":"{\"Service\":\"lambda.amazonaws.com\"}""#,
+            "Service = [\"apigateway.amazonaws.com\", \"states.amazonaws.com\"]",
+            r#"{"endpoint_configuration": [], "Service": "lambda.amazonaws.com"}"#,
+            "Principal:\n  Service: lambda.amazonaws.com\n",
+            r#"Service: ["states.amazonaws.com.cn"]"#,
+            r#"oidc_client_id = "sts.amazonaws.com""#,
+            "Service:\n  - cloudformation.amazonaws.com",
+            "no aws host at all",
+        ] {
+            assert!(!names_aws_endpoint(t), "{t}");
+        }
+    }
 }
 
 #[cfg(test)]

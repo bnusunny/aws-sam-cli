@@ -1,0 +1,14 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : Zip repository http://<FAKE>/m2-static<CASE>/missing.zip is not a valid zip archive:\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

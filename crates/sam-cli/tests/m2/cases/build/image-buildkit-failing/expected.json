@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "\nBuild Failed\n",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2BuildkitFailFunction\nBuilding image for M2BuildkitFailFunction function\nSetting DockerBuildArgs for M2BuildkitFailFunction function\nFailed building function M2BuildkitFailFunction\nDockerfile:2\n--------------------\n   1 |     FROM scratch\n   2 | >>> BOGUS instruction\n   3 |     \n--------------------\nERROR: failed to solve: dockerfile parse error on line 2: unknown instruction: BOGUS\n\nError: Build failed with exit code 1\n"
+}

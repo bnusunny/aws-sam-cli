@@ -1,0 +1,49 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Starting the Local Lambda Service. You can now invoke your Lambda Functions defined in your template through the endpoint.\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[33mPress CTRL+C to quit\u001b[0m\nInvoking app.handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nSTART RequestId: <UUID> Version: $LATEST\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"POST /2015-03-31/functions/DurableFunction/invocations HTTP/1.1\" 200 -\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"GET /2025-12-01/durable-executions/<UUID>%2F<UUID> HTTP/1.1\" 200 -\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"GET /2025-12-01/durable-executions/<UUID>%2F<UUID>/history?IncludeExecutionData=true HTTP/1.1\" 200 -\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"GET /2025-12-01/durable-executions/<UUID>%2F<UUID>/history HTTP/1.1\" 200 -\nFailed to stop durable execution: DurableFunctionsClient.stop_durable_execution() got an unexpected keyword argument 'error'\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"\u001b[35m\u001b[1mPOST /2025-12-01/durable-executions/<UUID>%2F<UUID>/stop HTTP/1.1\u001b[0m\" 500 -\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-type": "application/json",
+        "x-amz-durable-execution-arn": "<UUID>/<UUID>"
+      },
+      "body": "{\"durable\": true, \"order\": 5}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-type": "application/json"
+      },
+      "body": "{\"DurableExecutionArn\": \"<UUID>/<UUID>\", \"DurableExecutionName\": \"order-5\", \"FunctionArn\": \"arn:aws:lambda:us-west-2:123456789012:function:function:$LATEST\", \"InputPayload\": \"{\\\"order\\\": 5}\", \"Result\": \"{\\\"durable\\\": true, \\\"order\\\": 5}\", \"StartTimestamp\": <EPOCH>, \"Status\": \"SUCCEEDED\", \"EndTimestamp\": <EPOCH>, \"Version\": \"$LATEST\"}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-type": "application/json"
+      },
+      "body": "{\"Events\": [{\"EventType\": \"ExecutionStarted\", \"EventId\": 1, \"Id\": \"<UUID>\", \"Name\": \"order-5\", \"EventTimestamp\": <EPOCH>, \"ExecutionStartedDetails\": {\"Input\": {\"Payload\": \"{\\\"order\\\": 5}\", \"Truncated\": false}, \"ExecutionTimeout\": 60}}, {\"EventType\": \"InvocationCompleted\", \"EventId\": 2, \"EventTimestamp\": <EPOCH>}, {\"EventType\": \"ExecutionSucceeded\", \"EventId\": 3, \"Id\": \"<UUID>\", \"Name\": \"order-5\", \"EventTimestamp\": <EPOCH>, \"ExecutionSucceededDetails\": {\"Result\": {\"Payload\": \"{\\\"durable\\\": true, \\\"order\\\": 5}\", \"Truncated\": false}}}]}"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-type": "application/json"
+      },
+      "body": "{\"Events\": [{\"EventType\": \"ExecutionStarted\", \"EventId\": 1, \"Id\": \"<UUID>\", \"Name\": \"order-5\", \"EventTimestamp\": <EPOCH>, \"ExecutionStartedDetails\": {\"Input\": {\"Truncated\": true}, \"ExecutionTimeout\": 60}}, {\"EventType\": \"InvocationCompleted\", \"EventId\": 2, \"EventTimestamp\": <EPOCH>}, {\"EventType\": \"ExecutionSucceeded\", \"EventId\": 3, \"Id\": \"<UUID>\", \"Name\": \"order-5\", \"EventTimestamp\": <EPOCH>, \"ExecutionSucceededDetails\": {\"Result\": {\"Truncated\": true}}}]}"
+    },
+    {
+      "status": 500,
+      "headers": {
+        "connection": "close",
+        "content-type": "application/json",
+        "x-amzn-errortype": "Service"
+      },
+      "body": "{\"Type\": \"Service\", \"Message\": \"ServiceException\"}"
+    }
+  ]
+}

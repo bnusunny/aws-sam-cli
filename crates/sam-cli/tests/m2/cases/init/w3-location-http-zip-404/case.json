@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "<FAKE>/m2-static<CASE>/missing.zip",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "aws": true,
+  "covers": [
+    "mode:location-http",
+    "error:invalid-zip"
+  ]
+}

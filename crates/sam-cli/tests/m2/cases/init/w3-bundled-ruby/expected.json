@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "\nCloning from https://github.com/aws/aws-sam-cli-app-templates (process may take a moment)\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/.gitignore": "- 89b3a634e99666d2b2ca348f320a7980bf5dbf8bb0909928aaa7b1171f997986",
+      "app/Gemfile": "- bb13af5ef9f882583da72564911c13f93fafd7df0a0037e4bbe8cf8767b409ea",
+      "app/README.md": "- da03f2fa016903bfa900cfcbddbb8e3631b5e842f519b600b683addcb3f98ad8",
+      "app/events/event.json": "- 3b6cad562e6acad711eebc45d9d66cc10f1bf5d93bd13bbe5b78fa1cb972d453",
+      "app/hello_world/Gemfile": "- df627c6dcce351eac232b41074764729dcb7caf29508eeb7b76347ecf24a7fab",
+      "app/hello_world/app.rb": "- 139db2ec9355acab1ab5f0cfd24b87adaba88019deb112339e4582eee8bfacdb",
+      "app/samconfig.toml": "- e9b60c08ce57fd9f94f351ac65374fde1af3df9969c75031d808384d6980317c",
+      "app/template.yaml": "- 8fb671426255de3e41e1c0cfde55419605d2c4aad1a16085da2718246c7bc49e",
+      "app/tests/unit/test_handler.rb": "- 8af65f47411b934d7dd4736d07bd8a5a66d7e81ebd8d81b9e0c26628ff331039"
+    }
+  }
+}

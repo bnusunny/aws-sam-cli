@@ -3,9 +3,8 @@
 //! over `sam_local::apigw`.
 //!
 //! sam-rs deviations: the listener only binds loopback (`--host` must be a loopback address);
-//! `--ssl-cert-file`/`--ssl-key-file`, `--hook-name`/`--terraform-plan-file` are refused as not
-//! implemented; invokes are serialized (upstream's threaded werkzeug server can run several
-//! cold containers at once).
+//! `--hook-name`/`--terraform-plan-file` are refused as not implemented; invokes are
+//! serialized (upstream's threaded werkzeug server can run several cold containers at once).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,6 +39,17 @@ fn log_time() -> String {
 }
 
 pub async fn run(inv: &Invocation) -> CmdResult {
+    // `click.Path(exists=True)` on both options: a parse-time usage error (exit 2).
+    // shortcut: checked in declaration order (cert, then key), not click's command-line order.
+    for name in ["ssl_cert_file", "ssl_key_file"] {
+        if let Some(p) = inv.str(name).filter(|p| !Path::new(p).exists()) {
+            return Err(super::common::bad_parameter(
+                inv,
+                name,
+                &format!("Path '{p}' does not exist."),
+            ));
+        }
+    }
     let host = inv
         .str("host")
         .unwrap_or(sam_local::DEFAULT_HOST)
@@ -51,43 +61,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         .unwrap_or(sam_local::DEFAULT_API_PORT);
     // sam-rs deviation (safety): refuse non-loopback hosts before anything starts.
     sam_local::http_server::check_host(&host).map_err(local_error)?;
-    if inv.str("hook_name").is_some() || inv.str("terraform_plan_file").is_some() {
-        // shortcut: the hook packages (terraform) are not ported.
-        return Err(user(
-            "--hook-name / --terraform-plan-file are not implemented in sam-rs yet",
-        ));
-    }
-    if inv.str("ssl_cert_file").is_some() || inv.str("ssl_key_file").is_some() {
-        // shortcut: HTTPS needs a TLS stack (rustls) sam-rs does not ship yet.
-        return Err(user(
-            "--ssl-cert-file / --ssl-key-file (HTTPS) are not implemented in sam-rs yet",
-        ));
-    }
-    // LANGUAGE-EXTENSIONS: upstream expands Fn::ForEach & co. before collecting functions and
-    // APIs (see `sam_local::apigw::provider::apply_api_plugins`); refused until the
-    // cfn-language-extensions crate lands.
-    let lang_env = std::env::var("SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS")
-        .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
-    if inv.flag("language_extensions") || lang_env {
-        return Err(user(
-            "--language-extensions is not implemented in sam-rs yet",
-        ));
-    }
-    // Not ported yet: refused by name rather than ignored.
-    for (name, flag) in [
-        ("debug_function", "--debug-function"),
-        ("shutdown", "--shutdown"),
-        ("skip_prepare_infra", "--skip-prepare-infra"),
-    ] {
-        let given = match inv.get(name) {
-            Value::Bool(b) => *b,
-            Value::Null => false,
-            _ => true,
-        };
-        if given {
-            return Err(user(format!("{flag} is not implemented in sam-rs yet")));
-        }
-    }
     // sam-rs deviation (safety), refused up front rather than on every request.
     sam_local::docker::check_network(inv.str("docker_network")).map_err(|e| user(e.to_string()))?;
     let warm = match inv.str("warm_containers") {
@@ -95,13 +68,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         Some("LAZY") => Some(WarmContainers::Lazy),
         _ => None,
     };
-    if warm.is_some() && !inv.flag("no_watch") {
-        // shortcut: upstream watches code and template changes and reloads warm containers;
-        // sam-rs does not watch yet, so it says so instead of silently behaving as --no-watch.
-        tracing::warn!("sam-rs does not watch for code changes with --warm-containers (it behaves as --no-watch); restart the command to pick up changes");
+    if inv.flag("no_watch") && warm.is_none() {
+        tracing::warn!("--no-watch was supplied without --warm-containers; the flag has no effect without warm containers and will be ignored.");
     }
     let opts = sam_local::LocalInvokeOptions {
         warm_containers: warm,
+        no_watch: inv.flag("no_watch"),
+        debug_function: inv.str("debug_function").map(str::to_owned),
         ..invoke_options(inv).await?
     };
     // shortcut: no STS client yet, so upstream's fallback account id path every time (as
@@ -116,12 +89,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if let Some(r) = &opts.region {
         global.insert("AWS::Region".into(), Value::String(r.clone()));
     }
-    let (stacks, _) = providers::get_stacks(
+    let (stacks, _) = providers::get_stacks_with_language_extensions(
         &template,
         &StackOptions {
             parameter_overrides: opts.parameter_overrides.clone(),
             global_parameter_overrides: global,
         },
+        opts.language_extensions,
     )
     .map_err(local_error)?;
     // `InvokeContext.get_cwd`.
@@ -136,9 +110,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             return super::local_start_lambda::interrupted_during_startup(sig)
         }
     };
-    // Review H2: refuse durable functions by name at start-up (exit 2), not at the first
-    // request.
-    sam_local::invoke::refuse_durable(runner.provider().get_all()).map_err(local_error)?;
+    let mut runner = runner;
+    // Durable functions answer with their execution's result (no terminal summary).
+    runner.set_service_context();
     let runner = Arc::new(tokio::sync::Mutex::new(runner));
     let result = serve(inv, &host, port, &stacks, &cwd, runner.clone()).await;
     // Idle: stop the warm containers. An invoke still running (the signal came mid-request):
@@ -149,7 +123,10 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     match result? {
         Stop::Interrupt => {
-            print!("{NEXT_COMMANDS}");
+            // `if not hook_name:` the suggestions are not printed for a hooked project.
+            if inv.str("hook_name").is_none() {
+                print!("{NEXT_COMMANDS}");
+            }
             Ok(())
         }
         Stop::Terminate => Ok(()),
@@ -184,9 +161,12 @@ async fn serve(
     if let Some(p) = &static_dir {
         tracing::info!("Mounting static files from {} at /", p.display());
     }
+    // `ssl_context = (cert, key) if ssl_cert_file else None` (click requires both together).
+    let ssl = inv.str("ssl_cert_file").zip(inv.str("ssl_key_file"));
+    let scheme = if ssl.is_some() { "https" } else { "http" };
     for r in &api.routes {
         tracing::info!(
-            "Mounting {} at http://{host}:{port}{} [{}]",
+            "Mounting {} at {scheme}://{host}:{port}{} [{}]",
             r.function_name.as_deref().unwrap_or("None"),
             r.path,
             r.methods.join(", ")
@@ -202,10 +182,18 @@ async fn serve(
         Err(e) => return Err(local_error(e)),
     };
     let bound = listener.local_addr()?.port();
+    // werkzeug loads the certificate and key once the socket is bound.
+    let tls = match ssl {
+        Some((cert, key)) => Some(
+            sam_local::http_server::load_tls(Path::new(cert), Path::new(key))
+                .map_err(local_error)?,
+        ),
+        None => None,
+    };
     // werkzeug's banner through samcli's timestamped handler, written directly (the tracing
     // formatter escapes ANSI codes).
     eprintln!(
-        "{} \u{1b}[31m\u{1b}[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u{1b}[0m\n * Running on http://{host}:{bound}",
+        "{} \u{1b}[31m\u{1b}[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u{1b}[0m\n * Running on {scheme}://{host}:{bound}",
         log_time()
     );
     eprintln!("{} \u{1b}[33mPress CTRL+C to quit\u{1b}[0m", log_time());
@@ -226,8 +214,9 @@ async fn serve(
         }
     };
     let svc = service.clone();
-    sam_local::http_server::serve(
+    sam_local::http_server::serve_with(
         listener,
+        tls,
         move |req| {
             let svc = svc.clone();
             async move { svc.handle(req).await }

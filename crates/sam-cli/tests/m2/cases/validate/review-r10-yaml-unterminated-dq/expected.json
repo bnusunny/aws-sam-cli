@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Failed to parse template: while scanning a quoted scalar\n  in \"<unicode string>\", line 13, column 12:\n        Value: \"never closed\n               ^\nfound unexpected end of stream\n  in \"<unicode string>\", line 14, column 1:\n    \n    ^\n"
+}

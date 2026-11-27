@@ -9,11 +9,10 @@
 //! [`LocalLambdaRunner`] and run one at a time.
 //!
 //! shortcut: upstream serves concurrent invokes from Flask threads (and per-container
-//! concurrency in warm mode); here they queue on the runner. Durable functions (the
-//! `/2025-12-01/...` endpoints and durable `Invoke`) need upstream's durable-execution emulator
-//! container: the routes, 404/405 and automatic OPTIONS are ported, the handlers answer
-//! upstream's `ServiceException` (what upstream returns for an execution the emulator does not
-//! know, the only kind that can exist without durable invokes).
+//! concurrency in warm mode); here they queue on the runner. Durable functions: a durable
+//! `Invoke` runs through the emulator ([`crate::durable::invoke`]) and answers with the
+//! `X-Amz-Durable-Execution-Arn` header; the `/2025-12-01/...` endpoints call the emulator in
+//! a `DurableContext` each, as upstream's handlers do.
 
 use std::sync::{Arc, Mutex};
 
@@ -339,6 +338,7 @@ impl LambdaService {
     /// Wrap `runner`; it stops aborting invokes on SIGINT (the server owns the signals).
     pub fn new(mut runner: LocalLambdaRunner, functions: Vec<String>) -> Arc<Self> {
         runner.set_signal_abort(false);
+        runner.set_service_context();
         Arc::new(LambdaService {
             runner: Arc::new(tokio::sync::Mutex::new(runner)),
             functions,
@@ -378,12 +378,7 @@ impl LambdaService {
                     .with_header("Allow", allow.join(", ")),
                 None,
             ),
-            Route::Durable(endpoint, arg) => {
-                tracing::error!(
-                    "{endpoint} ({arg}): durable functions are not supported by sam-rs local start-lambda yet"
-                );
-                (errors::generic_service_exception(), None)
-            }
+            Route::Durable(endpoint, arg) => (durable_endpoint(req, endpoint, &arg).await, None),
             Route::Invoke(name) => match validate_invoke(req) {
                 Err(resp) => (resp, None),
                 Ok(event) => self.invoke(req, &name, event).await,
@@ -407,7 +402,13 @@ impl LambdaService {
         };
         let mut runner = self.runner.lock().await;
         runner.set_tenant_id(tenant.clone());
-        let found = if self.functions.is_empty() || self.serves(&runner, &normalized) {
+        runner.set_durable_execution_name(
+            req.header("X-Amz-Durable-Execution-Name")
+                .map(str::to_owned),
+        );
+        let found = if let Err(e) = runner.refresh() {
+            Err(e)
+        } else if self.functions.is_empty() || self.serves(&runner, &normalized) {
             runner.get_function_as(&normalized, name)
         } else {
             Err(LocalError::FunctionNotFound(normalized.clone()))
@@ -437,13 +438,23 @@ impl LambdaService {
                 return (errors::generic_service_exception(), None);
             }
         };
-        if invocation_type == EVENT {
+        let durable = f.durable_config.is_some();
+        // Non-durable `Event` invokes run fully async; a durable one starts its execution
+        // first (its ARN is in the 202).
+        if invocation_type == EVENT && !durable {
             drop(runner);
             return (Response::json(202, Vec::new()), Some((f, event, tenant)));
         }
         match runner.invoke_found(f, &event, &invocation_type).await {
             Ok(out) => {
-                let mut resp = Response::json(200, out.stdout.clone());
+                let arn = |r: Response| match &out.durable_execution_arn {
+                    Some(a) => r.with_header(crate::durable::invoke::EXECUTION_ARN_HEADER, a),
+                    None => r,
+                };
+                if durable && invocation_type == EVENT {
+                    return (arn(Response::json(202, Vec::new())), None);
+                }
+                let mut resp = arn(Response::json(200, out.stdout.clone()));
                 if is_lambda_error_response(&out.stdout) {
                     resp = resp.with_header("x-amz-function-error", "Unhandled");
                 }
@@ -484,6 +495,156 @@ impl LambdaService {
             let _ = h.await;
         }
         self.runner.lock().await.shutdown().await;
+    }
+}
+
+/// Flask's `request.get_json(silent=True) or {}`: the body as a JSON object when the
+/// request says it is JSON, else empty.
+fn json_body(req: &Request) -> serde_json::Map<String, Value> {
+    let is_json = req.header("Content-Type").is_some_and(|c| {
+        let m = c
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        m == "application/json" || (m.starts_with("application/") && m.ends_with("+json"))
+    });
+    match is_json.then(|| serde_json::from_slice::<Value>(&req.body).ok()) {
+        Some(Some(Value::Object(m))) => m,
+        _ => serde_json::Map::new(),
+    }
+}
+
+/// A durable endpoint's 200: the parsed response (upstream's client pops `ResponseMetadata`),
+/// dumped with `DateTimeEncoder` (timestamps as epoch floats).
+fn durable_ok(shape: Option<&str>, v: Value) -> Response {
+    let v = match shape {
+        Some(name) => crate::durable::shapes::timestamps_as_epoch(
+            name,
+            &crate::durable::shapes::parse(name, &v),
+        ),
+        None => v,
+    };
+    let m = match v {
+        Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    };
+    let body = sam_template::pyjson::dumps(&Value::Object(m), &Default::default());
+    Response::json(200, body)
+}
+
+/// The `/2025-12-01/...` handlers: each runs its call in a `DurableContext` (the emulator is
+/// started, or attached to, for the request).
+async fn durable_endpoint(req: &Request, endpoint: &str, arg: &str) -> Response {
+    use crate::durable::client::{DurableError, Request as Call};
+    use crate::durable::with_durable_context;
+    // The executions' handlers `unquote` the (already decoded) path argument once more.
+    let arn = decode_path(arg);
+    let body = json_body(req);
+    let text = |k: &str| body.get(k).and_then(Value::as_str).map(str::to_owned);
+    // Flask's handler for an exception a view does not catch.
+    let uncaught = || {
+        tracing::error!("Exception on {} [{}]", decode_path(&req.path), req.method);
+        errors::generic_service_exception()
+    };
+    match endpoint {
+        "get_durable_execution" | "get_durable_execution_history" => {
+            tracing::debug!(
+                "Calling {}: {arn}",
+                if endpoint == "get_durable_execution" {
+                    "GetDurableExecution"
+                } else {
+                    "GetDurableExecutionHistory"
+                }
+            );
+            let (c, shape) = if endpoint == "get_durable_execution" {
+                (Call::get_execution(&arn), "GetDurableExecutionResponse")
+            } else {
+                let include = req
+                    .query
+                    .as_deref()
+                    .unwrap_or("")
+                    .split('&')
+                    .filter_map(|p| p.split_once('='))
+                    .find(|(k, _)| *k == "IncludeExecutionData")
+                    .is_some_and(|(_, v)| v == "true");
+                (
+                    Call::get_history(&arn, include),
+                    "GetDurableExecutionHistoryResponse",
+                )
+            };
+            // A `ResourceNotFoundException` is upstream's `DurableExecutionNotFound`.
+            match with_durable_context(move |client| async move { Ok(client.call(&c).await) }).await
+            {
+                Ok(Ok(r)) => durable_ok(Some(shape), r),
+                Ok(Err(DurableError::Client { code, .. }))
+                    if code == "ResourceNotFoundException" =>
+                {
+                    tracing::debug!("Durable execution not found: {arn}");
+                    errors::durable_execution_not_found(&arn)
+                }
+                _ => uncaught(),
+            }
+        }
+        "stop_durable_execution" => {
+            tracing::debug!("Calling StopDurableExecution: {arn}");
+            // Upstream calls `stop_durable_execution(durable_execution_arn=..., error=...)`,
+            // which the client does not accept: once the emulator is up the call always fails.
+            // shortcut: this mirrors an upstream bug (1.174.1 `local_lambda_http_service.py:404`
+            // vs `lambda_client.py:209`); when upstream fixes it, send `Call::stop_execution`
+            // and answer with `durable_ok` like the GET endpoints.
+            let r = with_durable_context(|_client| async {
+                Err::<(), _>(LocalError::User(
+                    "DurableFunctionsClient.stop_durable_execution() got an unexpected keyword argument 'error'".into(),
+                ))
+            })
+            .await;
+            if let Err(e) = r {
+                tracing::error!("Failed to stop durable execution: {e}");
+            }
+            errors::generic_service_exception()
+        }
+        _ => {
+            let (op, c) = match endpoint {
+                "send_callback_success" => (
+                    "success",
+                    // shortcut: a non-string `Result` is sent as absent; upstream hands it to
+                    // botocore, whose parameter validation then fails (also a 500).
+                    Call::callback_success(arg, text("Result").as_deref()),
+                ),
+                "send_callback_failure" => {
+                    let trace: Vec<String> = body
+                        .get("StackTrace")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect();
+                    (
+                        "failure",
+                        Call::callback_failure(
+                            arg,
+                            text("ErrorData").as_deref(),
+                            &trace,
+                            text("ErrorType").as_deref(),
+                            text("ErrorMessage").as_deref(),
+                        ),
+                    )
+                }
+                _ => ("heartbeat", Call::callback_heartbeat(arg)),
+            };
+            tracing::debug!("Calling {}: {arg}", c.operation);
+            let r =
+                with_durable_context(move |client| async move { Ok(client.call(&c).await) }).await;
+            let e = match r {
+                Ok(Ok(r)) => return durable_ok(None, r),
+                Ok(Err(e)) => e.to_string(),
+                Err(e) => e.to_string(),
+            };
+            tracing::error!("Failed to send callback {op}: {e}");
+            errors::generic_service_exception()
+        }
     }
 }
 

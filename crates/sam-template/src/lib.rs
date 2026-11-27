@@ -12,6 +12,7 @@ pub mod intrinsics;
 pub mod logical_id;
 pub mod py27;
 pub mod pyjson;
+pub mod pyyaml;
 pub mod yaml;
 
 use indexmap::IndexMap;

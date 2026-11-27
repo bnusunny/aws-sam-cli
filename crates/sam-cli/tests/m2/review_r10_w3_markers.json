@@ -1,0 +1,67 @@
+{
+  "init/review-w3-project-dotdot-hook-fail": {
+    "divergence": "upstream deletes the working directory; sam-rs refuses the name (review-r10-w3 F1: a project dir name must be one plain directory name inside the output dir; checked before anything is created, and clean-up removes only a project dir this run created)",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project x/..: The project directory name 'x/..' is not a single directory name; sam-rs refuses to create it\n",
+      "tree": {
+        ".": {
+          ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "keep.txt": "- 4911eb2c975b420c05858857050b0fedd93f03ca500074525c088b0f0fe3b65e",
+          "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+          "tmpl/hooks/pre_gen_project.sh": "x 275239824e00e61b0a220e61a41791c7e9b4bd726f8b0c27077a338f8131c9dc",
+          "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+        }
+      }
+    }
+  },
+  "init/review-w3-project-dotdot-render-error": {
+    "divergence": "upstream deletes the working directory; sam-rs refuses the name (review-r10-w3 F1: a project dir name must be one plain directory name inside the output dir; checked before anything is created, and clean-up removes only a project dir this run created)",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project x/..: The project directory name 'x/..' is not a single directory name; sam-rs refuses to create it\n",
+      "tree": {
+        ".": {
+          ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "keep.txt": "- 4911eb2c975b420c05858857050b0fedd93f03ca500074525c088b0f0fe3b65e",
+          "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+          "tmpl/{{cookiecutter.project_name}}/README.md": "- f75d8846149d4015a0567534393398a5bf5df682126d32c69d245f391c16a1f7"
+        }
+      }
+    }
+  },
+  "init/review-w3-hook-symlink-outside": {
+    "divergence": "a template hook that resolves outside the template is refused before any hook runs (review-r10-w3 F3, same rule as H3 for template files); upstream runs it",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: Cannot run the template hook pre_gen_project.sh: it is a symlink to a path outside the template; sam-rs refuses to run it\n"
+    }
+  },
+  "init/review-w3-zip-dot-top": {
+    "divergence": "a zip whose top-level dir is not a plain relative path is refused (review-r10-w3 F4); upstream fails on it with an OS error ([Errno 22]); same exit code",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project : Zip repository http://<FAKE>/m2-static<CASE>/tmpl.zip has an unusable top-level directory './'; sam-rs refuses to extract it\n"
+    }
+  },
+  "init/review-w3-zip-dotdot-top": {
+    "divergence": "a zip whose top-level dir is not a plain relative path is refused (review-r10-w3 F4); upstream crashes with a FileNotFoundError traceback (traceback ruling: clean Error line, same exit code)",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project : Zip repository http://<FAKE>/m2-static<CASE>/tmpl.zip has an unusable top-level directory '../top/'; sam-rs refuses to extract it\n"
+    }
+  },
+  "init/review-w3-cc-json-nan": {
+    "divergence": "cookiecutter.json with NaN/Infinity is refused with a clean JSON decoding error (review-r10-w3 F6): they are not JSON (RFC 8259) and serde_json has no value for them; CPython's json accepts them",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: An error occurred while generating this project : JSON decoding error while loading '<CASE>/tmpl/cookiecutter.json'. Decoding error details: 'expected value at line 1 column 31'\n"
+    }
+  }
+}

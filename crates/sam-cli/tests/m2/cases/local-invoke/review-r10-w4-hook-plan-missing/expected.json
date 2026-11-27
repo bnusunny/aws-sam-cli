@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Running Prepare Hook to prepare the current application\nExecuting prepare hook of hook \"terraform\"\nUsing provided plan file: nope.json\nError: OSError: [Errno 2] No such file or directory: 'nope.json'\n"
+}

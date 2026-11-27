@@ -1,0 +1,17 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "<FAKE>/m2-static<CASE>/plain.zip",
+    "--name",
+    "out",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "aws": true,
+  "covers": [
+    "mode:location-http"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local start-lambda [OPTIONS]\n                              [FUNCTION_LOGICAL_IDS]...\nTry 'sam local start-lambda -h' for help.\n\nError: Missing option --hook-name\n"
+}

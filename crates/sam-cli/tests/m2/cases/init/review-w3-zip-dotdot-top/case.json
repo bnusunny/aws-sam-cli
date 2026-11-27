@@ -1,0 +1,21 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "<FAKE>/m2-static<CASE>/tmpl.zip",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "aws": true,
+  "covers": [
+    "mode:location-http"
+  ],
+  "divergence": "a zip whose top-level dir is not a plain relative path is refused (review-r10-w3 F4); upstream crashes with a FileNotFoundError traceback (traceback ruling: clean Error line, same exit code)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: An error occurred while generating this project : Zip repository http://<FAKE>/m2-static<CASE>/tmpl.zip has an unusable top-level directory '../top/'; sam-rs refuses to extract it\n"
+  }
+}

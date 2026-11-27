@@ -256,10 +256,168 @@ pub fn float_repr(f: f64) -> String {
     out
 }
 
+/// Python `json.loads` (sam-cli's `yaml_parse` first try, `object_pairs_hook=OrderedDict`).
+/// Beyond strict JSON, Python accepts the bare tokens `NaN`, `Infinity` and `-Infinity`,
+/// and reads a float literal past the `f64` range (`1e400`) as `inf`; serde_json refuses
+/// all of these. A duplicate key keeps its first position and its last value in both.
+// shortcut: the JSON value model cannot hold a non-finite float, so `NaN`, `Infinity`
+// and `-Infinity` load as those strings (what the YAML path gave this text before the
+// PyYAML check); validate matches, but build/package write the string (`NaN`) where
+// Python writes the float (`.nan`). Upgrade if the value model gains non-finite floats.
+pub fn loads(text: &str) -> serde_json::Result<Value> {
+    match serde_json::from_str(text) {
+        Ok(v) => Ok(v),
+        Err(e) => match quote_non_finite(text) {
+            Some(fixed) => serde_json::from_str(&fixed),
+            None => Err(e),
+        },
+    }
+}
+
+/// `text` with every non-finite number in a value position written as a JSON string, or
+/// `None` when there is none. Only value positions are touched (Python refuses the
+/// tokens as object keys); anything else malformed is left for serde_json to refuse.
+fn quote_non_finite(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let mut out = String::new();
+    let mut last = 0;
+    let mut stack: Vec<u8> = Vec::new();
+    let mut want_value = true;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b' ' | b'\t' | b'\n' | b'\r' => i += 1,
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+                want_value = false;
+            }
+            c @ (b'{' | b'[') => {
+                stack.push(c);
+                want_value = c == b'[';
+                i += 1;
+            }
+            b'}' | b']' => {
+                stack.pop();
+                want_value = false;
+                i += 1;
+            }
+            b':' => {
+                want_value = true;
+                i += 1;
+            }
+            b',' => {
+                want_value = stack.last() == Some(&b'[');
+                i += 1;
+            }
+            _ if want_value => {
+                let rest = &text[i..];
+                let tok = ["NaN", "Infinity", "-Infinity"]
+                    .into_iter()
+                    .find(|t| rest.starts_with(t))
+                    .map(|t| (t.len(), t))
+                    .or_else(|| {
+                        let n = json_number_len(rest.as_bytes());
+                        let lit = &rest[..n];
+                        let f = (n > 0 && lit.contains(['.', 'e', 'E']))
+                            .then(|| lit.parse::<f64>().ok())
+                            .flatten()
+                            .filter(|f| f.is_infinite())?;
+                        Some((n, if f > 0.0 { "Infinity" } else { "-Infinity" }))
+                    });
+                match tok {
+                    Some((n, s)) => {
+                        out.push_str(&text[last..i]);
+                        out.push('"');
+                        out.push_str(s);
+                        out.push('"');
+                        i += n;
+                        last = i;
+                    }
+                    None => {
+                        // Another literal (`true`, a number): step over it.
+                        i += 1;
+                        while i < b.len()
+                            && (b[i].is_ascii_alphanumeric() || b"+-.".contains(&b[i]))
+                        {
+                            i += 1;
+                        }
+                    }
+                }
+                want_value = false;
+            }
+            _ => i += 1,
+        }
+    }
+    if last == 0 {
+        return None;
+    }
+    out.push_str(&text[last..]);
+    Some(out)
+}
+
+/// Length of the JSON number (`-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?`) at the start of
+/// `b`, or 0.
+fn json_number_len(b: &[u8]) -> usize {
+    let digits = |from: usize| b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut i = usize::from(b.first() == Some(&b'-'));
+    match b.get(i) {
+        Some(b'0') => i += 1,
+        Some(b'1'..=b'9') => i += digits(i),
+        _ => return 0,
+    }
+    if b.get(i) == Some(&b'.') {
+        let n = digits(i + 1);
+        if n == 0 {
+            return 0;
+        }
+        i += 1 + n;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        let mut j = i + 1;
+        if matches!(b.get(j), Some(b'+' | b'-')) {
+            j += 1;
+        }
+        let n = digits(j);
+        if n == 0 {
+            return 0;
+        }
+        i = j + n;
+    }
+    i
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn loads_accepts_what_python_json_accepts() {
+        let v = loads("{\n\t\"a\": NaN, \"b\": [Infinity, -Infinity, 1e400, -1.5E+999, 1e-400],\n\t\"c\": \"NaN\"}").unwrap();
+        assert_eq!(
+            v,
+            json!({"a": "NaN", "b": ["Infinity", "-Infinity", "Infinity", "-Infinity", 0.0], "c": "NaN"})
+        );
+        // Python refuses these too, so they go on to the YAML loader.
+        for bad in [
+            "{NaN: 1}",
+            "{\"a\": nan}",
+            "{\"a\": +Infinity}",
+            "{\"a\": 1.e400}",
+            "{\"a\": NaN,}",
+            "[NaNx]",
+            "{\"a\": 1} NaN",
+        ] {
+            assert!(loads(bad).is_err(), "{bad}");
+        }
+        // A duplicate key: first position, last value (OrderedDict from pairs).
+        let v = loads("{\"a\": 1, \"b\": NaN, \"a\": 3}").unwrap();
+        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"a":3,"b":"NaN"}"#);
+    }
 
     #[test]
     fn float_repr_matches_python() {

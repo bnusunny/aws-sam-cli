@@ -99,10 +99,56 @@ pub async fn bind(host: &str, port: u16) -> Result<TcpListener, LocalError> {
         .map_err(LocalError::Io)
 }
 
+/// The TLS acceptor for HTTPS (`start-api --ssl-cert-file/--ssl-key-file`).
+pub type Tls = tokio_rustls::TlsAcceptor;
+
+/// werkzeug's `load_ssl_context(cert_file, key_file)`: the PEM certificate chain and private
+/// key for HTTPS. Any failure is upstream's `SSL Error: <reason>` (exit 1).
+///
+/// sam-rs deviation: the reason is rustls's, not OpenSSL's (`[SSL] PEM lib (_ssl.c:NNNN)`).
+pub fn load_tls(
+    cert_file: &std::path::Path,
+    key_file: &std::path::Path,
+) -> Result<Tls, LocalError> {
+    use rustls_pki_types::pem::PemObject;
+    use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+    let ssl = |m: String| LocalError::User(format!("SSL Error: {m}"));
+    let certs = CertificateDer::pem_file_iter(cert_file)
+        .and_then(|i| i.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| ssl(format!("{}: {e}", cert_file.display())))?;
+    if certs.is_empty() {
+        return Err(ssl(format!("{}: no certificate", cert_file.display())));
+    }
+    let key = PrivateKeyDer::from_pem_file(key_file)
+        .map_err(|e| ssl(format!("{}: {e}", key_file.display())))?;
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .and_then(|b| b.with_no_client_auth().with_single_cert(certs, key))
+        .map_err(|e| ssl(e.to_string()))?;
+    Ok(tokio_rustls::TlsAcceptor::from(Arc::new(config)))
+}
+
 /// Serve `handler` on `listener` until `shutdown` resolves. Each connection runs on its own
 /// task; requests on one connection are handled in order.
 pub async fn serve<H, Fut, S>(
     listener: TcpListener,
+    handler: H,
+    shutdown: S,
+) -> Result<(), LocalError>
+where
+    H: Fn(Request) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Response> + Send + 'static,
+    S: Future<Output = ()>,
+{
+    serve_with(listener, None, handler, shutdown).await
+}
+
+/// [`serve`], over HTTPS when `tls` is given (the handshake must finish within
+/// [`HEADER_READ_TIMEOUT`]; a failed one drops the connection, as werkzeug's).
+pub async fn serve_with<H, Fut, S>(
+    listener: TcpListener,
+    tls: Option<Tls>,
     handler: H,
     shutdown: S,
 ) -> Result<(), LocalError>
@@ -120,6 +166,7 @@ where
             _ = &mut shutdown => return Ok(()),
         };
         let handler = handler.clone();
+        let tls = tls.clone();
         tokio::spawn(async move {
             let svc = service_fn(move |req: hyper::Request<Incoming>| {
                 let handler = handler.clone();
@@ -132,12 +179,22 @@ where
                 }
             });
             // Review L1: a client that never finishes its headers is dropped.
-            let _ = hyper::server::conn::http1::Builder::new()
-                .title_case_headers(false)
+            let mut http = hyper::server::conn::http1::Builder::new();
+            http.title_case_headers(false)
                 .timer(hyper_util::rt::TokioTimer::new())
-                .header_read_timeout(HEADER_READ_TIMEOUT)
-                .serve_connection(TokioIo::new(stream), svc)
-                .await;
+                .header_read_timeout(HEADER_READ_TIMEOUT);
+            match tls {
+                None => {
+                    let _ = http.serve_connection(TokioIo::new(stream), svc).await;
+                }
+                Some(acceptor) => {
+                    let accepted =
+                        tokio::time::timeout(HEADER_READ_TIMEOUT, acceptor.accept(stream)).await;
+                    if let Ok(Ok(stream)) = accepted {
+                        let _ = http.serve_connection(TokioIo::new(stream), svc).await;
+                    }
+                }
+            }
         });
     }
 }
@@ -232,6 +289,11 @@ pub fn startup_banner(host: &str, port: u16) -> String {
     format!(
         "{t} \x1b[31m\x1b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\x1b[0m\n * Running on http://{shown}:{port}\n{t} \x1b[33mPress CTRL+C to quit\x1b[0m\n"
     )
+}
+
+/// [`startup_banner`] for an HTTPS listener (` * Running on https://...`).
+pub fn startup_banner_tls(host: &str, port: u16) -> String {
+    startup_banner(host, port).replacen(" * Running on http://", " * Running on https://", 1)
 }
 
 /// werkzeug's per-request log line (`WSGIRequestHandler.log_request`), with the status
@@ -431,6 +493,60 @@ mod tests {
         assert_eq!(resp.status().as_u16(), 201);
         assert_eq!(resp.headers().get_all("x-a").iter().count(), 2);
         assert_eq!(resp.text().await.unwrap(), "GET /a%20b Some(\"x=1\")");
+        tx.send(()).unwrap();
+        srv.await.unwrap().unwrap();
+    }
+
+    /// HTTPS with a certificate generated here: the handshake and one request.
+    #[tokio::test]
+    async fn serves_https() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into(), "localhost".into()])
+            .unwrap();
+        let (cert, key) = (dir.path().join("cert.pem"), dir.path().join("key.pem"));
+        std::fs::write(&cert, ck.cert.pem()).unwrap();
+        std::fs::write(&key, ck.signing_key.serialize_pem()).unwrap();
+        let acceptor = load_tls(&cert, &key).unwrap();
+        let bad = load_tls(&key, &key).err().unwrap().to_string();
+        assert!(bad.starts_with("SSL Error: "), "{bad}");
+        assert!(load_tls(&dir.path().join("none"), &key).is_err());
+
+        let l = bind("127.0.0.1", 0).await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let srv = tokio::spawn(serve_with(
+            l,
+            Some(acceptor),
+            |r: Request| async move { Response::new(200, r.path) },
+            async {
+                let _ = rx.await;
+            },
+        ));
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ck.cert.der().clone()).unwrap();
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let client = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let name = rustls_pki_types::ServerName::try_from("127.0.0.1").unwrap();
+        let mut s = connector.connect(name, tcp).await.unwrap();
+        s.write_all(b"GET /tls HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let out = String::from_utf8_lossy(&out);
+        assert!(
+            out.starts_with("HTTP/1.1 200") && out.ends_with("/tls"),
+            "{out}"
+        );
+        assert!(startup_banner_tls("127.0.0.1", 3443)
+            .contains(" * Running on https://127.0.0.1:3443\n"));
         tx.send(()).unwrap();
         srv.await.unwrap().unwrap();
     }

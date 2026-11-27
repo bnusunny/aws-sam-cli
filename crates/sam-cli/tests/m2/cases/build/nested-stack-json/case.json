@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "--output",
+    "json"
+  ],
+  "requires": [
+    "python3.12"
+  ],
+  "files": [
+    ".aws-sam/build/ChildApp/GrandChild/template.yaml"
+  ],
+  "covers": [
+    "mode:nested-stack"
+  ]
+}

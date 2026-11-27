@@ -4,3 +4,26 @@ A Rust port of AWS SAM CLI, aws-sam-translator and aws-lambda-builders.
 Derived from AWS SAM CLI, AWS Serverless Application Model and
 AWS Lambda Builders, Copyright Amazon.com, Inc. or its affiliates.
 All Rights Reserved. Licensed under the Apache License, Version 2.0.
+
+crates/sam-template/src/pyyaml.rs ports the error behaviour of PyYAML 6.0.3
+(reader, scanner, parser, composer), Copyright (c) 2017-2021 Ingy döt Net,
+Copyright (c) 2006-2016 Kirill Simonov. Licensed under the MIT License.
+
+crates/sam-common/src/samconfig/tomlkit.rs ports the error behaviour of tomlkit
+0.15.1 (parser, source, exceptions), Copyright (c) 2018 Sébastien Eustace.
+Licensed under the MIT License.
+crates/sam-hook-terraform/py/copy_terraform_built_artifacts.py and
+crates/sam-hook-terraform/py/zip.py are verbatim copies of AWS SAM CLI's
+samcli/hook_packages/terraform/copy_terraform_built_artifacts.py and
+samcli/local/lambdafn/zip.py, Copyright Amazon.com, Inc. or its affiliates,
+Licensed under the Apache License, Version 2.0.
+They are kept verbatim; zip.py checks symlink entries lexically only and can
+write through a chained link outside its destination (sam-rs's own extractor,
+crates/sam-local/src/unzip.rs, refuses such archives).
+
+This binary embeds SAM CLI's bundled `sam init` templates
+(crates/sam-cli/assets/init-templates: cookiecutter-aws-sam-hello-dotnet, -golang,
+-java-gradle, -java-maven, -nodejs, -python, -ruby) and its bundled manifest
+(crates/sam-cli/assets/local_manifest.json), copied unchanged from aws-sam-cli 1.174.1
+(samcli/lib/init/templates and samcli/lib/init/local_manifest.json), Copyright Amazon.com,
+Inc. or its affiliates. All Rights Reserved. Licensed under the Apache License, Version 2.0.

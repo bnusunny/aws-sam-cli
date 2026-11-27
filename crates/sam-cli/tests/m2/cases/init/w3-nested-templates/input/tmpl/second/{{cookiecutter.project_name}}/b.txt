@@ -1,0 +1,1 @@
+second {{ cookiecutter.project_name }}

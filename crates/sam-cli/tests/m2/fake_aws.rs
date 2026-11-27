@@ -29,12 +29,16 @@ mod cfn_extra;
 mod cfn_sync;
 #[path = "fake/cloudcontrol.rs"]
 mod cloudcontrol;
+#[path = "fake/http_static.rs"]
+mod http_static;
 #[path = "fake/kinesis.rs"]
 mod kinesis;
 #[path = "fake/lambda.rs"]
 mod lambda;
 #[path = "fake/logs.rs"]
 mod logs;
+#[path = "fake/oidc.rs"]
+pub mod oidc;
 #[path = "fake/sar.rs"]
 mod sar;
 #[path = "fake/schemas.rs"]
@@ -561,6 +565,21 @@ fn target_op(req: &Request) -> String {
 }
 
 fn handle(req: &Request, state: &Mutex<State>) -> Response {
+    if let Some(r) = oidc::handle(req) {
+        return r;
+    }
+    let layers = state.lock().unwrap().ext.get("lambda").cloned();
+    if let Some(r) = lambda::lambda_layers::download(req, layers.as_ref().unwrap_or(&Value::Null)) {
+        return r;
+    }
+    if req.path.starts_with(http_static::PREFIX) {
+        state
+            .lock()
+            .unwrap()
+            .log
+            .push(format!("HTTP {} {}", req.method, req.path));
+        return http_static::handle(req);
+    }
     if let Some(svc) = signing_service(req).filter(|s| {
         matches!(
             s.as_str(),

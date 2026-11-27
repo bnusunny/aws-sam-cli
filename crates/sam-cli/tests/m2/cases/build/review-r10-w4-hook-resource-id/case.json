@@ -1,0 +1,8 @@
+{
+  "args": ["build", "--hook-name", "terraform", "aws_lambda_function.hello"],
+  "requires": ["make", "python3"],
+  "env": {"PATH": "<CASE>/bin:<PATH>"},
+  "files": [".aws-sam/build/template.yaml", ".aws-sam/build/AwsLambdaFunctionHelloEEEE9573/app.py"],
+  "covers": ["mode:hook-terraform"],
+  "note": "review r10/w4: build one hooked function by its Terraform address (the SamResourceId), as upstream's terraform integration tests do"
+}

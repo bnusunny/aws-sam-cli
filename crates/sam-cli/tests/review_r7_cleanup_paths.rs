@@ -431,3 +431,67 @@ fn renders_template_dir_with_copy_only_and_defaults() {
     let err = cookiecutter::cookiecutter(&opts(&repo, &out)).unwrap_err();
     assert!(err.to_string().ends_with("directory already exists"));
 }
+
+/// review-r10-w3 F1: a project dir name that is not one plain name (`x/..` is the output dir
+/// itself) is refused before anything is created, so a later failure's clean-up can never
+/// reach the output dir (upstream's `rmtree` deletes it).
+#[test]
+fn project_name_leaving_its_dir_is_refused() {
+    let sb = sandbox("project-dotdot");
+    for name in ["x/..", "..", "a/b", "/abs"] {
+        let t = sb.join("tmpl");
+        let _ = std::fs::remove_dir_all(&t);
+        let p = t.join("{{cookiecutter.project_name}}");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(
+            t.join("cookiecutter.json"),
+            format!(r#"{{"project_name": "{name}"}}"#),
+        )
+        .unwrap();
+        // A render error after the project dir would exist.
+        std::fs::write(p.join("README.md"), "{{ cookiecutter.missing }}\n").unwrap();
+        let out = sb.join("out");
+        let keep = canary(&out);
+        let err = cookiecutter::cookiecutter(&opts(&t, &out)).unwrap_err();
+        assert!(
+            err.to_string().contains("not a single directory name"),
+            "{name}: {err}"
+        );
+        assert!(keep.exists(), "{name}: the output dir was emptied");
+    }
+}
+
+/// review-r10-w3 F2: `{% include %}` stays inside the template repo: `..` pieces are refused
+/// (Jinja2's `split_template_path`), an absolute name is looked up under the search path, and
+/// a symlink that leads out of the repo is not read.
+#[test]
+fn template_include_is_confined_to_the_repo() {
+    let sb = sandbox("include-confined");
+    std::fs::write(sb.join("secret.txt"), "SECRET\n").unwrap();
+    let t = sb.join("tmpl");
+    let p = t.join("{{cookiecutter.project_name}}");
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::create_dir_all(t.join("templates")).unwrap();
+    std::fs::write(t.join("cookiecutter.json"), r#"{"project_name": "proj"}"#).unwrap();
+    std::fs::write(t.join("templates/part.txt"), "part\n").unwrap();
+    std::os::unix::fs::symlink(sb.join("secret.txt"), t.join("templates/link.txt")).unwrap();
+    let secret = sb.join("secret.txt").display().to_string();
+    for (inc, ok) in [
+        ("part.txt", true),
+        ("../secret.txt", false),
+        ("../../secret.txt", false),
+        (secret.as_str(), false),
+        ("link.txt", false),
+    ] {
+        std::fs::write(p.join("README.md"), format!("{{% include '{inc}' %}}")).unwrap();
+        let out = sb.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::create_dir_all(&out).unwrap();
+        let r = cookiecutter::cookiecutter(&opts(&t, &out));
+        assert_eq!(r.is_ok(), ok, "{inc}: {r:?}");
+        if !ok {
+            assert_eq!(r.unwrap_err().to_string(), inc, "{inc}");
+            assert!(!out.join("proj").exists(), "{inc}");
+        }
+    }
+}

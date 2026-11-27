@@ -1,0 +1,18 @@
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "out/README.md": "- 331c26541efdaa378f85a5fb2bb453472ed8f027ac4e840ed7c824ffcaf894b2",
+      "out/samconfig.toml": "- b10082f6a5af842a40c291ac12ef8e42f363143e868ddb563de5110ebc52c573",
+      "plain.zip": "- 3b19ee7a285fd02bb4f8965db6f56c38cacda6fc1e2f4914709d728cb9df0f4a",
+      "src/README.md": "- 331c26541efdaa378f85a5fb2bb453472ed8f027ac4e840ed7c824ffcaf894b2"
+    }
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": []
+  }
+}

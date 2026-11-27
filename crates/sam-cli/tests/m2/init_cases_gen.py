@@ -149,8 +149,7 @@ case("interactive-output-json", ["--output", "json"], covers=["error:interactive
 case("interactive-toggles-yes", [], stdin="1\n1\ny\ny\ny\ny\ntr-app\n", tree=["tr-app"],
      files=["tr-app/template.yaml"], covers=["mode:interactive-toggles"], **C)
 case("interactive-eventbridge-schema", ["-r", "python3.12", "--app-template", "eventBridge-schema-app", "-n", "eb"]
-     + NO_TOGGLES, covers=["mode:interactive-eventbridge-schema"],
-     gap="EventBridge schema template refused (AWS profile/region prompt and EventBridge Schemas API)", **C)
+     + NO_TOGGLES, covers=["mode:interactive-eventbridge-schema"], **C)
 write(os.path.join(case("samconfig-arch", PY + ["-n", "cfg-app"], tree=["cfg-app"], files=["cfg-app/template.yaml"],
                         covers=["mode:samconfig-values"], **C), "samconfig.toml"),
       'version = 0.1\n[default.init.parameters]\narchitecture = "arm64"\n')

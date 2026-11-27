@@ -1,0 +1,22 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:hooks",
+    "error:hook-failed"
+  ],
+  "strip_tracebacks": true,
+  "normalize": [
+    [
+      "\n\nThe above exception was the direct cause of the following exception:\n\n",
+      "\n"
+    ]
+  ]
+}

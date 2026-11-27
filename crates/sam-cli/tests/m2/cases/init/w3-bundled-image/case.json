@@ -1,0 +1,23 @@
+{
+  "args": [
+    "init",
+    "--name",
+    "img",
+    "--package-type",
+    "Image",
+    "--base-image",
+    "amazon/python3.12-base",
+    "--no-interactive"
+  ],
+  "tree": [
+    "."
+  ],
+  "env": {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "url.file:///nonexistent-m2-offline/.insteadOf",
+    "GIT_CONFIG_VALUE_0": "https://"
+  },
+  "covers": [
+    "mode:bundled-templates"
+  ]
+}

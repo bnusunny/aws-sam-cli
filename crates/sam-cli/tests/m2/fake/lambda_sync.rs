@@ -227,6 +227,15 @@ pub(crate) fn handle(req: &Request, state: &mut Value) -> Option<Response> {
         }
         ("GET", ["2018-10-31", "layers", l, "versions", n]) => {
             let name = short_name(l);
+            // A `sam local` layer-download seed (`lambda_layers.rs`: versions keyed by
+            // number under the layer ARN) answers its own GetLayerVersion.
+            if !state["layers"][&name].is_array()
+                && state["layers"]
+                    .as_object()
+                    .is_some_and(|m| m.values().any(Value::is_object))
+            {
+                return None;
+            }
             let found = state["layers"][&name]
                 .as_array()
                 .into_iter()

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:jinja-env-vars"
+  ]
+}

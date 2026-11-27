@@ -69,3 +69,86 @@ fn use_container_leaves_no_container_or_tmp_dir() {
     assert_eq!(r["exit_code"], 143, "SIGTERM: {r}");
     assert_eq!(r["leftovers"], none, "SIGTERM: {r}");
 }
+
+/// A pid that has exited (and been reaped) in this test.
+fn dead_pid() -> u32 {
+    let mut c = std::process::Command::new("true")
+        .spawn()
+        .expect("spawn true");
+    let pid = c.id();
+    c.wait().expect("wait true");
+    pid
+}
+
+/// Review r10/w2 F3: emulator names carry their harness's pid and run id, and only a name of
+/// that exact form whose owner is gone counts as leaked.
+#[test]
+fn emulator_owner_and_liveness() {
+    let me = std::process::id();
+    let run = harness::proc_start_time(me).expect("own start time");
+    let name = harness::emulator_name(me, &run, 0xabc);
+    assert_eq!(name, format!("sam-m2-emu-{me}-{run}-0000000000000abc"));
+    assert_eq!(harness::emulator_owner(&name), Some((me, run.clone())));
+    assert!(harness::owner_alive(me, &run));
+    // Same pid, other start time: a reused pid is not the owner.
+    assert!(!harness::owner_alive(me, &format!("{run}1")));
+    assert!(!harness::owner_alive(dead_pid(), &run));
+    for other in [
+        "sam-m2-emu-123-c87e72fd2445c9b4", // older form: no run id, never touched
+        "sam-m2-emu-123-456-c87e72fd2445c9b",
+        "sam-m2-emu-123-456-c87e72fd2445c9b4-x",
+        "sam-m2-emu-12a-456-c87e72fd2445c9b4",
+        "x-sam-m2-emu-123-456-c87e72fd2445c9b4",
+        "sam-durable-execution-emulator",
+    ] {
+        assert_eq!(harness::emulator_owner(other), None, "{other}");
+    }
+}
+
+/// Review r10/w2 F3: the start-of-run sweep removes an emulator whose harness died (SIGKILL
+/// skips `Drop`) and leaves a live harness's emulator and unlabelled names alone. The
+/// containers are only created (never started: no port, no network), from a local image.
+#[test]
+fn sweep_removes_only_dead_owners_emulators() {
+    if !ready() {
+        return;
+    }
+    let me = std::process::id();
+    let run = harness::proc_start_time(me).expect("own start time");
+    let tag = u64::from(me) << 16;
+    let dead = harness::emulator_name(dead_pid(), &run, tag | 1);
+    let live = harness::emulator_name(me, &run, tag | 2);
+    let unlabelled = format!("sam-m2-emu-{me}-{:016x}", tag | 3);
+    let exists = |n: &str| {
+        std::process::Command::new("docker")
+            .args(["container", "inspect", n])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    };
+    for n in [&dead, &live, &unlabelled] {
+        let ok = std::process::Command::new("docker")
+            .args(["create", "--pull", "never", "--name", n, IMAGE, "true"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        assert!(ok, "docker create {n}");
+    }
+    let removed = harness::sweep_dead_emulators();
+    let (gone, kept) = (!exists(&dead), [exists(&live), exists(&unlabelled)]);
+    for n in [&dead, &live, &unlabelled] {
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", "-v", n])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    assert!(removed.contains(&dead), "{removed:?}");
+    assert!(
+        !removed.contains(&live) && !removed.contains(&unlabelled),
+        "{removed:?}"
+    );
+    assert!(gone, "dead owner's emulator left");
+    assert_eq!(kept, [true, true], "live / unlabelled emulator removed");
+}

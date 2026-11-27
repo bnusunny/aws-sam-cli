@@ -1,0 +1,12 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred while generating this project : JSON decoding error while loading '<CASE>/tmpl/cookiecutter.json'. Decoding error details: ''utf-8' codec can't decode byte 0xff in position 18: invalid start byte'\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- 87d83a771451693fb388f50678d355951f8486e646ba7168e282aa62541266ff",
+      "tmpl/{{cookiecutter.project_name}}/a.txt": "- 87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+    }
+  }
+}

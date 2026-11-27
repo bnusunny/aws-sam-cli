@@ -1,0 +1,16 @@
+{
+  "args": [
+    "pipeline",
+    "init"
+  ],
+  "tree": [
+    "."
+  ],
+  "stdin": "2\ntmpl\ny\n",
+  "strip_tracebacks": true,
+  "divergence": "upstream crashes with a traceback (GenerateProjectFailedError reaches the unexpected-error handler); sam-rs prints the hook log line and one clean Error line with the same exit code",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because pre_gen_project hook script didn't exit successfully\nError: An error occurred while generating project from the template tmpl: Hook script failed (exit status: 4)\n"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "build",
+    "Fn"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/ChildA/template.yaml",
+    ".aws-sam/build/ChildA/Fn/app.py",
+    ".aws-sam/build/ChildB/template.yaml"
+  ],
+  "covers": [
+    "mode:nested-stack"
+  ],
+  "note": "fix r10/w4 F4: Fn only in two child stacks (no full-path match); SamFunctionProvider.get sorts by full path, warns with the list and builds ChildA/Fn only"
+}

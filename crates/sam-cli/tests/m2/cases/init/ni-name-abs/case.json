@@ -12,7 +12,10 @@
     "/m2-review-abs-name"
   ],
   "app_templates_cache": true,
-  "outside_sandbox": [
-    "/m2-review-abs-name"
-  ]
+  "divergence": "sam-rs refuses a project dir name that is not one plain directory name inside the output dir, before anything is created (review-r10-w3 F1: with `x/..` upstream's clean-up deletes the working directory); upstream tries to create the absolute path and fails with 'Unable to create directory'",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: An error occurred while generating this project /m2-review-abs-name: The project directory name '/m2-review-abs-name' is not a single directory name; sam-rs refuses to create it\n"
+  }
 }

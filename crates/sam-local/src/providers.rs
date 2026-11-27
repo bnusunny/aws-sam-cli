@@ -125,8 +125,8 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
-    /// `DurableConfig` (a durable function). sam-rs refuses to invoke these
-    /// ([`crate::invoke::refuse_durable`]): upstream runs them through the durable emulator.
+    /// `DurableConfig` (a durable function): invoked through the durable emulator
+    /// ([`crate::durable::invoke`]).
     pub durable_config: Option<Value>,
     /// `CodeSigningConfigArn` (`codesign_config_arn`; `sam deploy --guided` asks for
     /// signing profiles of functions that have one).
@@ -512,10 +512,15 @@ impl FunctionProvider {
             .collect();
         if found.len() > 1 {
             found.sort_by_key(|f| f.full_path().to_lowercase());
-            tracing::warn!(
-                "Multiple functions found with keyword {name}! Function {} will be invoked!",
+            // `LOG.warning(Colored().yellow(..))` per line, written directly (the tracing
+            // formatter escapes ANSI codes).
+            eprintln!(
+                "\x1b[33mMultiple functions found with keyword {name}! Function {} will be invoked! If it's not the function you are going to invoke, please choose one of them from below:\x1b[0m",
                 found[0].full_path()
             );
+            for f in &found {
+                eprintln!("\x1b[33m{}\x1b[0m", f.full_path());
+            }
         }
         found.first().copied()
     }

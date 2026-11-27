@@ -1,0 +1,14 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "sam-rs-bundled-template:cookiecutter-aws-sam-hello-python",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:location-dir"
+  ]
+}

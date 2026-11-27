@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Parameters:
+  Names:
+    Type: CommaDelimitedList
+    Default: alpha,beta
+Globals:
+  Function:
+    CodeUri: app/
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 30
+Resources:
+  Fn::ForEach::Routes:
+    - Name
+    - !Ref Names
+    - ${Name}Function:
+        Type: AWS::Serverless::Function
+        Properties:
+          Handler: app.hello
+          Environment:
+            Variables:
+              WHO: !Sub "route ${Name}"
+          Events:
+            Get:
+              Type: Api
+              Properties:
+                Path: !Sub "/${Name}"
+                Method: get

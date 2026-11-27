@@ -185,6 +185,12 @@ pub struct ImageRequest<'a> {
     pub skip_pull_image: bool,
     pub force_image_build: bool,
     pub rie_dir: Option<&'a Path>,
+    /// `--layer-cache-basedir` (resolved): where ARN layers are downloaded.
+    pub layer_cache: &'a Path,
+    /// `GetLayerVersion` for ARN layers; `None` refuses them (no session).
+    pub layer_fetcher: Option<&'a crate::layers::LayerFetcher>,
+    /// `--mount-symlinks` (symlinks in downloaded layer zips).
+    pub mount_symlinks: bool,
 }
 
 /// `LambdaImage.build`: make sure the rapid overlay exists and return its tag.
@@ -219,21 +225,29 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
     };
     let mut layers: Vec<LayerVersion> = Vec::new();
     if !req.layers.is_empty() && req.packagetype == crate::providers::ZIP {
-        for l in req.layers {
-            if l.codeuri.is_none() {
-                return Err(LocalError::User(format!(
-                    "Layer {} is referenced by ARN; downloading layers from AWS is not supported by sam-rs local invoke yet. Define the layer in the template (AWS::Serverless::LayerVersion with a local ContentUri) instead.",
-                    l.arn
-                )));
-            }
-            layers.push(l.clone());
-        }
+        layers = crate::layers::download_all(
+            req.layers,
+            req.layer_cache,
+            req.force_image_build,
+            req.layer_fetcher,
+            req.mount_symlinks,
+        )
+        .await?;
         rapid = layered_image_tag(&layers, &runtime_tag);
     }
     // An explicit image URI is never pulled (upstream sets skip_pull_image when `image`).
     let skip_pull = req.skip_pull_image || req.imageuri.is_some();
     let exists = docker.inspect_image(&rapid).await.is_ok();
-    if exists && !req.force_image_build && layers.is_empty() {
+    if !exists {
+        tracing::info!("Local image was not found.");
+    }
+    // Local layers always rebuild (their content may have changed); downloaded ones are
+    // pinned by version and reuse the image.
+    let local_layers = req
+        .layers
+        .iter()
+        .any(LayerVersion::is_defined_within_template);
+    if exists && !req.force_image_build && !local_layers {
         return Ok(rapid);
     }
     let rie = find_rie(req.rie_dir, arch)?;
@@ -324,6 +338,12 @@ pub struct ContainerSpec {
     pub network: Option<String>,
     pub container_host: String,
     pub container_host_interface: String,
+    /// A durable function's container (`DurableLambdaContainer.create`): created directly on
+    /// this network under [`Self::network_host`] as its name and hostname, so the durable
+    /// emulator reaches it by that name.
+    pub durable_network: Option<String>,
+    /// The name the emulator calls the container by (set with [`Self::durable_network`]).
+    pub network_host: Option<String>,
 }
 
 /// A created (and maybe running) Lambda container.
@@ -335,6 +355,9 @@ pub struct LambdaContainer {
     /// `container_host` resolved with [`container_addr`]; every connection goes here.
     pub addr: SocketAddr,
     logs: Option<tokio::task::JoinHandle<()>>,
+    /// The name the durable emulator invokes it by (a durable function on the emulator's
+    /// network).
+    pub network_host: Option<String>,
     /// Signalled when the log stream shows a `REPORT RequestId:` line (upstream's
     /// `wait_for_result` waits for it before returning).
     report: Arc<tokio::sync::Notify>,
@@ -399,6 +422,7 @@ impl LambdaContainer {
             dns: (!spec.dns.is_empty()).then(|| spec.dns.clone()),
             security_opt: (!spec.security_opt.is_empty()).then(|| spec.security_opt.clone()),
             cap_add: (!spec.cap_add.is_empty()).then(|| spec.cap_add.clone()),
+            network_mode: spec.durable_network.clone(),
             ..Default::default()
         };
         let body = ContainerCreateBody {
@@ -411,12 +435,17 @@ impl LambdaContainer {
             exposed_ports: Some(exposed),
             tty: Some(false),
             host_config: Some(host_config),
+            hostname: spec.network_host.clone(),
             ..Default::default()
         };
         // Registered under its name before the create request goes out, and created on a
         // task of its own: dropping this future (Ctrl-C, SIGTERM) cannot lose the container,
         // and [`cleanup_all`] waits for the task before removing it.
-        let id = registry::create(docker, body).await?;
+        let name = spec
+            .network_host
+            .clone()
+            .unwrap_or_else(registry::next_name);
+        let id = registry::create_named(docker, name, body).await?;
         tracing::info!("SAM_CONTAINER_ID: {id}");
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
@@ -435,6 +464,7 @@ impl LambdaContainer {
             host_port,
             container_host: spec.container_host.clone(),
             addr,
+            network_host: spec.network_host.clone(),
             logs: None,
             report: Arc::new(tokio::sync::Notify::new()),
         })
@@ -555,21 +585,35 @@ impl LambdaContainer {
         Err(LocalError::NoResponse)
     }
 
-    /// Stop + remove (cold container cleanup), then let the log stream drain.
-    pub async fn stop_and_remove(&mut self, docker: &Docker) -> Result<(), LocalError> {
-        let _ = docker
-            .stop_container(
-                &self.id,
-                Some(StopContainerOptions {
-                    t: Some(3),
-                    ..Default::default()
-                }),
-            )
-            .await;
+    /// `ContainerManager.stop`: with `shutdown_event` (`--shutdown`) the container gets
+    /// `docker stop` first (SIGTERM, 3 s before SIGKILL: the runtime and its extensions see
+    /// the SHUTDOWN event); without it the container is only force-removed, as upstream.
+    /// The log stream then drains.
+    pub async fn stop_and_remove(
+        &mut self,
+        docker: &Docker,
+        shutdown_event: bool,
+    ) -> Result<(), LocalError> {
+        if shutdown_event {
+            let _ = docker
+                .stop_container(
+                    &self.id,
+                    Some(StopContainerOptions {
+                        t: Some(3),
+                        ..Default::default()
+                    }),
+                )
+                .await;
+            if let Some(h) = self.logs.take() {
+                let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
+            }
+            return remove(docker, &self.id).await;
+        }
+        let r = remove(docker, &self.id).await;
         if let Some(h) = self.logs.take() {
             let _ = tokio::time::timeout(Duration::from_secs(2), h).await;
         }
-        remove(docker, &self.id).await
+        r
     }
 
     /// Wait (at most `limit`) until the invoke's `REPORT` log line has been written, so the
@@ -769,7 +813,15 @@ pub mod registry {
 
     /// Create the container on its own task, registered before the request goes out.
     pub async fn create(docker: &Docker, body: ContainerCreateBody) -> Result<String, LocalError> {
-        let name = next_name();
+        create_named(docker, next_name(), body).await
+    }
+
+    /// [`create`] under a name the caller chose (unique to this process).
+    pub async fn create_named(
+        docker: &Docker,
+        name: String,
+        body: ContainerCreateBody,
+    ) -> Result<String, LocalError> {
         {
             let mut m = live();
             if CLOSED.load(Ordering::SeqCst) {

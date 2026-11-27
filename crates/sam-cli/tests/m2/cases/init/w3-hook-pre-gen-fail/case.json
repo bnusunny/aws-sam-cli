@@ -1,0 +1,16 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input"
+  ],
+  "tree": [
+    "."
+  ],
+  "covers": [
+    "mode:hooks",
+    "error:hook-failed"
+  ],
+  "strip_tracebacks": true
+}

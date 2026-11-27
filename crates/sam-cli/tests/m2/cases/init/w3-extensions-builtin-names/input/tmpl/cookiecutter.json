@@ -1,0 +1,1 @@
+{"project_name": "p", "_extensions": ["cookiecutter.extensions.SlugifyExtension", "jinja2.ext.loopcontrols", "jinja2.ext.do"]}

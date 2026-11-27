@@ -245,7 +245,9 @@ impl DurableFunctionsClient {
         Ok(DurableFunctionsClient { endpoint, http })
     }
 
-    /// Send `req`; the parsed body of a 2xx, else upstream's error.
+    /// Send `req`; the parsed body of a 2xx, else upstream's error. Upstream's
+    /// `DurableFunctionsClient` pops botocore's `ResponseMetadata` from every response, so none
+    /// is built here.
     pub async fn call(&self, req: &Request) -> Result<Value, DurableError> {
         let url = format!("{}{}", self.endpoint, req.path);
         let mut attempt = 1;

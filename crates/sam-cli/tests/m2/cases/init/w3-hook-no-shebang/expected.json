@@ -1,0 +1,13 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because pre_gen_project hook script didn't exit successfully\nError: An error occurred while generating this project : Hook script failed, might be an empty file or missing a shebang\n",
+  "tree": {
+    ".": {
+      ".keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tmpl/cookiecutter.json": "- a0876b88fc64d0e5602ab3a69496cfe0c50f9d6b3d308105f79c9a42ac8d7172",
+      "tmpl/hooks/pre_gen_project.sh": "x 3c0cb907fb7a9918b0b318076e7d6eef110f7c8e4e3c2fbc15ec0d9507314f86",
+      "tmpl/{{cookiecutter.project_name}}/README.md": "- 72ddf0d7d96465935e74d37b74ef30624b4f03ca5a883fa352c76150cd3416c5"
+    }
+  }
+}

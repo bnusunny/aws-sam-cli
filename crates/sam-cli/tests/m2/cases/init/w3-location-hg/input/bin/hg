@@ -1,0 +1,5 @@
+#!/bin/sh
+# m2 fake Mercurial: `hg clone <file://dir>` copies the dir into the working directory.
+[ "$1" = clone ] || exit 2
+src="${2#file://}"
+cp -R "$src" "./$(basename "$src")"

@@ -1,0 +1,45 @@
+{
+  "init/w3-hook-post-gen-py": {
+    "divergence": "sam-rs has no Python interpreter: a .py hook is refused with the UnsupportedTemplateHookError text SAM CLI's own PyInstaller bundle prints (samcli/lib/utils/template_hooks.py); Python sam from pip runs it with sys.executable",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "Error: Cannot run the template hook post_gen_project.py: this SAM CLI installation has no Python interpreter available to run it. To unblock, either re-install SAM CLI from pip, or remove the hook from the template.\n"
+    }
+  },
+  "init/w3-hook-pre-prompt-py": {
+    "divergence": "sam-rs has no Python interpreter: a .py hook is refused with the UnsupportedTemplateHookError text SAM CLI's own PyInstaller bundle prints (samcli/lib/utils/template_hooks.py); Python sam from pip runs it with sys.executable",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "Error: Cannot run the template hook pre_prompt.py: this SAM CLI installation has no Python interpreter available to run it. To unblock, either re-install SAM CLI from pip, or remove the hook from the template.\n"
+    }
+  },
+  "pipeline-init/w3-hook-py": {
+    "divergence": "sam-rs has no Python interpreter: a .py hook is refused with the UnsupportedTemplateHookError text SAM CLI's own PyInstaller bundle prints (samcli/lib/utils/template_hooks.py); Python sam from pip runs it with sys.executable",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "Error: Cannot run the template hook post_gen_project.py: this SAM CLI installation has no Python interpreter available to run it. To unblock, either re-install SAM CLI from pip, or remove the hook from the template.\n"
+    }
+  },
+  "init/w3-nested-outside": {
+    "divergence": "sam-rs keeps a nested template inside the template repository (upstream resolves '../' and symlinks anywhere on the host), like the H3 symlink rule",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "Error: An error occurred while generating this project : sam-rs does not use the nested template ../other: it is outside the template repository, or the repository itself\n"
+    }
+  },
+  "pipeline-init/w3-hook-fail": {
+    "divergence": "upstream crashes with a traceback (GenerateProjectFailedError reaches the unexpected-error handler); sam-rs prints the hook log line and one clean Error line with the same exit code",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because pre_gen_project hook script didn't exit successfully\nError: An error occurred while generating project from the template tmpl: Hook script failed (exit status: 4)\n"
+    }
+  },
+  "init/w3-extensions-local-module": {
+    "divergence": "template-supplied Python Jinja extension; sam-rs has no Python runtime by design",
+    "sam_rs_expect": {
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: Cannot load the template's Jinja2 extension local_ext.Upper (Python module local_ext in the template): sam-rs has no Python runtime, so it cannot load Python Jinja extensions\n"
+    }
+  }
+}

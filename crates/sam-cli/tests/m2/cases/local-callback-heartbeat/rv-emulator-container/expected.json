@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred (404) when calling the SendDurableExecutionCallbackHeartbeat operation: Failed to process callback heartbeat: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4\n"
+}

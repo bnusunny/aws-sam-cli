@@ -661,9 +661,9 @@ impl Flow {
                     dir.display()
                 )))
             }
-            Err(e @ (cookiecutter::CcError::Hooks(_) | cookiecutter::CcError::Unsupported(_))) => {
-                return Err(user(e.to_string()))
-            }
+            Err(
+                e @ (cookiecutter::CcError::Hooks(_) | cookiecutter::CcError::PythonExtension(_)),
+            ) => return Err(user(e.to_string())),
             Err(cookiecutter::CcError::RepositoryNotFound(_)) => {
                 // `generate_non_cookiecutter_project(location, ".")`: the location is always
                 // a local dir here (the template is cloned first), which that function does

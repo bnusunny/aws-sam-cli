@@ -1,0 +1,53 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {
+            "function_name": "f",
+            "handler": "app.handler",
+            "runtime": "python3.12",
+            "architectures": [
+              "x86_64"
+            ],
+            "package_type": "Zip",
+            "timeout": 3,
+            "memory_size": 128,
+            "environment": [],
+            "image_config": [],
+            "s3_key": "k.zip"
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.f",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "f",
+          "expressions": {
+            "s3_bucket": {
+              "references": [
+                "aws_s3_bucket.b.id",
+                "aws_s3_bucket.b"
+              ]
+            },
+            "s3_key": {
+              "constant_value": "k.zip"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

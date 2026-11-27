@@ -1,0 +1,19 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [],
+      "child_modules": [
+        {
+          "address": "module.ghost",
+          "resources": []
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": []
+    }
+  }
+}
