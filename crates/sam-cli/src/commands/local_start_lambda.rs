@@ -61,9 +61,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         r = LocalLambdaRunner::new(opts) => r.map_err(local_error)?,
         sig = sam_local::invoke::interrupted() => return interrupted_during_startup(sig),
     };
-    // Review H2: refuse durable functions by name at start-up (exit 2), not at the first
-    // request.
-    sam_local::invoke::refuse_durable(runner.provider().get_all()).map_err(local_error)?;
     if !functions.is_empty() {
         check_function_ids(&runner, &functions)?;
     }

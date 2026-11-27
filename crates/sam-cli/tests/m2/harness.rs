@@ -29,6 +29,8 @@
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
+//!   `<DURABLE_ARN>` in a request's path or body is the `X-Amz-Durable-Execution-Arn` of the
+//!   latest earlier response that had one (a durable invoke, then its execution endpoints).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
 //!   epoch times in echoed events).
 //! - `paired_lines`: `[[a, b], ..]` regexes; sam-rs's stderr must have as many lines
@@ -562,6 +564,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
     };
+    let emulator = CaseEmulator::for_case(case)?;
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
@@ -647,6 +650,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .as_str()
                 .map_or_else(|| d.port().to_string(), str::to_owned);
             cmd.env("DURABLE_EXECUTIONS_EXTERNAL_EMULATOR_PORT", port);
+        }
+        if let Some(e) = &emulator {
+            e.apply(&mut cmd);
         }
         cmd.current_dir(&cwd);
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
@@ -831,6 +837,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         }
         if let Some(p) = &durable_port {
             s = s.replace(p.as_str(), "localhost:<DURABLE>");
+        }
+        if let Some(e) = &emulator {
+            s = e.normalize(&s);
         }
         if let Some(re) = &sort_lines {
             s = sort_line_runs(&s, re);
@@ -1572,6 +1581,152 @@ fn remove_case_containers(root: &Path) -> usize {
     left.len()
 }
 
+/// A Docker case's own durable emulator: a container name
+/// (`sam-m2-emu-<pid>-<run id>-<case hash>`) and a free loopback port, given to both sides as
+/// `DURABLE_EXECUTIONS_CONTAINER_NAME` / `DURABLE_EXECUTIONS_EMULATOR_PORT` (both honour them:
+/// upstream `durable_functions_emulator_container.py:78,84`, `sam-local/src/durable/emulator.rs`),
+/// so no case reuses another's (or another session's) `sam-durable-execution-emulator`. Dropping
+/// it removes that one container, by its name only. Not used with a `durable` fake (external
+/// emulator: no container). The shared `sam-durable-execution` network stays as it is.
+///
+/// The owner label lives in the name: the container is created by the side under test (Python
+/// or sam-rs), and neither takes labels for it, so `<pid>-<run id>` (the harness's pid and its
+/// kernel start time) is the only owner mark both sides carry. A SIGKILLed harness never runs
+/// `Drop`; [`sweep_dead_emulators`] removes such containers on the next harness start.
+struct CaseEmulator {
+    name: String,
+    port: u16,
+}
+
+impl CaseEmulator {
+    fn for_case(case: &Case) -> Result<Option<Self>, String> {
+        if !case.docker() || case.spec.get("durable").is_some() {
+            return Ok(None);
+        }
+        static SWEEP: std::sync::Once = std::sync::Once::new();
+        SWEEP.call_once(|| {
+            for name in sweep_dead_emulators() {
+                eprintln!("m2: removed leaked emulator {name} (its harness is gone)");
+            }
+        });
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        case.id.hash(&mut h);
+        let pid = std::process::id();
+        let run = proc_start_time(pid).ok_or("no start time in /proc/self/stat")?;
+        let emu = CaseEmulator {
+            name: emulator_name(pid, &run, h.finish()),
+            port: free_port().map_err(|e| format!("free port: {e}"))?,
+        };
+        emu.remove();
+        Ok(Some(emu))
+    }
+
+    fn apply(&self, cmd: &mut Command) {
+        cmd.env("DURABLE_EXECUTIONS_CONTAINER_NAME", &self.name);
+        cmd.env("DURABLE_EXECUTIONS_EMULATOR_PORT", self.port.to_string());
+    }
+
+    /// The per-run port and name read the same on every run.
+    fn normalize(&self, s: &str) -> String {
+        let mut s = s.to_owned();
+        for host in ["localhost", "127.0.0.1"] {
+            s = s.replace(
+                &format!("{host}:{}", self.port),
+                &format!("{host}:<EMULATOR>"),
+            );
+        }
+        s.replace(&self.name, "<EMULATOR_NAME>")
+    }
+
+    fn remove(&self) {
+        let _ = Command::new("docker")
+            .args(["rm", "-f", "-v", &self.name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+impl Drop for CaseEmulator {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+const EMU_PREFIX: &str = "sam-m2-emu-";
+
+/// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
+/// started at `run` (its `/proc/<pid>/stat` start time).
+pub fn emulator_name(pid: u32, run: &str, hash: u64) -> String {
+    format!("{EMU_PREFIX}{pid}-{run}-{hash:016x}")
+}
+
+/// The owner `(pid, run id)` of an [`emulator_name`]; `None` for any other name (including
+/// the older `sam-m2-emu-<pid>-<hash>` form, which carries no run id).
+pub fn emulator_owner(name: &str) -> Option<(u32, String)> {
+    let mut parts = name.strip_prefix(EMU_PREFIX)?.split('-');
+    let (pid, run, hash) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let ok = parts.next().is_none()
+        && digits(pid)
+        && digits(run)
+        && hash.len() == 16
+        && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    if !ok {
+        return None;
+    }
+    Some((pid.parse().ok()?, run.to_owned()))
+}
+
+/// Field 22 of `/proc/<pid>/stat` (start time in clock ticks since boot): with the pid it
+/// names one process for the life of the host, so a reused pid does not look like the owner.
+pub fn proc_start_time(pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // `comm` (field 2) may hold spaces and parens: fields after it follow the last `)`.
+    let rest = stat.rsplit_once(')')?.1;
+    rest.split_whitespace().nth(19).map(str::to_owned)
+}
+
+/// Whether the harness that owns an emulator is still running.
+/// shortcut: a pid hidden by `hidepid` reads as gone; upgrade to `kill(pid, 0)` (EPERM = alive)
+/// if the harness ever runs beside other users' harnesses on such a host.
+pub fn owner_alive(pid: u32, run: &str) -> bool {
+    proc_start_time(pid).as_deref() == Some(run)
+}
+
+/// Remove the `sam-m2-emu-<pid>-<run id>-*` containers whose harness is gone (a SIGKILL skips
+/// `Drop`). Containers of live harnesses and every other name are left alone. Returns the
+/// removed names.
+pub fn sweep_dead_emulators() -> Vec<String> {
+    let names = Command::new("docker")
+        .args(["ps", "-a", "--filter", &format!("name={EMU_PREFIX}")])
+        .args(["--format", "{{.Names}}"])
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut removed = Vec::new();
+    for name in names.lines().map(str::trim) {
+        let Some((pid, run)) = emulator_owner(name) else {
+            continue;
+        };
+        if owner_alive(pid, &run) {
+            continue;
+        }
+        let ok = Command::new("docker")
+            .args(["rm", "-f", "-v", name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            removed.push(name.to_owned());
+        }
+    }
+    removed
+}
+
 fn free_port() -> std::io::Result<u16> {
     Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
         .local_addr()?
@@ -1637,8 +1792,24 @@ fn drive_server(
                 }
             }));
         } else {
+            // `<DURABLE_ARN>` in a request's path (percent-encoded) or body (as is) is the
+            // `X-Amz-Durable-Execution-Arn` of the latest response that had one.
+            let mut arn: Option<String> = None;
             for r in &requests {
-                out.push(send_request(addr, port, r, request_timeout, &ignore)?);
+                let mut r = r.clone();
+                if let Some(a) = &arn {
+                    if let Some(p) = r["path"].as_str() {
+                        r["path"] = json!(p.replace("<DURABLE_ARN>", &percent_encode(a)));
+                    }
+                    if let Some(b) = r["body"].as_str() {
+                        r["body"] = json!(b.replace("<DURABLE_ARN>", a));
+                    }
+                }
+                let resp = send_request(addr, port, &r, request_timeout, &ignore)?;
+                if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                    arn = Some(a.to_owned());
+                }
+                out.push(resp);
             }
         }
     }
@@ -1677,6 +1848,18 @@ fn drive_server(
         let _ = h.join();
     }
     Ok(out)
+}
+
+/// Every byte but RFC 3986 unreserved ones as `%XX` (a path segment).
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// One HTTP/1.1 request (`Connection: close`); the parsed response.

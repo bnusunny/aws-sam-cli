@@ -1,0 +1,17 @@
+{
+  "exit_code": 0,
+  "stdout": "\nCommands you can use next\n=========================\n[*] Validate SAM template: sam validate\n[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch\n[*] Deploy: sam deploy --guided\n\n",
+  "stderr": "Starting the Local Lambda Service. You can now invoke your Lambda Functions defined in your template through the endpoint.\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[31m\u001b[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.\u001b[0m\n * Running on http://127.0.0.1:<PORT>\n<TIME nnnn-nn-nn nn:nn:nn +0m> \u001b[33mPress CTRL+C to quit\u001b[0m\nInvoking app.handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/app as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nSTART RequestId: <UUID> Version: $LATEST\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tInit Duration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 128 MB\tMax Memory Used: <N> MB\t\n<TIME nnnn-nn-nn nn:nn:nn +0m> 127.0.0.1 - - [<DATE>] \"POST /2015-03-31/functions/DurableFunction/invocations HTTP/1.1\" 200 -\n",
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "connection": "close",
+        "content-length": "0",
+        "content-type": "application/json",
+        "x-amz-durable-execution-arn": "<UUID>/<UUID>"
+      },
+      "body": ""
+    }
+  ]
+}

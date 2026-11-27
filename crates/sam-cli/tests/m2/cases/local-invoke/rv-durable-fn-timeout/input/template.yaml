@@ -1,0 +1,21 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  DurableFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: app/
+      Handler: app.handler
+      Runtime: python3.13
+      Timeout: 1
+      Environment:
+        Variables:
+          MODE: sleep
+      DurableConfig:
+        ExecutionTimeout: 60
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            Path: /d
+            Method: get

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: An error occurred (404) when calling the GetDurableExecutionHistory operation: Durable Execution does not exist\n"
+}

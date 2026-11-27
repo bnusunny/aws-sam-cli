@@ -125,8 +125,8 @@ pub struct Function {
     pub logging_config: Option<Value>,
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
-    /// `DurableConfig` (a durable function). sam-rs refuses to invoke these
-    /// ([`crate::invoke::refuse_durable`]): upstream runs them through the durable emulator.
+    /// `DurableConfig` (a durable function): invoked through the durable emulator
+    /// ([`crate::durable::invoke`]).
     pub durable_config: Option<Value>,
     /// `CodeSigningConfigArn` (`codesign_config_arn`; `sam deploy --guided` asks for
     /// signing profiles of functions that have one).

@@ -173,10 +173,48 @@ pub fn parse(name: &str, v: &Value) -> Value {
     }
 }
 
+/// A [`parse`]d tree of shape `name` with its timestamps as `datetime.timestamp()` floats
+/// (start-lambda's `DateTimeEncoder`).
+pub fn timestamps_as_epoch(name: &str, v: &Value) -> Value {
+    match (shape(name), v) {
+        (Shape::Ts, Value::String(s)) => pytime::parse_str(s)
+            .and_then(|(us, _)| serde_json::Number::from_f64(us as f64 / 1e6))
+            .map_or_else(|| v.clone(), Value::Number),
+        (Shape::List(member), Value::Array(items)) => Value::Array(
+            items
+                .iter()
+                .map(|i| timestamps_as_epoch(member, i))
+                .collect(),
+        ),
+        (Shape::Struct(members), Value::Object(obj)) => Value::Object(
+            obj.iter()
+                .map(|(k, x)| {
+                    let s = members
+                        .iter()
+                        .find(|(m, _)| m == k)
+                        .map_or("S", |(_, s)| *s);
+                    (k.clone(), timestamps_as_epoch(s, x))
+                })
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn timestamps_become_epoch_floats() {
+        let p = parse(
+            "StopDurableExecutionResponse",
+            &json!({"StopTimestamp": 1767225600.25}),
+        );
+        let e = timestamps_as_epoch("StopDurableExecutionResponse", &p);
+        assert_eq!(e, json!({"StopTimestamp": 1767225600.25}));
+    }
 
     #[test]
     fn model_order_and_types() {
