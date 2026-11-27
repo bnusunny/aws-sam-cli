@@ -299,8 +299,9 @@ async fn prompt_callback_response(
 }
 
 /// `_wait_for_execution`: poll every second until the execution leaves `RUNNING`; the final
-/// details, or `None` when polling failed. In the CLI (`cli`), a pending callback is
-/// announced (and on a terminal, answered through the menu) on a task of its own.
+/// details, or after a failed poll the last good ones (`None` when the first poll failed). In
+/// the CLI (`cli`), a pending callback is announced (and on a terminal, answered through the
+/// menu) on a task of its own.
 pub async fn wait_for_execution(
     client: &DurableFunctionsClient,
     arn: &str,
@@ -314,21 +315,23 @@ pub async fn wait_for_execution(
             let _ = tokio::time::timeout(Duration::from_millis(500), t).await;
         }
     };
+    // Upstream's `execution_details`: a failed poll returns the last good one (or `None`).
+    let mut last: Option<Value> = None;
     loop {
         tracing::debug!("Polling execution status for ARN: {arn}");
         let details = match client.get_durable_execution(arn).await {
-            Ok(d) => d,
+            Ok(d) => last.insert(d),
             Err(e) => {
                 tracing::error!("Error polling execution status: {e}");
                 done.store(true, Ordering::SeqCst);
                 finish(callback_task).await;
-                return None;
+                return last;
             }
         };
         if details.get("Status").and_then(Value::as_str) != Some("RUNNING") {
             done.store(true, Ordering::SeqCst);
             finish(callback_task).await;
-            return Some(details);
+            return last;
         }
         if cli && callback_task.as_ref().is_none_or(|t| t.is_finished()) {
             if let Some(id) = pending_callback(client, arn).await {
@@ -361,6 +364,45 @@ mod tests {
         let hex = a.strip_prefix("sam-durable-function-").unwrap();
         assert_eq!(hex.len(), 12);
         assert!(hex.bytes().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    /// Review r10/w2 F5: a poll that fails after a good one returns the good one, as
+    /// upstream's `except Exception: break` → `return execution_details` does.
+    #[tokio::test]
+    async fn failed_poll_returns_last_details() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for (i, s) in l.incoming().enumerate() {
+                let Ok(mut s) = s else { break };
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                let (status, extra, body) = if i == 0 {
+                    (
+                        "200 OK",
+                        "",
+                        r#"{"Status":"RUNNING","DurableExecutionArn":"a"}"#,
+                    )
+                } else {
+                    (
+                        "404 Not Found",
+                        "x-amzn-errortype: ResourceNotFoundException\r\n",
+                        r#"{"message":"gone"}"#,
+                    )
+                };
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 {status}\r\n{extra}content-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let client = DurableFunctionsClient::create("127.0.0.1", port).unwrap();
+        let d = wait_for_execution(&client, "a", false)
+            .await
+            .expect("last details");
+        assert_eq!(d["Status"], "RUNNING");
     }
 
     #[test]

@@ -514,9 +514,9 @@ fn json_body(req: &Request) -> serde_json::Map<String, Value> {
     }
 }
 
-/// A durable endpoint's 200: the botocore response with its `ResponseMetadata`, dumped with
-/// `DateTimeEncoder` (timestamps as epoch floats).
-fn durable_ok(shape: Option<&str>, (v, meta): (Value, Value)) -> Response {
+/// A durable endpoint's 200: the parsed response (upstream's client pops `ResponseMetadata`),
+/// dumped with `DateTimeEncoder` (timestamps as epoch floats).
+fn durable_ok(shape: Option<&str>, v: Value) -> Response {
     let v = match shape {
         Some(name) => crate::durable::shapes::timestamps_as_epoch(
             name,
@@ -524,11 +524,10 @@ fn durable_ok(shape: Option<&str>, (v, meta): (Value, Value)) -> Response {
         ),
         None => v,
     };
-    let mut m = match v {
+    let m = match v {
         Value::Object(m) => m,
         _ => serde_json::Map::new(),
     };
-    m.insert("ResponseMetadata".into(), meta);
     let body = sam_template::pyjson::dumps(&Value::Object(m), &Default::default());
     Response::json(200, body)
 }
@@ -574,10 +573,7 @@ async fn durable_endpoint(req: &Request, endpoint: &str, arg: &str) -> Response 
                 )
             };
             // A `ResourceNotFoundException` is upstream's `DurableExecutionNotFound`.
-            match with_durable_context(move |client| async move {
-                Ok(client.call_with_metadata(&c).await)
-            })
-            .await
+            match with_durable_context(move |client| async move { Ok(client.call(&c).await) }).await
             {
                 Ok(Ok(r)) => durable_ok(Some(shape), r),
                 Ok(Err(DurableError::Client { code, .. }))
@@ -593,6 +589,9 @@ async fn durable_endpoint(req: &Request, endpoint: &str, arg: &str) -> Response 
             tracing::debug!("Calling StopDurableExecution: {arn}");
             // Upstream calls `stop_durable_execution(durable_execution_arn=..., error=...)`,
             // which the client does not accept: once the emulator is up the call always fails.
+            // shortcut: this mirrors an upstream bug (1.174.1 `local_lambda_http_service.py:404`
+            // vs `lambda_client.py:209`); when upstream fixes it, send `Call::stop_execution`
+            // and answer with `durable_ok` like the GET endpoints.
             let r = with_durable_context(|_client| async {
                 Err::<(), _>(LocalError::User(
                     "DurableFunctionsClient.stop_durable_execution() got an unexpected keyword argument 'error'".into(),
@@ -634,10 +633,8 @@ async fn durable_endpoint(req: &Request, endpoint: &str, arg: &str) -> Response 
                 _ => ("heartbeat", Call::callback_heartbeat(arg)),
             };
             tracing::debug!("Calling {}: {arg}", c.operation);
-            let r = with_durable_context(move |client| async move {
-                Ok(client.call_with_metadata(&c).await)
-            })
-            .await;
+            let r =
+                with_durable_context(move |client| async move { Ok(client.call(&c).await) }).await;
             let e = match r {
                 Ok(Ok(r)) => return durable_ok(None, r),
                 Ok(Err(e)) => e.to_string(),

@@ -1521,13 +1521,18 @@ fn remove_case_containers(root: &Path) -> usize {
     left.len()
 }
 
-/// A Docker case's own durable emulator: a container name (`sam-m2-emu-<pid>-<case hash>`) and
-/// a free loopback port, given to both sides as `DURABLE_EXECUTIONS_CONTAINER_NAME` /
-/// `DURABLE_EXECUTIONS_EMULATOR_PORT` (both honour them: upstream
-/// `durable_functions_emulator_container.py:78,84`, `sam-local/src/durable/emulator.rs`), so no
-/// case reuses another's (or another session's) `sam-durable-execution-emulator`. Dropping it
-/// removes that one container, by its name only. Not used with a `durable` fake (external
+/// A Docker case's own durable emulator: a container name
+/// (`sam-m2-emu-<pid>-<run id>-<case hash>`) and a free loopback port, given to both sides as
+/// `DURABLE_EXECUTIONS_CONTAINER_NAME` / `DURABLE_EXECUTIONS_EMULATOR_PORT` (both honour them:
+/// upstream `durable_functions_emulator_container.py:78,84`, `sam-local/src/durable/emulator.rs`),
+/// so no case reuses another's (or another session's) `sam-durable-execution-emulator`. Dropping
+/// it removes that one container, by its name only. Not used with a `durable` fake (external
 /// emulator: no container). The shared `sam-durable-execution` network stays as it is.
+///
+/// The owner label lives in the name: the container is created by the side under test (Python
+/// or sam-rs), and neither takes labels for it, so `<pid>-<run id>` (the harness's pid and its
+/// kernel start time) is the only owner mark both sides carry. A SIGKILLed harness never runs
+/// `Drop`; [`sweep_dead_emulators`] removes such containers on the next harness start.
 struct CaseEmulator {
     name: String,
     port: u16,
@@ -1538,11 +1543,19 @@ impl CaseEmulator {
         if !case.docker() || case.spec.get("durable").is_some() {
             return Ok(None);
         }
+        static SWEEP: std::sync::Once = std::sync::Once::new();
+        SWEEP.call_once(|| {
+            for name in sweep_dead_emulators() {
+                eprintln!("m2: removed leaked emulator {name} (its harness is gone)");
+            }
+        });
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         case.id.hash(&mut h);
+        let pid = std::process::id();
+        let run = proc_start_time(pid).ok_or("no start time in /proc/self/stat")?;
         let emu = CaseEmulator {
-            name: format!("sam-m2-emu-{}-{:016x}", std::process::id(), h.finish()),
+            name: emulator_name(pid, &run, h.finish()),
             port: free_port().map_err(|e| format!("free port: {e}"))?,
         };
         emu.remove();
@@ -1579,6 +1592,79 @@ impl Drop for CaseEmulator {
     fn drop(&mut self) {
         self.remove();
     }
+}
+
+const EMU_PREFIX: &str = "sam-m2-emu-";
+
+/// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
+/// started at `run` (its `/proc/<pid>/stat` start time).
+pub fn emulator_name(pid: u32, run: &str, hash: u64) -> String {
+    format!("{EMU_PREFIX}{pid}-{run}-{hash:016x}")
+}
+
+/// The owner `(pid, run id)` of an [`emulator_name`]; `None` for any other name (including
+/// the older `sam-m2-emu-<pid>-<hash>` form, which carries no run id).
+pub fn emulator_owner(name: &str) -> Option<(u32, String)> {
+    let mut parts = name.strip_prefix(EMU_PREFIX)?.split('-');
+    let (pid, run, hash) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let ok = parts.next().is_none()
+        && digits(pid)
+        && digits(run)
+        && hash.len() == 16
+        && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    if !ok {
+        return None;
+    }
+    Some((pid.parse().ok()?, run.to_owned()))
+}
+
+/// Field 22 of `/proc/<pid>/stat` (start time in clock ticks since boot): with the pid it
+/// names one process for the life of the host, so a reused pid does not look like the owner.
+pub fn proc_start_time(pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // `comm` (field 2) may hold spaces and parens: fields after it follow the last `)`.
+    let rest = stat.rsplit_once(')')?.1;
+    rest.split_whitespace().nth(19).map(str::to_owned)
+}
+
+/// Whether the harness that owns an emulator is still running.
+/// shortcut: a pid hidden by `hidepid` reads as gone; upgrade to `kill(pid, 0)` (EPERM = alive)
+/// if the harness ever runs beside other users' harnesses on such a host.
+pub fn owner_alive(pid: u32, run: &str) -> bool {
+    proc_start_time(pid).as_deref() == Some(run)
+}
+
+/// Remove the `sam-m2-emu-<pid>-<run id>-*` containers whose harness is gone (a SIGKILL skips
+/// `Drop`). Containers of live harnesses and every other name are left alone. Returns the
+/// removed names.
+pub fn sweep_dead_emulators() -> Vec<String> {
+    let names = Command::new("docker")
+        .args(["ps", "-a", "--filter", &format!("name={EMU_PREFIX}")])
+        .args(["--format", "{{.Names}}"])
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut removed = Vec::new();
+    for name in names.lines().map(str::trim) {
+        let Some((pid, run)) = emulator_owner(name) else {
+            continue;
+        };
+        if owner_alive(pid, &run) {
+            continue;
+        }
+        let ok = Command::new("docker")
+            .args(["rm", "-f", "-v", name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            removed.push(name.to_owned());
+        }
+    }
+    removed
 }
 
 fn free_port() -> std::io::Result<u16> {
