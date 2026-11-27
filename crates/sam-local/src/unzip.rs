@@ -234,8 +234,9 @@ pub fn extract<R: Read + Seek>(
     opts: &UnzipOptions,
     label: &str,
 ) -> Result<(), LocalError> {
+    // `zipfile.BadZipFile`'s text.
     let mut archive = zip::ZipArchive::new(reader)
-        .map_err(|e| LocalError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
+        .map_err(|e| LocalError::User(format!("File is not a zip file: {e}")))?;
     fs::create_dir_all(output_dir)?;
     let root = fs::canonicalize(output_dir)?;
     let out_lex = normpath(&absolute(output_dir));
