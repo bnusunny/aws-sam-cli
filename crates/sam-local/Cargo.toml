@@ -24,6 +24,8 @@ sha2.workspace = true
 md-5.workspace = true
 tar.workspace = true
 zip.workspace = true
+# Archive CodeUri extraction (`unzip.rs`).
+tempfile.workspace = true
 hex.workspace = true
 tokio = { workspace = true, features = ["time", "fs", "io-util", "signal", "sync", "net"] }
 # HTTP listener for start-api / start-lambda.
@@ -36,9 +38,6 @@ rustls-pki-types.workspace = true
 tokio-rustls.workspace = true
 # System roots for HTTPS ARN layer downloads.
 rustls-native-certs.workspace = true
-
-# Archive CodeUri extraction (`unzip.rs`).
-tempfile.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true
