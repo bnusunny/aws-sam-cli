@@ -6,24 +6,16 @@
 //! stdout success banner is replaced by sync's bare "Build Succeeded"); packaging is
 //! `sam_deploy::package`.
 //!
-//! shortcut (r7): not ported, refused with "not implemented" (exit 2), never ignored:
-//! - `--watch` and `--code` against an existing stack (the code sync flows: Lambda
-//!   `UpdateFunctionCode`, API Gateway, Step Functions);
-//! - the auto dependency layer (`--dependency-layer`, the default): pass
-//!   `--no-dependency-layer`;
-//! - `--use-container`, and the "template unchanged, code changed" auto-skip that queues
-//!   code syncs;
-//! - `PackageType: Image` functions (with or without `--image-repository`), local nested
-//!   stacks (`AWS::Serverless::Application` / `AWS::CloudFormation::Stack`), and local
-//!   `AWS::Serverless::WebFunction` code without `--s3-bucket` (upstream creates a per-stack
-//!   Web Function code bucket, `manage_web_function_code_bucket`).
+//! `--code` / `--watch` and the queued code syncs run the code sync flows
+//! (`sam_deploy::sync_flows`); a flow's resource is built by the same child `sam build`
+//! (one resource), which hands its `ApplicationBuildResult` back through a temp file.
 //!
 //! Ctrl-C (SIGINT) is handled as upstream's click main does: the packaged temp template is
 //! removed, `.aws-sam/sync.toml` is written once the sync state has been read
 //! (`SyncContext.__exit__`), the build child is killed, and `Aborted!` exits 1.
 //!
-//! Built without `cached=True` (no `.aws-sam/cache` / `.aws-sam/deps`), so stderr's
-//! build log lines differ from upstream's cached-build lines; artifacts are the same.
+//! Builds are cached (`BuildContext(cached=True)`), except an Image function's own code
+//! sync build (`cached=False` upstream).
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -55,10 +47,6 @@ fn build_dir() -> &'static str {
 const STATE_PATH: &str = ".aws-sam/sync.toml";
 /// `SYNC_FLOW_THRESHOLD`.
 const SYNC_FLOW_THRESHOLD: usize = 50;
-
-fn not_implemented(what: &str) -> CmdError {
-    CmdError::Sam(sam_common::Error::NotImplemented(what.into()))
-}
 
 /// SIGINT, listened for from the start of the command (so it never kills the process
 /// half-way): `wait` resolves once Ctrl-C was pressed.
@@ -253,9 +241,6 @@ async fn sync(
     } else {
         DEFAULT_BUILD_DIR
     });
-    if !inv.flag("code") {
-        refuse_template_modes(inv, template)?;
-    }
 
     // SyncContext.__enter__: the previous `.aws-sam/sync.toml`; a changed dependency-layer
     // setting cleans the build, cache and dependencies folders.
@@ -389,28 +374,6 @@ pub(crate) async fn infra_round(
     let _ = std::fs::remove_file(&tmp_path);
     cleanup.packaged = None;
     result
-}
-
-/// Template input modes sync does not port (see the module doc), refused before anything
-/// is built or uploaded. A template that does not load is left to the build's error.
-fn refuse_template_modes(inv: &Invocation, template: &Path) -> CmdResult {
-    let overrides = common::parameter_overrides(inv)?;
-    let Ok((stacks, _remote)) = providers::get_stacks_with_language_extensions(
-        template,
-        &StackOptions {
-            parameter_overrides: common::overrides_map(&overrides),
-            ..Default::default()
-        },
-        super::language_extensions_enabled(inv),
-    ) else {
-        return Ok(());
-    };
-    if stacks.iter().any(|s| !s.is_root()) {
-        return Err(not_implemented(
-            "sam sync for nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-        ));
-    }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

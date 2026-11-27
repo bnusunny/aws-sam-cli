@@ -126,12 +126,6 @@ pub const REFUSED_MODES: &[(&[&str], &str)] = &[
         &["pipeline", "init"],
         "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
     ),
-    // r10/W6: sync builds nested stacks through `sam build`, which refuses them until
-    // r10/W4's nested-stack build lands.
-    (
-        &["sync"],
-        "nested stacks (AWS::Serverless::Application / AWS::CloudFormation::Stack)",
-    ),
 ];
 
 /// The refused modes of one command.
