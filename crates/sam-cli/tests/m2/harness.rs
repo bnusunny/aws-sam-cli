@@ -1878,30 +1878,52 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Whether `text` uses an AWS host as something a client would connect to: after a URL
-/// scheme (`https://s3.amazonaws.com`), with a port or path (`host:443`, an ECR
-/// `<acct>.dkr.ecr.<region>.amazonaws.com/repo`), any ECR registry host, or on an
-/// `*ENDPOINT*` key (`AWS_ENDPOINT_URL=...`). A bare `<svc>.amazonaws.com` value — an IAM
-/// service principal such as `"Service": "lambda.amazonaws.com"` — is not an endpoint.
+/// Whether `text` names an AWS host a client could connect to. The text is lower-cased and
+/// `\/`, `%2f`, `%3a` decoded first; every `*.amazonaws.com[.cn]`, `*.api.aws` and `*.on.aws`
+/// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
+/// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
+/// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
 pub fn names_aws_endpoint(text: &str) -> bool {
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| {
-        regex::Regex::new(r"[A-Za-z0-9.-]*\.amazonaws\.com(?:\.cn)?").expect("valid regex")
+    static HOST: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static PRINCIPAL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let host = HOST.get_or_init(|| {
+        regex::Regex::new(
+            r"[a-z0-9.-]*\.(?:amazonaws\.com(?:\.cn)?|api\.aws|on\.aws)\.?(?:[^a-z0-9-]|$)",
+        )
+        .expect("valid regex")
     });
-    re.find_iter(text).any(|m| {
-        let before = &text[..m.start()];
-        let after = &text[m.end()..];
-        // The word the host is glued to (`AWS_ENDPOINT_URL=`), not the whole line: a
-        // one-line plan JSON may hold `endpoint_configuration` far away.
-        let word = before
-            .rsplit(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+    let principal = PRINCIPAL.get_or_init(|| {
+        regex::Regex::new(r"^[a-z0-9-]+\.amazonaws\.com(?:\.cn)?$").expect("valid regex")
+    });
+    let t = text
+        .to_lowercase()
+        .replace("\\/", "/")
+        .replace("%2f", "/")
+        .replace("%3a", ":");
+    host.find_iter(&t).any(|m| {
+        let tok = m
+            .as_str()
+            .trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+        let after = &t[m.start() + tok.len()..];
+        let before = &t[..m.start()];
+        let open = before.chars().next_back();
+        let close = after.chars().next();
+        let standalone = matches!(
+            open,
+            None | Some('"' | '\'' | ' ' | '\t' | '\n' | '[' | ',')
+        ) && matches!(
+            close,
+            None | Some('"' | '\'' | '\\' | ' ' | '\t' | '\r' | '\n' | ',' | ']' | '}')
+        );
+        // The key the value belongs to: the last word before it on its line.
+        let line = before.rsplit('\n').next().unwrap_or("");
+        let key = line
+            .trim_end_matches(|c: char| " \t\"'=:\\[,".contains(c))
+            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
             .next()
             .unwrap_or("");
-        before.ends_with("://")
-            || after.starts_with(':')
-            || after.starts_with('/')
-            || m.as_str().contains(".dkr.ecr.")
-            || word.to_ascii_uppercase().contains("ENDPOINT")
+        let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
+        !(principal.is_match(tok) && standalone && !endpoint_key)
     })
 }
 
@@ -1918,6 +1940,12 @@ mod endpoint_guard_tests {
             "host: dynamodb.us-west-2.amazonaws.com:443",
             "123456789012.dkr.ecr.us-east-1.amazonaws.com/repo",
             "F=1.dkr.ecr.us-east-1.amazonaws.com",
+            // A region-less host on an endpoint/url/host key is not a principal.
+            r#"endpoint = "sts.amazonaws.com""#,
+            r#"{"Url": "lambda.amazonaws.com"}"#,
+            "sts.amazonaws.com:443",
+            "https://m2hello.lambda-url.us-east-1.on.aws/",
+            "s3.cn-north-1.amazonaws.com.cn/b",
         ] {
             assert!(names_aws_endpoint(t), "{t}");
         }
@@ -1927,7 +1955,6 @@ mod endpoint_guard_tests {
     /// group was caught by the old `contains("amazonaws.com")` guard (regressions); the second
     /// was missed by both (mixed case, dual-stack `api.aws` / `on.aws`).
     #[test]
-    #[ignore = "review-r10-w4 F3: names_aws_endpoint misses these (fails on 06ffb3e)"]
     fn review_r10_w4_endpoint_spellings_are_flagged() {
         let regressions = [
             r#"{"Url": "https:\/\/s3.us-east-1.amazonaws.com\/b"}"#,
@@ -1958,6 +1985,10 @@ mod endpoint_guard_tests {
             r#""assume_role_policy":"{\"Service\":\"lambda.amazonaws.com\"}""#,
             "Service = [\"apigateway.amazonaws.com\", \"states.amazonaws.com\"]",
             r#"{"endpoint_configuration": [], "Service": "lambda.amazonaws.com"}"#,
+            "Principal:\n  Service: lambda.amazonaws.com\n",
+            r#"Service: ["states.amazonaws.com.cn"]"#,
+            r#"oidc_client_id = "sts.amazonaws.com""#,
+            "Service:\n  - cloudformation.amazonaws.com",
             "no aws host at all",
         ] {
             assert!(!names_aws_endpoint(t), "{t}");
