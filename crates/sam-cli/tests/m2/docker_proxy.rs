@@ -19,7 +19,9 @@
 //!     `no`, `false`, `none`) or with `remote` set (the daemon fetches the URL);
 //!   - `POST /images/{name}/push`, unless `name` starts with `127.0.0.1:` or `localhost:`
 //!     (the harness's own throwaway registry);
-//!   - `GET /images/search`, `/distribution/*`, `/auth`, `/plugins/*`;
+//!   - `POST /auth` (a registry login), unless the body's `serveraddress` is such a local
+//!     registry (`sam deploy` / `package` log in to the fake's ECR endpoint, which is it);
+//!   - `GET /images/search`, `/distribution/*`, `/plugins/*`;
 //!   - default-deny: any route family not listed in [`gate`] (`/swarm`, `/services`, ...).
 //! - Everything else goes to the real daemon unchanged, byte for byte.
 //!
@@ -306,6 +308,8 @@ enum Gate {
     Forward,
     /// `POST /images/create`: answered from local images ([`answer_pull`]).
     Pull,
+    /// `POST /auth`: forwarded only for the harness's own registry ([`auth_gate`], body).
+    Auth,
     /// Refused with 403; the reason is logged.
     Refuse(String),
 }
@@ -337,13 +341,7 @@ fn gate(method: &str, path: &str, query: &str) -> Gate {
                 .strip_prefix("/images/")
                 .and_then(|p| p.strip_suffix("/push"))
                 .unwrap_or("");
-            let host = name.split('/').next().unwrap_or("");
-            let local = ["127.0.0.1:", "localhost:"].iter().any(|h| {
-                host.strip_prefix(h).is_some_and(|port| {
-                    !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
-                })
-            });
-            if local && name.contains('/') {
+            if local_registry(name.split('/').next().unwrap_or("")) && name.contains('/') {
                 Gate::Forward
             } else {
                 refuse("push to a registry other than the harness's 127.0.0.1 one")
@@ -351,9 +349,42 @@ fn gate(method: &str, path: &str, query: &str) -> Gate {
         }
         "images" => Gate::Forward,
         "distribution" => refuse("distribution inspect asks the registry"),
+        "auth" if path == "/auth" && method == "POST" => Gate::Auth,
         "auth" => refuse("registry login"),
         "plugins" => refuse("plugins are pulled from / pushed to a registry"),
         _ => refuse("route not known to be local (default-deny)"),
+    }
+}
+
+/// `127.0.0.1:<port>` or `localhost:<port>`: the harness's throwaway registry.
+fn local_registry(host: &str) -> bool {
+    ["127.0.0.1:", "localhost:"].iter().any(|h| {
+        host.strip_prefix(h)
+            .is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+/// `POST /auth` (a registry login; `sam deploy` / `package` log in to the ECR proxy
+/// endpoint, which the fake names as the harness's 127.0.0.1 registry): forwarded only when
+/// the body's `serveraddress` is that local registry.
+fn auth_gate(body: &[u8]) -> Gate {
+    let addr = serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v["serveraddress"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let host = addr
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    if local_registry(host) {
+        Gate::Forward
+    } else {
+        Gate::Refuse(format!(
+            "POST /auth: registry login to {addr:?}, not the harness's 127.0.0.1 registry"
+        ))
     }
 }
 
@@ -674,10 +705,26 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
         let method = parts.next().unwrap_or("").to_owned();
         let target = parts.next().unwrap_or("").to_owned();
         let (path, query) = route(&target);
-        let g = gate(&method, &path, &query);
+        let mut g = gate(&method, &path, &query);
+        // A request body already read from the client (to gate on it), forwarded verbatim.
+        let mut pre_body: Option<Vec<u8>> = None;
+        if g == Gate::Auth {
+            if req.has_token("expect", "100-continue") {
+                g = Gate::Refuse("POST /auth with Expect: 100-continue".to_owned());
+            } else {
+                let mut raw = Vec::new();
+                copy_body(&req, &mut client_r, &mut raw)?;
+                g = auth_gate(&if req.chunked() {
+                    dechunk(&raw)
+                } else {
+                    raw.clone()
+                });
+                pre_body = Some(raw);
+            }
+        }
         if g != Gate::Forward {
             let expect = req.has_token("expect", "100-continue");
-            if !expect {
+            if !expect && pre_body.is_none() {
                 // Drain the request body (framing tells; a pull has none).
                 copy_body(&req, &mut client_r, &mut io::sink())?;
             }
@@ -694,7 +741,7 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
                         &[serde_json::json!({"message": format!("m2 docker proxy: {m}")})],
                     )
                 }
-                Gate::Forward => unreachable!(),
+                Gate::Forward | Gate::Auth => unreachable!(),
             };
             client_w.write_all(&resp)?;
             client_w.flush()?;
@@ -731,7 +778,12 @@ fn serve(client: UnixStream, daemon: &Path, log: &Mutex<Vec<String>>) -> io::Res
             }
         } else {
             // No framing: no body (a hijack request answers 101 and the rest is raw).
-            copy_body(&req, &mut client_r, up_w)?;
+            match pre_body.take() {
+                Some(b) => up_w.write_all(&b)?,
+                None => {
+                    copy_body(&req, &mut client_r, up_w)?;
+                }
+            }
             up_w.flush()?;
             read_head(up_r)?
                 .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "daemon closed"))?
@@ -1081,7 +1133,7 @@ mod tests {
     #[test]
     fn registry_routes_are_refused_and_local_ones_forwarded() {
         for (m, t) in [
-            ("POST", "/v1.44/auth"),
+            ("GET", "/auth"),
             ("POST", "/plugins/pull?remote=x"),
             ("POST", "/plugins/x/upgrade"),
             ("POST", "/plugins/x/push"),
@@ -1137,6 +1189,7 @@ mod tests {
             "POST /v1.44/build?pull=1 HTTP/1.1\r\nContent-Length: 3\r\n\r\ntar",
             "POST /build?remote=http%3A%2F%2Fx HTTP/1.1\r\nContent-Length: 0\r\n\r\n",
             "POST /auth HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}",
+            "POST /auth HTTP/1.1\r\nContent-Length: 51\r\n\r\n{\"serveraddress\":\"https://x.dkr.ecr.amazonaws.com\"}",
             "POST /plugins/pull?remote=x HTTP/1.1\r\n\r\n",
             "POST /images/docker.io/x/push HTTP/1.1\r\n\r\n",
             "POST /images/%63reate?fromSrc=- HTTP/1.1\r\n\r\n",
@@ -1145,7 +1198,17 @@ mod tests {
             assert!(h.start.contains("403"), "{req}: {}", h.start);
             assert!(String::from_utf8_lossy(&b).contains("m2 docker proxy"));
         }
-        // A local push and a no-pull build go through; keep-alive survives the refusals.
+        // A login to the local registry, a local push and a no-pull build go through;
+        // keep-alive survives the refusals.
+        let login = r#"{"username":"AWS","password":"p","serveraddress":"https://127.0.0.1:5000"}"#;
+        let (_, b) = exchange(
+            &mut s,
+            &format!(
+                "POST /v1.44/auth HTTP/1.1\r\nContent-Length: {}\r\n\r\n{login}",
+                login.len()
+            ),
+        );
+        assert_eq!(b, b"OK");
         let (_, b) = exchange(
             &mut s,
             "POST /images/127.0.0.1:5000/x/push HTTP/1.1\r\nContent-Length: 0\r\n\r\n",
@@ -1157,11 +1220,12 @@ mod tests {
         );
         assert_eq!(b, b"OK");
         let seen = d.seen.lock().unwrap().clone();
-        assert_eq!(seen.len(), 2, "{seen:?}");
-        assert!(seen[0].starts_with("POST /images/127.0.0.1:5000/x/push"));
-        assert!(seen[1].starts_with("POST /build?pull=0"));
+        assert_eq!(seen.len(), 3, "{seen:?}");
+        assert_eq!(seen[0], format!("POST /v1.44/auth HTTP/1.1 {login}"));
+        assert!(seen[1].starts_with("POST /images/127.0.0.1:5000/x/push"));
+        assert!(seen[2].starts_with("POST /build?pull=0"));
         let log = p.intercepted();
-        assert_eq!(log.len(), 6, "{log:?}");
+        assert_eq!(log.len(), 7, "{log:?}");
         assert!(log.iter().all(|l| l.contains("refused")), "{log:?}");
     }
 
@@ -1194,6 +1258,26 @@ mod tests {
             Some("linux/arm64")
         );
         assert!(platform_mismatch("windows/arm64", &v).is_some());
+    }
+
+    #[test]
+    fn login_only_to_the_local_registry() {
+        for (body, ok) in [
+            (r#"{"serveraddress":"https://127.0.0.1:5000"}"#, true),
+            (r#"{"serveraddress":"localhost:41234"}"#, true),
+            (r#"{"serveraddress":"http://127.0.0.1:5000/v2/"}"#, true),
+            (
+                r#"{"serveraddress":"https://1.dkr.ecr.us-east-1.amazonaws.com"}"#,
+                false,
+            ),
+            (r#"{"serveraddress":"127.0.0.1.evil.com:5000"}"#, false),
+            (r#"{"serveraddress":""}"#, false),
+            (r#"{}"#, false),
+            ("not json", false),
+        ] {
+            assert_eq!(auth_gate(body.as_bytes()) == Gate::Forward, ok, "{body}");
+        }
+        assert_eq!(gated("POST", "/auth"), Gate::Auth);
     }
 
     #[test]
