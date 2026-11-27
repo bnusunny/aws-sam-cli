@@ -1,0 +1,9 @@
+{
+	"AWSTemplateFormatVersion": "2010-09-09",
+	"Resources": {"T": {"Type": "AWS::SNS::Topic"}},
+	"Outputs": {
+		"A": {"Value": Infinity},
+		"B": {"Value": -Infinity},
+		"C": {"Value": 1e400}
+	}
+}

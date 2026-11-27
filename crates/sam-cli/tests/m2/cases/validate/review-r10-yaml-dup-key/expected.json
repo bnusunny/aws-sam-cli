@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "<CASE>/template.yaml is a valid SAM Template. This is according to basic SAM Validation, for additional validation, please run with \"--lint\" option\n",
+  "stderr": ""
+}

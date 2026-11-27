@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Key \"parameters\" already exists. at line 5 col 0\n"
+}

@@ -4,6 +4,5 @@
   ],
   "covers": [
     "error:bad-samconfig"
-  ],
-  "gap": "known difference: TOML parse-error wording. tomlkit's ParseError text and positions (here \"Unexpected character: '\\x00' at line 1 col 0\" for an unterminated array) are not reproducible from the toml crate's errors; exit code 1 and the 'Error: ' frame match. Needs a tomlkit-faithful error port"
+  ]
 }

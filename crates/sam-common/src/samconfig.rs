@@ -22,6 +22,7 @@
 //! emitter is chosen for the workspace.
 
 mod schema;
+mod tomlkit;
 mod yaml;
 
 use std::path::{Path, PathBuf};
@@ -385,9 +386,14 @@ fn read_text(path: &Path) -> Result<Option<String>> {
             return Ok(None);
         }
     };
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))
+    let text = String::from_utf8(bytes)
+        .map_err(|e| config_error(path, unicode_decode_error(e.as_bytes(), e.utf8_error())))?;
+    // `read_text()` reads with universal newlines: `\r\n` and a lone `\r` become `\n`.
+    Ok(Some(if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text
+    }))
 }
 
 /// CPython's `UnicodeDecodeError` text for a UTF-8 decode error.
@@ -432,6 +438,7 @@ fn read_toml(path: &Path) -> Result<DocumentMut> {
     let Some(text) = read_text(path)? else {
         return Ok(DocumentMut::new());
     };
+    tomlkit::check(&text).map_err(|e| config_error(path, e))?;
     text.parse::<DocumentMut>()
         .map_err(|e| config_error(path, e.to_string()))
 }

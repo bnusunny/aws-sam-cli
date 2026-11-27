@@ -595,8 +595,12 @@ fn load_config(
     }
     let dir = path.parent().unwrap_or(config_dir);
     let name = path.file_name().and_then(|f| f.to_str());
-    let config = SamConfig::new(dir, name)
-        .map_err(|e| Error::User(format!("Error reading configuration: {e}")))?;
+    // Upstream builds `SamConfig` (which reads and checks the file) before the `try` that
+    // adds "Error reading configuration: ", so its errors print as they are.
+    let config = SamConfig::new(dir, name).map_err(|e| match e {
+        Error::Config { message, .. } => Error::User(message),
+        e => Error::User(format!("Error reading configuration: {e}")),
+    })?;
     if !config.exists() {
         tracing::debug!("Config file '{}' does not exist", config.path().display());
         return Ok((Map::new(), None));

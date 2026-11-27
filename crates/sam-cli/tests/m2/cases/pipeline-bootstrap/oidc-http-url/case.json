@@ -25,5 +25,10 @@
   "files": [
     ".aws-sam/pipeline/pipelineconfig.toml"
   ],
-  "gap": "refused mode: --permissions-provider oidc creating a new IAM OIDC identity provider (upstream crashes on this input)"
+  "divergence": "upstream crashes with a traceback (requests raises from Stage.generate_thumbprint, then the unexpected-error banner, exit 1); sam-rs prints a clean Error: line, exit 1 (conductor ruling r10)",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "This will create the following required resources for the 'dev' configuration: \n\t- IAM OIDC Identity Provider\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n",
+    "stderr": "Error: Failed to fetch http://127.0.0.1:9/x/.well-known/openid-configuration: client error (Connect): tcp connect error: Connection refused (os error 111)\n"
+  }
 }

@@ -35,6 +35,8 @@ mod kinesis;
 mod lambda;
 #[path = "fake/logs.rs"]
 mod logs;
+#[path = "fake/oidc.rs"]
+pub mod oidc;
 #[path = "fake/sar.rs"]
 mod sar;
 #[path = "fake/schemas.rs"]
@@ -561,6 +563,9 @@ fn target_op(req: &Request) -> String {
 }
 
 fn handle(req: &Request, state: &Mutex<State>) -> Response {
+    if let Some(r) = oidc::handle(req) {
+        return r;
+    }
     if let Some(svc) = signing_service(req).filter(|s| {
         matches!(
             s.as_str(),

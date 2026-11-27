@@ -26,5 +26,6 @@
   ],
   "covers": [
     "error:oidc-missing-provider"
-  ]
+  ],
+  "oidc_offline": "exits 2 on the --oidc-provider parameter check before any provider lookup"
 }

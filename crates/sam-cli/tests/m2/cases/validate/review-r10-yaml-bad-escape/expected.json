@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Error: Failed to parse template: chr() arg not in range(0x110000)\n"
+}

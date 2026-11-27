@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "stdout": "This will create the following required resources for the 'dev' configuration: \n\t- IAM OIDC Identity Provider\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\tCreating the required resources...\n\tSuccessfully created!\nThe following resources were created in your account:\n\t- Pipeline execution role\n\t- CloudFormation execution role\n\t- Artifact bucket\n\t- IAM OIDC Identity Provider\nView the definition in .aws-sam/pipeline/pipelineconfig.toml,\nrun sam pipeline bootstrap to generate another set of resources, or proceed to\nsam pipeline init to create your pipeline configuration file.\n\n",
+  "stderr": "",
+  "files": {
+    ".aws-sam/pipeline/pipelineconfig.toml": "version = 0.1\n\n[default.pipeline_bootstrap.parameters]\noidc_provider_url = \"http://<FAKE>/oidc\"\noidc_client_id = \"sts.amazonaws.com\"\ngithub_org = \"my-org\"\ngithub_repo = \"my-repo\"\ndeployment_branch = \"main\"\noidc_provider = \"github-actions\"\npermissions_provider = \"OpenID Connect (OIDC)\"\n\n[dev.pipeline_bootstrap.parameters]\npipeline_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-dev-pipeline-resources-PipelineExecutionRole-M2\"\ncloudformation_execution_role = \"arn:aws:iam::123456789012:role/aws-sam-cli-managed-dev-pipeline-resources-CloudFormationExecutionRole-M2\"\nartifacts_bucket = \"aws-sam-cli-managed-dev-pipeline-resources-artifactsbucket-m2\"\nimage_repository = \"\"\nregion = \"eu-west-1\"\n"
+  },
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "aws-sam-cli-managed-dev-pipeline-resources CREATE_COMPLETE"
+    ],
+    "access_keys": [
+      "M2PROFILEKEY"
+    ]
+  },
+  "cfn_requests": [
+    "CFN CreateChangeSet Capabilities.member.1=CAPABILITY_IAM&ChangeSetName=InitialCreation&ChangeSetType=CREATE&Parameters.member.1.ParameterKey=PipelineUserArn&Parameters.member.1.ParameterValue=&Parameters.member.10.ParameterKey=UseOidcProvider&Parameters.member.10.ParameterValue=true&Parameters.member.11.ParameterKey=SubjectClaim&Parameters.member.11.ParameterValue=repo:my-org/my-repo:ref:refs/heads/main&Parameters.member.12.ParameterKey=CreateNewOidcProvider&Parameters.member.12.ParameterValue=true&Parameters.member.2.ParameterKey=PipelineExecutionRoleArn&Parameters.member.2.ParameterValue=&Parameters.member.3.ParameterKey=CloudFormationExecutionRoleArn&Parameters.member.3.ParameterValue=&Parameters.member.4.ParameterKey=ArtifactsBucketArn&Parameters.member.4.ParameterValue=&Parameters.member.5.ParameterKey=CreateImageRepository&Parameters.member.5.ParameterValue=false&Parameters.member.6.ParameterKey=ImageRepositoryArn&Parameters.member.6.ParameterValue=&Parameters.member.7.ParameterKey=IdentityProviderThumbprint&Parameters.member.7.ParameterValue=8baf16e8e6cd08ae1dd120d2fd07662b70ba8853&Parameters.member.8.ParameterKey=OidcClientId&Parameters.member.8.ParameterValue=sts.amazonaws.com&Parameters.member.9.ParameterKey=OidcProviderUrl&Parameters.member.9.ParameterValue=http://<FAKE>/oidc&StackName=aws-sam-cli-managed-dev-pipeline-resources&Tags.member.1.Key=ManagedStackSource&Tags.member.1.Value=AwsSamCli&TemplateBody=<13340 bytes md5 90c289053a3fdce24ee3f38cbd7f86a6>",
+    "CFN ExecuteChangeSet ChangeSetName=InitialCreation&StackName=aws-sam-cli-managed-dev-pipeline-resources"
+  ]
+}

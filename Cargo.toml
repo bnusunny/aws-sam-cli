@@ -62,18 +62,20 @@ hex = "0.4"
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
+hyper-rustls = { version = "0.27", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
 md-5 = "0.10"
 minijinja = { version = "2", features = ["preserve_order", "json"] }
 minijinja-contrib = { version = "2", features = ["pycompat"] }
 proptest = "1"
 regex = "1"
 reqwest = { version = "0.12", default-features = false }
+rustls = "0.23"
 saphyr-parser = "0.4"
 sha1 = "0.10"
 sha2 = "0.10"
 tar = "0.4.46"
 tempfile = "3.20"
-toml_edit = "0.22"
+toml_edit = "0.25"
 indexmap = { version = "2", features = ["serde"] }
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
 serde = { version = "1", features = ["derive"] }

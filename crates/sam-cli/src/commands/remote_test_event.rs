@@ -146,6 +146,10 @@ fn parse_event(text: &str) -> Result<serde_json::Value, String> {
     if let Ok(v) = test_event::loads_exact(text) {
         return Ok(v);
     }
+    // `NaN`, `Infinity`, `1e400`: still JSON to Python, so the YAML check never sees them.
+    if let Ok(v) = sam_template::pyjson::loads(text) {
+        return Ok(v);
+    }
     // shortcut: PyYAML's error text (`while parsing a flow sequence ...`) is not
     // reproduced; the message after "valid JSON:" differs for malformed YAML.
     sam_template::yaml::load(text, sam_template::LoadMode::Cli).map_err(|e| e.to_string())

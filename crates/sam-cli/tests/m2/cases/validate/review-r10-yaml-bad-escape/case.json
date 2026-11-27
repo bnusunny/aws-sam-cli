@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "out-of-range \\U escape (PyYAML raises ValueError from chr)"
+}

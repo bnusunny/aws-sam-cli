@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "fix-r10-w1 F1: tab-indented JSON with Infinity, -Infinity and 1e400 (inf), which Python json.loads accepts"
+}

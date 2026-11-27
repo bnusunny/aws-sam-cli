@@ -168,6 +168,9 @@ pub fn generate(inv: &Invocation, words: &[String], cwd: &Path) -> Outcome {
             }
         }
         Ok(_) => {}
+        Err(sam_common::Error::Config { message, .. }) => {
+            return Outcome::Fail(format!("Error: {message}\n"), 1)
+        }
         Err(e) => return Outcome::Fail(format!("Error: Error reading configuration: {e}\n"), 1),
     }
     match events::generate_event(service, &event, &values) {

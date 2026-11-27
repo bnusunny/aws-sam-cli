@@ -1,0 +1,9 @@
+{
+  "args": [
+    "validate"
+  ],
+  "covers": [
+    "review:r10"
+  ],
+  "note": "TOML 1.1 syntax tomlkit 0.15.1 accepts"
+}
