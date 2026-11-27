@@ -1,0 +1,20 @@
+{
+  "args": [
+    "build"
+  ],
+  "requires": [
+    "make",
+    "python3"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam-iacs/iacs_metadata/Makefile"
+  ],
+  "note": "review r10/w4: hook_name and parameter_overrides from samconfig.toml (the coexist check reads only the command line)",
+  "covers": [
+    "mode:hook-terraform"
+  ]
+}

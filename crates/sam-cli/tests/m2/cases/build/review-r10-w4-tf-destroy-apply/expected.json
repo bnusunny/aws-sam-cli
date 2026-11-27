@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Running Prepare Hook to prepare the current application\nExecuting prepare hook of hook \"terraform\"\nError: Environment variable 'TF_CLI_ARGS_apply' contains a blocked argument, please validate it does not contain: ['-target', '-destroy']\n"
+}

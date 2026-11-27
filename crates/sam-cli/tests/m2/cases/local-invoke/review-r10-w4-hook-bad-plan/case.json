@@ -1,0 +1,24 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "aws_lambda_function.hello",
+    "--hook-name",
+    "terraform",
+    "--terraform-plan-file",
+    "bad.json"
+  ],
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  },
+  "note": "review r10/w4: local invoke with an unparsable plan file fails in the hook, before Docker",
+  "covers": [
+    "mode:hook-terraform"
+  ],
+  "divergence": "upstream crashes with a JSONDecodeError traceback and the unexpected-error banner (exit 1); sam-rs prints a clean Error: line with serde_json's parse message, same exit code",
+  "sam_rs_expect": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Running Prepare Hook to prepare the current application\nExecuting prepare hook of hook \"terraform\"\nUsing provided plan file: bad.json\nError: EOF while parsing a value at line 2 column 0\n"
+  }
+}

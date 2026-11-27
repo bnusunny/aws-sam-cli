@@ -1923,6 +1923,34 @@ mod endpoint_guard_tests {
         }
     }
 
+    /// Review r10/w4 F3: real-endpoint spellings the narrowed guard lets through. The first
+    /// group was caught by the old `contains("amazonaws.com")` guard (regressions); the second
+    /// was missed by both (mixed case, dual-stack `api.aws` / `on.aws`).
+    #[test]
+    #[ignore = "review-r10-w4 F3: names_aws_endpoint misses these (fails on 06ffb3e)"]
+    fn review_r10_w4_endpoint_spellings_are_flagged() {
+        let regressions = [
+            r#"{"Url": "https:\/\/s3.us-east-1.amazonaws.com\/b"}"#,
+            "https%3A%2F%2Fsts.us-east-1.amazonaws.com",
+            "endpoint_url = sts.us-east-1.amazonaws.com",
+            "s3.us-east-1.amazonaws.com.:443",
+            "123456789012.dkr.ecr-fips.us-east-1.amazonaws.com",
+            "host=lambda.us-east-1.amazonaws.com",
+        ];
+        let both_missed = [
+            "HTTPS://S3.US-EAST-1.AMAZONAWS.COM/b",
+            "https://lambda.us-east-1.api.aws",
+            "123456789012.dkr-ecr.us-east-1.on.aws/repo",
+        ];
+        let missed: Vec<&str> = regressions
+            .iter()
+            .chain(&both_missed)
+            .copied()
+            .filter(|t| !names_aws_endpoint(t))
+            .collect();
+        assert!(missed.is_empty(), "not flagged: {missed:#?}");
+    }
+
     #[test]
     fn service_principals_are_allowed() {
         for t in [

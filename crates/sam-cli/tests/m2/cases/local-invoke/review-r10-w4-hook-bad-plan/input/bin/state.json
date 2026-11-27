@@ -1,0 +1,60 @@
+{
+  "format_version": "1.0",
+  "terraform_version": "1.6.0",
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_lambda_function.hello",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "hello",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "architectures": [
+              "x86_64"
+            ],
+            "description": null,
+            "environment": [],
+            "filename": "builds/hello.zip",
+            "function_name": "hello_function",
+            "handler": "app.handler",
+            "image_config": [],
+            "image_uri": null,
+            "layers": null,
+            "memory_size": 128,
+            "package_type": "Zip",
+            "role": "arn:aws:iam::123456789012:role/lambda",
+            "runtime": "python3.12",
+            "s3_bucket": null,
+            "s3_key": null,
+            "s3_object_version": null,
+            "timeout": 3,
+            "tracing_config": []
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "null_resource.sam_metadata_aws_lambda_function_hello",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "sam_metadata_aws_lambda_function_hello",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": {
+              "built_output_path": "builds/hello",
+              "original_source_code": "./src/hello",
+              "resource_name": "aws_lambda_function.hello",
+              "resource_type": "ZIP_LAMBDA_FUNCTION"
+            }
+          },
+          "sensitive_values": {
+            "triggers": {}
+          }
+        }
+      ]
+    }
+  }
+}

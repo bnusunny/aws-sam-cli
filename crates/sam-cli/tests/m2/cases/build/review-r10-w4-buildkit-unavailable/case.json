@@ -1,0 +1,7 @@
+{
+  "args": ["build", "--use-buildkit"],
+  "docker": true,
+  "env": {"PATH": "<CASE>/bin:<PATH>"},
+  "covers": ["mode:buildkit"],
+  "note": "review r10/w4: --use-buildkit with a docker CLI whose buildx plugin is missing (BuildkitNotAvailableException); bin/docker is a fake that only fails"
+}
