@@ -121,10 +121,6 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
 pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    (
-        &["pipeline", "init"],
-        "--bootstrap / interactive stage setup with --permissions-provider oidc creating a new IAM OIDC identity provider (TLS thumbprint download)",
-    ),
     // r7 cloud commands: sync's code-sync flows are not ported (commands/sync.rs).
     (
         &["sync"],
