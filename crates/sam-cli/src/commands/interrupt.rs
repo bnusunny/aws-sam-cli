@@ -162,7 +162,8 @@ async fn cleanup() {
         )
     };
     if !containers.is_empty() {
-        if let Ok(docker) = bollard::Docker::connect_with_local_defaults() {
+        // The runtime the containers were created on (Docker or Finch).
+        if let Ok(docker) = sam_local::docker::connect() {
             for id in containers {
                 let _ = docker
                     .remove_container(
