@@ -744,6 +744,13 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
         for (d, ei) in defs.iter().zip(&def_entry) {
             let r = if d.functions[0].packagetype == providers::IMAGE {
+                // `get_validated_container_client`: an unreachable runtime is raised as is
+                // (no "Build Failed"). The BuildKit path goes through the docker CLI.
+                if !inv.flag("use_buildkit") && !docker_reachable().await {
+                    break 'build Err(BuildImageError::BuildkitUnavailable(
+                        CONTAINER_UNREACHABLE.into(),
+                    ));
+                }
                 build_image_definition(d, &base_dir, inv.flag("use_buildkit"), &mut images).await
             } else {
                 build_definition_with(
@@ -776,6 +783,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     }
     match built {
         Err(BuildImageError::Failed(msg)) => return fail(json_output, msg),
+        // A plain user error past the build-failure handlers (BuildKit unavailable, or no
+        // container runtime).
         Err(BuildImageError::BuildkitUnavailable(msg)) => return Err(user(msg)),
         Ok(()) => {}
     }
@@ -793,12 +802,44 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             (p, out)
         })
         .collect();
+    // `sam sync --dependency-layer`: each stack's dependency layers go into its own nested
+    // stack (sync sets SAM_RS_SYNC_ADL_STACK on its build child;
+    // `create_auto_dependency_layer`).
+    let adl_stack = std::env::var("SAM_RS_SYNC_ADL_STACK").ok();
     for stack in &provider.stacks {
         let out = &stack_outputs[&stack.stack_path()];
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        write_template(stack, out, &artifacts, &images, &stack_outputs)?;
+        let adl_functions: Vec<sam_deploy::sync_flows::adl::AdlFunction> = match &adl_stack {
+            Some(_) => provider
+                .get_all()
+                .iter()
+                .filter(|f| f.packagetype == "Zip" && f.stack_path == stack.stack_path())
+                .filter(|f| artifacts.contains_key(&f.full_path()))
+                .filter_map(|f| {
+                    let entry = bg
+                        .functions
+                        .iter()
+                        .find(|e| e.functions.contains(&f.full_path()))?;
+                    Some(sam_deploy::sync_flows::adl::AdlFunction {
+                        full_path: f.full_path(),
+                        name: f.name.clone(),
+                        runtime: f.runtime.clone(),
+                        dependencies_dir: entry.dependencies_dir().display().to_string(),
+                    })
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let out_dir = out.parent().unwrap_or(build_dir.as_path());
+        let adl = adl_stack
+            .as_deref()
+            .map(|s| (s, adl_functions.as_slice(), out_dir));
+        write_template(stack, out, &artifacts, &images, &stack_outputs, adl)?;
+    }
+    if let Some(path) = std::env::var_os(SYNC_BUILD_RESULT_ENV) {
+        write_sync_build_result(Path::new(&path), &artifacts, &images, &bg)?;
     }
 
     if json_output {
@@ -841,6 +882,17 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         )
     );
     Ok(())
+}
+
+/// `ContainerNotReachableException`'s message.
+const CONTAINER_UNREACHABLE: &str = "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?";
+
+/// `ContainerManager.is_docker_reachable` (a ping).
+async fn docker_reachable() -> bool {
+    match bollard::Docker::connect_with_local_defaults() {
+        Ok(d) => d.ping().await.is_ok(),
+        Err(_) => false,
+    }
 }
 
 /// `_print_build_failure` then the `UserException`.
@@ -1046,6 +1098,7 @@ fn build_definition_with(
         let dependencies_dir = entry.dependencies_dir();
         let download_dependencies =
             graph::check_manifest(mh, &mut entry.manifest_hash, &dependencies_dir, &resources);
+        entry.download_dependencies = download_dependencies;
         let deps = graph::DepsOptions {
             dependencies_dir,
             download_dependencies,
@@ -1428,6 +1481,11 @@ fn run_builder(
         params.dependencies_dir = Some(d.dependencies_dir);
         params.download_dependencies = d.download_dependencies;
     }
+    // `combine_dependencies=not create_auto_dependency_layer` (sync's dependency layer
+    // build). shortcut: Web Functions are not exempted as upstream does.
+    if !is_building_layer && std::env::var_os("SAM_RS_SYNC_ADL_STACK").is_some() {
+        params.combine_dependencies = false;
+    }
     params.runtime = runtime;
     params.architecture = architecture.to_owned();
     params.options = options;
@@ -1532,6 +1590,34 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Set by `sam sync` on its build child: where the build writes its `ApplicationBuildResult`
+/// (see [`write_sync_build_result`]). Nothing else reads it.
+pub(crate) const SYNC_BUILD_RESULT_ENV: &str = "SAM_RS_SYNC_BUILD_RESULT";
+
+/// `ApplicationBuildResult` for the sync flows, as JSON: `artifacts` (a Zip function's or
+/// layer's folder, an Image function's image tag) and the build graph's first function
+/// definition's `dependencies_dir` / `download_dependencies` (what
+/// `AutoDependencyLayerParentSyncFlow` reads as `get_function_build_definitions()[0]`).
+fn write_sync_build_result(
+    path: &Path,
+    artifacts: &BTreeMap<String, PathBuf>,
+    images: &BTreeMap<String, String>,
+    bg: &graph::BuildGraph,
+) -> CmdResult {
+    let mut out: Map<String, Value> = artifacts
+        .iter()
+        .map(|(k, v)| (k.clone(), json!(common::abspath(v).display().to_string())))
+        .collect();
+    out.extend(images.iter().map(|(k, v)| (k.clone(), json!(v))));
+    let first = bg.functions.first().map(|e| {
+        json!({"dependencies_dir": e.dependencies_dir().display().to_string(),
+            "download_dependencies": e.download_dependencies})
+    });
+    let doc = json!({"artifacts": out, "first_function": first});
+    std::fs::write(path, doc.to_string())?;
+    Ok(())
+}
+
 /// `ApplicationBuilder.update_template` then `move_template`: each built resource gets the
 /// normalized metadata (`SamResourceId`, ...) and its code path pointed at its artifact dir
 /// relative to the original template dir; then every local path in the template is rebased
@@ -1544,6 +1630,7 @@ fn write_template(
     artifacts: &BTreeMap<String, PathBuf>,
     images: &BTreeMap<String, String>,
     stack_outputs: &BTreeMap<String, PathBuf>,
+    adl: Option<(&str, &[sam_deploy::sync_flows::adl::AdlFunction], &Path)>,
 ) -> CmdResult {
     let stack_path = stack.stack_path();
     let template = Path::new(&stack.location);
@@ -1662,6 +1749,13 @@ fn write_template(
             };
             p.insert(key.into(), store);
         }
+    }
+    if let Some((stack_name, functions, build_dir)) = adl {
+        let build_dir = common::abspath(build_dir);
+        sam_deploy::sync_flows::adl::generate_auto_dependency_layer_stack(
+            &mut doc, stack_name, &build_dir, functions,
+        )
+        .map_err(|e| user(format!("{e:?}")))?;
     }
     if let (Some(Value::Object(original)), Some(modified)) =
         (&stack.original_template, doc.as_object())

@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "\u001b[36mSyncing Lambda Function M2ImageFunction...\u001b[0m\nBuilding codeuri: <CASE> runtime: None architecture: x86_64 functions: M2ImageFunction\nBuilding image for M2ImageFunction function\nSetting DockerBuildArgs for M2ImageFunction function\nStep 1/1 : FROM m2-pkg-image:v1\n ---> <ID>\nSuccessfully built <ID>\nSuccessfully tagged m2imagefunction:v1\n\n\n\u001b[0A\u001b[0G\u001b[0KThe push refers to repository [<REGISTRY>/m2-sync]\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Preparing \u001b[0B\u001b[0G\u001b[1A\u001b[0G\n\u001b[0A\u001b[0G\u001b[0K\r512b514bf8bb: Pushed \u001b[1B\u001b[0G\n\u001b[0A\u001b[0G\u001b[0Km2imagefunction-9d0ef31f4c54-v1: digest: sha256:<DIGEST> size: 524\n\u001b[32m<T>: Finished syncing Lambda Function M2ImageFunction.\u001b[0m\n\u001b[36mSyncing Alias live and Version of M2ImageFunction...\u001b[0m\n\u001b[32m<T>: Finished syncing Alias live and Version of M2ImageFunction.\u001b[0m\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "ECR GetAuthorizationToken",
+    "lambda PUT /2015-03-31/functions/image-fn/code {\"ImageUri\":\"<REGISTRY>/m2-sync:m2imagefunction-9d0ef31f4c54-v1\"}",
+    "lambda GET /2015-03-31/functions/image-fn",
+    "lambda GET /2015-03-31/functions/image-fn/configuration",
+    "lambda POST /2015-03-31/functions/image-fn/versions",
+    "lambda PUT /2015-03-31/functions/image-fn/aliases/live {\"FunctionVersion\":\"1\"}"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ],
+  "registry": [
+    "m2-sync:m2imagefunction-9d0ef31f4c54-v1"
+  ]
+}

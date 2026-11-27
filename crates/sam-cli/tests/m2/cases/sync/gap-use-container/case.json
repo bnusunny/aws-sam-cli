@@ -20,9 +20,8 @@
     "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
   },
   "interrupt_after_ms": 180000,
-  "gap": "sam sync --use-container",
   "covers": [
     "mode:use-container"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. DOCKER_HOST points at a socket that does not exist: no container is ever started."
+  "note": "sam sync --use-container: BuildContext needs a container runtime first; DOCKER_HOST points at a socket that does not exist, so both sides fail with 'Running AWS SAM projects locally requires a container runtime...' before anything is built or uploaded. stderr not compared."
 }

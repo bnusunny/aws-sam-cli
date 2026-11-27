@@ -643,14 +643,16 @@ pub async fn auto_skip_infra_sync(
 /// `AUTO_INFRA_SYNC_DAYS`.
 pub const AUTO_INFRA_SYNC_DAYS: i64 = 7;
 
-/// `SyncContext`'s state file (`<build dir>/../sync.toml`): the fields the infra path reads
-/// and writes. The `[resource_sync_states]` table (code syncs) is carried over verbatim.
+/// `SyncContext`'s state file (`<build dir>/../sync.toml`): the dependency-layer setting,
+/// the last infra sync time, and each code-synced resource's hash and sync time
+/// (`[resource_sync_states.<id>]`, `/` in an id written as `-`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SyncState {
     pub dependency_layer: bool,
     /// Epoch seconds (`datetime.timestamp()`).
     pub latest_infra_sync_time: Option<f64>,
-    resource_sync_states: String,
+    /// Resource id -> (hash, sync time in epoch seconds), in file order.
+    resource_sync_states: IndexMap<String, (String, f64)>,
 }
 
 impl SyncState {
@@ -667,57 +669,73 @@ impl SyncState {
         let mut st = SyncState::default();
         let mut section = "";
         let mut any = false;
+        // The `[resource_sync_states.<id>]` table being read: (id, hash, time).
+        let mut current: Option<(String, Option<String>, Option<f64>)> = None;
+        let flush = |st: &mut SyncState, c: Option<(String, Option<String>, Option<f64>)>| {
+            // `_toml_document_to_sync_state`: a state whose time does not parse is dropped.
+            if let Some((id, hash, Some(t))) = c {
+                st.resource_sync_states
+                    .insert(id.replace('-', "/"), (hash.unwrap_or_default(), t));
+            }
+        };
         for line in text.lines() {
             let t = line.trim();
             if t.starts_with('[') {
-                section = if t.starts_with("[sync_state]") {
+                flush(&mut st, current.take());
+                let header = t.trim_start_matches('[').trim_end_matches(']').trim();
+                section = if header == "sync_state" {
                     "sync_state"
-                } else if t.starts_with("[resource_sync_states") {
+                } else if header == "resource_sync_states" {
+                    any = true;
+                    "resources"
+                } else if let Some(id) = header.strip_prefix("resource_sync_states.") {
+                    any = true;
+                    current = Some((id.trim_matches('"').to_owned(), None, None));
                     "resources"
                 } else {
                     ""
                 };
-                if section == "resources" && t != "[resource_sync_states]" {
-                    st.resource_sync_states.push_str(line);
-                    st.resource_sync_states.push('\n');
-                }
                 continue;
             }
+            let Some((k, v)) = t.split_once('=') else {
+                continue;
+            };
+            let v = v.trim().trim_matches('"');
             match section {
-                "sync_state" => {
-                    let Some((k, v)) = t.split_once('=') else {
-                        continue;
-                    };
-                    let v = v.trim().trim_matches('"');
-                    match k.trim() {
-                        "dependency_layer" => {
-                            any = true;
-                            st.dependency_layer = v == "true";
-                        }
-                        "latest_infra_sync_time" => {
-                            any = true;
-                            // `_parse_time_from_toml`: epoch seconds, or the legacy ISO
-                            // format (naive times are UTC); anything else is unknown.
-                            // shortcut: upstream's "Failed to parse timestamp" warning
-                            // (it names Python's parse error) is not printed.
-                            st.latest_infra_sync_time =
-                                v.parse::<f64>().ok().or_else(|| parse_iso_utc(v));
-                        }
-                        _ => {}
+                "sync_state" => match k.trim() {
+                    "dependency_layer" => {
+                        any = true;
+                        st.dependency_layer = v == "true";
                     }
-                }
-                "resources" if !t.is_empty() => {
-                    any = true;
-                    st.resource_sync_states.push_str(line);
-                    st.resource_sync_states.push('\n');
+                    "latest_infra_sync_time" => {
+                        any = true;
+                        // `_parse_time_from_toml`: epoch seconds, or the legacy ISO
+                        // format (naive times are UTC); anything else is unknown.
+                        // shortcut: upstream's "Failed to parse timestamp" warning
+                        // (it names Python's parse error) is not printed.
+                        st.latest_infra_sync_time =
+                            v.parse::<f64>().ok().or_else(|| parse_iso_utc(v));
+                    }
+                    _ => {}
+                },
+                "resources" => {
+                    if let Some(c) = current.as_mut() {
+                        match k.trim() {
+                            "hash" => c.1 = Some(v.to_owned()),
+                            "sync_time" => c.2 = v.parse::<f64>().ok().or_else(|| parse_iso_utc(v)),
+                            _ => {}
+                        }
+                    }
                 }
                 _ => {}
             }
         }
+        flush(&mut st, current.take());
         any.then_some(st)
     }
 
-    /// `_write` (tomlkit layout).
+    /// `_write` (tomlkit layout: an empty `[resource_sync_states]`, else one sub-table per
+    /// resource).
     pub fn write(&self, path: &std::path::Path) -> std::io::Result<()> {
         let mut out =
             String::from("# This file is auto generated by SAM CLI sync command\n\n[sync_state]\n");
@@ -732,18 +750,33 @@ impl SyncState {
         if let Some(t) = self.latest_infra_sync_time {
             out.push_str(&format!("latest_infra_sync_time = {}\n", py_float(t)));
         }
-        out.push_str("\n[resource_sync_states]\n");
-        out.push_str(&self.resource_sync_states);
+        if self.resource_sync_states.is_empty() {
+            out.push_str("\n[resource_sync_states]\n");
+        }
+        for (id, (hash, t)) in &self.resource_sync_states {
+            out.push_str(&format!(
+                "\n[resource_sync_states.{}]\nhash = \"{hash}\"\nsync_time = {}\n",
+                id.replace('/', "-"),
+                py_float(*t)
+            ));
+        }
         std::fs::write(path, out)
+    }
+
+    /// `get_resource_latest_sync_hash`.
+    pub fn resource_hash(&self, id: &str) -> Option<&str> {
+        self.resource_sync_states.get(id).map(|(h, _)| h.as_str())
+    }
+
+    /// `update_resource_sync_state` (now).
+    pub fn update_resource_sync_state(&mut self, id: &str, hash: &str) {
+        self.resource_sync_states
+            .insert(id.to_owned(), (hash.to_owned(), now_secs()));
     }
 
     /// `update_infra_sync_time` (now).
     pub fn update_infra_sync_time(&mut self) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_micros() as f64 / 1e6)
-            .unwrap_or_default();
-        self.latest_infra_sync_time = Some(now);
+        self.latest_infra_sync_time = Some(now_secs());
     }
 
     /// Whole days since the last infra sync (`timedelta.days`), 0 when unknown.
@@ -818,6 +851,14 @@ fn parse_iso_utc(v: &str) -> Option<f64> {
     let doy = (153 * ((m + 9) % 12) + 2) / 5 + day - 1;
     let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
     Some((days * 86_400 - offset) as f64 + secs)
+}
+
+/// Now, in epoch seconds with microseconds (`datetime.now().timestamp()`).
+fn now_secs() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_micros() as f64 / 1e6)
+        .unwrap_or_default()
 }
 
 /// `repr(float)` for a timestamp (always with a fractional part).
@@ -919,12 +960,16 @@ mod tests {
             "[sync_state]\ndependency_layer = true\n\n[resource_sync_states]\n\n[resource_sync_states.Fn]\nhash = \"x\"\nsync_time = 1.0\n",
         )
         .unwrap();
-        let st = SyncState::read(&p).unwrap();
+        let mut st = SyncState::read(&p).unwrap();
         assert!(st.dependency_layer);
+        assert_eq!(st.resource_hash("Fn"), Some("x"));
+        st.update_resource_sync_state("Child/Fn", "y");
         st.write(&p).unwrap();
-        assert!(std::fs::read_to_string(&p)
-            .unwrap()
-            .contains("[resource_sync_states.Fn]\nhash = \"x\""));
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(text.contains("\n[resource_sync_states.Fn]\nhash = \"x\"\nsync_time = 1.0\n"));
+        assert!(!text.contains("[resource_sync_states]\n"));
+        let back = SyncState::read(&p).unwrap();
+        assert_eq!(back.resource_hash("Child/Fn"), Some("y"));
     }
 
     #[test]

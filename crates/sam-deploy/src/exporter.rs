@@ -665,15 +665,13 @@ impl ExportContext {
             };
             let zip = archive::make_zip(&local, perms)?;
             return self
-                .uploaders
-                .s3
+                .uploader_for(resource_type)
                 .upload_bytes(zip, &object_name(&md5, extension))
                 .await;
         }
         if is_local_file(&local) {
             return self
-                .uploaders
-                .s3
+                .uploader_for(resource_type)
                 .upload_with_dedup(Path::new(&local), None, None)
                 .await;
         }
@@ -682,6 +680,15 @@ impl ExportContext {
             property_name: property_path.into(),
             local_path: local,
         })
+    }
+
+    /// `Uploaders.get(EXPORT_DESTINATION)`: Web Function code goes to the stack's code
+    /// bucket when there is one.
+    fn uploader_for(&self, resource_type: &str) -> &crate::uploaders::S3Uploader {
+        match &self.uploaders.web_function {
+            Some((u, _)) if resource_type == "AWS::Serverless::WebFunction" => u,
+            _ => &self.uploaders.s3,
+        }
     }
 
     /// `ResourceZip.do_export`.
@@ -713,6 +720,27 @@ impl ExportContext {
                 .code_signer
                 .sign_package(resource_id, &url, &version, &self.console)
                 .await?;
+        }
+        // `ServerlessWebFunctionResource.do_export`: code uploaded to the stack's code
+        // bucket names the bucket through its export (CloudFormation then keeps the bucket
+        // stack while this stack uses it); code already in S3 keeps its location.
+        if spec.resource_type == "AWS::Serverless::WebFunction" {
+            let original_s3 = search(resource, property_path).is_some_and(is_s3_protocol_url);
+            if let (Some((_, export)), false) = (&self.uploaders.web_function, original_s3) {
+                if let Some(loc) = parse_s3_url(&url, true) {
+                    let mut code = Map::new();
+                    code.insert(
+                        "Bucket".into(),
+                        serde_json::json!({"Fn::ImportValue": export}),
+                    );
+                    code.insert("Key".into(), Value::String(loc.key));
+                    if let Some(v) = loc.version {
+                        code.insert("Version".into(), Value::String(v));
+                    }
+                    set_value(resource, property_path, Value::Object(code));
+                    return Ok(());
+                }
+            }
         }
         set_value(resource, property_path, Value::String(url));
         Ok(())

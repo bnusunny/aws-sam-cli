@@ -33,6 +33,8 @@ pub struct FunctionEntry {
     pub resource_type: String,
     /// Function full paths (empty for a stored definition nothing in the template matches).
     pub functions: Vec<String>,
+    /// `download_dependencies` (not stored): set by an incremental build, else true.
+    pub download_dependencies: bool,
 }
 
 impl FunctionEntry {
@@ -57,6 +59,7 @@ impl FunctionEntry {
             manifest_hash: String::new(),
             resource_type: AWS_SERVERLESS_FUNCTION.into(),
             functions: Vec::new(),
+            download_dependencies: true,
         }
     }
 
@@ -235,6 +238,7 @@ impl BuildGraph {
                     resource_type: s(e, "resource_type")
                         .unwrap_or_else(|| AWS_SERVERLESS_FUNCTION.into()),
                     functions: Vec::new(),
+                    download_dependencies: true,
                 });
             }
         }

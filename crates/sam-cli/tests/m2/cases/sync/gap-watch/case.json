@@ -17,9 +17,8 @@
   "cfn_requests": true,
   "interrupt_on": "CFN CreateStack",
   "interrupt_after_ms": 5000,
-  "gap": "sam sync --watch",
   "covers": [
     "mode:watch"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. Python: the initial infra sync, then watching until Ctrl-C (5 s after CreateStack)."
+  "note": "sam sync --watch: the initial infra sync, then watching (ListStackResources for the code triggers) until Ctrl-C 5 s after CreateStack; both sides stop the watch and exit 0. The harness SIGKILLs a side still running 30 s after the interrupt (interrupt_kill_after_ms), so a side that ignores SIGINT ends deterministically. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir)."
 }

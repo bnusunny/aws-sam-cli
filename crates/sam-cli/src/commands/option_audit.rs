@@ -70,7 +70,13 @@ fn sources(path: &[&str]) -> Vec<&'static str> {
             include_str!("../cookiecutter/mod.rs"),
         ],
         ["init"] => INIT.to_vec(),
-        ["sync"] => [&[include_str!("sync.rs")], BUILD, DEPLOY, PACKAGE].concat(),
+        ["sync"] => [
+            &[include_str!("sync.rs"), include_str!("sync/watch.rs")],
+            BUILD,
+            DEPLOY,
+            PACKAGE,
+        ]
+        .concat(),
         ["logs"] => vec![include_str!("logs.rs")],
         ["traces"] => vec![include_str!("traces.rs"), include_str!("logs.rs")],
         ["publish"] => vec![include_str!("publish.rs")],
@@ -124,8 +130,6 @@ const PENDING: &[(&[&str], &str, &str)] = &[
         "beta_features",
         "follow-up: ExperimentalFlag build/package modes",
     ),
-    (&["sync"], "resource", "r10 W6 (code sync flows)"),
-    (&["sync"], "watch_exclude", "r10 W6 (--watch)"),
 ];
 
 #[test]

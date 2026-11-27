@@ -1,0 +1,71 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--resource-id",
+    "MyTopic",
+    "--resource-id",
+    "NoSuchResource",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn",
+        "HelloLayer": "arn:aws:lambda:us-east-1:123456789012:layer:hello-layer:1",
+        "MyApi": "api123",
+        "MyHttpApi": "http123",
+        "MyStateMachine": "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sm",
+        "SubstitutedStateMachine": "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sub"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "hello-fn": {
+          "Layers": [
+            "arn:aws:lambda:us-east-1:123456789012:layer:hello-layer:1"
+          ]
+        }
+      },
+      "layers": {
+        "hello-layer": [
+          {
+            "Version": 1,
+            "CodeSha256": "bTI="
+          }
+        ]
+      }
+    },
+    "apigateway": {
+      "stages": {
+        "api123": [
+          "prod"
+        ],
+        "http123": [
+          "$default"
+        ]
+      }
+    },
+    "states": {
+      "stateMachines": {
+        "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sm": {},
+        "arn:aws:states:us-east-1:123456789012:stateMachine:m2-sub": {}
+      }
+    }
+  },
+  "interrupt_after_ms": 60000,
+  "requires": [
+    "python3.12"
+  ],
+  "note": "review-r10-w6 probe: --code --resource-id of an AWS::SNS::Topic and of an id not in the template: no flow, 'Cannot create SyncFlow ... Skipping.' for each, exit 0. stderr compared."
+}

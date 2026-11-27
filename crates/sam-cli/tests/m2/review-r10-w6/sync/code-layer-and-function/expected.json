@@ -1,0 +1,31 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "\u001b[36mSyncing Layer HelloLayer...\u001b[0m\n\u001b[36mSyncing RestApi MyApi...\u001b[0m\n\u001b[32m27/Nov/2026:03:09:17: Finished syncing Layer HelloLayer.\u001b[0m\n\u001b[36mSyncing Function Layer Reference Sync HelloFunction...\u001b[0m\n\u001b[32m27/Nov/2026:03:09:17: Finished syncing RestApi MyApi.\u001b[0m\n\u001b[32m27/Nov/2026:03:09:18: Finished syncing Function Layer Reference Sync HelloFunction.\u001b[0m\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:hello-layer/versions",
+    "apigateway PUT /restapis/api123?mode=overwrite openapi: 3.0.1\ninfo:\n  title: m2-rest\n  version: '1.0'\npaths:\n  /hello:\n    get:\n      responses:\n        '200':\n          description: ok",
+    "lambda GET /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:hello-layer/versions/1",
+    "apigateway POST /restapis/api123/deployments {\"description\":\"Created by SAM Sync\"}",
+    "apigateway GET /restapis/api123/stages",
+    "lambda POST /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:hello-layer/versions {\"CompatibleRuntimes\":[\"python3.12\"],\"Content\":{\"ZipFile\":\"<zip python/greeting.py:644:22696ea8>\"}}",
+    "apigateway GET /restapis/api123/stages/prod",
+    "lambda DELETE /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:hello-layer/versions/1",
+    "apigateway PATCH /restapis/api123/stages/prod {\"patchOperations\":[{\"op\":\"replace\",\"path\":\"/deploymentId\",\"value\":\"m2dep1\"}]}",
+    "apigateway DELETE /restapis/api123/stages/prod/cache/data",
+    "apigateway DELETE /restapis/api123/stages/prod/cache/authorizers",
+    "apigateway DELETE /restapis/api123/deployments/m2dep",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda PUT /2015-03-31/functions/hello-fn/configuration {\"Layers\":[\"arn:aws:lambda:us-east-1:123456789012:layer:hello-layer:2\"]}",
+    "lambda GET /2015-03-31/functions/hello-fn"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

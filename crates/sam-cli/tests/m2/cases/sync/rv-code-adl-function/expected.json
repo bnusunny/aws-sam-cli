@@ -1,0 +1,29 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda DELETE /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer/versions/1",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn/configuration",
+    "lambda GET /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer/versions",
+    "lambda GET /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer/versions/1",
+    "lambda GET /2018-10-31/layers/m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer/versions",
+    "lambda POST /2015-03-31/functions/hello-fn/versions",
+    "lambda POST /2018-10-31/layers/arn:aws:lambda:us-east-1:123456789012:layer:m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer/versions {\"CompatibleRuntimes\":[\"python3.12\"],\"Content\":{\"ZipFile\":\"<zip AWS_SAM_CLI_README:644:a9d1c527>\"}}",
+    "lambda PUT /2015-03-31/functions/hello-fn/aliases/live {\"FunctionVersion\":\"1\"}",
+    "lambda PUT /2015-03-31/functions/hello-fn/code {\"ZipFile\":\"<zip app.py:644:706c33a5,requirements.txt:644:e3b0c442>\"}",
+    "lambda PUT /2015-03-31/functions/hello-fn/configuration {\"Layers\":[\"arn:aws:lambda:us-east-1:123456789012:layer:hello-layer:1\",\"arn:aws:lambda:us-east-1:123456789012:layer:m2-syncd7fc9e34-HelloFunction65dbf3a1-DepLayer:2\"]}"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

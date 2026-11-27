@@ -14,9 +14,9 @@
   "ignore_stderr": true,
   "cfn_requests": true,
   "interrupt_after_ms": 180000,
-  "gap": "sam sync of AWS::Serverless::WebFunction code without --s3-bucket (the per-stack Web Function code bucket)",
   "covers": [
     "mode:web-function-code-bucket"
   ],
-  "note": "Refused mode (exit 2 'not implemented' in sam-rs); expected.json is Python's real behaviour. stderr not compared (Python's cached build log names a random .aws-sam/deps/<uuid> dir). A safety interrupt_after_ms ends a Python run that would wait forever. No --s3-bucket: Python creates the per-stack <stack>-<hash>-WebFunctionCode bucket stack for the Web Function code."
+  "note": "sam sync of AWS::Serverless::WebFunction code without --s3-bucket: the managed bucket stack, then the per-stack <stack>-<hash>-WebFunctionCode bucket stack, whose bucket the Web Function code goes to (CodeUri Bucket: Fn::ImportValue of its export). installation_id pins the managed stack template. stderr not compared (random .aws-sam/deps/<uuid>).",
+  "installation_id": "7b7d4db7-2f54-45ba-bf2f-a2cbc9e74a34"
 }
