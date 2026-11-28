@@ -1,0 +1,12 @@
+{
+  "args": [
+    "docs",
+    "local",
+    "invoke",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "120"
+  },
+  "help": true
+}

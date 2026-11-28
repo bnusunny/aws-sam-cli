@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam local callback [OPTIONS] COMMAND [ARGS]...\n\n  Send callbacks to durable function executions\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    fail            Send a failure callback to a durable function execution.\n    heartbeat       Send a heartbeat callback to a durable function\n                    execution.\n    succeed         Send a success callback to a durable function execution.\n",
+  "stderr": ""
+}

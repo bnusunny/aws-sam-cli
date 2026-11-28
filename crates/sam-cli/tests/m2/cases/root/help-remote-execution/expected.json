@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam remote execution [OPTIONS] COMMAND [ARGS]...\n\n  Manage durable function executions\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    get             Get remote durable execution details\n    history         Get remote durable execution history\n    stop            Stop remote durable execution\n",
+  "stderr": ""
+}

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam list [OPTIONS] COMMAND [ARGS]...\n\n  Get local and deployed state of serverless application.\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    endpoints       Get a summary of the cloud endpoints in the stack.\n    resources       Get a list of resources that will be deployed to\n                    CloudFormation.\n    stack-outputs   Get the stack outputs as defined in the\n                    SAM/CloudFormation template.\n",
+  "stderr": ""
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "remote",
+    "callback",
+    "--help"
+  ],
+  "help": true
+}

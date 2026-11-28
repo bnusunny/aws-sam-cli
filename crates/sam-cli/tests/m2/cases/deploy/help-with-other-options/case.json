@@ -1,0 +1,9 @@
+{
+  "args": [
+    "deploy",
+    "--stack-name",
+    "x",
+    "--help"
+  ],
+  "help": true
+}

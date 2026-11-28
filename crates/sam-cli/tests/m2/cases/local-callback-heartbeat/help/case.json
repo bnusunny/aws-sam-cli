@@ -1,0 +1,9 @@
+{
+  "args": [
+    "local",
+    "callback",
+    "heartbeat",
+    "--help"
+  ],
+  "help": true
+}

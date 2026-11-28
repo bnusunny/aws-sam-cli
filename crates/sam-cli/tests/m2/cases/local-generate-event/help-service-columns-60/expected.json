@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "Usage: sam local generate-event s3 [OPTIONS] COMMAND\n                                   [ARGS]...\n\nOptions:\n  -h, --help  Show this message and exit.\n\nCommands:\n  batch-invocation  Generates an Amazon S3 Batch Operations\n                    Invocation Event\n  delete            Generates an Amazon S3 Delete Event\n  put               Generates an Amazon S3 Put Event\n",
+  "stderr": ""
+}

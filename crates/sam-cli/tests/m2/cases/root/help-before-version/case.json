@@ -1,0 +1,7 @@
+{
+  "args": [
+    "--help",
+    "--version"
+  ],
+  "help": true
+}

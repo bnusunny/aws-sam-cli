@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "callback",
+    "--help"
+  ],
+  "help": true
+}

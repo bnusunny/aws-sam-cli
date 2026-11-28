@@ -1,0 +1,8 @@
+{
+  "args": [
+    "remote",
+    "test-event",
+    "--help"
+  ],
+  "help": true
+}

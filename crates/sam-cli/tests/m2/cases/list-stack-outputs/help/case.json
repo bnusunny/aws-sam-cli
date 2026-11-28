@@ -1,0 +1,8 @@
+{
+  "args": [
+    "list",
+    "stack-outputs",
+    "--help"
+  ],
+  "help": true
+}

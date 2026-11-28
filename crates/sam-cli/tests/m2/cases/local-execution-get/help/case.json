@@ -1,0 +1,9 @@
+{
+  "args": [
+    "local",
+    "execution",
+    "get",
+    "--help"
+  ],
+  "help": true
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "remote",
+    "execution",
+    "--help"
+  ],
+  "help": true
+}

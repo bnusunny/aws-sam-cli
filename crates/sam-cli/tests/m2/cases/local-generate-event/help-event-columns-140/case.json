@@ -1,0 +1,13 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "apigateway",
+    "aws-proxy",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "140"
+  },
+  "help": true
+}

@@ -1,0 +1,7 @@
+{
+  "args": [
+    "list",
+    "--help"
+  ],
+  "help": true
+}

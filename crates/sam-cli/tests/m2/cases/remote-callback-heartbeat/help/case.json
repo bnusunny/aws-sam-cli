@@ -1,0 +1,9 @@
+{
+  "args": [
+    "remote",
+    "callback",
+    "heartbeat",
+    "--help"
+  ],
+  "help": true
+}

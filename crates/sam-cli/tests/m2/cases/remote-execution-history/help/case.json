@@ -1,0 +1,9 @@
+{
+  "args": [
+    "remote",
+    "execution",
+    "history",
+    "--help"
+  ],
+  "help": true
+}

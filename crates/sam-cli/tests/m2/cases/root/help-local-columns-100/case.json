@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "100"
+  },
+  "help": true
+}

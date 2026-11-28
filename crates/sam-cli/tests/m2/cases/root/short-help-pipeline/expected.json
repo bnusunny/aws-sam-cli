@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam pipeline [OPTIONS] COMMAND [ARGS]...\n\n  Manage the continuous delivery of the application\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    bootstrap       Generates the required AWS resources to connect your\n                    CI/CD system.\n    init            Generates a CI/CD pipeline configuration file.\n",
+  "stderr": ""
+}

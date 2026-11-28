@@ -1,0 +1,8 @@
+{
+  "args": [
+    "pipeline",
+    "bootstrap",
+    "--help"
+  ],
+  "help": true
+}

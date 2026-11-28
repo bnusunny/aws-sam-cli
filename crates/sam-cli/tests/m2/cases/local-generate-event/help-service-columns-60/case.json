@@ -1,0 +1,12 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "s3",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "60"
+  },
+  "help": true
+}

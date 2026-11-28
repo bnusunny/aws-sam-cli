@@ -1,0 +1,9 @@
+{
+  "args": [
+    "local",
+    "callback",
+    "succeed",
+    "--help"
+  ],
+  "help": true
+}
