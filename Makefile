@@ -17,12 +17,14 @@ fmt-check:
 
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
+	cargo clippy -p sam-local --no-default-features --all-targets --locked -- -D warnings
 
 build:
 	cargo build --workspace --locked
 
 test:
 	cargo test --workspace --locked
+	cargo test -p sam-local --no-default-features --lib --locked
 
 run-help:
 	cargo run -q -p sam-cli -- --help
@@ -31,7 +33,7 @@ run-help:
 # reviewer's probes and the fix cases) against the sam-rs binary and print both readings,
 # COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
 # harness::report). Docker cases need Docker; without it they are skipped and their commands
-# are not counted. The RIE is the binary's embedded copy (sam-local feature `bundled-rie`, on
+# are not counted, or fail under SAM_RS_STRICT=1 (as Finch cases do). The RIE is the binary's embedded copy (sam-local feature `bundled-rie`, on
 # by default); SAM_RS_RIE_DIR, when set, overrides it (still hash-checked).
 # Finch cases (r11) run when finch-daemon answers at /run/finch.sock; otherwise they are
 # skipped, or fail under SAM_RS_STRICT=1.
