@@ -272,6 +272,8 @@ impl Host {
     ///
     /// shortcut: only a `unix://` DOCKER_HOST is used (tcp/ssh hosts fall back to the default
     /// socket, as bollard's local defaults do); upgrade together with the bollard connect.
+    /// So with a `tcp://` DOCKER_HOST and no default socket, sam-rs selects Finch (when it
+    /// answers) where upstream would use the tcp Docker daemon (review r11 m7).
     fn docker_url(socket: &str) -> String {
         if socket.starts_with("unix://") {
             socket.to_owned()

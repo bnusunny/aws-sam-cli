@@ -1560,7 +1560,91 @@ fn docker_preflight(case: &Case) -> Result<(), String> {
             ));
         }
     }
+    if case.finch() {
+        finch_from_preflight(case, &files)?;
+    }
     Ok(())
+}
+
+/// Review r11 m4: on Finch, BuildKit resolves `FROM` itself (finch-daemon `/build`, the
+/// `finch build` CLI), past the no-pull proxy, and its base layers need not show in the image
+/// listing the backstop compares. So every `FROM` a Finch case can build must be in its
+/// `images` (which the preflight above found in Finch's store), or `scratch`: the case's
+/// Dockerfiles, and the rapid overlay sam generates for a Zip function in `local` commands
+/// (`FROM` the runtime's base image).
+fn finch_from_preflight(case: &Case, files: &[(PathBuf, String)]) -> Result<(), String> {
+    let listed: Vec<&str> = case.spec["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut froms = Vec::new();
+    for (p, text) in files {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("Dockerfile") {
+            froms.extend(dockerfile_froms(text).map_err(|e| format!("{}: {e}", p.display()))?);
+        }
+    }
+    let re = regex::Regex::new(r"(?m)^\s*Runtime:\s*([A-Za-z0-9.]+)").expect("static regex");
+    if case.args().first().is_some_and(|c| c == "local") {
+        for (_, text) in files.iter().filter(|(p, _)| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("template"))
+        }) {
+            let arch = if text.contains("arm64") {
+                "arm64"
+            } else {
+                "x86_64"
+            };
+            for c in re.captures_iter(text) {
+                froms.push(sam_local::runtime::zip_images(&c[1], arch).0);
+            }
+        }
+    }
+    match froms.iter().find(|f| !listed.contains(&f.as_str())) {
+        Some(f) => Err(format!(
+            "{}: Finch case builds FROM {f}, which is not in its `images` (BuildKit would resolve it from a registry)",
+            case.id
+        )),
+        None => Ok(()),
+    }
+}
+
+/// The external base images a Dockerfile's `FROM` lines name: not `scratch`, not an earlier
+/// stage. A `FROM` with a variable cannot be checked and is an error.
+fn dockerfile_froms(text: &str) -> Result<Vec<String>, String> {
+    let mut stages: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        if !words.next().is_some_and(|w| w.eq_ignore_ascii_case("FROM")) {
+            continue;
+        }
+        let rest: Vec<&str> = words.filter(|w| !w.starts_with("--")).collect();
+        let Some(image) = rest.first() else {
+            return Err(format!("FROM without an image: {line}"));
+        };
+        if image.contains('$') {
+            return Err(format!("FROM with a variable cannot be checked: {line}"));
+        }
+        let lower = image.to_ascii_lowercase();
+        if lower != "scratch" && !stages.contains(&lower) {
+            out.push((*image).to_owned());
+        }
+        if rest.len() >= 3 && rest[1].eq_ignore_ascii_case("AS") {
+            stages.push(rest[2].to_ascii_lowercase());
+        }
+    }
+    Ok(out)
+}
+
+/// The rapid overlay tag sam builds on a base image: `repo:3.12-x86_64` -> `repo:3.12-rapid-x86_64`.
+fn rapid_tag_of(image: &str) -> Option<String> {
+    let (repo, tag) = image.rsplit_once(':')?;
+    let (version, arch) = tag.rsplit_once('-')?;
+    Some(format!("{repo}:{version}-rapid-{arch}"))
 }
 
 /// The real Finch daemon's socket (finch-daemon, Docker API).
@@ -1617,8 +1701,9 @@ fn finch_image_refs() -> Result<Vec<String>, String> {
 }
 
 /// Images a Finch case left in the store that it may not create: anything new but the case's
-/// `cleanup_images`, the rapid overlay tags (`*-rapid-*`, `samcli/lambda-*`) and untagged
-/// build layers. A pulled image arrives under its registry name.
+/// `cleanup_images`, the rapid overlay of one of its `images` (`repo:3.12-rapid-x86_64` for
+/// `repo:3.12-x86_64`) and untagged build layers (a pull always stores the image under its
+/// registry name).
 fn finch_unexpected_images(case: &Case, before: &[String], after: &[String]) -> Vec<String> {
     let built: Vec<&str> = case.spec["cleanup_images"]
         .as_array()
@@ -1626,15 +1711,17 @@ fn finch_unexpected_images(case: &Case, before: &[String], after: &[String]) -> 
         .flatten()
         .filter_map(Value::as_str)
         .collect();
+    let rapid: Vec<String> = case.spec["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(rapid_tag_of)
+        .collect();
     after
         .iter()
         .filter(|r| !before.contains(r))
-        .filter(|r| {
-            !(r.starts_with("sha256:")
-                || built.contains(&r.as_str())
-                || r.contains("-rapid-")
-                || r.starts_with("samcli/lambda-"))
-        })
+        .filter(|r| !(r.starts_with("sha256:") || built.contains(&r.as_str()) || rapid.contains(r)))
         .cloned()
         .collect()
 }
@@ -2737,7 +2824,11 @@ mod endpoint_guard_tests {
             id: "build/x".into(),
             command: "build".into(),
             dir: "/nonexistent".into(),
-            spec: serde_json::json!({"finch": true, "cleanup_images": ["m2fn:finch-real"]}),
+            spec: serde_json::json!({
+                "finch": true,
+                "cleanup_images": ["m2fn:finch-real"],
+                "images": ["public.ecr.aws/lambda/python:3.12-x86_64"],
+            }),
         };
         let before = vec!["public.ecr.aws/lambda/python:3.12-x86_64".to_owned()];
         let after: Vec<String> = [
@@ -2747,12 +2838,35 @@ mod endpoint_guard_tests {
             "m2fn:finch-real",
             "sha256:0123",
             "public.ecr.aws/lambda/nodejs:22-x86_64",
+            // Review r11 m4: a `-rapid-` name the case's images do not explain.
+            "public.ecr.aws/lambda/nodejs:22-rapid-x86_64",
         ]
         .map(str::to_owned)
         .to_vec();
         assert_eq!(
             super::finch_unexpected_images(&case, &before, &after),
-            ["public.ecr.aws/lambda/nodejs:22-x86_64"]
+            [
+                "samcli/lambda-python:3.12-x86_64-abc",
+                "public.ecr.aws/lambda/nodejs:22-x86_64",
+                "public.ecr.aws/lambda/nodejs:22-rapid-x86_64"
+            ]
+        );
+    }
+
+    #[test]
+    fn finch_dockerfile_froms() {
+        let d = "ARG X\nFROM --platform=linux/amd64 public.ecr.aws/lambda/python:3.12 AS build\nRUN x\nFROM build AS final\nfrom scratch\nFROM m2.invalid/base:1\n";
+        assert_eq!(
+            super::dockerfile_froms(d).unwrap(),
+            ["public.ecr.aws/lambda/python:3.12", "m2.invalid/base:1"]
+        );
+        assert!(super::dockerfile_froms("FROM scratch AS final\nCOPY a /\n")
+            .unwrap()
+            .is_empty());
+        assert!(super::dockerfile_froms("FROM ${BASE}\n").is_err());
+        assert_eq!(
+            super::rapid_tag_of("public.ecr.aws/lambda/python:3.12-x86_64").as_deref(),
+            Some("public.ecr.aws/lambda/python:3.12-rapid-x86_64")
         );
     }
 
