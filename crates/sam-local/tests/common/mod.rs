@@ -26,8 +26,7 @@ pub fn ci_mode() -> bool {
 }
 
 /// `Some(dir)`: `$SAM_RS_RIE_DIR` (or, without the `bundled-rie` feature in dev mode, the
-/// upstream clone); `None`: the embedded copy, extracted under this process's temp app dir
-/// (see [`isolate_aws_env`]).
+/// upstream clone); `None`: the embedded copy.
 fn rie_dir(ci: bool) -> Result<Option<PathBuf>, String> {
     let ok = |d: &Path| d.join("aws-lambda-rie-x86_64").is_file();
     if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR").map(PathBuf::from) {
@@ -95,7 +94,7 @@ pub fn isolate_aws_env() {
         ] {
             std::env::set_var(k, v);
         }
-        // The app dir (the extracted RIE, the layer cache) never resolves to the real
+        // The app dir (the layer cache) never resolves to the real
         // ~/.aws-sam: one under cargo's per-target temp dir, reused across runs (`cargo clean`
         // removes it).
         let app = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sam-local-app-dir");

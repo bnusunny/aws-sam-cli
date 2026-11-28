@@ -27,7 +27,7 @@ if [ -n "${SAM_RS_RIE_DIR:-}" ]; then
 else
   echo "rie: embedded (SAM_RS_RIE_DIR unset)"
 fi
-# Both sides' app dir (metadata.json, the extracted RIE) lives in the work dir, never in the
+# Both sides' app dir (metadata.json, the layer cache) lives in the work dir, never in the
 # real ~/.aws-sam.
 export __SAM_CLI_APP_DIR="$WORK/app-dir"
 export SAM_CLI_TELEMETRY=0

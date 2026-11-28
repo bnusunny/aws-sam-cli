@@ -15,15 +15,15 @@ The Lambda Runtime Interface Emulator, prebuilt, copied byte for byte from AWS S
   `third_party/UPSTREAM.lock`), files `samcli/local/rapid/aws-lambda-rie-x86_64` and
   `samcli/local/rapid/aws-lambda-rie-arm64`. The binaries report module
   `github.com/aws/aws-lambda-runtime-interface-emulator (devel)`, built with go1.26.10.
-- Not modified. The files are stored here without the executable bit; sam-rs writes the
-  extracted copy with mode 0755.
+- Not modified. The files are stored here without the executable bit; sam-rs puts them in
+  the rapid image's build context with mode 0755 (and the Dockerfile `chmod +x`es them).
 
 The SHA-256 values above are also `RIE_SHA256` in `crates/sam-local/src/docker.rs`; a unit
 test there asserts the embedded bytes hash to them, so the pin has one source of truth in code.
 
 Used by `crates/sam-local` (cargo feature `bundled-rie`, on by default): both files are
-embedded with `include_bytes!` and extracted on first use to
-`<app dir>/rapid/<sha256>/aws-lambda-rie-<arch>` (see `docker::find_rie`).
+embedded with `include_bytes!` and written straight from memory into the build context of the
+rapid image (see `docker::find_rie` and `build_context`). Nothing is extracted to disk.
 
 To update: copy the two files from the new aws-sam-cli release's `samcli/local/rapid/`, update
 `RIE_SHA256`, this table and `third_party/UPSTREAM.lock`.
