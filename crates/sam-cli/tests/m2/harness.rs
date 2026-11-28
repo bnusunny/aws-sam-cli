@@ -1956,7 +1956,24 @@ pub fn normalize_docker(s: &str) -> String {
             .replace_all(&s, to)
             .into_owned();
     }
-    s
+    sort_rie_logfmt(&s)
+}
+
+/// RIE's `(rapid)` log lines end in logfmt `key=value` fields whose order varies between
+/// runs (a Go map: `error=… InvokeID=…` or `InvokeID=… error=…`, review r11 m6). The trailing
+/// run of fields is sorted by key, on both sides; the message before it stays as printed.
+pub fn sort_rie_logfmt(s: &str) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r"(?m)^(.*\(rapid\)[^=\n]*?)((?: [A-Za-z_][A-Za-z0-9_]*=\S*)+)[ \t]*$")
+            .expect("static regex")
+    });
+    re.replace_all(s, |c: &regex::Captures| {
+        let mut fields: Vec<&str> = c[2].split(' ').filter(|f| !f.is_empty()).collect();
+        fields.sort_by_key(|f| f.split_once('=').map_or(*f, |(k, _)| k));
+        format!("{} {}", &c[1], fields.join(" "))
+    })
+    .into_owned()
 }
 
 /// Sort each run of consecutive lines that match `re` (an order upstream takes from a Python
@@ -2853,6 +2870,27 @@ mod endpoint_guard_tests {
         );
     }
 
+    /// Review r11 m6: RIE prints its logfmt fields in either order; both sort the same.
+    #[test]
+    fn rie_logfmt_fields_sort_by_key() {
+        let a = "x\n<RIETIME> [ERROR] (rapid) Invoke failed error=errResetReceived InvokeID=<UUID>\nEND\n";
+        let b = "x\n<RIETIME> [ERROR] (rapid) Invoke failed InvokeID=<UUID> error=errResetReceived\nEND\n";
+        let want = "x\n<RIETIME> [ERROR] (rapid) Invoke failed InvokeID=<UUID> error=errResetReceived\nEND\n";
+        assert_eq!(super::sort_rie_logfmt(a), want);
+        assert_eq!(super::sort_rie_logfmt(b), want);
+        assert_eq!(super::sort_rie_logfmt(want), want);
+        // Not a (rapid) line, or no fields: unchanged.
+        let other = "level=info b=2 a=1\n<T> [INFO] (rapid) exec '/var/runtime/bootstrap' (cwd=/var/task, handler=)\n";
+        assert_eq!(super::sort_rie_logfmt(other), other);
+        // A real-raw RIE line, before the case normalizers ran.
+        assert_eq!(
+            super::normalize_docker(
+                "28 Nov 2026 08:00:00,123 [ERROR] (rapid) Invoke failed error=e InvokeID=1-2"
+            ),
+            "28 Nov 2026 08:00:00,123 [ERROR] (rapid) Invoke failed InvokeID=1-2 error=e"
+        );
+    }
+
     #[test]
     fn finch_dockerfile_froms() {
         let d = "ARG X\nFROM --platform=linux/amd64 public.ecr.aws/lambda/python:3.12 AS build\nRUN x\nFROM build AS final\nfrom scratch\nFROM m2.invalid/base:1\n";
@@ -3114,6 +3152,12 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
         return Outcome::Skip("no expected.json (run the oracle)".into());
     };
     let mut expected: Value = serde_json::from_str(&text).expect("expected.json parses");
+    // Recordings made before the RIE field sort (review r11 m6) get it here too.
+    if case.container() {
+        if let Some(Value::String(e)) = expected.get_mut("stderr") {
+            *e = sort_rie_logfmt(e);
+        }
+    }
     match run_case(case, &Side::Rust { bin: bin.into() }) {
         Ok(mut actual) => {
             if std::env::var_os("M2_SHOW_ACTUAL").is_some() {
