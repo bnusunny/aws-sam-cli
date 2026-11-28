@@ -376,7 +376,10 @@ impl DurableEmulator {
             ..Default::default()
         };
         if let Err(create_error) = docker.create_network(req).await {
-            // Another process may have created it after the lookup.
+            // Another process may have created it after the lookup. The re-inspect also
+            // covers finch-daemon, whose create reply omits `Warning`, which bollard's
+            // `NetworkCreateResponse` requires: the network exists, bollard reports a JSON
+            // error, and the inspect finds it (the reply's id is never used).
             if docker
                 .inspect_network(NETWORK_NAME, None::<InspectNetworkOptions>)
                 .await
@@ -407,7 +410,7 @@ impl DurableEmulator {
             self.cfg.port
         );
         let body = container_body(&self.cfg, &data_dir)?;
-        let created = crate::engine::create_container(&docker, Some(&name), body)
+        let created = crate::engine::create_container(Some(&name), body)
             .await
             .map_err(docker_err)?;
         self.container = Some(created.id.clone());

@@ -518,6 +518,11 @@ pub fn create() -> Result<ContainerClient, RuntimeError> {
     };
     let docker = match selected.engine {
         Engine::Docker => Docker::connect_with_local_defaults(),
+        // `API_DEFAULT_VERSION` (1.49) never reaches the daemon: bollard's request paths are
+        // unversioned (see `create_container_on`), so finch-daemon 0.23 (API 1.43) serves
+        // them at its own version. Upstream's clients pin `DOCKER_MIN_API_VERSION` 1.35 with
+        // a fallback ping; sam-rs negotiates nothing (shortcut: upgrade if bollard starts
+        // sending the version, or a daemon needs one).
         Engine::Finch => {
             Docker::connect_with_unix(&selected.socket_path, 120, bollard::API_DEFAULT_VERSION)
         }
@@ -536,40 +541,65 @@ pub fn create() -> Result<ContainerClient, RuntimeError> {
     })
 }
 
-/// `POST /containers/create` on the selected runtime.
+/// The unix socket path the container-create request goes to: the selected runtime's, or,
+/// before any selection (sam-local's own Docker tests), where bollard's local defaults connect.
+fn create_socket_path() -> String {
+    let url = match SELECTED.get() {
+        Some(s) if s.engine == Engine::Finch => s.socket_path.clone(),
+        Some(s) => Host::docker_url(&s.socket_path),
+        None => Host::docker_url(&std::env::var("DOCKER_HOST").unwrap_or_default()),
+    };
+    url.strip_prefix("unix://").unwrap_or(&url).to_owned()
+}
+
+/// bollard's client timeout (`DEFAULT_TIMEOUT`), kept for the create request sent here.
+const CREATE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// `POST /containers/create` on the selected runtime, Docker or Finch alike.
 ///
 /// finch-daemon (0.23) answers without the `Warnings` field, which bollard's
 /// `ContainerCreateResponse` requires: the container exists but bollard reports a JSON error
-/// and the id is lost (the container leaks). On Finch the request is sent here and only `Id`
-/// is read; on Docker it is bollard's own call.
+/// and the id is lost (the container leaks). The reply shape depends on the daemon, not on
+/// the selected engine: a `DOCKER_HOST` that names finch-daemon under another spelling
+/// (`unix:///run/finch.sock` on Linux, a 3-slash macOS Lima path) selects Docker on both
+/// sides, as upstream compares the socket as a string, and docker-py reads only `Id`. So the
+/// request is always sent here, and only `Id` (and `Warnings` if present) is read.
 pub async fn create_container(
-    docker: &Docker,
     name: Option<&str>,
     body: bollard::models::ContainerCreateBody,
 ) -> Result<bollard::models::ContainerCreateResponse, bollard::errors::Error> {
-    let finch = SELECTED
-        .get()
-        .filter(|s| s.engine == Engine::Finch)
-        .map(|s| s.socket_path.clone());
-    let Some(socket) = finch else {
-        let opts = name.map(|n| bollard::query_parameters::CreateContainerOptions {
-            name: Some(n.to_owned()),
-            ..Default::default()
-        });
-        return docker.create_container(opts, body).await;
-    };
-    let path = socket.strip_prefix("unix://").unwrap_or(&socket).to_owned();
+    create_container_on(&create_socket_path(), name, body).await
+}
+
+async fn create_container_on(
+    path: &str,
+    name: Option<&str>,
+    body: bollard::models::ContainerCreateBody,
+) -> Result<bollard::models::ContainerCreateResponse, bollard::errors::Error> {
     let query = name.map_or_else(String::new, |n| format!("?name={}", query_escape(n)));
     let payload = serde_json::to_vec(&body).map_err(bollard::errors::Error::from)?;
-    let (status, reply) = post_json(&path, &format!("/containers/create{query}"), &payload)
+    // Unversioned, as bollard's own requests really are: its `Uri::parse` builds
+    // `/v1.49/<path>` and then `Url::join`s the absolute path, which drops the prefix. A
+    // `/v1.49` path is refused by Docker 25 (API 1.44) and finch-daemon 0.23 (1.43).
+    let target = format!("/containers/create{query}");
+    let (status, reply) = tokio::time::timeout(CREATE_TIMEOUT, post_json(path, &target, &payload))
         .await
+        .map_err(|_| bollard::errors::Error::RequestTimeoutError)?
         .map_err(bollard::errors::Error::from)?;
-    let v: serde_json::Value = serde_json::from_slice(&reply).unwrap_or_default();
+    create_reply(status, &reply)
+}
+
+/// A container-create reply: `Id` required, `Warnings` optional (absent on finch-daemon).
+fn create_reply(
+    status: u16,
+    reply: &[u8],
+) -> Result<bollard::models::ContainerCreateResponse, bollard::errors::Error> {
+    let v: serde_json::Value = serde_json::from_slice(reply).unwrap_or_default();
     if !(200..300).contains(&status) {
         return Err(bollard::errors::Error::DockerResponseServerError {
             status_code: status,
             message: v["message"].as_str().map_or_else(
-                || String::from_utf8_lossy(&reply).into_owned(),
+                || String::from_utf8_lossy(reply).into_owned(),
                 str::to_owned,
             ),
         });
@@ -580,7 +610,7 @@ pub async fn create_container(
             status_code: status,
             message: format!(
                 "container create answered without an Id: {}",
-                String::from_utf8_lossy(&reply)
+                String::from_utf8_lossy(reply)
             ),
         });
     }
@@ -926,6 +956,71 @@ mod tests {
         let r = b"HTTP/1.1 409 Conflict\r\nContent-Length: 20\r\n\r\n{\"message\":\"taken\"}";
         assert_eq!(parse_http_reply(r).unwrap().0, 409);
         assert_eq!(query_escape("sam a/b"), "sam%20a%2Fb");
+    }
+
+    /// Review r11 M1: a `DOCKER_HOST` naming finch-daemon under another spelling than the
+    /// platform constant selects Docker (upstream compares strings), and the create reply
+    /// then has no `Warnings`: it must still give the id.
+    #[test]
+    fn docker_host_spelling_of_finch_selects_docker() {
+        for (platform, spelled) in [
+            (Platform::Linux, "unix:///run/finch.sock"),
+            (
+                Platform::MacOs,
+                "unix:///Applications/Finch/lima/data/finch/sock/finch.sock",
+            ),
+        ] {
+            let h = Host {
+                platform: Some(platform),
+                docker_host: Some(spelled.into()),
+                ..Default::default()
+            };
+            let (r, asked) = run(&h, &[spelled]);
+            assert_eq!(r.unwrap().engine, Engine::Docker, "{spelled}");
+            assert_eq!(asked, [spelled]);
+            assert_eq!(Host::docker_url(spelled), spelled);
+        }
+    }
+
+    #[tokio::test]
+    async fn docker_engine_create_with_an_id_only_reply() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("finch-daemon.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (mut c, _) = listener.accept().await.unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !String::from_utf8_lossy(&req).contains("\"Image\"") {
+                let n = c.read(&mut buf).await.unwrap();
+                assert!(n > 0, "request ended early");
+                req.extend_from_slice(&buf[..n]);
+            }
+            c.write_all(b"HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"Id\":\"abc\"}")
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&req).into_owned()
+        });
+        let body = bollard::models::ContainerCreateBody {
+            image: Some("img".into()),
+            ..Default::default()
+        };
+        let r = create_container_on(path.to_str().unwrap(), Some("sam a"), body)
+            .await
+            .unwrap();
+        assert_eq!(r.id, "abc");
+        assert!(r.warnings.is_empty());
+        let req = server.await.unwrap();
+        assert!(
+            req.starts_with("POST /containers/create?name=sam%20a HTTP/1.1\r\n"),
+            "{req}"
+        );
+        // Docker's own reply shape still parses, warnings included.
+        let r = create_reply(201, br#"{"Id":"d","Warnings":["w"]}"#).unwrap();
+        assert_eq!((r.id.as_str(), r.warnings), ("d", vec!["w".to_owned()]));
+        let e = create_reply(404, br#"{"message":"No such image: img"}"#).unwrap_err();
+        assert!(e.to_string().contains("No such image: img"), "{e}");
     }
 
     #[test]

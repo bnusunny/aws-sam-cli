@@ -287,7 +287,7 @@ impl ContainerBuild<'_> {
             }),
             ..Default::default()
         };
-        let created = sam_local::engine::create_container(&docker, None, body)
+        let created = sam_local::engine::create_container(None, body)
             .await
             .map_err(|e| {
                 format!("Container creation failed: {e}, check template for potential issue")

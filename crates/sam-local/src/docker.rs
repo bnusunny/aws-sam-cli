@@ -467,7 +467,7 @@ impl LambdaContainer {
             .network_host
             .clone()
             .unwrap_or_else(registry::next_name);
-        let id = registry::create_named(docker, name, body).await?;
+        let id = registry::create_named(name, body).await?;
         tracing::info!("SAM_CONTAINER_ID: {id}");
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
@@ -855,7 +855,6 @@ pub mod registry {
     use std::time::Duration;
 
     use bollard::models::ContainerCreateBody;
-    use bollard::Docker;
 
     use crate::LocalError;
 
@@ -888,13 +887,12 @@ pub mod registry {
     }
 
     /// Create the container on its own task, registered before the request goes out.
-    pub async fn create(docker: &Docker, body: ContainerCreateBody) -> Result<String, LocalError> {
-        create_named(docker, next_name(), body).await
+    pub async fn create(body: ContainerCreateBody) -> Result<String, LocalError> {
+        create_named(next_name(), body).await
     }
 
     /// [`create`] under a name the caller chose (unique to this process).
     pub async fn create_named(
-        docker: &Docker,
         name: String,
         body: ContainerCreateBody,
     ) -> Result<String, LocalError> {
@@ -907,10 +905,9 @@ pub mod registry {
             }
             m.insert(name.clone(), None);
         }
-        let d = docker.clone();
         let n = name.clone();
         let task = tokio::spawn(async move {
-            let r = crate::engine::create_container(&d, Some(&n), body).await;
+            let r = crate::engine::create_container(Some(&n), body).await;
             let mut m = live();
             match &r {
                 Ok(c) => {
