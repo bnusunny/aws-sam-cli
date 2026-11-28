@@ -101,15 +101,13 @@ pub fn run_argv(argv: &[OsString]) -> i32 {
     0
 }
 
+/// upstream's `DocsBaseCommand` page; its usage line names the words given.
 fn print_help(words: &[&str]) {
     let path = std::iter::once("sam docs")
         .chain(words.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
-    println!("Usage: {path} [OPTIONS]\n\n  Open the documentation in a browser.\n\nCommands:");
-    for k in links().keys() {
-        println!("  sam docs {k}");
-    }
+    crate::help::print(&["docs"], Some(&path));
 }
 
 /// A `webbrowser.GenericBrowser`: the program and its arguments, `%s` being the URL.

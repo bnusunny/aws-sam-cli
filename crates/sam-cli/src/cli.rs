@@ -25,6 +25,9 @@ use clap::{Arg, ArgAction, Command};
 
 use crate::spec::{self, CommandSpec, Dflt, OptSpec, ValueType};
 
+/// The clap id of every level's `-h` / `--help` flag.
+pub const HELP: &str = "help";
+
 /// Builds the whole `sam` command tree.
 pub fn build() -> Command {
     let root = spec::find(&[]).expect("root command in table");
@@ -46,6 +49,17 @@ fn build_command(c: &'static CommandSpec, name: &'static str) -> Command {
         .hide(c.hidden)
         .args_override_self(true)
         .disable_help_subcommand(true)
+        // `-h` / `--help` (samcli's `help_option_names`) is a plain flag: click parses the whole
+        // level first (a bad option still fails), then its eager help callback prints
+        // upstream's page ([`crate::help`]).
+        .disable_help_flag(true)
+        .arg(
+            Arg::new(HELP)
+                .short('h')
+                .long("help")
+                .action(ArgAction::SetTrue)
+                .help("Show this message and exit."),
+        )
         .max_term_width(100);
     for o in c.options {
         cmd = cmd.args(option_args(o));

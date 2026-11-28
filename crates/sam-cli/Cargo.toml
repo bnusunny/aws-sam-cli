@@ -42,6 +42,7 @@ aws-config.workspace = true
 hex.workspace = true
 indexmap.workspace = true
 regex.workspace = true
+terminal_size.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 # Jinja2 rendering for cookiecutter templates.

@@ -150,7 +150,8 @@
 //! - `gap`: the case exercises a refused mode (`commands::REFUSED_MODES`) or a documented
 //!   known difference (the value says which); it is expected to fail, does not count for
 //!   the core-path reading and blocks the strict one.
-//! - `help`: a `--help` text case, tracked separately (clap renders help, not click).
+//! - `help`: a `--help` text case; it counts like any other case and is also summed on the
+//!   `HELP TEXT` line.
 //! - `divergence`: an accepted difference (upstream crashes with a traceback); not counted.
 //!   It needs `sam_rs_expect` (e.g. `{"exit_code": 1, "stderr": ""}`): sam-rs's own result
 //!   must equal it key by key, so only the documented sam-rs behaviour is accepted.
@@ -354,9 +355,9 @@ impl Case {
     pub fn hand_recorded(&self) -> Option<String> {
         self.marker("hand_recorded")
     }
-    /// Counts toward a command's reading (not help, not an accepted divergence).
+    /// Counts toward a command's reading (not an accepted divergence).
     pub fn counted(&self) -> bool {
-        !self.help() && self.divergence().is_none()
+        self.divergence().is_none()
     }
     /// Coverage tags: explicit `covers`, plus `samconfig` (a samconfig file in the input or
     /// `--config-env`/`--config-file`), `profile`, `region`, and `error` / `success` from the
@@ -3252,17 +3253,17 @@ pub struct Reading {
     pub core: usize,
 }
 
-/// Whether a case's outcome is what its markers say: unmarked cases must pass; `gap`,
-/// `help` and `divergence` cases are expected to fail (a passing one has a stale marker).
+/// Whether a case's outcome is what its markers say: unmarked (and `help`) cases must pass;
+/// `gap` and `divergence` cases are expected to fail (a passing one has a stale marker).
 pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
-    let marked = case.gap().is_some() || case.help() || case.divergence().is_some();
+    let marked = case.gap().is_some() || case.divergence().is_some();
     match (outcome, marked) {
         (Outcome::Fail(d), true) if d.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) => {
             Err(format!("{}: {}", case.id, d[0]))
         }
         (Outcome::Pass, false) | (Outcome::Fail(_), true) => Ok(()),
         (Outcome::Pass, true) => Err(format!(
-            "{}: passes but is marked gap/help/divergence; remove the marker",
+            "{}: passes but is marked gap/divergence; remove the marker",
             case.id
         )),
         (Outcome::Fail(d), false) => Err(format!("{}:\n  {}", case.id, d.join("\n  "))),
@@ -3281,8 +3282,9 @@ pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
 /// **CORE PATH** is the earlier reading: implemented, and every counted case that does not
 /// exercise a refused mode passes (at least one, none skipped).
 ///
-/// `--help` cases and accepted divergences (upstream tracebacks) do not count; help is
-/// reported on its own line.
+/// Accepted divergences (upstream tracebacks) do not count. `--help` cases count like any
+/// other case (sam-rs renders upstream's click pages, `sam_cli::help`), and are also summed
+/// on the `HELP TEXT` line.
 pub fn report(
     leaves: &[Leaf],
     results: &[(Case, Outcome)],
@@ -3294,13 +3296,14 @@ pub fn report(
     }
     let mut text = String::new();
     let (mut strict, mut core) = (0, 0);
-    let (mut help_pass, mut help_total) = (0, 0);
+    // Every `--help` case: the commands', and the groups' (filed under `root`).
+    let help_total = results.iter().filter(|r| r.0.help()).count();
+    let help_pass = results
+        .iter()
+        .filter(|r| r.0.help() && r.1 == Outcome::Pass)
+        .count();
     for leaf in leaves {
         let rs = by_cmd.get(leaf.name.as_str()).cloned().unwrap_or_default();
-        for r in rs.iter().filter(|r| r.0.help()) {
-            help_total += 1;
-            help_pass += usize::from(r.1 == Outcome::Pass);
-        }
         let counted: Vec<_> = rs.iter().filter(|r| r.0.counted()).collect();
         let core_cases: Vec<_> = counted.iter().filter(|r| r.0.gap().is_none()).collect();
         let pass = counted.iter().filter(|r| r.1 == Outcome::Pass).count();
@@ -3374,7 +3377,6 @@ pub fn report(
             let id = &r.0.id;
             match (&r.1, r.0.gap(), r.0.divergence(), r.0.help()) {
                 (Outcome::Pass, ..) => {}
-                (_, _, _, true) => {}
                 (Outcome::Fail(_), Some(g), ..) => {
                     text.push_str(&format!("      GAP  {id} ({g})\n"))
                 }
@@ -3414,9 +3416,7 @@ pub fn report(
             }
         ));
     }
-    text.push_str(&format!(
-        "HELP TEXT {help_pass} / {help_total} cases (tracked separately: clap renders --help)\n"
-    ));
+    text.push_str(&format!("HELP TEXT {help_pass} / {help_total} cases\n"));
     text.push_str(&format!(
         "COMMANDS WORKING (strict) {strict} / {}\n",
         leaves.len()

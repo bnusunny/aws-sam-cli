@@ -29,7 +29,7 @@ run-help:
 
 # M2: run every per-command case (crates/sam-cli/tests/m2/cases: the author's, the
 # reviewer's probes and the fix cases) against the sam-rs binary and print both readings,
-# COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
+# COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus HELP TEXT (see
 # harness::report). Docker cases need Docker and SAM_RS_RIE_DIR; without them they are
 # skipped and their commands are not counted.
 # Finch cases (r11) run when finch-daemon answers at /run/finch.sock (and SAM_RS_RIE_DIR is

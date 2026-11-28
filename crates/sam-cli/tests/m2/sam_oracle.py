@@ -22,7 +22,9 @@ os.environ["AWS_ACCESS_KEY_ID"] = "testing"
 os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["SAM_CLI_TELEMETRY"] = "0"
-os.environ.pop("COLUMNS", None)
+# COLUMNS is kept: every caller clears the environment (the harness's `env_clear`, `env -i`),
+# so it is set only by a case's own `env` (a `--help` case at another terminal width), which
+# sam-rs gets too.
 
 args = sys.argv[1:]
 if args[:1] == ["--endpoint"]:

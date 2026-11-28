@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod commands;
 pub mod cookiecutter;
+pub mod help;
 mod log_redact;
 pub mod params;
 pub mod parity;
@@ -19,6 +20,8 @@ use params::{ParamsError, ResolveOptions};
 
 /// Parsed command line: the leaf's spec and its clap matches (with the whole command, for
 /// error rendering), or a group / root invocation.
+// One value per run; boxing the leaf's clap command would buy nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Parsed {
     Leaf {
         spec: &'static spec::CommandSpec,
@@ -26,7 +29,9 @@ pub enum Parsed {
         matches: ArgMatches,
     },
     /// A group invoked without a subcommand: upstream prints its help and exits 0.
-    Group(clap::Command),
+    Group(&'static spec::CommandSpec),
+    /// `-h` / `--help` at this level: upstream's help page, exit 0.
+    Help(&'static spec::CommandSpec),
     Version,
     Info,
 }
@@ -36,17 +41,24 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
     let argv = cli::normalize_argv(argv);
     let mut root = cli::build();
     let matches = root.try_get_matches_from_mut(argv)?;
-    if matches.get_flag("version") {
-        return Ok((Parsed::Version, matches));
-    }
-    if matches.get_flag("info") {
-        return Ok((Parsed::Info, matches));
+    // The root's eager options (`--version`, `--info`, `--help`): the first one given wins.
+    let first = ["version", "info", cli::HELP]
+        .into_iter()
+        .filter(|id| matches.get_flag(id))
+        .min_by_key(|id| matches.index_of(id));
+    match first {
+        Some("version") => return Ok((Parsed::Version, matches)),
+        Some("info") => return Ok((Parsed::Info, matches)),
+        _ => {}
     }
     let mut cmd = root;
     let mut m = &matches;
     let mut path: Vec<&'static str> = Vec::new();
     loop {
         let node = spec::find(&path).expect("path in table");
+        if m.get_flag(cli::HELP) {
+            return Ok((Parsed::Help(node), matches.clone()));
+        }
         if node.is_leaf() {
             return Ok((
                 Parsed::Leaf {
@@ -58,7 +70,7 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
             ));
         }
         let Some((name, sub)) = m.subcommand() else {
-            return Ok((Parsed::Group(cmd), matches.clone()));
+            return Ok((Parsed::Group(node), matches.clone()));
         };
         let name = *node
             .subcommands
@@ -122,8 +134,9 @@ pub async fn run(argv: Vec<OsString>) -> i32 {
             print_info();
             return 0;
         }
-        Parsed::Group(mut cmd) => {
-            let _ = cmd.print_help();
+        // click's `no_args_is_help` and the help callback print the same page.
+        Parsed::Group(node) | Parsed::Help(node) => {
+            help::print(node.path, None);
             return 0;
         }
         Parsed::Leaf {
