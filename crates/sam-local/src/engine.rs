@@ -18,7 +18,8 @@
 //!
 //! Test seams (both sides of the M2 harness honour them; `sam_oracle.py` patches upstream's
 //! platform handler the same way): [`FINCH_SOCKET_ENV`] replaces the platform's Finch socket
-//! and [`ADMIN_PREFERENCE_ENV`] the value read from the administrator config.
+//! and [`ADMIN_PREFERENCE_ENV`] the value read from the administrator config (only where no
+//! administrator plist exists).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -181,11 +182,11 @@ impl Host {
     pub fn current() -> Self {
         let platform = Platform::current();
         let env = |k: &str| std::env::var(k).ok();
-        let admin_config = match std::env::var(ADMIN_PREFERENCE_ENV) {
-            Ok(v) => Some(v),
-            Err(_) if platform == Platform::MacOs => read_macos_plist(Path::new(MACOS_ADMIN_PLIST)),
-            Err(_) => None,
-        };
+        let admin_config = admin_config(
+            platform,
+            std::env::var(ADMIN_PREFERENCE_ENV).ok(),
+            Path::new(MACOS_ADMIN_PLIST),
+        );
         Host {
             platform: Some(platform),
             docker_host: env("DOCKER_HOST"),
@@ -396,6 +397,16 @@ fn docker_config_readable(dir: &Path) -> bool {
     }
     let file = dir.join("config.json");
     !file.is_file() || std::fs::File::open(&file).is_ok()
+}
+
+/// The administrator config's raw value. The [`ADMIN_PREFERENCE_ENV`] test seam applies only
+/// where no administrator plist exists: an administrator's macOS policy is never overridden
+/// from the environment (review r11 m1).
+fn admin_config(platform: Platform, seam: Option<String>, plist: &Path) -> Option<String> {
+    if platform == Platform::MacOs && plist.exists() {
+        return read_macos_plist(plist);
+    }
+    seam
 }
 
 /// `MacOSHandler._read_config`: `DefaultContainerRuntime` from the plist, binary or XML,
@@ -1049,6 +1060,36 @@ mod tests {
         assert_eq!((r.id.as_str(), r.warnings), ("d", vec!["w".to_owned()]));
         let e = create_reply(404, br#"{"message":"No such image: img"}"#).unwrap_err();
         assert!(e.to_string().contains("No such image: img"), "{e}");
+    }
+
+    #[test]
+    fn admin_seam_never_overrides_an_existing_plist() {
+        let dir = tempfile::tempdir().unwrap();
+        let plist = dir.path().join("com.amazon.samcli.plist");
+        // No plist: the seam is the value (an empty one included), on every platform.
+        for p in [Platform::MacOs, Platform::Linux] {
+            assert_eq!(
+                admin_config(p, Some("finch".into()), &plist).as_deref(),
+                Some("finch")
+            );
+            assert_eq!(
+                admin_config(p, Some(String::new()), &plist).as_deref(),
+                Some("")
+            );
+            assert_eq!(admin_config(p, None, &plist), None);
+        }
+        // A plist exists: macOS reads it (here through plutil, absent on Linux: None), and
+        // neither a value nor an empty seam replaces it.
+        std::fs::write(&plist, "<plist/>").unwrap();
+        let from_plist = read_macos_plist(&plist);
+        for seam in [Some(String::new()), Some("docker".into()), None] {
+            assert_eq!(admin_config(Platform::MacOs, seam, &plist), from_plist);
+        }
+        // Linux has no administrator plist: the seam still applies.
+        assert_eq!(
+            admin_config(Platform::Linux, Some("finch".into()), &plist).as_deref(),
+            Some("finch")
+        );
     }
 
     #[test]
