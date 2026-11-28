@@ -45,6 +45,29 @@ if ! docker info >/dev/null 2>&1; then
   echo "Docker is not available on this host; M4 cannot run."
   exit 2
 fi
+# --skip-pull-image skips the pull only for an image that is already local; upstream (and a
+# rapid build's FROM) pulls an absent one regardless. So every image the selected runtimes
+# need must be local, or M4 fails here instead of asking a registry.
+images() {
+  case "$1" in
+    python3.13) echo public.ecr.aws/lambda/python:3.13-x86_64 ;;
+    nodejs22.x) echo public.ecr.aws/lambda/nodejs:22-x86_64 ;;
+    java21) echo public.ecr.aws/lambda/java:21-x86_64 ;;
+    dotnet8) echo public.ecr.aws/lambda/dotnet:8-x86_64 public.ecr.aws/sam/build-dotnet8:latest-x86_64 ;;
+    ruby3.4) echo public.ecr.aws/lambda/ruby:3.4-x86_64 public.ecr.aws/sam/build-ruby3.4:latest-x86_64 ;;
+    provided.al2023) echo public.ecr.aws/lambda/provided:al2023-x86_64 ;;
+  esac
+}
+missing=()
+for rt in "${RUNTIMES[@]}"; do
+  for img in $(images "$rt"); do
+    docker image inspect "$img" >/dev/null 2>&1 || missing+=("$img")
+  done
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "M4 needs these images locally and never pulls them: ${missing[*]}; M4 cannot run." >&2
+  exit 2
+fi
 echo "python sam: $("$SAM" --version)"
 
 (cd "$REPO" && cargo build -q -p sam-local --example local_invoke) || exit 1
@@ -55,7 +78,7 @@ build() {
   case "$rt" in
     python3.13) mise exec python@3.13 -- "$SAM" build -b "$out" ;;
     provided.al2023) GOPROXY=direct mise exec go@1.25 -- "$SAM" build -b "$out" ;;
-    # --skip-pull-image: the build images must already be local; never ask a registry.
+    # --skip-pull-image: the build images are local (checked above); never ask a registry.
     ruby3.4) "$SAM" build --use-container --skip-pull-image -b "$out" ;;
     dotnet8) "$SAM" build --use-container --skip-pull-image --mount-with WRITE -b "$out" ;;
     *) "$SAM" build -b "$out" ;;
