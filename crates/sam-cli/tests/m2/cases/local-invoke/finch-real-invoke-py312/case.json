@@ -1,0 +1,20 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "finch": true,
+  "ignore_stderr": true,
+  "covers": [
+    "mode:zip",
+    "mode:finch"
+  ],
+  "images": [
+    "public.ecr.aws/lambda/python:3.12-x86_64"
+  ],
+  "note": "r11 real Finch (finch-daemon at /run/finch.sock, through the harness's no-pull proxy; DOCKER_HOST is a dead socket in the case dir, so both sides select Finch). python3.12 function: the rapid overlay is built by finch-daemon from the base image copied into Finch (docker save | load). stderr holds container logs."
+}

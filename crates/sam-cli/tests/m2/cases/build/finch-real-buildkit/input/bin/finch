@@ -1,0 +1,4 @@
+#!/bin/sh
+# The real finch CLI, run directly: /usr/local/bin/finch on this host is a wrapper that
+# runs it through sudo, which a test must never do. FROM scratch: nothing is pulled.
+exec /usr/bin/finch "$@"

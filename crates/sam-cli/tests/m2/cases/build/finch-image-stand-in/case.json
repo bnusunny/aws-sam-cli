@@ -23,7 +23,7 @@
   },
   "env": {
     "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
-    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+    "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>"
   },
   "note": "r11 Finch: an Image function built through the SDK client on the Finch client (the Docker daemon standing in for finch-daemon)."
 }

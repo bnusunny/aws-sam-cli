@@ -1,0 +1,4 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"statusCode\": 200, \"body\": \"{\\\"message\\\": \\\"hello from us-east-1 from-template\\\", \\\"name\\\": \\\"sam-rs\\\", \\\"local\\\": \\\"true\\\", \\\"fn\\\": \\\"HelloFunction\\\", \\\"mem\\\": \\\"512\\\"}\"}"
+}

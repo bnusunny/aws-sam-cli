@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker parity-builders
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -32,13 +32,21 @@ run-help:
 # COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
 # harness::report). Docker cases need Docker and SAM_RS_RIE_DIR; without them they are
 # skipped and their commands are not counted.
+# Finch cases (r11) run when finch-daemon answers at /run/finch.sock (and SAM_RS_RIE_DIR is
+# set); otherwise they are skipped, or fail under SAM_RS_STRICT=1.
 m2:
 	cargo build -q --locked -p sam-cli --bins --examples
-	@if [ -n "$$SAM_RS_RIE_DIR" ] && docker info >/dev/null 2>&1; then \
-		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check --docker; \
+	@FINCH=""; \
+	if [ -n "$$SAM_RS_RIE_DIR" ] && curl -sf --unix-socket /run/finch.sock http://finch/_ping >/dev/null 2>&1; then \
+		FINCH=--finch; \
+	else \
+		echo "m2: Finch (/run/finch.sock) or SAM_RS_RIE_DIR unavailable, Finch cases not run"; \
+	fi; \
+	if [ -n "$$SAM_RS_RIE_DIR" ] && docker info >/dev/null 2>&1; then \
+		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check --docker $$FINCH; \
 	else \
 		echo "m2: Docker or SAM_RS_RIE_DIR unavailable, Docker cases skipped"; \
-		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check; \
+		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check $$FINCH; \
 	fi
 
 # Re-record the cases' expected.json from Python sam 1.174.1 under `unshare -rn`
@@ -51,6 +59,10 @@ m2-oracle:
 # Python sam's AWS endpoint at the 127.0.0.1 fake (needs SAM_UPSTREAM_DIR, Docker).
 m2-oracle-docker:
 	crates/sam-cli/tests/m2/oracle_docker.sh $(FILTER)
+
+# Re-record the Finch cases (r11) on the real finch-daemon (/run/finch.sock).
+m2-oracle-finch:
+	crates/sam-cli/tests/m2/oracle_docker.sh --finch $(FILTER)
 
 # M3: lambda-builders parity against the Python reference (needs network for npm, pip, go,
 # maven, gradle and nuget). Toolchains, all user-local so nothing is reclaimed with a session:

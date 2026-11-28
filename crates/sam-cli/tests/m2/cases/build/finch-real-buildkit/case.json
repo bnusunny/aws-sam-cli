@@ -1,0 +1,32 @@
+{
+  "args": [
+    "build",
+    "--use-buildkit"
+  ],
+  "cleanup_images": [
+    "m2buildkitfunction:finch-real"
+  ],
+  "files": [
+    ".aws-sam/build.toml",
+    ".aws-sam/build/template.yaml"
+  ],
+  "normalize": [
+    [
+      "(?m)^#\\d+ .*\\n\\n?",
+      ""
+    ]
+  ],
+  "covers": [
+    "mode:buildkit",
+    "mode:finch"
+  ],
+  "image_files": {
+    "image": "m2buildkitfunction:finch-real",
+    "prefix": "var/task/"
+  },
+  "note": "r11 real Finch (finch-daemon at /run/finch.sock, through the harness's no-pull proxy; DOCKER_HOST is a dead socket in the case dir, so both sides select Finch). --use-buildkit runs the real `finch build` (as this user, no sudo; bin/finch execs /usr/bin/finch). FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides",
+  "finch": true,
+  "env": {
+    "PATH": "<CASE>/bin:<PATH>"
+  }
+}

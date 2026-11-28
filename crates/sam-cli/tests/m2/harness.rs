@@ -14,6 +14,13 @@
 //!   registry or the network are refused; a refusal fails the case, and so does any image
 //!   pull in the daemon's `docker events` during the case (the backstop for pulls the proxy
 //!   cannot see, such as a `/build` whose `FROM` image is absent).
+//! - `finch` (r11): as `docker`, but on the real Finch daemon ([`FINCH_SOCKET`]): both sides
+//!   get `DOCKER_HOST` pointing at a dead socket in the case dir (runtime selection falls
+//!   through to Finch) and `__SAM_RS_FINCH_SOCKET` at a no-pull proxy to finch-daemon. Its
+//!   `images` must be present in Finch (copied from Docker with `docker save | load`, never
+//!   pulled); the backstop is an image listing before and after the run (finch-daemon keeps
+//!   no event history). Run only with `--finch`; skipped otherwise, and a failure under
+//!   `SAM_RS_STRICT=1`.
 //! - `requires`: executables that must be on PATH (`npm`, `cfn-lint`, ...).
 //! - `files`: output files to compare (relative to the case work dir).
 //! - `unordered`: `requests` and `stderr` compared as multisets ([`unorder`]); only for
@@ -308,6 +315,14 @@ impl Case {
     pub fn docker(&self) -> bool {
         self.flag("docker")
     }
+    /// r11: runs on the real Finch daemon ([`FINCH_SOCKET`]) instead of Docker.
+    pub fn finch(&self) -> bool {
+        self.flag("finch")
+    }
+    /// Needs a container daemon (Docker or Finch): run outside the netns, with the AWS fake.
+    pub fn container(&self) -> bool {
+        self.docker() || self.finch()
+    }
     pub fn requires(&self) -> Vec<String> {
         self.spec["requires"]
             .as_array()
@@ -455,7 +470,9 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
-    if case.docker() {
+    // The harness's own `docker` CLI bookkeeping talks to this case's daemon.
+    let _daemon = DaemonScope::enter(case.finch());
+    if case.container() {
         docker_preflight(case)?;
     }
     let work = tempfile::Builder::new()
@@ -540,7 +557,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
-    let fake = if case.flag("aws") || case.docker() {
+    let fake = if case.flag("aws") || case.container() {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
         if let Some(r) = &registry {
             f.set_registry(&r.addr);
@@ -591,9 +608,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
 
     // r10 W6b: Docker cases reach the daemon only through the no-pull proxy (both sides).
     // The backstop's window: `docker events` pulls from here to the end of the run.
+    // r11: a Finch case's proxy forwards to finch-daemon; its backstop is the image listing.
     let docker_t0 = std::time::SystemTime::now();
-    let docker_proxy = if case.docker() {
-        let daemon = docker_proxy::daemon_socket()?;
+    let finch_images_before = case.finch().then(finch_image_refs).transpose()?;
+    let docker_proxy = if case.container() {
+        let daemon = if case.finch() {
+            PathBuf::from(FINCH_SOCKET)
+        } else {
+            docker_proxy::daemon_socket()?
+        };
         Some(docker_proxy::DockerProxy::start(&daemon).map_err(|e| format!("docker proxy: {e}"))?)
     } else {
         None
@@ -633,7 +656,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                     Some(f) => {
                         c.args(["--endpoint", &f.endpoint()]);
                     }
-                    None if case.docker() => {
+                    None if case.container() => {
                         c.args(["--endpoint", "http://127.0.0.1:9"]);
                     }
                     None => {}
@@ -725,15 +748,26 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.env(k, v);
             }
         }
-        // Neither side ever talks to the host's Finch socket: by default the Finch socket is
-        // one that does not exist (sam_oracle.py points upstream's platform handler at the
-        // same variable). A case may set its own stand-in.
+        // Neither side ever talks to the host's Finch socket directly: by default the Finch
+        // socket is one that does not exist (sam_oracle.py points upstream's platform handler
+        // at the same variable). A Docker case may use its proxy as a Finch stand-in
+        // (`<DOCKER_PROXY>`); a Finch case gets the proxy to the real Finch daemon.
         cmd.env(
             "__SAM_RS_FINCH_SOCKET",
             format!("unix://{}/no-finch.sock", root.display()),
         );
         if let Some(p) = &docker_proxy {
-            cmd.env("DOCKER_HOST", p.docker_host());
+            if case.finch() {
+                // Runtime selection with Docker unavailable: a dead DOCKER_HOST inside the
+                // case, never a change on the host.
+                cmd.env(
+                    "DOCKER_HOST",
+                    format!("unix://{}/no-docker.sock", root.display()),
+                );
+                cmd.env("__SAM_RS_FINCH_SOCKET", p.docker_host());
+            } else {
+                cmd.env("DOCKER_HOST", p.docker_host());
+            }
         }
         // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
@@ -754,9 +788,16 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 .replace("<UPSTREAM>", &upstream.display().to_string())
                 // r10 W4: `PATH=<CASE>/bin:<PATH>` puts a case's fake tool (terraform) first.
                 .replace("<PATH>", &std::env::var("PATH").unwrap_or_default());
-            // A Finch stand-in is the case's own socket or the Docker daemon's, never the
-            // host's Finch socket.
-            if k == "__SAM_RS_FINCH_SOCKET" && !finch_stand_in_allowed(&v, &cwd) {
+            let proxy = docker_proxy.as_ref().filter(|_| case.docker());
+            let v = match proxy {
+                Some(p) => v.replace("<DOCKER_PROXY>", &p.docker_host()),
+                None => v,
+            };
+            // A Finch stand-in is the case's own socket or the Docker case's proxy, never the
+            // host's Finch (or Docker) socket directly; a Finch case's sockets are the harness's.
+            if (k == "__SAM_RS_FINCH_SOCKET" || (case.finch() && k == "DOCKER_HOST"))
+                && (case.finch() || !finch_stand_in_allowed(&v, &cwd, proxy.map(|p| p.socket())))
+            {
                 return Err(format!("case env may not point {k} at {v}"));
             }
             cmd.env(k, v);
@@ -873,6 +914,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .as_bool()
         .unwrap_or(false)
         .then(|| remove_case_containers(&root));
+    // r11: a Finch case removes what either side left on finch-daemon (only containers that
+    // mount this case's work dir, i.e. ones this run created).
+    if case.finch() && containers_left.is_none() {
+        let n = remove_case_containers(&root);
+        if n > 0 {
+            eprintln!(
+                "m2: {}: removed {n} Finch container(s) the run left",
+                case.id
+            );
+        }
+    }
     let mut changed = real_home_changes(&real_home, &real_home_state());
     // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
     // (absolute, or relative to the case dir: a traversal's target past the temp dir).
@@ -904,11 +956,18 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         // Backstop: a pull the proxy cannot see (a `/build` whose `FROM` image is absent
         // pulls inside the daemon). Read-only; another session's pull on the shared daemon
         // shows up here too (loudly, by image name).
-        why.extend(
-            image_pulls_between(docker_t0, std::time::SystemTime::now())?
-                .into_iter()
-                .map(|img| format!("docker events: the daemon pulled {img} during the case")),
-        );
+        match &finch_images_before {
+            None => why.extend(
+                image_pulls_between(docker_t0, std::time::SystemTime::now())?
+                    .into_iter()
+                    .map(|img| format!("docker events: the daemon pulled {img} during the case")),
+            ),
+            Some(before) => why.extend(
+                finch_unexpected_images(case, before, &finch_image_refs()?)
+                    .into_iter()
+                    .map(|img| format!("Finch: image {img} appeared during the case")),
+            ),
+        }
         if !why.is_empty() {
             if !changed.is_empty() {
                 why.push(format!(
@@ -947,7 +1006,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         .as_str()
         .and_then(|r| regex::Regex::new(r).ok());
     let reg_addr = registry.as_ref().map(|r| r.addr.clone());
-    let docker = case.docker();
+    let docker = case.container();
     let norm = |s: &str| {
         let mut s = normalize(s, &root, endpoint.as_deref())
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>")
@@ -1401,7 +1460,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
     }
     let id = docker_cli(&["create", image])?.trim().to_owned();
     let listing = (|| -> Result<Vec<String>, String> {
-        let mut child = Command::new("docker")
+        let mut child = docker_cmd()
             .args(["export", &id])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -1503,9 +1562,100 @@ fn docker_preflight(case: &Case) -> Result<(), String> {
     Ok(())
 }
 
-/// `docker` CLI on the host daemon (the harness's own container / image bookkeeping).
+/// The real Finch daemon's socket (finch-daemon, Docker API).
+pub const FINCH_SOCKET: &str = "/run/finch.sock";
+
+thread_local! {
+    /// The daemon this thread's [`docker_cmd`] talks to: Finch while a Finch case runs.
+    static FINCH_DAEMON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Points [`docker_cmd`] at Finch for one case; restored on drop.
+struct DaemonScope(bool);
+
+impl DaemonScope {
+    fn enter(finch: bool) -> Self {
+        DaemonScope(FINCH_DAEMON.with(|f| f.replace(finch)))
+    }
+}
+
+impl Drop for DaemonScope {
+    fn drop(&mut self) {
+        FINCH_DAEMON.with(|f| f.set(self.0));
+    }
+}
+
+/// `docker` for the harness's own bookkeeping, on the current case's daemon (Docker, or
+/// Finch through `-H unix:///run/finch.sock`: the Docker CLI speaks finch-daemon's API).
+fn docker_cmd() -> Command {
+    let mut c = Command::new("docker");
+    if FINCH_DAEMON.with(std::cell::Cell::get) {
+        c.args(["-H", &format!("unix://{FINCH_SOCKET}")]);
+    }
+    c
+}
+
+/// Whether finch-daemon answers a ping at [`FINCH_SOCKET`] (`m2 check --finch` gate).
+pub fn finch_reachable() -> bool {
+    let Ok(mut s) = std::os::unix::net::UnixStream::connect(FINCH_SOCKET) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    if s.write_all(b"GET /_ping HTTP/1.1\r\nHost: d\r\nConnection: close\r\n\r\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut buf = [0u8; 12];
+    std::io::Read::read_exact(&mut s, &mut buf).is_ok() && buf.ends_with(b" 200")
+}
+
+/// Every `repo:tag` (and dangling id) in Finch's image store.
+fn finch_image_refs() -> Result<Vec<String>, String> {
+    let _d = DaemonScope::enter(true);
+    let out = docker_cli(&[
+        "images",
+        "-a",
+        "--no-trunc",
+        "--format",
+        "{{.Repository}}:{{.Tag}} {{.ID}}",
+    ])?;
+    Ok(out
+        .lines()
+        .map(|l| match l.split_once(' ') {
+            Some(("<none>:<none>", id)) => id.to_owned(),
+            Some((r, _)) => r.to_owned(),
+            None => l.to_owned(),
+        })
+        .collect())
+}
+
+/// Images a Finch case left in the store that it may not create: anything new but the case's
+/// `cleanup_images`, the rapid overlay tags (`*-rapid-*`, `samcli/lambda-*`) and untagged
+/// build layers. A pulled image arrives under its registry name.
+fn finch_unexpected_images(case: &Case, before: &[String], after: &[String]) -> Vec<String> {
+    let built: Vec<&str> = case.spec["cleanup_images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    after
+        .iter()
+        .filter(|r| !before.contains(r))
+        .filter(|r| {
+            !(r.starts_with("sha256:")
+                || built.contains(&r.as_str())
+                || r.contains("-rapid-")
+                || r.starts_with("samcli/lambda-"))
+        })
+        .cloned()
+        .collect()
+}
+
+/// `docker` CLI on the case's daemon (the harness's own container / image bookkeeping).
 fn docker_cli(args: &[&str]) -> Result<String, String> {
-    let out = Command::new("docker")
+    let out = docker_cmd()
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -1787,7 +1937,7 @@ fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
 
 /// Count and force-remove the Docker containers (any state) with a mount under `root`.
 fn remove_case_containers(root: &Path) -> usize {
-    let ids = Command::new("docker")
+    let ids = docker_cmd()
         .args(["ps", "-aq", "--no-trunc"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -1795,7 +1945,7 @@ fn remove_case_containers(root: &Path) -> usize {
     let root = root.to_string_lossy().into_owned();
     let mut left = Vec::new();
     for id in ids.split_whitespace() {
-        let mounts = Command::new("docker")
+        let mounts = docker_cmd()
             .args([
                 "inspect",
                 "--format",
@@ -1810,7 +1960,7 @@ fn remove_case_containers(root: &Path) -> usize {
         }
     }
     for id in &left {
-        let _ = Command::new("docker")
+        let _ = docker_cmd()
             .args(["rm", "-f", id])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -2476,14 +2626,14 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 /// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
 /// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
 /// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
-/// A case's `__SAM_RS_FINCH_SOCKET`: a `unix://` socket inside the case's work dir, or the
-/// Docker daemon's own socket standing in for finch-daemon (both speak the Docker API).
-pub fn finch_stand_in_allowed(url: &str, case_dir: &Path) -> bool {
+/// A Docker case's `__SAM_RS_FINCH_SOCKET`: a `unix://` socket inside the case's work dir,
+/// or the case's no-pull Docker proxy standing in for finch-daemon (both speak the Docker API).
+pub fn finch_stand_in_allowed(url: &str, case_dir: &Path, proxy: Option<&Path>) -> bool {
     let Some(path) = url.strip_prefix("unix://") else {
         return false;
     };
     let path = Path::new(path);
-    path == Path::new("/var/run/docker.sock")
+    Some(path) == proxy
         || (path.starts_with(case_dir) && !path.components().any(|c| c.as_os_str() == ".."))
 }
 
@@ -2584,12 +2734,53 @@ mod endpoint_guard_tests {
     }
 
     #[test]
+    fn finch_backstop_flags_images_a_case_did_not_build() {
+        let case = super::Case {
+            id: "build/x".into(),
+            command: "build".into(),
+            dir: "/nonexistent".into(),
+            spec: serde_json::json!({"finch": true, "cleanup_images": ["m2fn:finch-real"]}),
+        };
+        let before = vec!["public.ecr.aws/lambda/python:3.12-x86_64".to_owned()];
+        let after: Vec<String> = [
+            "public.ecr.aws/lambda/python:3.12-x86_64",
+            "public.ecr.aws/lambda/python:3.12-rapid-x86_64",
+            "samcli/lambda-python:3.12-x86_64-abc",
+            "m2fn:finch-real",
+            "sha256:0123",
+            "public.ecr.aws/lambda/nodejs:22-x86_64",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        assert_eq!(
+            super::finch_unexpected_images(&case, &before, &after),
+            ["public.ecr.aws/lambda/nodejs:22-x86_64"]
+        );
+    }
+
+    #[test]
     fn finch_stand_ins_never_name_the_host_finch_socket() {
         let case = Path::new("/tmp/m2-x/sandbox/case");
-        assert!(finch_stand_in_allowed("unix:///var/run/docker.sock", case));
+        let proxy = Some(Path::new("/tmp/m2-dp-x/docker.sock"));
+        assert!(finch_stand_in_allowed(
+            "unix:///tmp/m2-dp-x/docker.sock",
+            case,
+            proxy
+        ));
+        assert!(!finch_stand_in_allowed(
+            "unix:///tmp/m2-dp-x/docker.sock",
+            case,
+            None
+        ));
+        assert!(!finch_stand_in_allowed(
+            "unix:///var/run/docker.sock",
+            case,
+            proxy
+        ));
         assert!(finch_stand_in_allowed(
             "unix:///tmp/m2-x/sandbox/case/finch.sock",
-            case
+            case,
+            proxy
         ));
         for bad in [
             "unix:///var/run/finch.sock",
@@ -2599,7 +2790,7 @@ mod endpoint_guard_tests {
             "/tmp/m2-x/sandbox/case/finch.sock",
             "tcp://127.0.0.1:2375",
         ] {
-            assert!(!finch_stand_in_allowed(bad, case), "{bad}");
+            assert!(!finch_stand_in_allowed(bad, case, proxy), "{bad}");
         }
     }
 
@@ -2762,8 +2953,20 @@ pub enum Outcome {
 }
 
 pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
+    check_with(case, bin, docker, false)
+}
+
+/// [`check`], with Finch cases run when `finch` (`m2 check --finch`).
+pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome {
     if case.docker() && !docker {
         return Outcome::Skip("Docker case (run `make m2` with Docker)".into());
+    }
+    if case.finch() && !finch {
+        let why = format!("Finch case (run `make m2` with Finch reachable at {FINCH_SOCKET})");
+        if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
+            return Outcome::Fail(vec![format!("{why}; SAM_RS_STRICT=1 does not skip it")]);
+        }
+        return Outcome::Skip(why);
     }
     if let Some(t) = case.requires().into_iter().find(|t| !has_executable(t)) {
         return Outcome::Skip(format!("{t} not on PATH"));

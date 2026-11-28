@@ -28,7 +28,7 @@
   "note": "r11 Finch: --use-buildkit with Finch picked runs `finch build` (no buildx, no --load/--provenance/--sbom); bin/finch is a fake that runs `docker build` against the Docker daemon standing in for finch-daemon. FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides",
   "env": {
     "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
-    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>",
     "PATH": "<CASE>/bin:<PATH>"
   }
 }

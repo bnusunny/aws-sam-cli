@@ -11,7 +11,7 @@
   "ignore_stderr": true,
   "env": {
     "__SAM_RS_ADMIN_CONTAINER_PREFERENCE": "finch",
-    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+    "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>"
   },
   "covers": [
     "mode:zip",

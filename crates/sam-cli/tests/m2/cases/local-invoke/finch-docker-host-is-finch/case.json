@@ -10,8 +10,8 @@
   "docker": true,
   "ignore_stderr": true,
   "env": {
-    "DOCKER_HOST": "unix:///var/run/docker.sock",
-    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock"
+    "DOCKER_HOST": "<DOCKER_PROXY>",
+    "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>"
   },
   "covers": [
     "mode:zip",

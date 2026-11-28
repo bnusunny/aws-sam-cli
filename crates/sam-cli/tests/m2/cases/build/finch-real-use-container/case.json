@@ -1,0 +1,20 @@
+{
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image"
+  ],
+  "files": [
+    ".aws-sam/build/template.yaml",
+    ".aws-sam/build/HelloFunction/app.py"
+  ],
+  "covers": [
+    "mode:use-container",
+    "mode:finch"
+  ],
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ],
+  "finch": true,
+  "note": "r11 real Finch (finch-daemon at /run/finch.sock, through the harness's no-pull proxy; DOCKER_HOST is a dead socket in the case dir, so both sides select Finch). --use-container python3.12 with the build image copied into Finch; artifacts copied out of the Finch container."
+}

@@ -6,7 +6,7 @@
   "docker": true,
   "env": {
     "DOCKER_HOST": "unix://<CASE>/no-docker.sock",
-    "__SAM_RS_FINCH_SOCKET": "unix:///var/run/docker.sock",
+    "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>",
     "PATH": "<CASE>/bin:<PATH>"
   },
   "covers": [
