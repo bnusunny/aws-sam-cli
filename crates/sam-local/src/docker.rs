@@ -495,7 +495,18 @@ impl LambdaContainer {
 
     /// Start the container and stream its stdout+stderr into `sink` (upstream writes both
     /// to the stderr stream).
+    ///
+    /// Attached after the start, with `logs` (the output so far), as upstream's
+    /// `wait_for_logs`: finch-daemon's attach to a container that is not running yet ends
+    /// with no output (only the 101 upgrade), so attaching first lost every log line there.
     pub async fn start(&mut self, docker: &Docker, sink: LogSink) -> Result<(), LocalError> {
+        docker
+            .start_container(
+                &self.id,
+                None::<bollard::query_parameters::StartContainerOptions>,
+            )
+            .await
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
         let attach = docker
             .attach_container(
                 &self.id,
