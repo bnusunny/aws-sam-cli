@@ -793,9 +793,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 Some(p) => v.replace("<DOCKER_PROXY>", &p.docker_host()),
                 None => v,
             };
-            // A Finch stand-in is the case's own socket or the Docker case's proxy, never the
-            // host's Finch (or Docker) socket directly; a Finch case's sockets are the harness's.
-            if (k == "__SAM_RS_FINCH_SOCKET" || (case.finch() && k == "DOCKER_HOST"))
+            // DOCKER_HOST and a Finch stand-in are the case's own socket or the Docker case's
+            // proxy, never the host's Finch (or Docker) socket directly, in every case (a netns
+            // case too); a Finch case's sockets are the harness's.
+            if (k == "__SAM_RS_FINCH_SOCKET" || k == "DOCKER_HOST")
                 && (case.finch() || !finch_stand_in_allowed(&v, &cwd, proxy.map(|p| p.socket())))
             {
                 return Err(format!("case env may not point {k} at {v}"));
@@ -1593,21 +1594,6 @@ fn docker_cmd() -> Command {
         c.args(["-H", &format!("unix://{FINCH_SOCKET}")]);
     }
     c
-}
-
-/// Whether finch-daemon answers a ping at [`FINCH_SOCKET`] (`m2 check --finch` gate).
-pub fn finch_reachable() -> bool {
-    let Ok(mut s) = std::os::unix::net::UnixStream::connect(FINCH_SOCKET) else {
-        return false;
-    };
-    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
-    if s.write_all(b"GET /_ping HTTP/1.1\r\nHost: d\r\nConnection: close\r\n\r\n")
-        .is_err()
-    {
-        return false;
-    }
-    let mut buf = [0u8; 12];
-    std::io::Read::read_exact(&mut s, &mut buf).is_ok() && buf.ends_with(b" 200")
 }
 
 /// Every `repo:tag` (and dangling id) in Finch's image store.
@@ -2621,22 +2607,34 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Whether `text` names an AWS host a client could connect to. The text is lower-cased and
-/// `\/`, `%2f`, `%3a` decoded first; every `*.amazonaws.com[.cn]`, `*.api.aws` and `*.on.aws`
-/// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
-/// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
-/// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
-/// A Docker case's `__SAM_RS_FINCH_SOCKET`: a `unix://` socket inside the case's work dir,
-/// or the case's no-pull Docker proxy standing in for finch-daemon (both speak the Docker API).
+/// A case's own `DOCKER_HOST` or `__SAM_RS_FINCH_SOCKET`: a `unix://` socket inside the
+/// case's work dir, or the Docker case's no-pull proxy (standing in for finch-daemon: both
+/// speak the Docker API). Never a daemon socket directly (`unshare -rn` does not isolate
+/// filesystem sockets), and never through a symlink in the case dir: a connect follows it, so
+/// `<CASE>/x.sock -> /run/finch.sock` would reach the real daemon.
 pub fn finch_stand_in_allowed(url: &str, case_dir: &Path, proxy: Option<&Path>) -> bool {
     let Some(path) = url.strip_prefix("unix://") else {
         return false;
     };
     let path = Path::new(path);
-    Some(path) == proxy
-        || (path.starts_with(case_dir) && !path.components().any(|c| c.as_os_str() == ".."))
+    if Some(path) == proxy {
+        return true;
+    }
+    if !path.starts_with(case_dir) || path.components().any(|c| c.as_os_str() == "..") {
+        return false;
+    }
+    // The socket and every directory between it and the case dir: no symlink.
+    !path
+        .ancestors()
+        .take_while(|p| *p != case_dir)
+        .any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
 }
 
+/// Whether `text` names an AWS host a client could connect to. The text is lower-cased and
+/// `\/`, `%2f`, `%3a` decoded first; every `*.amazonaws.com[.cn]`, `*.api.aws` and `*.on.aws`
+/// host is flagged except an IAM service principal: a region-less `<svc>.amazonaws.com[.cn]`
+/// standing alone as a value (`"Service": "lambda.amazonaws.com"`, YAML `Service: x`, a list
+/// item), not glued to `=`, a scheme, a port or a path, and not on an endpoint/url/host key.
 pub fn names_aws_endpoint(text: &str) -> bool {
     static HOST: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     static PRINCIPAL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
@@ -2791,6 +2789,25 @@ mod endpoint_guard_tests {
             "tcp://127.0.0.1:2375",
         ] {
             assert!(!finch_stand_in_allowed(bad, case, proxy), "{bad}");
+        }
+    }
+
+    /// Review r11 m2: a socket inside the case dir reached through a symlink (the socket
+    /// itself or a directory on the way) is refused; a plain path, existing or not, is not.
+    #[test]
+    fn stand_in_sockets_are_not_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let case = dir.path().join("case");
+        std::fs::create_dir_all(case.join("real")).unwrap();
+        std::os::unix::fs::symlink("/run/finch.sock", case.join("finch.sock")).unwrap();
+        std::os::unix::fs::symlink("/var/run", case.join("run")).unwrap();
+        std::os::unix::fs::symlink(case.join("real"), case.join("inner")).unwrap();
+        let url = |rel: &str| format!("unix://{}", case.join(rel).display());
+        for bad in ["finch.sock", "run/docker.sock", "inner/x.sock"] {
+            assert!(!finch_stand_in_allowed(&url(bad), &case, None), "{bad}");
+        }
+        for ok in ["no-docker.sock", "real/x.sock"] {
+            assert!(finch_stand_in_allowed(&url(ok), &case, None), "{ok}");
         }
     }
 
