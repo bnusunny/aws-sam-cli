@@ -37,13 +37,18 @@ impl std::fmt::Debug for LayerFetcher {
     }
 }
 
-/// `get_default_layer_cache_dir`: `<app dir>/layers-pkg`.
-pub fn default_cache_dir() -> PathBuf {
-    let app = std::env::var_os("__SAM_CLI_APP_DIR")
+/// `GlobalConfig.config_dir`: `__SAM_CLI_APP_DIR`, else `$HOME/.aws-sam`.
+pub fn app_dir() -> Option<PathBuf> {
+    std::env::var_os("__SAM_CLI_APP_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".aws-sam")))
-        .unwrap_or_else(|| PathBuf::from(".aws-sam"));
-    app.join("layers-pkg")
+}
+
+/// `get_default_layer_cache_dir`: `<app dir>/layers-pkg`.
+pub fn default_cache_dir() -> PathBuf {
+    app_dir()
+        .unwrap_or_else(|| PathBuf::from(".aws-sam"))
+        .join("layers-pkg")
 }
 
 /// `LayerVersion._compute_layer_name` / `_compute_layer_version` for an ARN:

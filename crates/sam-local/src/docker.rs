@@ -60,20 +60,61 @@ pub fn rapid_name(architecture: &str) -> String {
     format!("aws-lambda-rie-{architecture}")
 }
 
+/// Whether this build embeds the RIE binaries (cargo feature `bundled-rie`, on by default).
+pub const BUNDLED_RIE: bool = cfg!(feature = "bundled-rie");
+
+/// The RIE binaries, `third_party/aws-lambda-rie` (copied unchanged from aws-sam-cli 1.174.1);
+/// a unit test asserts they hash to [`RIE_SHA256`].
+#[cfg(feature = "bundled-rie")]
+const EMBEDDED_RIE: &[(&str, &[u8])] = &[
+    (
+        "x86_64",
+        include_bytes!("../../../third_party/aws-lambda-rie/aws-lambda-rie-x86_64"),
+    ),
+    (
+        "arm64",
+        include_bytes!("../../../third_party/aws-lambda-rie/aws-lambda-rie-arm64"),
+    ),
+];
+
+fn embedded_rie(architecture: &str) -> Option<&'static [u8]> {
+    #[cfg(feature = "bundled-rie")]
+    {
+        EMBEDDED_RIE
+            .iter()
+            .find(|(a, _)| *a == architecture)
+            .map(|(_, b)| *b)
+    }
+    #[cfg(not(feature = "bundled-rie"))]
+    {
+        let _ = architecture;
+        None
+    }
+}
+
 /// Find and verify the RIE binary for `architecture`.
 ///
-/// Lookup: `dir` (the caller's option), then `$SAM_RS_RIE_DIR`; the file must match the pinned
-/// SHA-256. shortcut: sam-rs does not ship the binaries yet; packaging must place (or embed)
-/// them before release.
+/// Lookup: `dir` (the caller's option), then `$SAM_RS_RIE_DIR`; a file found there must match
+/// the pinned SHA-256. Otherwise, with the `bundled-rie` feature, the embedded copy is
+/// extracted to `<app dir>/rapid/<sha256>/` (see [`extract_rie`]).
 pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, LocalError> {
+    let env_dir = std::env::var_os("SAM_RS_RIE_DIR").map(PathBuf::from);
+    let cache = crate::layers::app_dir().map(|a| a.join("rapid"));
+    find_rie_in(dir, env_dir.as_deref(), cache.as_deref(), architecture)
+}
+
+fn find_rie_in(
+    dir: Option<&Path>,
+    env_dir: Option<&Path>,
+    cache_root: Option<&Path>,
+    architecture: &str,
+) -> Result<PathBuf, LocalError> {
     let name = rapid_name(architecture);
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(d) = dir {
-        candidates.push(d.join(&name));
-    }
-    if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR") {
-        candidates.push(PathBuf::from(d).join(&name));
-    }
+    let candidates: Vec<PathBuf> = dir
+        .into_iter()
+        .chain(env_dir)
+        .map(|d| d.join(&name))
+        .collect();
     let expected = RIE_SHA256
         .iter()
         .find(|(a, _)| *a == architecture)
@@ -92,10 +133,116 @@ pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, Local
             return Ok(c.clone());
         }
     }
+    if let Some(bytes) = embedded_rie(architecture) {
+        let root = cache_root.ok_or_else(|| {
+            LocalError::User(
+                "Cannot extract the bundled Lambda RIE: neither __SAM_CLI_APP_DIR nor HOME is set"
+                    .into(),
+            )
+        })?;
+        return extract_rie(root, &name, expected, bytes);
+    }
     Err(LocalError::User(format!(
         "Lambda RIE binary {name} not found. Set SAM_RS_RIE_DIR to a directory holding upstream's samcli/local/rapid binaries. Looked in: {:?}",
         candidates
     )))
+}
+
+/// Write `bytes` (whose SHA-256 is `expected`) to `<root>/<expected>/<name>` unless a verified
+/// copy is already there, and return that path.
+///
+/// The path is content-addressed, so different RIE versions never collide. A copy is reused
+/// only when it is a regular file owned by this user with the right size and hash; a stale or
+/// corrupt one is rewritten. The write goes to a temp file in the same directory (fsync, mode
+/// 0755) and is renamed into place, so concurrent processes only ever see a whole file; the
+/// last rename wins with identical bytes. Symlinks, non-files, entries owned by another user
+/// and world-writable directories on the path are refused, not followed or replaced.
+/// shortcut: the file is re-read for the image build after this check, so a same-user process
+/// could still swap it in between; the build context then carries its bytes.
+fn extract_rie(
+    root: &Path,
+    name: &str,
+    expected: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, LocalError> {
+    let dir = root.join(expected);
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o755);
+    b.create(&dir)?;
+    for d in [root, dir.as_path()] {
+        let m = std::fs::symlink_metadata(d)?;
+        check_cache_entry(d, &m, true)?;
+    }
+    let path = dir.join(name);
+    match std::fs::symlink_metadata(&path) {
+        Ok(m) => {
+            check_cache_entry(&path, &m, false)?;
+            if m.len() == bytes.len() as u64 && hex_sha256(&std::fs::read(&path)?) == expected {
+                return Ok(path);
+            }
+            tracing::debug!("rewriting {}: size or sha256 mismatch", path.display());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".aws-lambda-rie-")
+        .tempfile_in(&dir)?;
+    tmp.write_all(bytes)?;
+    #[cfg(unix)]
+    tmp.as_file()
+        .set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(&path).map_err(|e| e.error)?;
+    std::fs::File::open(&dir)?.sync_all()?;
+    Ok(path)
+}
+
+/// Refuse a cache entry that is a symlink, of the wrong kind, owned by another user, or (for a
+/// directory) writable by everyone.
+fn check_cache_entry(path: &Path, m: &std::fs::Metadata, dir: bool) -> Result<(), LocalError> {
+    let refuse = |why: &str| {
+        Err(LocalError::User(format!(
+            "Refusing to use the Lambda RIE cache entry {}: {why}",
+            path.display()
+        )))
+    };
+    if m.file_type().is_symlink() {
+        return refuse("it is a symlink");
+    }
+    if dir && !m.is_dir() || !dir && !m.is_file() {
+        return refuse(if dir {
+            "not a directory"
+        } else {
+            "not a regular file"
+        });
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if let Some(why) = foreign_entry(m.uid(), m.mode(), dir, current_euid()) {
+            return refuse(&why);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn foreign_entry(uid: u32, mode: u32, dir: bool, euid: u32) -> Option<String> {
+    if uid != euid {
+        return Some(format!("owned by uid {uid}, not {euid}"));
+    }
+    if dir && mode & 0o002 != 0 {
+        return Some("world-writable directory".into());
+    }
+    None
+}
+
+#[cfg(unix)]
+fn current_euid() -> u32 {
+    rustix::process::geteuid().as_raw()
 }
 
 fn hex_sha256(b: &[u8]) -> String {
@@ -827,6 +974,213 @@ mod tests {
         std::fs::write(d.path().join("aws-lambda-rie-x86_64"), b"not rie").unwrap();
         let e = find_rie(Some(d.path()), "x86_64").unwrap_err();
         assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
+    }
+
+    // RIE extraction (`extract_rie`) on small stand-in bytes and their own hash.
+    const FAKE: &[u8] = b"fake rie bytes";
+
+    fn fake_hash() -> String {
+        hex_sha256(FAKE)
+    }
+
+    fn extract(root: &Path) -> Result<PathBuf, LocalError> {
+        extract_rie(root, "aws-lambda-rie-x86_64", &fake_hash(), FAKE)
+    }
+
+    #[test]
+    fn extract_fresh_writes_content_addressed_0755_file() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("rapid");
+        let p = extract(&root).unwrap();
+        assert_eq!(p, root.join(fake_hash()).join("aws-lambda-rie-x86_64"));
+        assert_eq!(std::fs::read(&p).unwrap(), FAKE);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+        // Only the binary is left in the directory (no temp files).
+        assert_eq!(std::fs::read_dir(p.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn extract_reuses_a_verified_copy() {
+        let d = tempfile::tempdir().unwrap();
+        let p = extract(d.path()).unwrap();
+        let before = std::fs::metadata(&p).unwrap();
+        let again = extract(d.path()).unwrap();
+        assert_eq!(again, p);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            let after = std::fs::metadata(&p).unwrap();
+            assert_eq!(
+                after.ino(),
+                before.ino(),
+                "a verified copy is not rewritten"
+            );
+        }
+        let _ = before;
+    }
+
+    #[test]
+    fn extract_rewrites_a_corrupt_copy() {
+        let d = tempfile::tempdir().unwrap();
+        let p = extract(d.path()).unwrap();
+        // Same size, other bytes: only the hash catches it.
+        std::fs::write(&p, b"FAKE RIE BYTES").unwrap();
+        assert_eq!(extract(d.path()).unwrap(), p);
+        assert_eq!(std::fs::read(&p).unwrap(), FAKE);
+        // Truncated.
+        std::fs::write(&p, b"x").unwrap();
+        extract(d.path()).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), FAKE);
+    }
+
+    #[test]
+    fn extract_is_safe_under_concurrency() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().to_path_buf();
+        let threads: Vec<_> = (0..16)
+            .map(|_| {
+                let root = root.clone();
+                std::thread::spawn(move || extract(&root).unwrap())
+            })
+            .collect();
+        let paths: Vec<PathBuf> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+        assert!(paths.windows(2).all(|w| w[0] == w[1]));
+        assert_eq!(std::fs::read(&paths[0]).unwrap(), FAKE);
+        assert_eq!(
+            std::fs::read_dir(paths[0].parent().unwrap())
+                .unwrap()
+                .count(),
+            1
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extract_refuses_symlinks() {
+        let d = tempfile::tempdir().unwrap();
+        let elsewhere = d.path().join("elsewhere");
+        std::fs::write(&elsewhere, FAKE).unwrap();
+        // The binary itself is a symlink (even to the right bytes).
+        let root = d.path().join("a");
+        let dir = root.join(fake_hash());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("aws-lambda-rie-x86_64")).unwrap();
+        let e = extract(&root).unwrap_err();
+        assert!(e.to_string().contains("symlink"), "{e}");
+        // The content-addressed directory is a symlink.
+        let root = d.path().join("b");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir(d.path().join("target")).unwrap();
+        std::os::unix::fs::symlink(d.path().join("target"), root.join(fake_hash())).unwrap();
+        let e = extract(&root).unwrap_err();
+        assert!(e.to_string().contains("symlink"), "{e}");
+        // The cache root is a symlink.
+        let root = d.path().join("c");
+        std::os::unix::fs::symlink(d.path().join("target"), &root).unwrap();
+        let e = extract(&root).unwrap_err();
+        assert!(e.to_string().contains("symlink"), "{e}");
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), FAKE);
+    }
+
+    #[test]
+    fn extract_refuses_a_non_file() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(fake_hash()).join("aws-lambda-rie-x86_64")).unwrap();
+        let e = extract(d.path()).unwrap_err();
+        assert!(e.to_string().contains("not a regular file"), "{e}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn foreign_owner_and_world_writable_are_refused() {
+        assert_eq!(foreign_entry(1000, 0o100755, false, 1000), None);
+        assert_eq!(foreign_entry(1000, 0o40775, true, 1000), None);
+        assert!(foreign_entry(0, 0o100755, false, 1000)
+            .unwrap()
+            .contains("owned by uid 0"));
+        assert!(foreign_entry(1000, 0o41777, true, 1000)
+            .unwrap()
+            .contains("world-writable"));
+        // A world-writable mode on the file itself is caught by the hash check, not here.
+        assert_eq!(foreign_entry(1000, 0o100777, false, 1000), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extract_refuses_world_writable_dir() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(fake_hash());
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let e = extract(d.path()).unwrap_err();
+        assert!(e.to_string().contains("world-writable"), "{e}");
+    }
+
+    #[cfg(feature = "bundled-rie")]
+    #[test]
+    fn embedded_bytes_match_the_pinned_sha256() {
+        assert_eq!(EMBEDDED_RIE.len(), RIE_SHA256.len());
+        for (arch, hash) in RIE_SHA256 {
+            let bytes = embedded_rie(arch).unwrap();
+            assert_eq!(hex_sha256(bytes), *hash, "{arch}");
+        }
+    }
+
+    #[cfg(feature = "bundled-rie")]
+    #[test]
+    fn lookup_order_caller_dir_then_env_dir_then_embedded() {
+        let x86 = embedded_rie("x86_64").unwrap();
+        let name = "aws-lambda-rie-x86_64";
+        let d = tempfile::tempdir().unwrap();
+        let (caller, env, cache) = (d.path().join("c"), d.path().join("e"), d.path().join("r"));
+        for p in [&caller, &env] {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join(name), x86).unwrap();
+        }
+        let find = |c: Option<&Path>, e: Option<&Path>| find_rie_in(c, e, Some(&cache), "x86_64");
+        assert_eq!(find(Some(&caller), Some(&env)).unwrap(), caller.join(name));
+        assert_eq!(find(None, Some(&env)).unwrap(), env.join(name));
+        // A directory without the file falls through to the next source.
+        let empty = d.path().join("empty");
+        std::fs::create_dir(&empty).unwrap();
+        assert_eq!(find(Some(&empty), Some(&env)).unwrap(), env.join(name));
+        assert!(
+            !cache.exists(),
+            "the embedded copy is not extracted while an override works"
+        );
+        let got = find(Some(&empty), None).unwrap();
+        assert_eq!(got, cache.join(RIE_SHA256[0].1).join(name));
+        assert_eq!(hex_sha256(&std::fs::read(&got).unwrap()), RIE_SHA256[0].1);
+        // The env override is still hash-checked, and never falls back to the embedded copy.
+        std::fs::write(env.join(name), b"tampered").unwrap();
+        let e = find(None, Some(&env)).unwrap_err();
+        assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
+        // arm64 comes from its own embedded binary.
+        let arm = find_rie_in(None, None, Some(&cache), "arm64").unwrap();
+        assert_eq!(hex_sha256(&std::fs::read(&arm).unwrap()), RIE_SHA256[1].1);
+        // No app dir to extract into.
+        let e = find_rie_in(None, None, None, "x86_64").unwrap_err();
+        assert!(e.to_string().contains("HOME"), "{e}");
+    }
+
+    #[cfg(not(feature = "bundled-rie"))]
+    #[test]
+    fn without_bundled_rie_the_error_is_unchanged() {
+        let d = tempfile::tempdir().unwrap();
+        let e = find_rie_in(Some(d.path()), None, Some(d.path()), "x86_64").unwrap_err();
+        assert!(
+            e.to_string().starts_with(
+                "Lambda RIE binary aws-lambda-rie-x86_64 not found. Set SAM_RS_RIE_DIR to a directory holding upstream's samcli/local/rapid binaries. Looked in: "
+            ),
+            "{e}"
+        );
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
     }
 }
 
