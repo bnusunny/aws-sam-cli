@@ -4,8 +4,7 @@
 # (`cargo run -p sam-local --example local_invoke`) on the same build dir and event, and compare
 # stdout byte for byte. Prints `RUNTIMES MATCHED n / 6`.
 #
-# Needs: Docker, Python `sam` on PATH, upstream's RIE binaries (SAM_RS_RIE_DIR, default: the
-# upstream clone next to the repo; must be set explicitly under SAM_RS_STRICT=1). Python sam and
+# Needs: Docker, Python `sam` on PATH. RIE: sam-rs's embedded copy, or SAM_RS_RIE_DIR. Python sam and
 # sam-rs run with dummy AWS credentials only (no profile, IMDS or config files). Toolchains: python3.13 + go via mise, maven + JDK 21,
 # node/npm; ruby3.4 and dotnet8 build in containers (--use-container).
 # Usage: run.sh [runtime ...]   (default: all six). Work dir: $M4_WORK or $KIROCREW_SCRATCH/m4.
@@ -16,22 +15,21 @@ REPO="$(cd "$HERE/../../../.." && pwd)"
 APPS="$HERE/apps"
 EVENT="$HERE/event.json"
 WORK="${M4_WORK:-${KIROCREW_SCRATCH:-/tmp}/m4}"
-if [ -z "${SAM_RS_RIE_DIR:-}" ] && [ "${SAM_RS_STRICT:-}" = 1 ]; then
-  echo "SAM_RS_STRICT=1 and SAM_RS_RIE_DIR is not set; M4 cannot run." >&2
-  exit 2
+# SAM_RS_RIE_DIR is optional: unset, sam-rs uses its embedded RIE (sam-local feature
+# `bundled-rie`, on by default); set, it overrides that copy and must hold the binaries.
+if [ -n "${SAM_RS_RIE_DIR:-}" ]; then
+  if [ ! -f "$SAM_RS_RIE_DIR/aws-lambda-rie-x86_64" ]; then
+    echo "SAM_RS_RIE_DIR=$SAM_RS_RIE_DIR has no aws-lambda-rie-x86_64; M4 cannot run." >&2
+    exit 2
+  fi
+  export SAM_RS_RIE_DIR
+  echo "rie: SAM_RS_RIE_DIR=$SAM_RS_RIE_DIR"
+else
+  echo "rie: embedded (SAM_RS_RIE_DIR unset)"
 fi
-if [ -z "${SAM_RS_RIE_DIR:-}" ]; then
-  # The upstream clone sits next to the main checkout (sam-rs/) or two levels up from a
-  # worktree (sam-rs-wt/<name>/).
-  for c in "$REPO/../upstream" "$REPO/../../upstream"; do
-    [ -d "$c/aws-sam-cli/samcli/local/rapid" ] && SAM_RS_RIE_DIR="$(cd "$c/aws-sam-cli/samcli/local/rapid" && pwd)" && break
-  done
-fi
-if [ ! -f "${SAM_RS_RIE_DIR:-}/aws-lambda-rie-x86_64" ]; then
-  echo "upstream RIE binaries not found (SAM_RS_RIE_DIR=${SAM_RS_RIE_DIR:-unset}); M4 cannot run." >&2
-  exit 2
-fi
-export SAM_RS_RIE_DIR
+# Both sides' app dir (metadata.json, the extracted RIE) lives in the work dir, never in the
+# real ~/.aws-sam.
+export __SAM_CLI_APP_DIR="$WORK/app-dir"
 export SAM_CLI_TELEMETRY=0
 # Never reach a real AWS account. Both sides pass these to the container, so the comparison
 # is unaffected.
@@ -50,7 +48,7 @@ fi
 echo "python sam: $("$SAM" --version)"
 
 (cd "$REPO" && cargo build -q -p sam-local --example local_invoke) || exit 1
-BIN="$REPO/target/debug/examples/local_invoke"
+BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/local_invoke"
 
 build() {
   local rt="$1" out="$2"

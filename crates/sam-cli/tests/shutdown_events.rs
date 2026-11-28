@@ -5,7 +5,7 @@
 //! stop`) before `destroy`; without it, only a force-remove (no SIGTERM), for
 //! `local invoke`, `local start-api` and `local start-lambda`.
 //!
-//! Needs Docker, RIE (`SAM_RS_RIE_DIR`) and the local `public.ecr.aws/lambda/python:3.13-x86_64`
+//! Needs Docker, RIE (`SAM_RS_RIE_DIR`, or the embedded copy with `bundled-rie`) and the local `public.ecr.aws/lambda/python:3.13-x86_64`
 //! image (the cases use `--skip-pull-image`); without them it is skipped, and fails under
 //! `SAM_RS_STRICT=1` / `CI`.
 
@@ -28,7 +28,7 @@ fn ready() -> bool {
         .stderr(std::process::Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
-    let rie = std::env::var_os("SAM_RS_RIE_DIR").is_some();
+    let rie = std::env::var_os("SAM_RS_RIE_DIR").is_some() || sam_local::docker::BUNDLED_RIE;
     let ok = image && rie;
     let ci = ["SAM_RS_STRICT", "CI", "SAM_RS_REQUIRE_DOCKER"]
         .iter()
