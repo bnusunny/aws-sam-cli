@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 image function
+Globals:
+  Function:
+    Timeout: 10
+Resources:
+  M2ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures:
+        - x86_64
+      Events:
+        Hello:
+          Type: Api
+          Properties:
+            Path: /hello
+            Method: get
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./hello
+      DockerTag: finch-v1
+      DockerBuildArgs:
+        GREETING: hi-from-build-arg
+  M2ZipFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.handler
+      Runtime: python3.13
+      InlineCode: "def handler(e, c): return 1"
+Outputs:
+  ImageFunctionArn:
+    Value: !GetAtt M2ImageFunction.Arn

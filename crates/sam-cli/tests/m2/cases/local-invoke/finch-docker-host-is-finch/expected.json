@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "stdout": "{\"statusCode\": 200, \"body\": \"{\\\"message\\\": \\\"hello from us-east-1 from-template\\\", \\\"name\\\": \\\"sam-rs\\\", \\\"local\\\": \\\"true\\\", \\\"fn\\\": \\\"HelloFunction\\\", \\\"mem\\\": \\\"512\\\"}\"}",
+  "stderr": "Invoking app.lambda_handler (python3.13)\nRequested to skip pulling images ...\n\nMounting <CASE>/hello as /var/task:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\nEND RequestId: <UUID>\nREPORT RequestId: <UUID>\tDuration: <N> ms\tDuration: <N> ms\tBilled Duration: <N> ms\tMemory Size: 512 MB\tMax Memory Used: <N> MB\t\n\n",
+  "paired_lines": [
+    [
+      1,
+      1
+    ]
+  ]
+}

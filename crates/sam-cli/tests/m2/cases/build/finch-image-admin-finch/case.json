@@ -1,0 +1,13 @@
+{
+  "args": [
+    "build"
+  ],
+  "env": {
+    "__SAM_RS_ADMIN_CONTAINER_PREFERENCE": "finch"
+  },
+  "covers": [
+    "mode:image",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: an Image function with Finch enforced and no Finch: the build client's runtime is missing (ContainerEnforcementException, no 'Build Failed')."
+}

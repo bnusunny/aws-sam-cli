@@ -16,7 +16,7 @@ fn debug_and_trace_logs_never_print_the_profile_secret() {
     let mut leaks = Vec::new();
     for mut case in harness::cases()
         .into_iter()
-        .filter(|c| !c.docker() && c.args().windows(2).any(|w| w == ["--profile", "m2"]))
+        .filter(|c| !c.container() && c.args().windows(2).any(|w| w == ["--profile", "m2"]))
     {
         let mut args = case.spec["args"].as_array().cloned().unwrap_or_default();
         args.push("--debug".into());

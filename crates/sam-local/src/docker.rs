@@ -125,12 +125,17 @@ pub fn container_addr(
     addrs.into_iter().find(|a| a.is_ipv6() == v6)
 }
 
+/// `get_validated_container_client()`: the Docker or Finch client ([`crate::engine`]).
 pub fn connect() -> Result<Docker, LocalError> {
-    Docker::connect_with_local_defaults().map_err(|e| {
-        LocalError::Docker(format!(
-            "Running AWS SAM projects locally requires a container runtime. Do you have Docker installed and running? ({e})"
-        ))
-    })
+    crate::engine::create_client().map(|c| c.docker)
+}
+
+/// The selected runtime's client for sam-rs's own cleanup, where upstream creates none (no
+/// administrator-preference INFO lines, see [`crate::engine::existing_client`]).
+pub fn connect_existing() -> Result<Docker, LocalError> {
+    crate::engine::existing_client()
+        .map(|c| c.docker)
+        .map_err(|e| LocalError::User(e.message))
 }
 
 /// `LambdaImage._generate_dockerfile`.
@@ -264,11 +269,22 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
     };
     let mut stream = docker.build_image(opts, None, Some(bollard::body_full(tar.into())));
     let mut errors = Vec::new();
+    // Finch reports a rebuild of an existing tag as an "image ... already exists" error or
+    // stream line; upstream treats that build as successful.
+    let already_exists = |m: &str| {
+        let m = m.to_lowercase();
+        m.contains("already exists") && m.contains("image")
+    };
+    let mut finch_already_exists = false;
     while let Some(item) = stream.next().await {
         eprint!(".");
         match item {
             Ok(info) => {
+                if info.stream.as_deref().is_some_and(already_exists) {
+                    finch_already_exists = true;
+                }
                 if let Some(e) = info.error {
+                    finch_already_exists |= already_exists(&e);
                     errors.push(e);
                 }
             }
@@ -276,7 +292,9 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
         }
     }
     eprintln!();
-    if !errors.is_empty() {
+    if finch_already_exists {
+        tracing::info!("Finch reported image already exists - treating as successful build");
+    } else if !errors.is_empty() {
         return Err(LocalError::Docker(format!(
             "Error building container image: {}",
             errors.join("; ")
@@ -457,7 +475,9 @@ impl LambdaContainer {
             .network_host
             .clone()
             .unwrap_or_else(registry::next_name);
-        let id = registry::create_named(docker, name, body).await?;
+        // `Container.docker_client`: each container validates the runtime again.
+        crate::engine::replay_admin_logs();
+        let id = registry::create_named(name, body).await?;
         tracing::info!("SAM_CONTAINER_ID: {id}");
         if let Some(net) = &spec.network {
             let req = bollard::models::NetworkConnectRequest {
@@ -485,7 +505,18 @@ impl LambdaContainer {
 
     /// Start the container and stream its stdout+stderr into `sink` (upstream writes both
     /// to the stderr stream).
+    ///
+    /// Attached after the start, with `logs` (the output so far), as upstream's
+    /// `wait_for_logs`: finch-daemon's attach to a container that is not running yet ends
+    /// with no output (only the 101 upgrade), so attaching first lost every log line there.
     pub async fn start(&mut self, docker: &Docker, sink: LogSink) -> Result<(), LocalError> {
+        docker
+            .start_container(
+                &self.id,
+                None::<bollard::query_parameters::StartContainerOptions>,
+            )
+            .await
+            .map_err(|e| LocalError::Docker(e.to_string()))?;
         let attach = docker
             .attach_container(
                 &self.id,
@@ -496,13 +527,6 @@ impl LambdaContainer {
                     stderr: true,
                     ..Default::default()
                 }),
-            )
-            .await
-            .map_err(|e| LocalError::Docker(e.to_string()))?;
-        docker
-            .start_container(
-                &self.id,
-                None::<bollard::query_parameters::StartContainerOptions>,
             )
             .await
             .map_err(|e| LocalError::Docker(e.to_string()))?;
@@ -815,7 +839,9 @@ pub async fn cleanup_all() {
     if registry::is_empty() {
         return;
     }
-    let Ok(docker) = connect() else { return };
+    let Ok(docker) = connect_existing() else {
+        return;
+    };
     registry::wait_for_creates(Duration::from_secs(120)).await;
     let names = registry::names();
     let removals = names.iter().map(|n| remove(&docker, n));
@@ -845,8 +871,6 @@ pub mod registry {
     use std::time::Duration;
 
     use bollard::models::ContainerCreateBody;
-    use bollard::query_parameters::CreateContainerOptions;
-    use bollard::Docker;
 
     use crate::LocalError;
 
@@ -879,13 +903,12 @@ pub mod registry {
     }
 
     /// Create the container on its own task, registered before the request goes out.
-    pub async fn create(docker: &Docker, body: ContainerCreateBody) -> Result<String, LocalError> {
-        create_named(docker, next_name(), body).await
+    pub async fn create(body: ContainerCreateBody) -> Result<String, LocalError> {
+        create_named(next_name(), body).await
     }
 
     /// [`create`] under a name the caller chose (unique to this process).
     pub async fn create_named(
-        docker: &Docker,
         name: String,
         body: ContainerCreateBody,
     ) -> Result<String, LocalError> {
@@ -898,14 +921,9 @@ pub mod registry {
             }
             m.insert(name.clone(), None);
         }
-        let d = docker.clone();
         let n = name.clone();
         let task = tokio::spawn(async move {
-            let opts = CreateContainerOptions {
-                name: Some(n.clone()),
-                ..Default::default()
-            };
-            let r = d.create_container(Some(opts), body).await;
+            let r = crate::engine::create_container(Some(&n), body).await;
             let mut m = live();
             match &r {
                 Ok(c) => {

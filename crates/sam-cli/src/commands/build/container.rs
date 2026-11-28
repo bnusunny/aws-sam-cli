@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use bollard::models::{ContainerCreateBody, HostConfig};
 use bollard::query_parameters::{
-    AttachContainerOptions, CreateContainerOptions, CreateImageOptions,
-    DownloadFromContainerOptions, RemoveContainerOptions,
+    AttachContainerOptions, CreateImageOptions, DownloadFromContainerOptions,
+    RemoveContainerOptions,
 };
 use bollard::Docker;
 use futures_util::StreamExt;
@@ -29,6 +29,8 @@ const PROTOCOL_VERSION: &str = "0.3";
 
 /// One container build (`LambdaBuildContainer.__init__` inputs plus the manager's options).
 pub struct ContainerBuild<'a> {
+    /// The runtime `BuildContext.set_up` picked (Docker or Finch).
+    pub client: &'a sam_local::engine::ContainerClient,
     pub language: &'a str,
     pub dependency_manager: Option<&'a str>,
     pub source_dir: &'a Path,
@@ -195,8 +197,8 @@ impl ContainerBuild<'_> {
     /// builder's log, parse its answer and copy the artifacts out; the container is always
     /// removed afterwards.
     pub async fn run(&self) -> Result<(), String> {
-        let docker = Docker::connect_with_local_defaults()
-            .map_err(|e| format!("Docker is unreachable. Docker needs to be running to build inside a container. ({e})"))?;
+        let docker = self.client.docker.clone();
+        // `is_docker_reachable`: a ping of the selected runtime.
         if docker.ping().await.is_err() {
             return Err(
                 "Docker is unreachable. Docker needs to be running to build inside a container."
@@ -285,8 +287,9 @@ impl ContainerBuild<'_> {
             }),
             ..Default::default()
         };
-        let created = docker
-            .create_container(None::<CreateContainerOptions>, body)
+        // `Container.docker_client`: each build container validates the runtime again.
+        sam_local::engine::replay_admin_logs();
+        let created = sam_local::engine::create_container(None, body)
             .await
             .map_err(|e| {
                 format!("Container creation failed: {e}, check template for potential issue")
@@ -447,6 +450,7 @@ impl ContainerBuild<'_> {
         let _ = writeln!(err);
         if let Some(e) = failure {
             if !local {
+                let e = self.client.engine.describe_pull_failure(&e);
                 return Err(format!(
                     "Could not find {image} image locally and failed to pull it: {e}"
                 ));
@@ -470,7 +474,22 @@ impl ContainerBuild<'_> {
             .download_from_container(id, Some(DownloadFromContainerOptions { path: from.into() }));
         let mut tar_bytes = Vec::new();
         while let Some(chunk) = stream.next().await {
-            tar_bytes.extend_from_slice(&chunk.map_err(|e| e.to_string())?);
+            match chunk {
+                Ok(c) => tar_bytes.extend_from_slice(&c),
+                // `FinchContainerClient.get_archive`: Finch may fail the archive call;
+                // the artifacts are then read from the host side of a /tmp/samcli bind mount.
+                Err(e)
+                    if self.client.engine == sam_local::engine::Engine::Finch
+                        && finch_archive_error(&e.to_string()) =>
+                {
+                    tracing::debug!(
+                        "Standard get_archive failed for Finch, trying mount fallback: {e}"
+                    );
+                    tar_bytes = self.archive_from_mount(docker, id, from).await?;
+                    break;
+                }
+                Err(e) => return Err(e.to_string()),
+            }
         }
         std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
         let mut archive = tar::Archive::new(std::io::Cursor::new(tar_bytes));
@@ -478,6 +497,67 @@ impl ContainerBuild<'_> {
         archive.set_overwrite(true);
         archive.unpack(to).map_err(|e| e.to_string())
     }
+
+    /// `_get_archive_from_mount`: a tar of the host path behind the container's /tmp/samcli
+    /// bind mount that holds `path`.
+    async fn archive_from_mount(
+        &self,
+        docker: &Docker,
+        id: &str,
+        path: &str,
+    ) -> Result<Vec<u8>, String> {
+        let info = docker
+            .inspect_container(
+                id,
+                None::<bollard::query_parameters::InspectContainerOptions>,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        let mounts: Vec<(String, String, String)> = info
+            .mounts
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| {
+                (
+                    m.typ.map(|t| t.to_string()).unwrap_or_default(),
+                    m.source.unwrap_or_default(),
+                    m.destination.unwrap_or_default(),
+                )
+            })
+            .collect();
+        let host = finch_mount_host_path(&mounts, path)
+            .ok_or_else(|| format!("Could not find artifacts in Finch mounts for path: {path}"))?;
+        archive_dir(&host)
+    }
+}
+
+/// `tarfile.add(host, arcname=".")`: the tree under `.`, symlinks stored as symlinks (tar's
+/// default `follow_symlinks(true)` would copy their targets, from outside the tree too).
+fn archive_dir(host: &Path) -> Result<Vec<u8>, String> {
+    let mut b = tar::Builder::new(Vec::new());
+    b.follow_symlinks(false);
+    b.append_dir_all(".", host).map_err(|e| e.to_string())?;
+    b.into_inner().map_err(|e| e.to_string())
+}
+
+/// The errors `FinchContainerClient.get_archive` works around.
+fn finch_archive_error(e: &str) -> bool {
+    ["mount-snapshot", "no such file or directory"]
+        .iter()
+        .any(|i| e.contains(i))
+}
+
+/// `_get_archive_from_mount`'s lookup: the first existing host path of a bind mount whose
+/// destination contains `/tmp/samcli` (`path` with the destination replaced by its source).
+fn finch_mount_host_path(mounts: &[(String, String, String)], path: &str) -> Option<PathBuf> {
+    mounts.iter().find_map(|(typ, source, dest)| {
+        if typ != "bind" || !dest.contains(BASE) {
+            return None;
+        }
+        let rel = path.replace(dest.as_str(), "");
+        let host = Path::new(source).join(rel.trim_start_matches('/'));
+        host.exists().then_some(host)
+    })
 }
 
 /// `_create_mapped_symlink_files` with `--mount-symlinks`: each top-level symlink in the
@@ -621,6 +701,69 @@ pub fn make_env_vars(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review r11 m5: the Finch archive fallback keeps a symlink a symlink.
+    #[test]
+    fn finch_archive_fallback_stores_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.txt");
+        std::fs::write(&outside, "secret").unwrap();
+        let tree = dir.path().join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join("app.py"), "x").unwrap();
+        std::os::unix::fs::symlink(&outside, tree.join("link")).unwrap();
+        let bytes = archive_dir(&tree).unwrap();
+        let mut a = tar::Archive::new(&bytes[..]);
+        let mut seen = Vec::new();
+        for e in a.entries().unwrap() {
+            let e = e.unwrap();
+            let p = e.path().unwrap().display().to_string();
+            if p.ends_with("link") {
+                assert!(e.header().entry_type().is_symlink(), "{p}");
+                assert_eq!(e.link_name().unwrap().unwrap(), outside);
+            }
+            seen.push(p);
+        }
+        assert!(seen.iter().any(|p| p.ends_with("app.py")), "{seen:?}");
+        assert!(seen.iter().any(|p| p.ends_with("link")), "{seen:?}");
+    }
+
+    #[test]
+    fn finch_archive_fallback_finds_the_bind_mount() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("artifacts")).unwrap();
+        let src = dir.path().display().to_string();
+        let mounts = vec![
+            (
+                "volume".to_owned(),
+                "/x".to_owned(),
+                "/tmp/samcli/out".to_owned(),
+            ),
+            (
+                "bind".to_owned(),
+                "/elsewhere".to_owned(),
+                "/opt".to_owned(),
+            ),
+            (
+                "bind".to_owned(),
+                src.clone(),
+                "/tmp/samcli/source".to_owned(),
+            ),
+        ];
+        assert_eq!(
+            finch_mount_host_path(&mounts, "/tmp/samcli/source/artifacts"),
+            Some(dir.path().join("artifacts"))
+        );
+        // Upstream's replace leaves a path outside the mount as is: no host path.
+        assert_eq!(
+            finch_mount_host_path(&mounts, "/tmp/samcli/artifacts/."),
+            None
+        );
+        assert!(finch_archive_error(
+            "open mount-snapshot: no such file or directory"
+        ));
+        assert!(!finch_archive_error("409 conflict"));
+    }
 
     #[test]
     fn env_var_processing_follows_upstream() {

@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "No current session found, using default AWS::AccountId\nAdministrator container preference detected.\nValid administrator container preference: Finch.\nError: Running AWS SAM projects locally requires Finch. Do you have Finch installed and running?\n"
+}

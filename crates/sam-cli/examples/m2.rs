@@ -1,4 +1,4 @@
-//! M2 harness: `cargo run -p sam-cli --example m2 -- check [--docker] [FILTER]` runs every
+//! M2 harness: `cargo run -p sam-cli --example m2 -- check [--docker] [--finch] [FILTER]` runs every
 //! case in `tests/m2/cases` against the sam-rs binary and prints both readings,
 //! `COMMANDS WORKING (strict) n / 37` and `COMMANDS CORE PATH m / 37` (see `harness::report`);
 //! `record [FILTER]` regenerates `expected.json` from Python sam 1.174.1 (run it under
@@ -15,15 +15,17 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("check");
     let docker = args.iter().any(|a| a == "--docker");
+    // r11: Finch cases (the real finch-daemon at harness::FINCH_SOCKET).
+    let finch = args.iter().any(|a| a == "--finch");
     let filter = args.iter().skip(1).find(|a| !a.starts_with("--")).cloned();
     let cases: Vec<_> = harness::cases()
         .into_iter()
         .filter(|c| filter.as_ref().is_none_or(|f| c.id.contains(f.as_str())))
         .collect();
     match mode {
-        "record" => record(&cases, docker),
-        "check" => std::process::exit(check(&cases, docker)),
-        "show-rs" => show_rs(&cases, docker),
+        "record" => record(&cases, docker, finch),
+        "check" => std::process::exit(check(&cases, docker, finch)),
+        "show-rs" => show_rs(&cases, docker, finch),
         "show-py" => show_py(&cases),
         other => {
             eprintln!("unknown mode {other}: use check, record, show-rs or show-py");
@@ -41,7 +43,7 @@ fn bin() -> PathBuf {
         .expect("target dir")
 }
 
-fn check(cases: &[harness::Case], docker: bool) -> i32 {
+fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
     let bin = bin();
     if !bin.exists() {
         eprintln!(
@@ -52,7 +54,7 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
     }
     let results: Vec<_> = cases
         .iter()
-        .map(|c| (c.clone(), harness::check(c, &bin, docker)))
+        .map(|c| (c.clone(), harness::check_with(c, &bin, docker, finch)))
         .collect();
     // Flag parity (criterion a) against the checked-in click tree of sam 1.174.1.
     let dump_path =
@@ -92,8 +94,11 @@ fn check(cases: &[harness::Case], docker: bool) -> i32 {
 /// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes
 /// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin. Docker cases only
 /// with `--docker` (outside the netns; the harness isolates credentials in-process).
-fn show_rs(cases: &[harness::Case], docker: bool) {
-    for c in cases.iter().filter(|c| docker || !c.docker()) {
+fn show_rs(cases: &[harness::Case], docker: bool, finch: bool) {
+    for c in cases
+        .iter()
+        .filter(|c| (docker || !c.docker()) && (finch || !c.finch()))
+    {
         match harness::run_case(c, &Side::Rust { bin: bin() }) {
             Ok(v) => println!(
                 "{}\n{}",
@@ -112,7 +117,7 @@ fn show_py(cases: &[harness::Case]) {
     let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
         .map(PathBuf::from)
         .expect("SAM_UPSTREAM_DIR (the directory holding the aws-sam-cli checkout) must be set");
-    for c in cases.iter().filter(|c| !c.docker()) {
+    for c in cases.iter().filter(|c| !c.container()) {
         let mut c = c.clone();
         c.spec["ignore_stderr"] = serde_json::Value::Bool(false);
         match harness::run_case(
@@ -135,24 +140,34 @@ fn show_py(cases: &[harness::Case]) {
 /// --docker` (`oracle_docker.sh`, outside the netns, so Python sam can reach the Docker
 /// daemon) records only the Docker cases; Python sam's AWS calls go to the fake (see
 /// harness.rs). A netns run never drives Docker from Python sam.
-fn record(cases: &[harness::Case], docker: bool) {
+fn record(cases: &[harness::Case], docker: bool, finch: bool) {
     let upstream = std::env::var_os("SAM_UPSTREAM_DIR")
         .map(PathBuf::from)
         .expect("SAM_UPSTREAM_DIR (the directory holding the aws-sam-cli checkout) must be set");
-    if docker && std::env::var_os("M2_DOCKER_ORACLE").is_none() {
-        eprintln!("record --docker runs only through tests/m2/oracle_docker.sh");
+    if (docker || finch) && std::env::var_os("M2_DOCKER_ORACLE").is_none() {
+        eprintln!("record --docker / --finch runs only through tests/m2/oracle_docker.sh");
         std::process::exit(2);
     }
     for c in cases {
         let hand = c.spec["note"]
             .as_str()
             .is_some_and(|n| n.starts_with("Hand-recorded"));
-        if c.docker() != docker || hand {
+        // `--docker` records the Docker cases, `--finch` the Finch cases, neither the rest.
+        let wanted = if c.finch() {
+            finch
+        } else if c.docker() {
+            docker
+        } else {
+            !docker && !finch
+        };
+        if !wanted || hand {
             if hand {
                 println!(
                     "SKIP {} (expected.json is hand-recorded, see its case.json note)",
                     c.id
                 );
+            } else if c.finch() {
+                println!("SKIP {} (Finch case: oracle_docker.sh --finch)", c.id);
             } else if c.docker() {
                 println!("SKIP {} (Docker case: recorded by oracle_docker.sh)", c.id);
             }

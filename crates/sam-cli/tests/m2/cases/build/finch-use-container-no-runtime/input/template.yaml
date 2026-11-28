@@ -1,0 +1,25 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: sam-rs M2 hello world
+Parameters:
+  Suffix:
+    Type: String
+    Default: from-template
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Environment:
+      Variables:
+        GREETING: !Sub "hello from ${AWS::Region} ${Suffix}"
+Resources:
+  HelloFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: hello/
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Architectures: [x86_64]
+Outputs:
+  HelloFunctionName:
+    Value: !Ref HelloFunction

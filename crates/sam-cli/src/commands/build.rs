@@ -350,6 +350,8 @@ struct Strategy {
 
 /// `--use-container` options shared by every container build.
 struct ContainerOpts {
+    /// `ContainerManager.container_client`: the runtime picked in `set_up`.
+    client: sam_local::engine::ContainerClient,
     images: Vec<(Option<String>, String)>,
     skip_pull_image: bool,
     docker_network: Option<String>,
@@ -532,6 +534,29 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         mk(&cache_dir)?;
         mk(Path::new(graph::DEPENDENCIES_DIR))?;
     }
+    // `BuildContext.set_up`: with --use-container, `ContainerManager` picks the container
+    // runtime (`get_validated_container_client`, Docker or Finch); none is a plain
+    // UserException before anything is built.
+    let mut container_client = None;
+    if use_container {
+        match sam_local::engine::create() {
+            Ok(c) => container_client = Some(c),
+            Err(e) => {
+                if json_output {
+                    // `do_cli`: `build_failure_json(ex)` on stdout, then the error.
+                    println!(
+                        "{}",
+                        sam_template::pyjson::dumps(
+                            &json!({"type": "result", "status": "failure",
+                                "error": {"type": e.exception_type(), "message": e.message, "resources": null}}),
+                            &Default::default()
+                        )
+                    );
+                }
+                return Err(user(e.message));
+            }
+        }
+    }
     // `BuildContext.run`: a workflow that needs a writable mount asks first (or, with
     // `--output json`, fails up front) unless `--mount-with WRITE`.
     let mut mount_with_write = inv
@@ -567,7 +592,8 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
     }
     let strategy = Strategy {
-        container: use_container.then(|| ContainerOpts {
+        container: container_client.clone().map(|client| ContainerOpts {
+            client,
             images,
             skip_pull_image: inv.flag("skip_pull_image"),
             docker_network: inv.str("docker_network").map(str::to_owned),
@@ -702,8 +728,9 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     if !building_specific {
         bg.write()?;
     }
-    if use_container {
-        // `warn_cross_architecture_build` (the container runtime is Docker here).
+    if let Some(client) = &container_client {
+        // `warn_cross_architecture_build`, naming the selected runtime.
+        let runtime = client.engine.as_str();
         let host = if matches!(std::env::consts::ARCH, "aarch64" | "arm64") {
             "arm64"
         } else {
@@ -713,7 +740,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             let arch = f.architecture().unwrap_or_else(|_| "x86_64".into());
             if arch != host {
                 tracing::warn!(
-                    "Cross-architecture build detected: Building {arch} function '{}' on {host} host. This may cause build failures with docker. Consider updating the function architecture to '{host}' in template.yaml",
+                    "Cross-architecture build detected: Building {arch} function '{}' on {host} host. This may cause build failures with {runtime}. Consider updating the function architecture to '{host}' in template.yaml",
                     f.name
                 );
             }
@@ -747,14 +774,16 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         }
         for (d, ei) in defs.iter().zip(&def_entry) {
             let r = if d.functions[0].packagetype == providers::IMAGE {
-                // `get_validated_container_client`: an unreachable runtime is raised as is
-                // (no "Build Failed"). The BuildKit path goes through the docker CLI.
-                if !inv.flag("use_buildkit") && !docker_reachable().await {
-                    break 'build Err(BuildImageError::BuildkitUnavailable(
-                        CONTAINER_UNREACHABLE.into(),
-                    ));
-                }
-                build_image_definition(d, &base_dir, inv.flag("use_buildkit"), &mut images).await
+                // The runtime is picked when the first image is built (shared with
+                // --use-container's, as `_validated_container_client`).
+                build_image_definition(
+                    d,
+                    &base_dir,
+                    inv.flag("use_buildkit"),
+                    &mut container_client,
+                    &mut images,
+                )
+                .await
             } else {
                 build_definition_with(
                     inv,
@@ -887,17 +916,6 @@ pub async fn run(inv: &Invocation) -> CmdResult {
     Ok(())
 }
 
-/// `ContainerNotReachableException`'s message.
-const CONTAINER_UNREACHABLE: &str = "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?";
-
-/// `ContainerManager.is_docker_reachable` (a ping).
-async fn docker_reachable() -> bool {
-    match bollard::Docker::connect_with_local_defaults() {
-        Ok(d) => d.ping().await.is_ok(),
-        Err(_) => false,
-    }
-}
-
 /// `_print_build_failure` then the `UserException`.
 fn fail(json_output: bool, msg: String) -> CmdResult {
     if !json_output {
@@ -1026,6 +1044,7 @@ async fn build_image_definition(
     d: &Definition<'_>,
     base_dir: &Path,
     use_buildkit: bool,
+    client: &mut Option<sam_local::engine::ContainerClient>,
     images: &mut BTreeMap<String, String>,
 ) -> Result<(), BuildImageError> {
     let names: Vec<String> = d.functions.iter().map(|f| f.full_path()).collect();
@@ -1043,6 +1062,7 @@ async fn build_image_definition(
         &d.architecture,
         base_dir,
         use_buildkit,
+        client,
     )
     .await?;
     for f in &d.functions {
@@ -1452,6 +1472,7 @@ fn run_builder(
             .ok()
             .filter(|m| m == "debug");
         let build = container::ContainerBuild {
+            client: &c.client,
             language: config.language,
             dependency_manager: config.dependency_manager,
             source_dir: code_dir,

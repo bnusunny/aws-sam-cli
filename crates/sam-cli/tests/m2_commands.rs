@@ -14,7 +14,7 @@ fn m2_cases_match_python_sam() {
     let strict = std::env::var("SAM_RS_STRICT").as_deref() == Ok("1");
     let mut failures = Vec::new();
     let mut ran = 0;
-    for case in harness::cases().into_iter().filter(|c| !c.docker()) {
+    for case in harness::cases().into_iter().filter(|c| !c.container()) {
         match harness::check(&case, &bin, false) {
             Outcome::Skip(why) if strict => {
                 failures.push(format!("{}: SAM_RS_STRICT=1 and {why}", case.id))

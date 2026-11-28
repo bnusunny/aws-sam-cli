@@ -228,10 +228,10 @@ async fn sync(
     }
     // `BuildContext.__enter__` (`set_up`): with --use-container the container runtime must
     // answer before anything is built.
-    if inv.flag("use_container") && !docker_reachable().await {
-        return Err(user(
-            "Running AWS SAM projects locally requires a container runtime. Do you have Docker or Finch installed and running?",
-        ));
+    if inv.flag("use_container") {
+        if let Err(e) = sam_local::engine::create() {
+            return Err(user(e.message));
+        }
     }
     if dependency_layer {
         let _ = ADL_STACK.set(stack_name.to_owned());
@@ -498,14 +498,6 @@ async fn infra_sync(
         executed: true,
         code_sync: Vec::new(),
     })
-}
-
-/// `ContainerManager.is_docker_reachable`.
-async fn docker_reachable() -> bool {
-    match bollard::Docker::connect_with_local_defaults() {
-        Ok(d) => d.ping().await.is_ok(),
-        Err(_) => false,
-    }
 }
 
 /// A multiple option's values (`--resource-id`, `--resource`).

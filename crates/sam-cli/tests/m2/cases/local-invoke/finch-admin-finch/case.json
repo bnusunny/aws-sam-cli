@@ -1,0 +1,18 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "HelloFunction",
+    "-e",
+    "event.json",
+    "--skip-pull-image"
+  ],
+  "env": {
+    "__SAM_RS_ADMIN_CONTAINER_PREFERENCE": "finch"
+  },
+  "covers": [
+    "mode:zip",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: an administrator preference for Finch enforces it; the Finch socket does not answer, so the Finch-specific message (ContainerEnforcementException), even with Docker up. Upstream reads the preference from a macOS plist only; sam_oracle.py and sam-rs both take it from __SAM_RS_ADMIN_CONTAINER_PREFERENCE."
+}

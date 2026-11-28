@@ -1,0 +1,17 @@
+{
+  "args": [
+    "build",
+    "--use-container",
+    "--skip-pull-image",
+    "--output",
+    "json"
+  ],
+  "env": {
+    "DOCKER_HOST": "unix://<CASE>/no-docker.sock"
+  },
+  "covers": [
+    "mode:use-container",
+    "error:no-container-runtime"
+  ],
+  "note": "r11 Finch: as finch-use-container-no-runtime with --output json: the failure document names ContainerNotReachableException."
+}

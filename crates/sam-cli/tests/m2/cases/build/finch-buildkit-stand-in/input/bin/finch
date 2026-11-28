@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fake finch CLI over the Docker daemon (the finch-daemon stand-in): `finch version`
+# answers, `finch build ...` is `docker build ...` with the same flags. Nothing is pulled
+# (FROM scratch).
+case "$1" in
+  version) echo "finch version v0.0.0-m2" ;;
+  # finch talks to its own daemon (the stand-in), whatever DOCKER_HOST says.
+  build) shift; DOCKER_HOST="$__SAM_RS_FINCH_SOCKET" exec docker build "$@" ;;
+  *) echo "fake finch: $1 unsupported" >&2; exit 2 ;;
+esac

@@ -326,6 +326,11 @@ impl LocalLambdaRunner {
         };
         docker::check_loopback(&opts.container_host_interface)?;
         let docker = docker::connect()?;
+        // `InvokeContext.lambda_runtime` builds the warm runtime even for cold invokes, and
+        // its `ImageObserver` validates the runtime again, unless warm with --no-watch.
+        if !(opts.warm_containers.is_some() && opts.no_watch) {
+            crate::engine::replay_admin_logs();
+        }
         let watcher = (opts.warm_containers.is_some() && !opts.no_watch)
             .then(|| crate::watch::Watcher::start(docker.clone(), opts.shutdown));
         let mut me = LocalLambdaRunner {
@@ -659,6 +664,9 @@ impl LocalLambdaRunner {
             .layer_cache_basedir
             .clone()
             .unwrap_or_else(crate::layers::default_cache_dir);
+        // `LambdaImage.docker_client`: validated once, at the image builder's first use.
+        static IMAGE_CLIENT: std::sync::Once = std::sync::Once::new();
+        IMAGE_CLIENT.call_once(crate::engine::replay_admin_logs);
         let image = docker::ensure_image(
             &self.docker,
             &ImageRequest {

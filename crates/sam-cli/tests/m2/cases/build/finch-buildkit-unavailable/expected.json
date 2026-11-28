@@ -1,0 +1,5 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Building codeuri: <CASE> runtime: None architecture: x86_64 functions: M2BuildkitFunction\nBuilding image for M2BuildkitFunction function\nSetting DockerBuildArgs for M2BuildkitFunction function\nError: finch CLI not working\n"
+}
