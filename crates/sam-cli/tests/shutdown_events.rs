@@ -36,9 +36,9 @@ fn ready() -> bool {
     if !ok {
         assert!(
             !ci,
-            "Docker with {IMAGE} and SAM_RS_RIE_DIR are required (strict/CI mode)"
+            "Docker with {IMAGE} and the RIE (embedded, or SAM_RS_RIE_DIR) are required (strict/CI mode)"
         );
-        println!("SKIP: Docker, {IMAGE} or SAM_RS_RIE_DIR unavailable");
+        println!("SKIP: Docker, {IMAGE} or the RIE (embedded, or SAM_RS_RIE_DIR) unavailable");
     }
     ok
 }

@@ -8,7 +8,9 @@
 //! - `aws`: start the 127.0.0.1 AWS fake and point `AWS_ENDPOINT_URL` at it.
 //! - `stacks` / `objects`: fake state before the run (`{"name": "template file in input"}`,
 //!   `["bucket/key"]`).
-//! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
+//! - `docker`: needs a Docker daemon (the RIE is the binary's embedded copy, or
+//!   `SAM_RS_RIE_DIR`); not run by `cargo test`; without `--docker` skipped, or a failure under
+//!   `SAM_RS_STRICT=1`.
 //!   Both sides reach the daemon only through [`docker_proxy`] (`DOCKER_HOST`): image pulls
 //!   are answered from local images, never from a registry, and routes that would reach a
 //!   registry or the network are refused; a refusal fails the case, and so does any image
@@ -3142,15 +3144,21 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
 
 /// [`check`], with Finch cases run when `finch` (`m2 check --finch`).
 pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome {
+    let strict = std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1");
+    let skip = |why: String| {
+        if strict {
+            Outcome::Fail(vec![format!("{why}; SAM_RS_STRICT=1 does not skip it")])
+        } else {
+            Outcome::Skip(why)
+        }
+    };
     if case.docker() && !docker {
-        return Outcome::Skip("Docker case (run `make m2` with Docker)".into());
+        return skip("Docker case (run `make m2` with Docker)".into());
     }
     if case.finch() && !finch {
-        let why = format!("Finch case (run `make m2` with Finch reachable at {FINCH_SOCKET})");
-        if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
-            return Outcome::Fail(vec![format!("{why}; SAM_RS_STRICT=1 does not skip it")]);
-        }
-        return Outcome::Skip(why);
+        return skip(format!(
+            "Finch case (run `make m2` with Finch reachable at {FINCH_SOCKET})"
+        ));
     }
     if let Some(t) = case.requires().into_iter().find(|t| !has_executable(t)) {
         return Outcome::Skip(format!("{t} not on PATH"));
