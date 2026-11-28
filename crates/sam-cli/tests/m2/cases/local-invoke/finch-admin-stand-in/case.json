@@ -8,7 +8,6 @@
     "--skip-pull-image"
   ],
   "docker": true,
-  "ignore_stderr": true,
   "env": {
     "__SAM_RS_ADMIN_CONTAINER_PREFERENCE": "finch",
     "__SAM_RS_FINCH_SOCKET": "<DOCKER_PROXY>"
@@ -20,5 +19,49 @@
   "images": [
     "public.ecr.aws/lambda/python:3.13-x86_64"
   ],
-  "note": "r11 Finch: Docker answers, but the administrator preference enforces Finch (the Docker daemon standing in for finch-daemon)."
+  "note": "r11 Finch: Docker answers, but the administrator preference enforces Finch (the Docker daemon standing in for finch-daemon). stderr is compared (review r11 M2), with the RIE/container lines normalized as main's invoke cases do.",
+  "normalize": [
+    [
+      "\\[\\d{2}/[A-Z][a-z]{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}\\]",
+      "[<DATE>]"
+    ],
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "<UUID>"
+    ],
+    [
+      "SAM_CONTAINER_ID: [0-9a-f]{64}",
+      "SAM_CONTAINER_ID: <ID>"
+    ],
+    [
+      "(Init )?Duration: [0-9.]+ ms",
+      "Duration: <N> ms"
+    ],
+    [
+      "Billed Duration: \\d+ ms",
+      "Billed Duration: <N> ms"
+    ],
+    [
+      "Max Memory Used: \\d+ MB",
+      "Max Memory Used: <N> MB"
+    ],
+    [
+      "(?m)^START RequestId: \\S+ Version: \\$LATEST\\n",
+      ""
+    ],
+    [
+      "All (\\d+) containers running after [0-9.]+ seconds",
+      "All \\1 containers running after <N> seconds"
+    ],
+    [
+      "(?m)^\\s+File \"[^\"]+\", line \\d+.*\\n",
+      ""
+    ]
+  ],
+  "paired_lines": [
+    [
+      "^START RequestId: ",
+      "^END RequestId: "
+    ]
+  ]
 }

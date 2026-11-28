@@ -163,7 +163,7 @@ async fn cleanup() {
     };
     if !containers.is_empty() {
         // The runtime the containers were created on (Docker or Finch).
-        if let Ok(docker) = sam_local::docker::connect() {
+        if let Ok(docker) = sam_local::docker::connect_existing() {
             for id in containers {
                 let _ = docker
                     .remove_container(

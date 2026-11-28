@@ -130,6 +130,14 @@ pub fn connect() -> Result<Docker, LocalError> {
     crate::engine::create_client().map(|c| c.docker)
 }
 
+/// The selected runtime's client for sam-rs's own cleanup, where upstream creates none (no
+/// administrator-preference INFO lines, see [`crate::engine::existing_client`]).
+pub fn connect_existing() -> Result<Docker, LocalError> {
+    crate::engine::existing_client()
+        .map(|c| c.docker)
+        .map_err(|e| LocalError::User(e.message))
+}
+
 /// `LambdaImage._generate_dockerfile`.
 pub fn generate_dockerfile(
     base_image: &str,
@@ -467,6 +475,8 @@ impl LambdaContainer {
             .network_host
             .clone()
             .unwrap_or_else(registry::next_name);
+        // `Container.docker_client`: each container validates the runtime again.
+        crate::engine::replay_admin_logs();
         let id = registry::create_named(name, body).await?;
         tracing::info!("SAM_CONTAINER_ID: {id}");
         if let Some(net) = &spec.network {
@@ -517,13 +527,6 @@ impl LambdaContainer {
                     stderr: true,
                     ..Default::default()
                 }),
-            )
-            .await
-            .map_err(|e| LocalError::Docker(e.to_string()))?;
-        docker
-            .start_container(
-                &self.id,
-                None::<bollard::query_parameters::StartContainerOptions>,
             )
             .await
             .map_err(|e| LocalError::Docker(e.to_string()))?;
@@ -836,7 +839,9 @@ pub async fn cleanup_all() {
     if registry::is_empty() {
         return;
     }
-    let Ok(docker) = connect() else { return };
+    let Ok(docker) = connect_existing() else {
+        return;
+    };
     registry::wait_for_creates(Duration::from_secs(120)).await;
     let names = registry::names();
     let removals = names.iter().map(|n| remove(&docker, n));

@@ -287,6 +287,8 @@ impl ContainerBuild<'_> {
             }),
             ..Default::default()
         };
+        // `Container.docker_client`: each build container validates the runtime again.
+        sam_local::engine::replay_admin_logs();
         let created = sam_local::engine::create_container(None, body)
             .await
             .map_err(|e| {

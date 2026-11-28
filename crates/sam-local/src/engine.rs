@@ -497,15 +497,43 @@ pub fn create_client() -> Result<ContainerClient, LocalError> {
     create().map_err(|e| LocalError::User(e.message))
 }
 
-/// The runtime this process selected (once per process: upstream's callers share one
-/// client, so its logs and warnings appear once; a failed selection is retried).
+/// The runtime this process selected. Selected once per process (a failed selection is
+/// retried); the registry-credentials warning appears once, as upstream's `_warn_once`.
+/// Upstream's `create_client` re-reads the administrator preference on every call, and each
+/// `get_validated_container_client()` site (`ContainerManager`, the image observer,
+/// `LambdaImage`, each `Container`, `BuildContext.set_up`, `ApplicationBuilder`) calls it
+/// again, so its INFO lines repeat: [`create`] and [`replay_admin_logs`] replay them.
 static SELECTED: std::sync::OnceLock<Selected> = std::sync::OnceLock::new();
+
+/// Upstream's `get_validated_container_client()` where sam-rs reuses the client it has: the
+/// administrator-preference INFO lines that call logs (nothing without a preference, or
+/// before a runtime was selected).
+pub fn replay_admin_logs() {
+    if SELECTED.get().is_some() {
+        let _ = Host::current().admin_preference();
+    }
+}
 
 /// `ContainerClientFactory.create_client`.
 pub fn create() -> Result<ContainerClient, RuntimeError> {
+    client(true)
+}
+
+/// The selected runtime's client without upstream's per-call logs, for sam-rs's own
+/// bookkeeping where upstream creates no client (removing containers on exit).
+pub fn existing_client() -> Result<ContainerClient, RuntimeError> {
+    client(false)
+}
+
+fn client(replay: bool) -> Result<ContainerClient, RuntimeError> {
     let host = Host::current();
     let selected = match SELECTED.get() {
-        Some(s) => s.clone(),
+        Some(s) => {
+            if replay {
+                let _ = host.admin_preference();
+            }
+            s.clone()
+        }
         None => {
             let s = host.select(&ping)?;
             if s.engine == Engine::Finch {
