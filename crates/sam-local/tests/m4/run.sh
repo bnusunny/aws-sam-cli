@@ -55,8 +55,9 @@ build() {
   case "$rt" in
     python3.13) mise exec python@3.13 -- "$SAM" build -b "$out" ;;
     provided.al2023) GOPROXY=direct mise exec go@1.25 -- "$SAM" build -b "$out" ;;
-    ruby3.4) "$SAM" build --use-container -b "$out" ;;
-    dotnet8) "$SAM" build --use-container --mount-with WRITE -b "$out" ;;
+    # --skip-pull-image: the build images must already be local; never ask a registry.
+    ruby3.4) "$SAM" build --use-container --skip-pull-image -b "$out" ;;
+    dotnet8) "$SAM" build --use-container --skip-pull-image --mount-with WRITE -b "$out" ;;
     *) "$SAM" build -b "$out" ;;
   esac
 }
