@@ -14,17 +14,20 @@
     [
       "(?m)^#\\d+ .*\\n\\n?",
       ""
+    ],
+    [
+      "(?m)^time=\"[^\"]*\" level=warning msg=\"Failed to load config, using default values\\.[^\\n]*\\n",
+      ""
     ]
   ],
   "covers": [
-    "mode:buildkit",
-    "mode:finch"
+    "error:finch-buildkit-rootful"
   ],
   "image_files": {
     "image": "m2buildkitfunction:finch-real",
     "prefix": "var/task/"
   },
-  "note": "r11 real Finch (finch-daemon at /run/finch.sock, through the harness's no-pull proxy; DOCKER_HOST is a dead socket in the case dir, so both sides select Finch). --use-buildkit runs the real `finch build` (as this user, no sudo; bin/finch execs /usr/bin/finch). FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides",
+  "note": "r11 real Finch, ENVIRONMENT-BLOCKED error path, not evidence of finch build parity (review r11 m3): both sides fail before building, because the non-root finch CLI (bin/finch execs /usr/bin/finch; /usr/local/bin/finch is a sudo wrapper) runs nerdctl in rootless mode and finds no rootless containerd (XDG_RUNTIME_DIR unset), although finch-daemon and BuildKit's socket are reachable. Re-checked in fix-r11 with /var/lib/finch/buildkit/buildkitd.sock group-accessible: same failure. FROM scratch only: BuildKit resolves no registry image. The host-specific /etc/finch/finch.yaml warning line is dropped on both sides; buildx's '#n' progress lines too. DOCKER_HOST is a dead socket in the case dir, so both sides select Finch.",
   "finch": true,
   "env": {
     "PATH": "<CASE>/bin:<PATH>"
