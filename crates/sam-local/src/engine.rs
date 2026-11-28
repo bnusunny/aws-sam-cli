@@ -497,11 +497,12 @@ pub fn create_client() -> Result<ContainerClient, LocalError> {
     create().map_err(|e| LocalError::User(e.message))
 }
 
+/// The runtime this process selected (once per process: upstream's callers share one
+/// client, so its logs and warnings appear once; a failed selection is retried).
+static SELECTED: std::sync::OnceLock<Selected> = std::sync::OnceLock::new();
+
 /// `ContainerClientFactory.create_client`.
 pub fn create() -> Result<ContainerClient, RuntimeError> {
-    // The selection is made once per process (upstream's callers share one client), so its
-    // logs and warnings appear once; a failed selection is retried by the next caller.
-    static SELECTED: std::sync::OnceLock<Selected> = std::sync::OnceLock::new();
     let host = Host::current();
     let selected = match SELECTED.get() {
         Some(s) => s.clone(),
@@ -533,6 +534,126 @@ pub fn create() -> Result<ContainerClient, RuntimeError> {
         engine: selected.engine,
         socket_path: selected.socket_path,
     })
+}
+
+/// `POST /containers/create` on the selected runtime.
+///
+/// finch-daemon (0.23) answers without the `Warnings` field, which bollard's
+/// `ContainerCreateResponse` requires: the container exists but bollard reports a JSON error
+/// and the id is lost (the container leaks). On Finch the request is sent here and only `Id`
+/// is read; on Docker it is bollard's own call.
+pub async fn create_container(
+    docker: &Docker,
+    name: Option<&str>,
+    body: bollard::models::ContainerCreateBody,
+) -> Result<bollard::models::ContainerCreateResponse, bollard::errors::Error> {
+    let finch = SELECTED
+        .get()
+        .filter(|s| s.engine == Engine::Finch)
+        .map(|s| s.socket_path.clone());
+    let Some(socket) = finch else {
+        let opts = name.map(|n| bollard::query_parameters::CreateContainerOptions {
+            name: Some(n.to_owned()),
+            ..Default::default()
+        });
+        return docker.create_container(opts, body).await;
+    };
+    let path = socket.strip_prefix("unix://").unwrap_or(&socket).to_owned();
+    let query = name.map_or_else(String::new, |n| format!("?name={}", query_escape(n)));
+    let payload = serde_json::to_vec(&body).map_err(bollard::errors::Error::from)?;
+    let (status, reply) = post_json(&path, &format!("/containers/create{query}"), &payload)
+        .await
+        .map_err(bollard::errors::Error::from)?;
+    let v: serde_json::Value = serde_json::from_slice(&reply).unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(bollard::errors::Error::DockerResponseServerError {
+            status_code: status,
+            message: v["message"].as_str().map_or_else(
+                || String::from_utf8_lossy(&reply).into_owned(),
+                str::to_owned,
+            ),
+        });
+    }
+    let id = v["Id"].as_str().unwrap_or_default().to_owned();
+    if id.is_empty() {
+        return Err(bollard::errors::Error::DockerResponseServerError {
+            status_code: status,
+            message: format!(
+                "container create answered without an Id: {}",
+                String::from_utf8_lossy(&reply)
+            ),
+        });
+    }
+    let warnings = v["Warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w.as_str().map(str::to_owned))
+        .collect();
+    Ok(bollard::models::ContainerCreateResponse { id, warnings })
+}
+
+/// A query value, percent-encoded outside the unreserved set.
+fn query_escape(v: &str) -> String {
+    v.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// One `POST` with a JSON body over a unix socket (`Connection: close`): status and body.
+async fn post_json(socket: &str, target: &str, body: &[u8]) -> std::io::Result<(u16, Vec<u8>)> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::UnixStream::connect(socket).await?;
+    let head = format!(
+        "POST {target} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    s.write_all(head.as_bytes()).await?;
+    s.write_all(body).await?;
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).await?;
+    parse_http_reply(&raw)
+}
+
+/// Status and (de-chunked) body of a whole HTTP/1.1 reply.
+fn parse_http_reply(raw: &[u8]) -> std::io::Result<(u16, Vec<u8>)> {
+    let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_owned());
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| bad("no HTTP header end"))?;
+    let head = String::from_utf8_lossy(&raw[..split]);
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .ok_or_else(|| bad("no HTTP status"))?;
+    let mut body = raw[split + 4..].to_vec();
+    let chunked = head.lines().any(|l| {
+        let l = l.to_ascii_lowercase();
+        l.starts_with("transfer-encoding:") && l.contains("chunked")
+    });
+    if chunked {
+        let mut out = Vec::new();
+        let mut rest = &body[..];
+        while let Some(eol) = rest.windows(2).position(|w| w == b"\r\n") {
+            let size = usize::from_str_radix(String::from_utf8_lossy(&rest[..eol]).trim(), 16)
+                .map_err(|_| bad("bad chunk size"))?;
+            rest = &rest[eol + 2..];
+            if size == 0 || rest.len() < size {
+                break;
+            }
+            out.extend_from_slice(&rest[..size]);
+            rest = rest.get(size + 2..).unwrap_or_default();
+        }
+        body = out;
+    }
+    Ok((status, body))
 }
 
 #[cfg(test)]
@@ -794,6 +915,17 @@ mod tests {
         };
         assert!(mac.uses_finch_registry_config());
         assert!(!linux().uses_finch_registry_config());
+    }
+
+    #[test]
+    fn finch_create_reply_without_warnings() {
+        let r = b"HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n16\r\n{\"Id\":\"abc\"}          \r\n0\r\n\r\n";
+        let (status, body) = parse_http_reply(r).unwrap();
+        assert_eq!(status, 201);
+        assert_eq!(String::from_utf8_lossy(&body).trim(), r#"{"Id":"abc"}"#);
+        let r = b"HTTP/1.1 409 Conflict\r\nContent-Length: 20\r\n\r\n{\"message\":\"taken\"}";
+        assert_eq!(parse_http_reply(r).unwrap().0, 409);
+        assert_eq!(query_escape("sam a/b"), "sam%20a%2Fb");
     }
 
     #[test]

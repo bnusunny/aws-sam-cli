@@ -15,8 +15,8 @@ use bollard::models::{
     ContainerCreateBody, ContainerInspectResponse, HostConfig, NetworkCreateRequest, PortBinding,
 };
 use bollard::query_parameters::{
-    CreateContainerOptions, CreateImageOptions, InspectContainerOptions, InspectNetworkOptions,
-    LogsOptions, RemoveContainerOptions, StopContainerOptions,
+    CreateImageOptions, InspectContainerOptions, InspectNetworkOptions, LogsOptions,
+    RemoveContainerOptions, StopContainerOptions,
 };
 use bollard::Docker;
 use futures_util::StreamExt;
@@ -407,12 +407,7 @@ impl DurableEmulator {
             self.cfg.port
         );
         let body = container_body(&self.cfg, &data_dir)?;
-        let opts = CreateContainerOptions {
-            name: Some(name.clone()),
-            ..Default::default()
-        };
-        let created = docker
-            .create_container(Some(opts), body)
+        let created = crate::engine::create_container(&docker, Some(&name), body)
             .await
             .map_err(docker_err)?;
         self.container = Some(created.id.clone());

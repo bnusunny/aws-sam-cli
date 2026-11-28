@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use bollard::models::{ContainerCreateBody, HostConfig};
 use bollard::query_parameters::{
-    AttachContainerOptions, CreateContainerOptions, CreateImageOptions,
-    DownloadFromContainerOptions, RemoveContainerOptions,
+    AttachContainerOptions, CreateImageOptions, DownloadFromContainerOptions,
+    RemoveContainerOptions,
 };
 use bollard::Docker;
 use futures_util::StreamExt;
@@ -287,8 +287,7 @@ impl ContainerBuild<'_> {
             }),
             ..Default::default()
         };
-        let created = docker
-            .create_container(None::<CreateContainerOptions>, body)
+        let created = sam_local::engine::create_container(&docker, None, body)
             .await
             .map_err(|e| {
                 format!("Container creation failed: {e}, check template for potential issue")

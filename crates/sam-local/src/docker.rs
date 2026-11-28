@@ -855,7 +855,6 @@ pub mod registry {
     use std::time::Duration;
 
     use bollard::models::ContainerCreateBody;
-    use bollard::query_parameters::CreateContainerOptions;
     use bollard::Docker;
 
     use crate::LocalError;
@@ -911,11 +910,7 @@ pub mod registry {
         let d = docker.clone();
         let n = name.clone();
         let task = tokio::spawn(async move {
-            let opts = CreateContainerOptions {
-                name: Some(n.clone()),
-                ..Default::default()
-            };
-            let r = d.create_container(Some(opts), body).await;
+            let r = crate::engine::create_container(&d, Some(&n), body).await;
             let mut m = live();
             match &r {
                 Ok(c) => {
