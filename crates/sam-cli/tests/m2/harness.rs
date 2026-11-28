@@ -49,6 +49,9 @@
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
+//!   A count_containers failure carries sam-rs's stderr (its last 60 lines), even with
+//!   `ignore_stderr`. A side still running 30 s after `server.signal` is SIGKILLed; for
+//!   sam-rs that is a failure (`sigkilled`), whatever the counts say.
 //!   `<DURABLE_ARN>` in a request's path or body is the `X-Amz-Durable-Execution-Arn` of the
 //!   latest earlier response that had one (a durable invoke, then its execution endpoints).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
@@ -872,6 +875,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         std::thread::spawn(move || edit_on(pid, &on, after, &file, &append, fake.as_ref()))
     });
     let mut responses = None;
+    // The server driver had to SIGKILL the side (still running 30 s after its signal).
+    let mut sigkilled = false;
     let out = match case.spec.get("signal") {
         Some(sig) => wait_with_signal(child, sig, stdin)?,
         None => {
@@ -885,7 +890,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                     tls: tls.clone(),
                     cwd: cwd.clone(),
                 };
-                drive_server(&mut child, &client, server, &stderr.0)
+                drive_server(&mut child, &client, server, &stderr.0, &mut sigkilled)
             });
             let status = child.wait().map_err(|e| e.to_string())?;
             std::process::Output {
@@ -1152,6 +1157,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     if let Some(n) = containers_left {
         result["containers_left"] = json!(n);
+        // sam-rs's stderr, kept (not compared, never recorded) so a leak is diagnosable
+        // even with `ignore_stderr`.
+        if matches!(side, Side::Rust { .. }) {
+            result["side_stderr"] = json!(String::from_utf8_lossy(&out.stderr));
+        }
+    }
+    if sigkilled {
+        result["sigkilled"] = json!(true);
     }
     // `paired_lines`: [[a, b], ..] regexes; the counts of stderr lines matching each (before
     // `normalize`). sam-rs must print as many `a` lines as `b` lines; Python's counts are
@@ -2274,6 +2287,7 @@ fn drive_server(
     client: &Client,
     server: &Value,
     stderr: &std::sync::Mutex<Vec<u8>>,
+    sigkilled: &mut bool,
 ) -> Result<Vec<Value>, String> {
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
@@ -2373,6 +2387,7 @@ fn drive_server(
         std::thread::sleep(Duration::from_millis(100));
     }
     if !exited {
+        *sigkilled = true;
         let _ = child.kill();
     }
     if let Some(h) = background {
@@ -3173,6 +3188,17 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
             let mut d = Vec::new();
             if let Some(obj) = expected.as_object_mut() {
                 obj.remove("containers_left");
+                obj.remove("side_stderr");
+                obj.remove("sigkilled");
+            }
+            let side_stderr = actual.as_object_mut().and_then(|o| o.remove("side_stderr"));
+            if let Some(Value::Bool(true)) =
+                actual.as_object_mut().and_then(|o| o.remove("sigkilled"))
+            {
+                d.push(
+                    "sigkilled: sam-rs was still running 30 s after the signal and was killed"
+                        .into(),
+                );
             }
             if let Some(n) = actual
                 .as_object_mut()
@@ -3182,6 +3208,13 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
                     d.push(format!(
                         "containers_left: {n} (sam-rs must remove every container it creates)"
                     ));
+                }
+            }
+            if !d.is_empty() {
+                if let Some(Value::String(e)) = &side_stderr {
+                    let lines: Vec<&str> = e.lines().collect();
+                    let tail = lines[lines.len().saturating_sub(60)..].join("\n");
+                    d.push(format!("sam-rs stderr (last 60 lines):\n{tail}"));
                 }
             }
             if let Some(obj) = expected.as_object_mut() {
