@@ -1,0 +1,46 @@
+{
+  "args": [
+    "sync",
+    "--code",
+    "--use-container",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "docker": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "hello-fn": {}
+      }
+    }
+  },
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ],
+  "normalize": [
+    [
+      "\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2}",
+      "<T>"
+    ]
+  ],
+  "interrupt_after_ms": 300000,
+  "covers": [
+    "mode:use-container",
+    "mode:code"
+  ],
+  "note": "r10 W6b: sync --code --use-container: ADL is turned off with upstream's note, then ZipFunctionSyncFlow builds HelloFunction in a container from the default build image (upstream's flow ApplicationBuilder ignores --build-image and pulls with skip_pull_image=False). The pull goes through the harness's no-pull Docker proxy (tests/m2/docker_proxy.rs), which answers it from the local image; then UpdateFunctionCode. A safety interrupt_after_ms ends a run that would wait forever."
+}

@@ -1,0 +1,54 @@
+{
+  "args": [
+    "sync",
+    "--watch",
+    "--code",
+    "--use-container",
+    "--stack-name",
+    "m2-sync",
+    "--s3-bucket",
+    "m2-bucket"
+  ],
+  "aws": true,
+  "docker": true,
+  "stdin": "y\n",
+  "cfn_requests": true,
+  "requests": true,
+  "stacks": {
+    "m2-sync": "deployed.yaml"
+  },
+  "seed": {
+    "cloudformation": {
+      "physical": {
+        "HelloFunction": "hello-fn"
+      }
+    },
+    "lambda": {
+      "functions": {
+        "hello-fn": {}
+      }
+    }
+  },
+  "images": [
+    "public.ecr.aws/sam/build-python3.12:latest-x86_64"
+  ],
+  "normalize": [
+    [
+      "\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2}",
+      "<T>"
+    ]
+  ],
+  "edit_on": {
+    "on": "ListStackResources",
+    "after_ms": 3000,
+    "file": "hello/app.py",
+    "append": "\n# m2 watch edit\n"
+  },
+  "interrupt_on": "functions/hello-fn/code",
+  "interrupt_after_ms": 5000,
+  "covers": [
+    "mode:use-container",
+    "mode:watch"
+  ],
+  "note": "r10 W6b: sync --watch --code --use-container: watch starts (no infra sync with --code), the harness appends a line to hello/app.py 3 s after ListStackResources, the code trigger runs ZipFunctionSyncFlow with its own container build (default build image, pull answered by the no-pull Docker proxy), UpdateFunctionCode; Ctrl-C 5 s later, exit 0."
+}

@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "stdout": "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n\nConfirm that you are synchronizing a development stack.\n\nEnter Y to proceed with the command, or enter N to cancel:\n [Y/n]: ",
+  "stderr": "Note: Automatic Dependency Layer is not yet supported with use-container.             sam sync will be run without Automatic Dependency Layer.\n\u001b[33mYou have enabled the --code flag, which limits sam sync updates to code changes only. To do a complete infrastructure and code sync, remove the --code flag.\u001b[0m\n\u001b[32mSync watch started.\u001b[0m\n\u001b[36mSyncing Lambda Function HelloFunction...\u001b[0m\nCache is invalid, running build and copying resources for following functions (HelloFunction)\nBuilding codeuri: <CASE>/hello runtime: python3.12 architecture: x86_64 functions: HelloFunction\n\nFetching public.ecr.aws/sam/build-python3.12:latest-x86_64 container image<DOTS>\nMounting <CASE>/hello as /tmp/samcli/source:ro,delegated, inside runtime container\nSAM_CONTAINER_ID: <ID>\n Running PythonPipBuilder:ResolveDependencies\n Running PythonPipBuilder:CopySource\n\u001b[32m<T>: Finished syncing Lambda Function HelloFunction.\u001b[0m\n\u001b[36mShutting down sync watch...\u001b[0m\n\u001b[32mSync watch stopped.\u001b[0m\n",
+  "aws_state": {
+    "objects": [],
+    "stacks": [
+      "m2-sync CREATE_COMPLETE"
+    ]
+  },
+  "requests": [
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda PUT /2015-03-31/functions/hello-fn/code {\"ZipFile\":\"<zip app.py:644:4a399ca2,requirements.txt:644:e3b0c442>\"}",
+    "lambda GET /2015-03-31/functions/hello-fn",
+    "lambda GET /2015-03-31/functions/hello-fn/configuration"
+  ],
+  "cfn_requests": [
+    "CFN ListStackResources StackName=m2-sync"
+  ]
+}

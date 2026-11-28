@@ -233,15 +233,6 @@ async fn sync(
             return Err(user(e.message));
         }
     }
-    if inv.flag("use_container") && (inv.flag("code") || inv.flag("watch")) {
-        // shortcut: a code flow's own container build (`--code`, `--watch` code triggers)
-        // always pulls the default build image upstream (ignoring --build-image), which no
-        // offline case can record; refused (REFUSED_MODES) rather than shipped untested.
-        // The queued code syncs reuse the infra build's artifacts and are not affected.
-        return Err(CmdError::Sam(sam_common::Error::NotImplemented(
-            "sam sync --use-container with --code / --watch".into(),
-        )));
-    }
     if dependency_layer {
         let _ = ADL_STACK.set(stack_name.to_owned());
     }
@@ -619,7 +610,10 @@ pub(crate) async fn flow_context(
         Some(Arc::new(super::image_push::DockerImageClient::new(false)) as Arc<_>),
     )
     .await;
-    let build_args = build_args(inv)?;
+    // The flows' own `ApplicationBuilder` gets the build context's container manager but
+    // neither `build_images` nor `container_env_var_file`: a code flow's container build
+    // uses the default build image (and pulls it, `skip_pull_image=False`).
+    let build_args = flow_build_args(build_args(inv)?);
     let build_template = template.to_path_buf();
     // `ImageFunctionSyncFlow._build_resources_from_scratch` builds with `cached=False`
     // (the Zip function and layer flows with `cached=True`).
@@ -668,6 +662,20 @@ pub(crate) async fn flow_context(
         build_dir: common::abspath(Path::new(build_dir())),
         state,
     })
+}
+
+/// A code flow's build options: sync's own build options without `--build-image` and
+/// `--container-env-var-file` (each with its value).
+fn flow_build_args(mut args: Vec<String>) -> Vec<String> {
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--build-image" || args[i] == "--container-env-var-file" {
+            args.drain(i..(i + 2).min(args.len()));
+        } else {
+            i += 1;
+        }
+    }
+    args
 }
 
 /// `click.confirm(text, default=True)`: `y`/`yes`, `n`/`no`, empty is yes; end of input is
@@ -841,5 +849,26 @@ impl Drop for KillOnDrop {
             let _ = c.kill();
             let _ = c.wait();
         }
+    }
+}
+
+#[cfg(test)]
+mod flow_build_args_tests {
+    #[test]
+    fn drops_build_image_and_env_var_file_with_their_values() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            super::flow_build_args(a(&[
+                "--use-container",
+                "--container-env-var-file",
+                "env.json",
+                "--build-image",
+                "Fn=img:1",
+                "--build-image",
+                "img:2",
+                "--cached",
+            ])),
+            a(&["--use-container", "--cached"])
+        );
     }
 }
