@@ -120,14 +120,7 @@ pub(crate) fn user(msg: impl Into<String>) -> CmdError {
 /// Upstream options and input modes an implemented command refuses or does not support yet,
 /// as `(command path, mode)`. The M2 strict reading counts a command as WORKING only when it
 /// has no entry here; each entry is refused loudly at run time, never ignored.
-pub const REFUSED_MODES: &[(&[&str], &str)] = &[
-    // r10/W6 fix: upstream's per-resource container build in a code flow always pulls the
-    // default build image, so no offline case can record it.
-    (
-        &["sync"],
-        "--use-container with --code / --watch (a code flow's own container build)",
-    ),
-];
+pub const REFUSED_MODES: &[(&[&str], &str)] = &[];
 
 /// The refused modes of one command.
 pub fn refused_modes(path: &[&str]) -> Vec<&'static str> {

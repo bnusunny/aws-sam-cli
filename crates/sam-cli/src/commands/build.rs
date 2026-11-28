@@ -397,10 +397,13 @@ fn strs(inv: &Invocation, k: &str) -> Vec<String> {
 pub async fn run(inv: &Invocation) -> CmdResult {
     let cached = inv.flag("cached");
     let use_container = inv.flag("use_container");
-    if cached {
+    // `build/command.py do_cli`'s lines. sync's build child skips them: upstream sync builds
+    // through `BuildContext` / `ApplicationBuilder` directly, never through `do_cli`.
+    let sync_child = std::env::var_os(SYNC_BUILD_RESULT_ENV).is_some();
+    if cached && !sync_child {
         tracing::info!("Starting Build use cache");
     }
-    if use_container {
+    if use_container && !sync_child {
         tracing::info!("Starting Build inside a container");
     }
     // `process_env_var` / `process_image_options` (before the build context, as upstream).
