@@ -527,10 +527,17 @@ impl ContainerBuild<'_> {
             .collect();
         let host = finch_mount_host_path(&mounts, path)
             .ok_or_else(|| format!("Could not find artifacts in Finch mounts for path: {path}"))?;
-        let mut b = tar::Builder::new(Vec::new());
-        b.append_dir_all(".", &host).map_err(|e| e.to_string())?;
-        b.into_inner().map_err(|e| e.to_string())
+        archive_dir(&host)
     }
+}
+
+/// `tarfile.add(host, arcname=".")`: the tree under `.`, symlinks stored as symlinks (tar's
+/// default `follow_symlinks(true)` would copy their targets, from outside the tree too).
+fn archive_dir(host: &Path) -> Result<Vec<u8>, String> {
+    let mut b = tar::Builder::new(Vec::new());
+    b.follow_symlinks(false);
+    b.append_dir_all(".", host).map_err(|e| e.to_string())?;
+    b.into_inner().map_err(|e| e.to_string())
 }
 
 /// The errors `FinchContainerClient.get_archive` works around.
@@ -694,6 +701,32 @@ pub fn make_env_vars(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review r11 m5: the Finch archive fallback keeps a symlink a symlink.
+    #[test]
+    fn finch_archive_fallback_stores_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.txt");
+        std::fs::write(&outside, "secret").unwrap();
+        let tree = dir.path().join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join("app.py"), "x").unwrap();
+        std::os::unix::fs::symlink(&outside, tree.join("link")).unwrap();
+        let bytes = archive_dir(&tree).unwrap();
+        let mut a = tar::Archive::new(&bytes[..]);
+        let mut seen = Vec::new();
+        for e in a.entries().unwrap() {
+            let e = e.unwrap();
+            let p = e.path().unwrap().display().to_string();
+            if p.ends_with("link") {
+                assert!(e.header().entry_type().is_symlink(), "{p}");
+                assert_eq!(e.link_name().unwrap().unwrap(), outside);
+            }
+            seen.push(p);
+        }
+        assert!(seen.iter().any(|p| p.ends_with("app.py")), "{seen:?}");
+        assert!(seen.iter().any(|p| p.ends_with("link")), "{seen:?}");
+    }
 
     #[test]
     fn finch_archive_fallback_finds_the_bind_mount() {
