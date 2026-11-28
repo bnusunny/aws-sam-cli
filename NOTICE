@@ -32,4 +32,6 @@ This binary embeds the Lambda Runtime Interface Emulator (aws-lambda-runtime-int
 github.com/aws/aws-lambda-runtime-interface-emulator), the prebuilt aws-lambda-rie-x86_64 and
 aws-lambda-rie-arm64 binaries copied unchanged from aws-sam-cli 1.174.1 (samcli/local/rapid) into
 third_party/aws-lambda-rie, Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
-Licensed under the Apache License, Version 2.0 (third_party/aws-lambda-rie/LICENSE).
+Licensed under the Apache License, Version 2.0 (third_party/aws-lambda-rie/LICENSE). The Go
+modules those binaries statically link, with their licences, are listed in
+third_party/aws-lambda-rie/THIRD-PARTY-LICENSES.

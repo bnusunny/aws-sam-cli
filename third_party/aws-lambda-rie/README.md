@@ -25,5 +25,11 @@ Used by `crates/sam-local` (cargo feature `bundled-rie`, on by default): both fi
 embedded with `include_bytes!` and written straight from memory into the build context of the
 rapid image (see `docker::find_rie` and `build_context`). Nothing is extracted to disk.
 
+Statically linked Go modules and their licences: `THIRD-PARTY-LICENSES`, generated offline
+from the binaries' Go buildinfo by `gen-third-party-licenses.sh` (licence texts come from the
+local Go module cache; the ones not cached, and the RIE repo's own NOTICE, must be fetched
+before any distribution).
+
 To update: copy the two files from the new aws-sam-cli release's `samcli/local/rapid/`, update
-`RIE_SHA256`, this table and `third_party/UPSTREAM.lock`.
+`RIE_SHA256`, this table and `third_party/UPSTREAM.lock`, and rerun
+`gen-third-party-licenses.sh`.
