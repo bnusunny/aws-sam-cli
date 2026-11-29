@@ -67,6 +67,7 @@ hyper = "1"
 hyper-util = "0.1"
 hyper-rustls = { version = "0.27", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
 md-5 = "0.10"
+mimalloc = { version = "0.1", default-features = false }
 minijinja = { version = "2", features = ["preserve_order", "json"] }
 minijinja-contrib = { version = "2", features = ["pycompat"] }
 proptest = "1"
@@ -93,6 +94,17 @@ toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Release builds only (`make release`, `make release-musl*`); dev and test keep Cargo's
+# defaults. panic stays "unwind": tokio turns a panicking task into a JoinError instead of
+# ending the process, and Drop guards (KillOnDrop, PromptGuard, Fetched, Watcher) restore the
+# terminal, kill child processes and remove temp dirs while a panic unwinds.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

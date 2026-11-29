@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -80,3 +80,25 @@ parity-builders:
 	PATH="$(PARITY_PATH):$$PATH" DOTNET_ROOT="$(DOTNET_MULTI)" GOPROXY=direct GOSUMDB=off \
 		cargo run -q --locked -p lambda-builders --bin lambda-builders-parity -- \
 		--upstream "$(SAM_UPSTREAM_DIR)/aws-lambda-builders" $(PARITY_ARGS)
+
+# Release builds ([profile.release] in Cargo.toml: fat LTO, 1 codegen unit, stripped).
+# `release`: glibc, dynamically linked -> $(CARGO_TARGET_DIR or target)/release/sam.
+# `release-musl` / `release-musl-arm64`: static musl binaries ->
+# <target dir>/{x86_64,aarch64}-unknown-linux-musl/release/sam. The C deps (aws-lc-sys, ring,
+# bzip2-sys, libz-sys, libmimalloc-sys) are compiled and linked by `zig cc` through
+# cargo-zigbuild (no musl-gcc needed); needs `zig` (0.14, e.g. via mise) and
+# `cargo install cargo-zigbuild`, plus `rustup target add <target>`.
+# MUSL_FEATURES=mimalloc (default) makes mimalloc the global allocator; MUSL_FEATURES= keeps
+# musl's malloc.
+MUSL_FEATURES ?= mimalloc
+
+release:
+	cargo build --release --locked -p sam-cli --bin sam
+
+release-musl:
+	cargo zigbuild --release --locked -p sam-cli --bin sam --target x86_64-unknown-linux-musl \
+		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
+
+release-musl-arm64:
+	cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
+		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
