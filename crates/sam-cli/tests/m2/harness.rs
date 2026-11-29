@@ -832,6 +832,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.process_group(0);
             }
             let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
+            if matches!(side, Side::Rust { .. }) {
+                RUST_PIDS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(child.id());
+            }
             let mut stdin = child.stdin.take().expect("piped stdin");
             if let Some(s) = case.spec["stdin"].as_str() {
                 let _ = stdin.write_all(s.as_bytes());
@@ -1668,6 +1674,54 @@ pub const FINCH_SOCKET: &str = "/run/finch.sock";
 thread_local! {
     /// The daemon this thread's [`docker_cmd`] talks to: Finch while a Finch case runs.
     static FINCH_DAEMON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Pids of every sam-rs process this harness spawned (its containers are `sam-rs-<pid>-*`).
+static RUST_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// End-of-run leak check: the `sam-rs-<pid>-*` containers still on the daemon (Docker, or
+/// Finch with `finch`) whose pid is one of the sam-rs processes this run spawned and that
+/// were created at or after `since` (so an older container of a reused pid is not counted).
+/// They are listed, then removed; nothing else is touched. `Err` when the listing fails.
+pub fn own_leaked_containers(
+    since: std::time::SystemTime,
+    finch: bool,
+) -> Result<Vec<String>, String> {
+    let _daemon = DaemonScope::enter(finch);
+    let pids: std::collections::HashSet<u32> = RUST_PIDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect();
+    let since: chrono::DateTime<chrono::Utc> = since.into();
+    let names = docker_cli(&[
+        "ps",
+        "-a",
+        "--filter",
+        "name=^/sam-rs-",
+        "--format",
+        "{{.Names}}",
+    ])?;
+    let mut leaked = Vec::new();
+    for name in names.lines().map(str::trim) {
+        let pid = name
+            .strip_prefix("sam-rs-")
+            .and_then(|r| r.split('-').next())
+            .and_then(|p| p.parse::<u32>().ok());
+        if !pid.is_some_and(|p| pids.contains(&p)) {
+            continue;
+        }
+        let created = docker_cli(&["inspect", "--format", "{{.Created}}", name])?;
+        let ours = chrono::DateTime::parse_from_rfc3339(created.trim()).is_ok_and(|c| c >= since);
+        if ours {
+            let state =
+                docker_cli(&["inspect", "--format", "{{.State.Status}}", name]).unwrap_or_default();
+            leaked.push(format!("{name} ({})", state.trim()));
+            let _ = docker_cli(&["rm", "-f", name]);
+        }
+    }
+    Ok(leaked)
 }
 
 /// Points [`docker_cmd`] at Finch for one case; restored on drop.
