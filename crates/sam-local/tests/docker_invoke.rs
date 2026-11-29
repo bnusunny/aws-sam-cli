@@ -23,7 +23,7 @@ async fn warm_containers_publish_on_loopback_and_are_cleaned_up() {
     let mut runner = LocalLambdaRunner::new(LocalInvokeOptions {
         template_file: t,
         skip_pull_image: true,
-        rie_dir: Some(rie),
+        rie_dir: rie,
         warm_containers: Some(WarmContainers::Eager),
         ..Default::default()
     })
@@ -91,7 +91,7 @@ async fn cold_invoke_times_out_and_cleans_up() {
     let out = sam_local::local_invoke(LocalInvokeOptions {
         template_file: t,
         skip_pull_image: true,
-        rie_dir: Some(rie),
+        rie_dir: rie,
         ..Default::default()
     })
     .await
@@ -146,7 +146,7 @@ async fn region_reaches_the_container_env() {
         region: Some("ap-south-1".into()),
         shell_env: Some(Default::default()),
         skip_pull_image: true,
-        rie_dir: Some(rie.clone()),
+        rie_dir: rie.clone(),
         ..Default::default()
     })
     .await
@@ -168,7 +168,7 @@ async fn region_reaches_the_container_env() {
         profile: Some("dev".into()),
         shell_env: Some([("AWS_CONFIG_FILE".to_string(), cfg.display().to_string())].into()),
         skip_pull_image: true,
-        rie_dir: Some(rie),
+        rie_dir: rie,
         ..Default::default()
     })
     .await
@@ -194,7 +194,7 @@ async fn oom_returns_the_body_with_the_error() {
     let err = sam_local::local_invoke(LocalInvokeOptions {
         template_file: t,
         skip_pull_image: true,
-        rie_dir: Some(rie),
+        rie_dir: rie,
         ..Default::default()
     })
     .await

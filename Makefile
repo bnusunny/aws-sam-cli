@@ -17,12 +17,14 @@ fmt-check:
 
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
+	cargo clippy -p sam-local --no-default-features --all-targets --locked -- -D warnings
 
 build:
 	cargo build --workspace --locked
 
 test:
 	cargo test --workspace --locked
+	cargo test -p sam-local --no-default-features --lib --locked
 
 run-help:
 	cargo run -q -p sam-cli -- --help
@@ -30,22 +32,23 @@ run-help:
 # M2: run every per-command case (crates/sam-cli/tests/m2/cases: the author's, the
 # reviewer's probes and the fix cases) against the sam-rs binary and print both readings,
 # COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
-# harness::report). Docker cases need Docker and SAM_RS_RIE_DIR; without them they are
-# skipped and their commands are not counted.
-# Finch cases (r11) run when finch-daemon answers at /run/finch.sock (and SAM_RS_RIE_DIR is
-# set); otherwise they are skipped, or fail under SAM_RS_STRICT=1.
+# harness::report). Docker cases need Docker; without it they are skipped and their commands
+# are not counted, or fail under SAM_RS_STRICT=1 (as Finch cases do). The RIE is the binary's embedded copy (sam-local feature `bundled-rie`, on
+# by default); SAM_RS_RIE_DIR, when set, overrides it (still hash-checked).
+# Finch cases (r11) run when finch-daemon answers at /run/finch.sock; otherwise they are
+# skipped, or fail under SAM_RS_STRICT=1.
 m2:
 	cargo build -q --locked -p sam-cli --bins --examples
 	@FINCH=""; \
-	if [ -n "$$SAM_RS_RIE_DIR" ] && curl -sf --unix-socket /run/finch.sock http://finch/_ping >/dev/null 2>&1; then \
+	if curl -sf --unix-socket /run/finch.sock http://finch/_ping >/dev/null 2>&1; then \
 		FINCH=--finch; \
 	else \
-		echo "m2: Finch (/run/finch.sock) or SAM_RS_RIE_DIR unavailable, Finch cases not run"; \
+		echo "m2: Finch (/run/finch.sock) unavailable, Finch cases not run"; \
 	fi; \
-	if [ -n "$$SAM_RS_RIE_DIR" ] && docker info >/dev/null 2>&1; then \
+	if docker info >/dev/null 2>&1; then \
 		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check --docker $$FINCH; \
 	else \
-		echo "m2: Docker or SAM_RS_RIE_DIR unavailable, Docker cases skipped"; \
+		echo "m2: Docker unavailable, Docker cases skipped"; \
 		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check $$FINCH; \
 	fi
 

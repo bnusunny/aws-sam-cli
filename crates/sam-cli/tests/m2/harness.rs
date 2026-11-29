@@ -8,7 +8,9 @@
 //! - `aws`: start the 127.0.0.1 AWS fake and point `AWS_ENDPOINT_URL` at it.
 //! - `stacks` / `objects`: fake state before the run (`{"name": "template file in input"}`,
 //!   `["bucket/key"]`).
-//! - `docker`: needs a Docker daemon and RIE (`SAM_RS_RIE_DIR`); not run by `cargo test`.
+//! - `docker`: needs a Docker daemon (the RIE is the binary's embedded copy, or
+//!   `SAM_RS_RIE_DIR`); not run by `cargo test`; without `--docker` skipped, or a failure under
+//!   `SAM_RS_STRICT=1`.
 //!   Both sides reach the daemon only through [`docker_proxy`] (`DOCKER_HOST`): image pulls
 //!   are answered from local images, never from a registry, and routes that would reach a
 //!   registry or the network are refused; a refusal fails the case, and so does any image
@@ -49,6 +51,9 @@
 //!   stderr shows this text), `server.signal_after_ms` (signal while the requests run), and
 //!   `server.count_containers` (record `containers_left`: containers mounting the work dir
 //!   after exit, then remove them; sam-rs must leave 0, Python's count is informational).
+//!   A count_containers failure carries sam-rs's stderr (its last 60 lines), even with
+//!   `ignore_stderr`. A side still running 30 s after `server.signal` is SIGKILLed; for
+//!   sam-rs that is a failure (`sigkilled`), whatever the counts say.
 //!   `<DURABLE_ARN>` in a request's path or body is the `X-Amz-Durable-Execution-Arn` of the
 //!   latest earlier response that had one (a durable invoke, then its execution endpoints).
 //! - `normalize`: extra `[regex, replacement]` pairs applied on both sides (request ids,
@@ -827,6 +832,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.process_group(0);
             }
             let mut child = cmd.spawn().map_err(|e| format!("spawn: {e}"))?;
+            if matches!(side, Side::Rust { .. }) {
+                RUST_PIDS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(child.id());
+            }
             let mut stdin = child.stdin.take().expect("piped stdin");
             if let Some(s) = case.spec["stdin"].as_str() {
                 let _ = stdin.write_all(s.as_bytes());
@@ -872,6 +883,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         std::thread::spawn(move || edit_on(pid, &on, after, &file, &append, fake.as_ref()))
     });
     let mut responses = None;
+    // The server driver had to SIGKILL the side (still running 30 s after its signal).
+    let mut sigkilled = false;
     let out = match case.spec.get("signal") {
         Some(sig) => wait_with_signal(child, sig, stdin)?,
         None => {
@@ -885,7 +898,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                     tls: tls.clone(),
                     cwd: cwd.clone(),
                 };
-                drive_server(&mut child, &client, server, &stderr.0)
+                drive_server(&mut child, &client, server, &stderr.0, &mut sigkilled)
             });
             let status = child.wait().map_err(|e| e.to_string())?;
             std::process::Output {
@@ -1152,6 +1165,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     if let Some(n) = containers_left {
         result["containers_left"] = json!(n);
+        // sam-rs's stderr, kept (not compared, never recorded) so a leak is diagnosable
+        // even with `ignore_stderr`.
+        if matches!(side, Side::Rust { .. }) {
+            result["side_stderr"] = json!(String::from_utf8_lossy(&out.stderr));
+        }
+    }
+    if sigkilled {
+        result["sigkilled"] = json!(true);
     }
     // `paired_lines`: [[a, b], ..] regexes; the counts of stderr lines matching each (before
     // `normalize`). sam-rs must print as many `a` lines as `b` lines; Python's counts are
@@ -1653,6 +1674,54 @@ pub const FINCH_SOCKET: &str = "/run/finch.sock";
 thread_local! {
     /// The daemon this thread's [`docker_cmd`] talks to: Finch while a Finch case runs.
     static FINCH_DAEMON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Pids of every sam-rs process this harness spawned (its containers are `sam-rs-<pid>-*`).
+static RUST_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// End-of-run leak check: the `sam-rs-<pid>-*` containers still on the daemon (Docker, or
+/// Finch with `finch`) whose pid is one of the sam-rs processes this run spawned and that
+/// were created at or after `since` (so an older container of a reused pid is not counted).
+/// They are listed, then removed; nothing else is touched. `Err` when the listing fails.
+pub fn own_leaked_containers(
+    since: std::time::SystemTime,
+    finch: bool,
+) -> Result<Vec<String>, String> {
+    let _daemon = DaemonScope::enter(finch);
+    let pids: std::collections::HashSet<u32> = RUST_PIDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect();
+    let since: chrono::DateTime<chrono::Utc> = since.into();
+    let names = docker_cli(&[
+        "ps",
+        "-a",
+        "--filter",
+        "name=^/sam-rs-",
+        "--format",
+        "{{.Names}}",
+    ])?;
+    let mut leaked = Vec::new();
+    for name in names.lines().map(str::trim) {
+        let pid = name
+            .strip_prefix("sam-rs-")
+            .and_then(|r| r.split('-').next())
+            .and_then(|p| p.parse::<u32>().ok());
+        if !pid.is_some_and(|p| pids.contains(&p)) {
+            continue;
+        }
+        let created = docker_cli(&["inspect", "--format", "{{.Created}}", name])?;
+        let ours = chrono::DateTime::parse_from_rfc3339(created.trim()).is_ok_and(|c| c >= since);
+        if ours {
+            let state =
+                docker_cli(&["inspect", "--format", "{{.State.Status}}", name]).unwrap_or_default();
+            leaked.push(format!("{name} ({})", state.trim()));
+            let _ = docker_cli(&["rm", "-f", name]);
+        }
+    }
+    Ok(leaked)
 }
 
 /// Points [`docker_cmd`] at Finch for one case; restored on drop.
@@ -2274,6 +2343,7 @@ fn drive_server(
     client: &Client,
     server: &Value,
     stderr: &std::sync::Mutex<Vec<u8>>,
+    sigkilled: &mut bool,
 ) -> Result<Vec<Value>, String> {
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
@@ -2373,6 +2443,7 @@ fn drive_server(
         std::thread::sleep(Duration::from_millis(100));
     }
     if !exited {
+        *sigkilled = true;
         let _ = child.kill();
     }
     if let Some(h) = background {
@@ -3127,15 +3198,21 @@ pub fn check(case: &Case, bin: &Path, docker: bool) -> Outcome {
 
 /// [`check`], with Finch cases run when `finch` (`m2 check --finch`).
 pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome {
+    let strict = std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1");
+    let skip = |why: String| {
+        if strict {
+            Outcome::Fail(vec![format!("{why}; SAM_RS_STRICT=1 does not skip it")])
+        } else {
+            Outcome::Skip(why)
+        }
+    };
     if case.docker() && !docker {
-        return Outcome::Skip("Docker case (run `make m2` with Docker)".into());
+        return skip("Docker case (run `make m2` with Docker)".into());
     }
     if case.finch() && !finch {
-        let why = format!("Finch case (run `make m2` with Finch reachable at {FINCH_SOCKET})");
-        if std::env::var_os("SAM_RS_STRICT").is_some_and(|v| v == "1") {
-            return Outcome::Fail(vec![format!("{why}; SAM_RS_STRICT=1 does not skip it")]);
-        }
-        return Outcome::Skip(why);
+        return skip(format!(
+            "Finch case (run `make m2` with Finch reachable at {FINCH_SOCKET})"
+        ));
     }
     if let Some(t) = case.requires().into_iter().find(|t| !has_executable(t)) {
         return Outcome::Skip(format!("{t} not on PATH"));
@@ -3173,6 +3250,17 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
             let mut d = Vec::new();
             if let Some(obj) = expected.as_object_mut() {
                 obj.remove("containers_left");
+                obj.remove("side_stderr");
+                obj.remove("sigkilled");
+            }
+            let side_stderr = actual.as_object_mut().and_then(|o| o.remove("side_stderr"));
+            if let Some(Value::Bool(true)) =
+                actual.as_object_mut().and_then(|o| o.remove("sigkilled"))
+            {
+                d.push(
+                    "sigkilled: sam-rs was still running 30 s after the signal and was killed"
+                        .into(),
+                );
             }
             if let Some(n) = actual
                 .as_object_mut()
@@ -3182,6 +3270,13 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
                     d.push(format!(
                         "containers_left: {n} (sam-rs must remove every container it creates)"
                     ));
+                }
+            }
+            if !d.is_empty() {
+                if let Some(Value::String(e)) = &side_stderr {
+                    let lines: Vec<&str> = e.lines().collect();
+                    let tail = lines[lines.len().saturating_sub(60)..].join("\n");
+                    d.push(format!("sam-rs stderr (last 60 lines):\n{tail}"));
                 }
             }
             if let Some(obj) = expected.as_object_mut() {

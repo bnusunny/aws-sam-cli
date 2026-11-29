@@ -28,7 +28,7 @@ async fn signal_during_invoke_removes_the_container() {
         let invoke = tokio::spawn(sam_local::local_invoke(LocalInvokeOptions {
             template_file: t,
             skip_pull_image: true,
-            rie_dir: Some(rie.clone()),
+            rie_dir: rie.clone(),
             ..Default::default()
         }));
         // Wait until the function is running in its container. Up to 60 s: when the rapid

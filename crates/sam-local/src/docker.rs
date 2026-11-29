@@ -4,6 +4,7 @@
 //! Ports `samcli/local/docker/{lambda_image.py, container.py, lambda_container.py}`.
 //! Ports are always published on a loopback interface (see [`check_loopback`]).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
 use std::net::{IpAddr, SocketAddr};
@@ -60,20 +61,60 @@ pub fn rapid_name(architecture: &str) -> String {
     format!("aws-lambda-rie-{architecture}")
 }
 
-/// Find and verify the RIE binary for `architecture`.
+/// Whether this build embeds the RIE binaries (cargo feature `bundled-rie`, on by default).
+pub const BUNDLED_RIE: bool = cfg!(feature = "bundled-rie");
+
+/// The RIE binaries, `third_party/aws-lambda-rie` (copied unchanged from aws-sam-cli 1.174.1);
+/// a unit test asserts they hash to [`RIE_SHA256`].
+#[cfg(feature = "bundled-rie")]
+const EMBEDDED_RIE: &[(&str, &[u8])] = &[
+    (
+        "x86_64",
+        include_bytes!("../../../third_party/aws-lambda-rie/aws-lambda-rie-x86_64"),
+    ),
+    (
+        "arm64",
+        include_bytes!("../../../third_party/aws-lambda-rie/aws-lambda-rie-arm64"),
+    ),
+];
+
+fn embedded_rie(architecture: &str) -> Option<&'static [u8]> {
+    #[cfg(feature = "bundled-rie")]
+    {
+        EMBEDDED_RIE
+            .iter()
+            .find(|(a, _)| *a == architecture)
+            .map(|(_, b)| *b)
+    }
+    #[cfg(not(feature = "bundled-rie"))]
+    {
+        let _ = architecture;
+        None
+    }
+}
+
+/// Find and verify the RIE binary for `architecture`, and return its bytes.
 ///
-/// Lookup: `dir` (the caller's option), then `$SAM_RS_RIE_DIR`; the file must match the pinned
-/// SHA-256. shortcut: sam-rs does not ship the binaries yet; packaging must place (or embed)
-/// them before release.
-pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, LocalError> {
+/// Lookup: `dir` (the caller's option), then `$SAM_RS_RIE_DIR`; a file found there must match
+/// the pinned SHA-256. Otherwise, with the `bundled-rie` feature, the embedded copy. The bytes
+/// returned are the ones that were hashed: the image build context is written from them, never
+/// from the path again, so nothing can swap the file between the check and the build.
+pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<Cow<'static, [u8]>, LocalError> {
+    let env_dir = std::env::var_os("SAM_RS_RIE_DIR").map(PathBuf::from);
+    find_rie_in(dir, env_dir.as_deref(), architecture)
+}
+
+fn find_rie_in(
+    dir: Option<&Path>,
+    env_dir: Option<&Path>,
+    architecture: &str,
+) -> Result<Cow<'static, [u8]>, LocalError> {
     let name = rapid_name(architecture);
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(d) = dir {
-        candidates.push(d.join(&name));
-    }
-    if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR") {
-        candidates.push(PathBuf::from(d).join(&name));
-    }
+    let candidates: Vec<PathBuf> = dir
+        .into_iter()
+        .chain(env_dir)
+        .map(|d| d.join(&name))
+        .collect();
     let expected = RIE_SHA256
         .iter()
         .find(|(a, _)| *a == architecture)
@@ -81,7 +122,12 @@ pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, Local
         .ok_or_else(|| LocalError::User(format!("Unsupported architecture {architecture}")))?;
     for c in &candidates {
         if c.is_file() {
-            let bytes = std::fs::read(c)?;
+            let bytes = std::fs::read(c).map_err(|e| {
+                LocalError::User(format!(
+                    "Cannot read the Lambda RIE binary {}: {e}. Check SAM_RS_RIE_DIR, or unset it to use the bundled copy",
+                    c.display()
+                ))
+            })?;
             let got = hex_sha256(&bytes);
             if got != expected {
                 return Err(LocalError::User(format!(
@@ -89,8 +135,11 @@ pub fn find_rie(dir: Option<&Path>, architecture: &str) -> Result<PathBuf, Local
                     c.display()
                 )));
             }
-            return Ok(c.clone());
+            return Ok(Cow::Owned(bytes));
         }
+    }
+    if let Some(bytes) = embedded_rie(architecture) {
+        return Ok(Cow::Borrowed(bytes));
     }
     Err(LocalError::User(format!(
         "Lambda RIE binary {name} not found. Set SAM_RS_RIE_DIR to a directory holding upstream's samcli/local/rapid binaries. Looked in: {:?}",
@@ -305,7 +354,7 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
 
 fn build_context(
     dockerfile: &str,
-    rie: &Path,
+    rie: &[u8],
     rie_name: &str,
     layers: &[LayerVersion],
 ) -> Result<Vec<u8>, LocalError> {
@@ -316,7 +365,13 @@ fn build_context(
     h.set_mode(0o644);
     h.set_cksum();
     b.append_data(&mut h, "Dockerfile", dockerfile.as_bytes())?;
-    b.append_path_with_name(rie, rie_name)?;
+    // The verified bytes from `find_rie`, never re-read from disk. 0755 like upstream's
+    // packaged file; the Dockerfile also `chmod +x`es it.
+    let mut h = tar::Header::new_gnu();
+    h.set_size(rie.len() as u64);
+    h.set_mode(0o755);
+    h.set_cksum();
+    b.append_data(&mut h, rie_name, rie)?;
     for l in layers {
         let dir = l.codeuri.as_deref().unwrap_or_default();
         let p = Path::new(dir);
@@ -510,6 +565,13 @@ impl LambdaContainer {
     /// `wait_for_logs`: finch-daemon's attach to a container that is not running yet ends
     /// with no output (only the 101 upgrade), so attaching first lost every log line there.
     pub async fn start(&mut self, docker: &Docker, sink: LogSink) -> Result<(), LocalError> {
+        // The process is exiting and its cleanup is removing this container: starting it
+        // now would only race that removal.
+        if registry::is_closed() {
+            return Err(LocalError::Docker(
+                "Container start skipped: sam is shutting down".into(),
+            ));
+        }
         docker
             .start_container(
                 &self.id,
@@ -689,6 +751,9 @@ impl LambdaContainer {
     }
 }
 
+/// Force-remove a container and, once Docker confirms it is gone, drop it from the registry.
+/// On an error the container stays registered, so [`cleanup_all`] and the exit sweep still
+/// see it.
 pub async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
     let r = remove_unregistered(docker, id).await;
     if r.is_ok() {
@@ -697,23 +762,73 @@ pub async fn remove(docker: &Docker, id: &str) -> Result<(), LocalError> {
     r
 }
 
+/// How long a removal another task started may take before it is retried.
+const REMOVAL_IN_PROGRESS_LIMIT: Duration = Duration::from_secs(10);
+/// Tries of the remove request (other errors, e.g. a kill timeout under load, or a 500).
+const REMOVE_TRIES: u32 = 3;
+
+/// Force-remove `id`; `Ok` only when it is gone (removed now, already absent, or removed by a
+/// concurrent request that was seen to finish).
 async fn remove_unregistered(docker: &Docker, id: &str) -> Result<(), LocalError> {
-    match docker
-        .remove_container(
-            id,
-            Some(RemoveContainerOptions {
-                force: true,
-                ..Default::default()
-            }),
-        )
-        .await
-    {
-        Ok(()) => Ok(()),
-        Err(bollard::errors::Error::DockerResponseServerError {
-            status_code: 404, ..
-        }) => Ok(()),
-        Err(e) if e.to_string().contains("is already in progress") => Ok(()),
-        Err(e) => Err(LocalError::Docker(e.to_string())),
+    remove_until_gone(docker, id, REMOVAL_IN_PROGRESS_LIMIT).await
+}
+
+async fn remove_until_gone(
+    docker: &Docker,
+    id: &str,
+    in_progress_limit: Duration,
+) -> Result<(), LocalError> {
+    let mut last = String::new();
+    for attempt in 0..REMOVE_TRIES {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(250 << (attempt - 1))).await;
+        }
+        match docker
+            .remove_container(
+                id,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(bollard::errors::Error::DockerResponseServerError {
+                status_code: 404, ..
+            }) => return Ok(()),
+            // Another task's removal is in flight (409 "removal of container ... is already
+            // in progress"). Not gone yet: wait until Docker says so, as that request may still
+            // fail or lose its client when this process exits.
+            Err(e) if e.to_string().contains("is already in progress") => {
+                if wait_until_gone(docker, id, in_progress_limit).await {
+                    return Ok(());
+                }
+                last = e.to_string();
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(LocalError::Docker(last))
+}
+
+/// Poll `inspect` until the container is gone (404), at most `limit`.
+async fn wait_until_gone(docker: &Docker, id: &str, limit: Duration) -> bool {
+    let start = Instant::now();
+    loop {
+        match docker
+            .inspect_container(
+                id,
+                None::<bollard::query_parameters::InspectContainerOptions>,
+            )
+            .await
+        {
+            Err(bollard::errors::Error::DockerResponseServerError {
+                status_code: 404, ..
+            }) => return true,
+            _ if start.elapsed() >= limit => return false,
+            _ => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
     }
 }
 
@@ -828,6 +943,296 @@ mod tests {
         let e = find_rie(Some(d.path()), "x86_64").unwrap_err();
         assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
     }
+
+    #[cfg(feature = "bundled-rie")]
+    #[test]
+    fn embedded_bytes_match_the_pinned_sha256() {
+        assert_eq!(EMBEDDED_RIE.len(), RIE_SHA256.len());
+        for (arch, hash) in RIE_SHA256 {
+            let bytes = embedded_rie(arch).unwrap();
+            assert_eq!(hex_sha256(bytes), *hash, "{arch}");
+        }
+    }
+
+    /// Plant `bytes` as `<dir>/aws-lambda-rie-x86_64`.
+    fn plant(dir: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("aws-lambda-rie-x86_64"), bytes).unwrap();
+    }
+
+    #[cfg(feature = "bundled-rie")]
+    #[test]
+    fn lookup_order_caller_dir_then_env_dir_then_embedded() {
+        let x86 = embedded_rie("x86_64").unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let (caller, env) = (d.path().join("c"), d.path().join("e"));
+        plant(&caller, x86);
+        plant(&env, x86);
+        let find = |c: Option<&Path>, e: Option<&Path>| find_rie_in(c, e, "x86_64");
+        // An override comes back as the bytes read from disk, the embedded copy as a borrow.
+        assert!(matches!(
+            find(Some(&caller), Some(&env)).unwrap(),
+            Cow::Owned(_)
+        ));
+        assert!(matches!(find(None, None).unwrap(), Cow::Borrowed(_)));
+        // The caller's dir wins over the env dir: tamper with env, caller still succeeds.
+        std::fs::write(env.join("aws-lambda-rie-x86_64"), b"tampered").unwrap();
+        assert_eq!(&*find(Some(&caller), Some(&env)).unwrap(), x86);
+        // The env override is hash-checked and never falls back to the embedded copy.
+        let e = find(None, Some(&env)).unwrap_err();
+        assert!(e.to_string().contains("expected 5ccd1df1"), "{e}");
+        // A directory without the file falls through to the next source.
+        let empty = d.path().join("empty");
+        std::fs::create_dir(&empty).unwrap();
+        assert!(matches!(
+            find(Some(&empty), None).unwrap(),
+            Cow::Borrowed(_)
+        ));
+        // arm64 comes from its own embedded binary.
+        let arm = find_rie_in(None, None, "arm64").unwrap();
+        assert_eq!(hex_sha256(&arm), RIE_SHA256[1].1);
+        // Nothing is written anywhere: there is no cache.
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn override_bytes_are_the_verified_bytes() {
+        // The bytes handed to the build context are the ones hashed, so replacing the file
+        // after the check does not change what is sent.
+        let d = tempfile::tempdir().unwrap();
+        let good = d.path().join("good");
+        let bytes = match embedded_rie("x86_64") {
+            Some(b) => b.to_vec(),
+            None => return, // feature off: no known-good bytes to plant
+        };
+        plant(&good, &bytes);
+        let got = find_rie_in(Some(&good), None, "x86_64").unwrap();
+        std::fs::write(good.join("aws-lambda-rie-x86_64"), b"swapped").unwrap();
+        let tar = build_context("FROM x\n", &got, "aws-lambda-rie-x86_64", &[]).unwrap();
+        let mut ar = tar::Archive::new(tar.as_slice());
+        let mut found = false;
+        for e in ar.entries().unwrap() {
+            let mut e = e.unwrap();
+            if e.path().unwrap().to_str() == Some("aws-lambda-rie-x86_64") {
+                assert_eq!(e.header().mode().unwrap(), 0o755);
+                let mut v = Vec::new();
+                std::io::Read::read_to_end(&mut e, &mut v).unwrap();
+                assert_eq!(hex_sha256(&v), RIE_SHA256[0].1);
+                found = true;
+            }
+        }
+        assert!(found);
+    }
+
+    #[test]
+    fn unreadable_override_names_the_path() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("aws-lambda-rie-x86_64");
+        // An unreadable override is an error that names the file (root can read it anyway,
+        // so the check only runs when the read really fails).
+        std::fs::write(&p, b"x").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
+            if std::fs::read(&p).is_err() {
+                let e = find_rie_in(Some(d.path()), None, "x86_64").unwrap_err();
+                let s = e.to_string();
+                assert!(s.contains(&p.display().to_string()), "{s}");
+                assert!(s.contains("SAM_RS_RIE_DIR"), "{s}");
+            }
+        }
+    }
+
+    #[cfg(not(feature = "bundled-rie"))]
+    #[test]
+    fn without_bundled_rie_the_error_is_unchanged() {
+        let d = tempfile::tempdir().unwrap();
+        let e = find_rie_in(Some(d.path()), None, "x86_64").unwrap_err();
+        assert!(
+            e.to_string().starts_with(
+                "Lambda RIE binary aws-lambda-rie-x86_64 not found. Set SAM_RS_RIE_DIR to a directory holding upstream's samcli/local/rapid binaries. Looked in: "
+            ),
+            "{e}"
+        );
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
+    }
+
+    /// A fake Docker daemon on a unix socket, for the removal race (review r12 M3). One
+    /// container, `name`: the first DELETE answers 409 "already in progress" (another task's
+    /// removal) and does not remove it; `inspect` and the list show it until a DELETE succeeds.
+    /// `steal` = the other removal never finishes (its client went away), so only a later
+    /// DELETE of ours removes it.
+    #[cfg(unix)]
+    mod fake_docker {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        #[derive(Default)]
+        pub struct State {
+            pub present: AtomicBool,
+            pub deletes: AtomicUsize,
+            /// The other removal (the one the 409 reports) completes.
+            pub other_finishes: AtomicBool,
+            pub log: Mutex<Vec<String>>,
+        }
+
+        pub fn serve(dir: &std::path::Path, name: &'static str) -> (bollard::Docker, Arc<State>) {
+            let sock = dir.join("docker.sock");
+            let l = tokio::net::UnixListener::bind(&sock).unwrap();
+            let st = Arc::new(State::default());
+            st.present.store(true, Ordering::SeqCst);
+            let s = st.clone();
+            tokio::spawn(async move {
+                while let Ok((mut c, _)) = l.accept().await {
+                    let s = s.clone();
+                    tokio::spawn(async move {
+                        let mut buf = Vec::new();
+                        loop {
+                            // One request head (none of these carry a body).
+                            while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                                let mut b = [0u8; 4096];
+                                match c.read(&mut b).await {
+                                    Ok(0) | Err(_) => return,
+                                    Ok(n) => buf.extend_from_slice(&b[..n]),
+                                }
+                            }
+                            let end = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                            let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                            buf.drain(..end);
+                            let line = head.lines().next().unwrap_or("").to_string();
+                            s.log.lock().unwrap().push(line.clone());
+                            let (status, body) = answer(&s, &line, name);
+                            let r = format!(
+                                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                                body.len()
+                            );
+                            if c.write_all(r.as_bytes()).await.is_err() {
+                                return;
+                            }
+                        }
+                    });
+                }
+            });
+            let d = bollard::Docker::connect_with_unix(
+                sock.to_str().unwrap(),
+                10,
+                bollard::API_DEFAULT_VERSION,
+            )
+            .unwrap();
+            (d, st)
+        }
+
+        fn answer(s: &State, line: &str, name: &str) -> (&'static str, String) {
+            let present = s.present.load(Ordering::SeqCst);
+            let missing = || {
+                (
+                    "404 Not Found",
+                    format!(r#"{{"message":"No such container: {name}"}}"#),
+                )
+            };
+            if line.starts_with("DELETE ") && line.contains(&format!("/containers/{name}")) {
+                if !present {
+                    return missing();
+                }
+                if s.deletes.fetch_add(1, Ordering::SeqCst) == 0 {
+                    if s.other_finishes.load(Ordering::SeqCst) {
+                        s.present.store(false, Ordering::SeqCst);
+                    }
+                    return (
+                        "409 Conflict",
+                        format!(
+                            r#"{{"message":"removal of container {name} is already in progress"}}"#
+                        ),
+                    );
+                }
+                s.present.store(false, Ordering::SeqCst);
+                return ("204 No Content", String::new());
+            }
+            if line.starts_with("GET ") && line.contains(&format!("/containers/{name}/json")) {
+                if !present {
+                    return missing();
+                }
+                return ("200 OK", format!(r#"{{"Id":"{name}","Name":"/{name}"}}"#));
+            }
+            if line.starts_with("GET ") && line.contains("/containers/json") {
+                let list = if present {
+                    format!(r#"[{{"Id":"{name}","Names":["/{name}"]}}]"#)
+                } else {
+                    "[]".into()
+                };
+                return ("200 OK", list);
+            }
+            (
+                "500 Internal Server Error",
+                r#"{"message":"unexpected"}"#.into(),
+            )
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_is_ok_only_once_the_container_is_gone() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let d = tempfile::tempdir().unwrap();
+        let limit = Duration::from_millis(300);
+        // The other removal finishes: the 409 is followed by inspect polls until 404, and
+        // no second DELETE is needed.
+        let name = "sam-rs-fake-finishes";
+        let (docker, st) = fake_docker::serve(&d.path().join("a").tap_mkdir(), name);
+        st.other_finishes.store(true, SeqCst);
+        remove_until_gone(&docker, name, limit).await.unwrap();
+        assert_eq!(st.deletes.load(SeqCst), 1);
+        let log = st.log.lock().unwrap().clone();
+        assert!(
+            log.iter()
+                .any(|l| l.contains(&format!("/containers/{name}/json"))),
+            "inspect polled after the 409: {log:?}"
+        );
+        // The other removal never finishes (its client went away): inspect keeps showing
+        // the container, the bounded wait gives up, and our retried DELETE removes it.
+        let name = "sam-rs-fake-stalls";
+        let (docker, st) = fake_docker::serve(&d.path().join("b").tap_mkdir(), name);
+        remove_until_gone(&docker, name, limit).await.unwrap();
+        assert!(!st.present.load(SeqCst));
+        assert_eq!(st.deletes.load(SeqCst), 2);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exit_sweep_removes_a_container_a_409_left_behind() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let d = tempfile::tempdir().unwrap();
+        let name = "sam-rs-fake-sweep";
+        let (docker, st) = fake_docker::serve(&d.path().join("a").tap_mkdir(), name);
+        // The 409 already happened (before this fix it counted as removed, and the
+        // container outlived the process). The sweep sees it still listed and removes it.
+        st.deletes.store(1, SeqCst);
+        let names = std::collections::HashSet::from([name.to_string()]);
+        let left = sweep(&docker, &names, Duration::from_secs(5)).await;
+        assert!(left.is_empty(), "{left:?}");
+        assert!(!st.present.load(SeqCst));
+        // A name this process never registered is never removed, even when listed.
+        let (docker, st) = fake_docker::serve(&d.path().join("b").tap_mkdir(), "sam-rs-other");
+        st.deletes.store(1, SeqCst);
+        let left = sweep(&docker, &names, Duration::from_secs(1)).await;
+        assert!(left.is_empty(), "{left:?}");
+        assert!(st.present.load(SeqCst));
+        assert_eq!(st.deletes.load(SeqCst), 1);
+    }
+
+    trait TapMkdir {
+        fn tap_mkdir(self) -> PathBuf;
+    }
+    impl TapMkdir for PathBuf {
+        fn tap_mkdir(self) -> PathBuf {
+            std::fs::create_dir_all(&self).unwrap();
+            self
+        }
+    }
 }
 
 /// Remove every Lambda container this process created and has not removed yet, all at once
@@ -857,15 +1262,94 @@ pub async fn cleanup_all() {
 
 /// [`cleanup_all`] for a process that is exiting: afterwards no new container is created, so
 /// an invoke still running cannot start one behind the cleanup.
+///
+/// It ends with a sweep: the daemon is asked for every container under a name this process
+/// ever registered, and those are removed until none is left (or [`SWEEP_LIMIT`] passes).
+/// That catches a create that failed client-side but succeeded in the daemon, and a removal
+/// that another task started and the daemon did not finish.
 pub async fn shutdown_all() {
     registry::close();
     cleanup_all().await;
+    let ever = registry::ever();
+    if ever.is_empty() {
+        return;
+    }
+    let Ok(docker) = connect_existing() else {
+        return;
+    };
+    sweep(&docker, &ever, SWEEP_LIMIT).await;
+}
+
+/// Bound on the exit sweep of [`shutdown_all`].
+pub const SWEEP_LIMIT: Duration = Duration::from_secs(15);
+
+/// Remove every container named in `names` that the daemon still lists, until it lists none
+/// or `limit` passes. Returns the names still present at the end (empty: all gone).
+pub async fn sweep(
+    docker: &Docker,
+    names: &std::collections::HashSet<String>,
+    limit: Duration,
+) -> Vec<String> {
+    let start = Instant::now();
+    loop {
+        let left = match listed(docker, names).await {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::warn!("Could not list containers to clean up: {e}");
+                return names.iter().cloned().collect();
+            }
+        };
+        if left.is_empty() {
+            return left;
+        }
+        if start.elapsed() >= limit {
+            for n in &left {
+                tracing::warn!("Could not remove container {n}");
+            }
+            return left;
+        }
+        let removals = left.iter().map(|n| remove(docker, n));
+        futures_util::future::join_all(removals).await;
+    }
+}
+
+/// The names in `names` the daemon lists (running or not). The server-side filter only narrows
+/// the reply (`sam-rs-<pid>-` and the exact durable names); membership in `names` decides, so a
+/// container of another process that reused this pid is never touched.
+async fn listed(
+    docker: &Docker,
+    names: &std::collections::HashSet<String>,
+) -> Result<Vec<String>, bollard::errors::Error> {
+    let prefix = format!("sam-rs-{}-", std::process::id());
+    let mut filter: Vec<String> = vec![format!("^/{prefix}")];
+    filter.extend(
+        names
+            .iter()
+            .filter(|n| !n.starts_with(&prefix))
+            .map(|n| format!("^/{n}$")),
+    );
+    let list = docker
+        .list_containers(Some(bollard::query_parameters::ListContainersOptions {
+            all: true,
+            filters: Some(HashMap::from([("name".to_string(), filter)])),
+            ..Default::default()
+        }))
+        .await?;
+    let mut left: Vec<String> = list
+        .into_iter()
+        .flat_map(|c| c.names.unwrap_or_default())
+        .map(|n| n.trim_start_matches('/').to_string())
+        .filter(|n| names.contains(n))
+        .collect();
+    left.sort();
+    left.dedup();
+    Ok(left)
 }
 
 /// Every container [`LambdaContainer::create`] makes: its name (chosen before the create
 /// request, so an interrupted create can still be found) and, once known, its id.
 pub mod registry {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{LazyLock, Mutex};
     use std::time::Duration;
@@ -881,8 +1365,21 @@ pub mod registry {
     /// Set by [`super::cleanup_all`]: the process is exiting, no new container may start.
     static CLOSED: AtomicBool = AtomicBool::new(false);
 
+    /// Every name this process registered, removed or not (the exit sweep's list).
+    static EVER: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
     pub fn close() {
         CLOSED.store(true, Ordering::SeqCst);
+    }
+
+    /// The process is exiting ([`close`]): no container may be created or started.
+    pub fn is_closed() -> bool {
+        CLOSED.load(Ordering::SeqCst)
+    }
+
+    /// Every name ever registered by this process.
+    pub fn ever() -> HashSet<String> {
+        EVER.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn live() -> std::sync::MutexGuard<'static, HashMap<String, Option<String>>> {
@@ -920,20 +1417,30 @@ pub mod registry {
                 ));
             }
             m.insert(name.clone(), None);
+            EVER.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(name.clone());
         }
         let n = name.clone();
         let task = tokio::spawn(async move {
             let r = crate::engine::create_container(Some(&n), body).await;
-            let mut m = live();
             match &r {
                 Ok(c) => {
-                    if let Some(slot) = m.get_mut(&n) {
+                    if let Some(slot) = live().get_mut(&n) {
                         *slot = Some(c.id.clone());
                     }
                 }
-                // Not created: nothing to remove.
                 Err(_) => {
-                    m.remove(&n);
+                    live().remove(&n);
+                    // A create that failed client-side (a timeout under load) may still
+                    // have succeeded in the daemon, leaving a `Created` container: remove it
+                    // by name now (404 when there is none). One the daemon finishes later
+                    // is caught by the exit sweep (`shutdown_all`), which knows the name.
+                    if let Ok(d) = super::connect_existing() {
+                        if let Err(e) = super::remove_unregistered(&d, &n).await {
+                            tracing::debug!("Could not remove {n} after its failed create: {e}");
+                        }
+                    }
                 }
             }
             r
