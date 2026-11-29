@@ -58,10 +58,8 @@ fn build_command(c: &'static CommandSpec, name: &'static str) -> Command {
             Arg::new(HELP)
                 .short('h')
                 .long("help")
-                .action(ArgAction::SetTrue)
-                .help("Show this message and exit."),
-        )
-        .max_term_width(100);
+                .action(ArgAction::SetTrue),
+        );
     for o in c.options {
         cmd = cmd.args(option_args(o));
     }
