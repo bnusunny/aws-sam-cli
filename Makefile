@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -98,10 +98,23 @@ MUSL_FEATURES ?= mimalloc
 release:
 	cargo build --release --locked -p sam-cli --bin sam
 
-release-musl:
+# The musl builds are pinned to zig 0.14.x (the version they were verified with); the
+# preflight stops on any other zig and prints cargo-zigbuild's version into the build log.
+musl-preflight:
+	@v="$$(zig version 2>/dev/null)"; \
+	case "$$v" in \
+	0.14.*) ;; \
+	"") echo "release-musl: zig not found on PATH; install zig 0.14.x (e.g. via mise)" >&2; exit 1 ;; \
+	*) echo "release-musl: found zig $$v, but the musl builds are pinned to zig 0.14.x" >&2; exit 1 ;; \
+	esac; \
+	zb="$$(cargo-zigbuild --version 2>/dev/null)" || { \
+		echo "release-musl: cargo-zigbuild not found; run 'cargo install cargo-zigbuild'" >&2; exit 1; }; \
+	echo "musl toolchain: zig $$v, $$zb"
+
+release-musl: musl-preflight
 	cargo zigbuild --release --locked -p sam-cli --bin sam --target x86_64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
 
-release-musl-arm64:
+release-musl-arm64: musl-preflight
 	cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
