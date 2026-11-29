@@ -18,6 +18,8 @@ fmt-check:
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 	cargo clippy -p sam-local --no-default-features --all-targets --locked -- -D warnings
+# The optional allocator the musl release builds turn on (`make release-musl*`).
+	cargo clippy -p sam-cli --features mimalloc --bins --locked -- -D warnings
 
 build:
 	cargo build --workspace --locked
