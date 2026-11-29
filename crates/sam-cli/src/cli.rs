@@ -338,6 +338,46 @@ pub fn normalize_argv(args: Vec<OsString>) -> Vec<OsString> {
     out
 }
 
+/// Each level a [`normalize_argv`]-ed `argv` walks through, with the first eager option given
+/// at it (`"help"` for `-h` / `--help`; `"version"` / `"info"` at the root), as click's parser
+/// sees the tokens: option values are skipped, and the walk stops at `--`.
+pub fn eager_options(argv: &[OsString]) -> Vec<(&'static CommandSpec, Option<&'static str>)> {
+    let mut levels = vec![(spec::find(&[]).expect("root"), None)];
+    let mut iter = argv.iter().skip(1).filter_map(|a| a.to_str());
+    while let Some(s) = iter.next() {
+        if s == "--" {
+            break;
+        }
+        let current = levels.last().expect("root level").0;
+        if current.group {
+            if let Some(sub) = current.subcommands.iter().find(|n| **n == s) {
+                let mut path = current.path.to_vec();
+                path.push(sub);
+                levels.push((spec::find(&path).expect("subcommand in table"), None));
+                continue;
+            }
+        }
+        let found = match s {
+            "-h" | "--help" => Some(HELP),
+            "--version" if current.path.is_empty() => Some("version"),
+            "--info" if current.path.is_empty() => Some("info"),
+            _ => {
+                if let Some((o, None)) = s.starts_with('-').then(|| lookup(current, s)).flatten() {
+                    if !o.flag {
+                        iter.next(); // the option's value, whatever it looks like
+                    }
+                }
+                None
+            }
+        };
+        let eager = &mut levels.last_mut().expect("root level").1;
+        if eager.is_none() {
+            *eager = found;
+        }
+    }
+    levels
+}
+
 /// The command the words of `argv` select (the deepest group or leaf named), for error
 /// rendering when clap rejects the line.
 pub fn command_path(argv: &[OsString]) -> &'static CommandSpec {

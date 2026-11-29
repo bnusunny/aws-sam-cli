@@ -170,3 +170,77 @@ fn click_mutex_checks_follow_command_line_order() {
         "b",
     ]);
 }
+
+/// What `sam_cli::parse` makes of `argv`: the help page's path, `version` / `info`, or the
+/// clap error kind (review-r12-help F1).
+fn eager(argv: &[&str]) -> String {
+    let argv: Vec<OsString> = std::iter::once("sam")
+        .chain(argv.iter().copied())
+        .map(OsString::from)
+        .collect();
+    match sam_cli::parse(argv) {
+        Ok((Parsed::Help(n), _)) => format!("help {}", n.path.join(" ")),
+        Ok((Parsed::Version, _)) => "version".into(),
+        Ok((Parsed::Info, _)) => "info".into(),
+        Ok(_) => "run".into(),
+        Err(e) => format!("error {:?}", e.kind()),
+    }
+}
+
+#[test]
+fn help_wins_over_bad_values_and_extra_arguments_as_in_click() {
+    // click: eager help runs before value conversion and the extra-arguments check.
+    assert_eq!(
+        eager(&["init", "--help", "--runtime", "bogus"]),
+        "help init"
+    );
+    assert_eq!(
+        eager(&["init", "--runtime", "bogus", "--help"]),
+        "help init"
+    );
+    assert_eq!(
+        eager(&["local", "invoke", "--help", "a", "b"]),
+        "help local invoke"
+    );
+    assert_eq!(
+        eager(&["local", "invoke", "a", "b", "--help"]),
+        "help local invoke"
+    );
+    assert_eq!(
+        eager(&["local", "invoke", "a", "b", "-h"]),
+        "help local invoke"
+    );
+    // The first help level wins (click's parent group prints before parsing the child).
+    assert_eq!(
+        eager(&["local", "--help", "invoke", "a", "b"]),
+        "help local"
+    );
+    // Errors click raises while parsing still fail.
+    assert_eq!(
+        eager(&["build", "--help", "--no-such-option"]),
+        "error UnknownArgument"
+    );
+    assert_eq!(
+        eager(&["init", "--help", "--runtime"]),
+        "error InvalidValue"
+    );
+    assert_eq!(
+        eager(&["build", "--help", "--cached=x"]),
+        "error TooManyValues"
+    );
+    // `--help` given as an option's value is that value, not help.
+    assert_eq!(
+        eager(&["init", "--runtime", "--help"]),
+        "error InvalidValue"
+    );
+    assert_eq!(eager(&["init", "--runtime", "bogus"]), "error InvalidValue");
+    assert_eq!(
+        eager(&["local", "invoke", "a", "b"]),
+        "error UnknownArgument"
+    );
+    // After `--`, `--help` is an argument.
+    assert_eq!(
+        eager(&["local", "invoke", "a", "--", "--help"]),
+        "error UnknownArgument"
+    );
+}

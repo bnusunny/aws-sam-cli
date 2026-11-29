@@ -1,0 +1,7 @@
+{
+  "args": [
+    "build",
+    "--help",
+    "--no-such-option"
+  ]
+}

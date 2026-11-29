@@ -40,7 +40,15 @@ pub enum Parsed {
 pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
     let argv = cli::normalize_argv(argv);
     let mut root = cli::build();
-    let matches = root.try_get_matches_from_mut(argv)?;
+    let matches = match root.try_get_matches_from_mut(argv.clone()) {
+        Ok(m) => m,
+        Err(e) => {
+            return match help_over_error(&argv, &e) {
+                Some(p) => Ok((p, ArgMatches::default())),
+                None => Err(e),
+            }
+        }
+    };
     // The root's eager options (`--version`, `--info`, `--help`): the first one given wins.
     let first = ["version", "info", cli::HELP]
         .into_iter()
@@ -84,6 +92,53 @@ pub fn parse(argv: Vec<OsString>) -> Result<(Parsed, ArgMatches), clap::Error> {
             .clone();
         m = sub;
     }
+}
+
+/// click runs eager callbacks (`--help`, and `--version` / `--info` at the root) after a level
+/// is parsed but before its values are converted and before the extra-arguments check, so the
+/// eager option wins over a bad value (`init --runtime bogus --help`) or an extra positional
+/// (`local invoke a b --help`). Errors click raises while parsing still win: an unknown option,
+/// a missing option value, or a value given to a flag (`--cached=x`).
+/// shortcut: assumes the error is at the deepest level named; a bad value on a group option
+/// with `--help` only on its subcommand would print help where click fails (no group option
+/// takes a checked value today).
+fn help_over_error(argv: &[OsString], e: &clap::Error) -> Option<Parsed> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let ctx = |k| match e.get(k) {
+        Some(ContextValue::String(s)) => Some(s.as_str()),
+        _ => None,
+    };
+    // A value given to a flag (`--cached=x`) is click's "does not take a value", a parse error.
+    let flag = || {
+        let arg = ctx(ContextKind::InvalidArg).unwrap_or("");
+        let name = arg.split([' ', '=']).next().unwrap_or(arg);
+        cli::command_path(argv)
+            .options
+            .iter()
+            .any(|o| o.flag && (o.long.contains(&name) || o.short.contains(&name)))
+    };
+    let converts = match e.kind() {
+        // An empty value is clap's "requires an argument" (click's BadOptionUsage).
+        ErrorKind::InvalidValue => {
+            ctx(ContextKind::InvalidValue).is_some_and(|v| !v.is_empty()) && !flag()
+        }
+        ErrorKind::ValueValidation => !flag(),
+        ErrorKind::UnknownArgument => {
+            ctx(ContextKind::InvalidArg).is_some_and(|a| !a.starts_with('-'))
+        }
+        _ => false,
+    };
+    if !converts {
+        return None;
+    }
+    let (node, eager) = cli::eager_options(&cli::normalize_argv(argv.to_vec()))
+        .into_iter()
+        .find_map(|(node, eager)| Some((node, eager?)))?;
+    Some(match eager {
+        "version" => Parsed::Version,
+        "info" => Parsed::Info,
+        _ => Parsed::Help(node),
+    })
 }
 
 /// Runs the CLI and returns the process exit code.

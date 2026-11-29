@@ -1,0 +1,9 @@
+{
+  "args": [
+    "init",
+    "--help",
+    "--runtime",
+    "bogus"
+  ],
+  "help": true
+}
