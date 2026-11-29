@@ -1424,16 +1424,23 @@ pub mod registry {
         let n = name.clone();
         let task = tokio::spawn(async move {
             let r = crate::engine::create_container(Some(&n), body).await;
-            let mut m = live();
             match &r {
                 Ok(c) => {
-                    if let Some(slot) = m.get_mut(&n) {
+                    if let Some(slot) = live().get_mut(&n) {
                         *slot = Some(c.id.clone());
                     }
                 }
-                // Not created: nothing to remove.
                 Err(_) => {
-                    m.remove(&n);
+                    live().remove(&n);
+                    // A create that failed client-side (a timeout under load) may still
+                    // have succeeded in the daemon, leaving a `Created` container: remove it
+                    // by name now (404 when there is none). One the daemon finishes later
+                    // is caught by the exit sweep (`shutdown_all`), which knows the name.
+                    if let Ok(d) = super::connect_existing() {
+                        if let Err(e) = super::remove_unregistered(&d, &n).await {
+                            tracing::debug!("Could not remove {n} after its failed create: {e}");
+                        }
+                    }
                 }
             }
             r
