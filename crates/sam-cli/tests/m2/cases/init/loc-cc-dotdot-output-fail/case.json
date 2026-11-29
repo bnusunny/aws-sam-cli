@@ -1,0 +1,18 @@
+{
+  "args": [
+    "init",
+    "--location",
+    "tmpl",
+    "--no-input",
+    "-o",
+    "out/sub/../dest"
+  ],
+  "tree": [
+    "out"
+  ],
+  "covers": [
+    "mode:output-dir",
+    "error:hook-failed"
+  ],
+  "strip_tracebacks": true
+}
