@@ -1622,7 +1622,9 @@ fn choose_nested_template(
         return Err(illegal());
     }
     let root = std::fs::canonicalize(repo_dir)?;
-    let path = std::fs::canonicalize(root.join(rel)).unwrap_or_else(|_| root.join(rel));
+    // A path that does not exist is folded lexically like `root`'s side, so `../x` cannot pass
+    // the check below as `<root>/../x`.
+    let path = std::fs::canonicalize(root.join(rel)).unwrap_or_else(|_| abspath(&root.join(rel)));
     // sam-rs divergence: a nested template must stay inside the template repo (upstream
     // resolves `../` and symlinks anywhere).
     if !path.starts_with(&root) || path == root {

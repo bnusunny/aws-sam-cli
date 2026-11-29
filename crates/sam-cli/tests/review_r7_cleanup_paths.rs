@@ -552,3 +552,25 @@ fn dotdot_output_dir_keeps_project_cleanup_and_copy_only_replace() {
         "{{ not rendered }}\n"
     );
 }
+
+/// The nested-template guard folds `..` in a path that does not exist the same way as the
+/// canonical repo root, so `../missing` is refused as outside the repo, not let through as
+/// `<repo>/../missing`.
+#[test]
+fn nested_template_dotdot_to_missing_dir_is_refused() {
+    let sb = sandbox("nested-dotdot");
+    let t = sb.join("tmpl");
+    std::fs::create_dir_all(&t).unwrap();
+    std::fs::write(
+        t.join("cookiecutter.json"),
+        r#"{"templates": {"a": {"path": "../missing", "title": "A"}}}"#,
+    )
+    .unwrap();
+    let out = sb.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let err = cookiecutter::cookiecutter(&opts(&t, &out)).unwrap_err();
+    assert!(
+        err.to_string().contains("outside the template repository"),
+        "{err}"
+    );
+}
