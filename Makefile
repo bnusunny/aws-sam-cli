@@ -96,9 +96,23 @@ parity-builders:
 # MUSL_FEATURES=mimalloc (default) makes mimalloc the global allocator; MUSL_FEATURES= keeps
 # musl's malloc.
 MUSL_FEATURES ?= mimalloc
+# The release builds keep the build user's home out of the binary: panic locations of std
+# (rustup's rust-src) and of registry crates, and the __FILE__ strings of the C deps
+# (aws-lc), name ~, /rustup/... and /cargo/... instead of absolute home paths. Each prefix is
+# mapped as spelled and canonicalized (a symlinked $(HOME) shows up both ways). rustc and the
+# C compilers apply the last matching prefix, so $(HOME) goes first. These flags go to the
+# release targets only; dev and test builds are unchanged.
+RUSTUP_DIR = $(or $(RUSTUP_HOME),$(HOME)/.rustup)
+CARGO_DIR = $(or $(CARGO_HOME),$(HOME)/.cargo)
+remap = $(foreach d,$(sort $(2) $(realpath $(2))),$(1)$(d)=$(3))
+release_remap = $(call remap,$(1),$(HOME),~) $(call remap,$(1),$(RUSTUP_DIR),/rustup) \
+	$(call remap,$(1),$(CARGO_DIR),/cargo)
+RELEASE_ENV = RUSTFLAGS="$(strip $(RUSTFLAGS) $(call release_remap,--remap-path-prefix=))" \
+	CFLAGS="$(strip $(CFLAGS) $(call release_remap,-ffile-prefix-map=))"
 
 release:
-	cargo build --release --locked -p sam-cli --bin sam
+	$(RELEASE_ENV) \
+		cargo build --release --locked -p sam-cli --bin sam
 
 # The musl builds are pinned to zig 0.14.x (the version they were verified with); the
 # preflight stops on any other zig and prints cargo-zigbuild's version into the build log.
@@ -114,9 +128,11 @@ musl-preflight:
 	echo "musl toolchain: zig $$v, $$zb"
 
 release-musl: musl-preflight
-	cargo zigbuild --release --locked -p sam-cli --bin sam --target x86_64-unknown-linux-musl \
+	$(RELEASE_ENV) \
+		cargo zigbuild --release --locked -p sam-cli --bin sam --target x86_64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
 
 release-musl-arm64: musl-preflight
-	cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
+	$(RELEASE_ENV) \
+		cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
