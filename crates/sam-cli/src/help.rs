@@ -87,6 +87,16 @@ pub fn for_stdout(text: &str) -> String {
     }
 }
 
+/// `text` as `click.echo(err=True)` writes it to stderr (styles stripped unless stderr is a
+/// terminal).
+pub fn for_stderr(text: &str) -> String {
+    if std::io::stderr().is_terminal() {
+        text.to_owned()
+    } else {
+        strip_ansi(text)
+    }
+}
+
 /// click `_ansi_re` (`\033\[[;?0-9]*[a-zA-Z]`) removed.
 pub fn strip_ansi(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();

@@ -167,22 +167,25 @@ async fn execution(inv: &Invocation, client: &DurableClient, leaf: &str, arn: &s
 
 #[cfg(test)]
 mod tests {
-    fn wrapped_usage(prog: &str, args: &str) -> String {
-        crate::cli::wrap_usage(&format!("Usage: {prog} "), args)
+    fn wrapped_usage(path: &[&str]) -> String {
+        let c = crate::spec::find(path).expect("command in table");
+        crate::help::strip_ansi(&crate::cli::click_usage_at(c, 75))
+            .trim_start_matches('\n')
+            .to_owned()
     }
 
     #[test]
     fn usage_wraps_like_samcli() {
         assert_eq!(
-            wrapped_usage("sam remote execution history", "[OPTIONS] DURABLE_EXECUTION_ARN"),
+            wrapped_usage(&["remote", "execution", "history"]),
             "Usage: sam remote execution history [OPTIONS] DURABLE_E\n                                    XECUTION_ARN"
         );
         assert_eq!(
-            wrapped_usage("sam remote execution stop", "[OPTIONS] DURABLE_EXECUTION_ARN"),
+            wrapped_usage(&["remote", "execution", "stop"]),
             "Usage: sam remote execution stop [OPTIONS]\n                                 DURABLE_EXECUTION_ARN"
         );
         assert_eq!(
-            wrapped_usage("sam local invoke", "[OPTIONS] [FUNCTION_LOGICAL_ID]"),
+            wrapped_usage(&["local", "invoke"]),
             "Usage: sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]"
         );
     }

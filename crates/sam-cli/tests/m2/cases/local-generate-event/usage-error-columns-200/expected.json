@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam local generate-event [OPTIONS] COMMAND [ARGS]...\nTry 'sam local generate-event -h' for help.\n\nError: No such command 'bogus'.\n"
+}

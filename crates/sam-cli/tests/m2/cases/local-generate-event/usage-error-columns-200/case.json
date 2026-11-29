@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "generate-event",
+    "bogus"
+  ],
+  "env": {
+    "COLUMNS": "200"
+  }
+}

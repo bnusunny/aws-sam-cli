@@ -23,6 +23,7 @@ use std::ffi::OsString;
 use clap::builder::{BoolishValueParser, PossibleValuesParser};
 use clap::{Arg, ArgAction, Command};
 
+use crate::help;
 use crate::spec::{self, CommandSpec, Dflt, OptSpec, ValueType};
 
 /// The clap id of every level's `-h` / `--help` flag.
@@ -396,20 +397,24 @@ pub fn command_path(argv: &[OsString]) -> &'static CommandSpec {
     current
 }
 
-/// click's `Usage:` line for `c` (`sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]`).
+/// click's `Usage:` block for `c` (`sam local invoke [OPTIONS] [FUNCTION_LOGICAL_ID]`) as
+/// `Context.get_usage` renders it at the help width ([`help::width`]), ANSI styles included.
 pub fn click_usage(c: &CommandSpec) -> String {
-    if c.path == ["local", "generate-event"] {
-        // A dynamic click group under samcli's root formatter: the bold `Usage:` / program
-        // escapes count toward the wrap width, so click breaks the line early.
-        return "Usage: sam local generate-event [OPTIONS] COMMAND\n                                [ARGS]..."
-            .into();
-    }
+    click_usage_at(c, help::width())
+}
+
+/// [`click_usage`] at `width`. samcli's formatter (root, groups and most leaves) starts with a
+/// blank line and styles `Usage:` and the program, whose escapes count toward the wrap
+/// width; the `sam list` leaves are plain `click.command`s.
+pub fn click_usage_at(c: &CommandSpec, width: usize) -> String {
     let prog = std::iter::once("sam")
         .chain(c.path.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
     let mut args = String::from("[OPTIONS]");
-    if c.group {
+    // generate-event is a click group upstream; its `<service> <event>` words are external
+    // subcommands here (see `build_command`).
+    if c.group || c.path == ["local", "generate-event"] {
         args += " COMMAND [ARGS]...";
     }
     for a in c.arguments {
@@ -421,90 +426,27 @@ pub fn click_usage(c: &CommandSpec) -> String {
             (false, true) => format!(" [{name}]..."),
         };
     }
-    wrap_usage(&format!("Usage: {prog} "), &args)
+    let kind = if c.path.first() == Some(&"list") && !c.group {
+        help::Kind::Plain
+    } else {
+        help::Kind::Root { want: 0 }
+    };
+    let mut f = help::Formatter::new(kind, width);
+    f.write_usage(&prog, &args, None);
+    f.getvalue()
 }
 
-/// click `HelpFormatter.write_usage` as samcli's formatter calls it: `textwrap` over the
-/// arguments at width `max(COLUMNS - 5, 60)` (80 columns without a terminal), where the
-/// first line's indent is the styled `Usage: <prog> ` prefix, whose 20 ANSI bytes count
-/// towards the width (they are stripped on output).
-pub(crate) fn wrap_usage(prefix: &str, args: &str) -> String {
-    const ANSI: usize = 20;
-    let cols = std::env::var("COLUMNS")
-        .ok()
-        .and_then(|c| c.parse::<usize>().ok())
-        .unwrap_or(80);
-    let width = cols.saturating_sub(5).clamp(60, 140);
-    let indent_len = prefix.chars().count();
-    let mut chunks: Vec<String> = Vec::new();
-    for (i, w) in args.split(' ').enumerate() {
-        if i > 0 {
-            chunks.push(" ".into());
-        }
-        chunks.push(w.to_owned());
-    }
-    chunks.reverse();
-    let mut lines: Vec<String> = Vec::new();
-    while !chunks.is_empty() {
-        let (indent, indent_w) = if lines.is_empty() {
-            (prefix.to_owned(), indent_len + ANSI)
-        } else {
-            (" ".repeat(indent_len), indent_len)
-        };
-        let avail = width.saturating_sub(indent_w);
-        if !lines.is_empty() && chunks.last().is_some_and(|c| c.trim().is_empty()) {
-            chunks.pop();
-        }
-        let mut cur: Vec<String> = Vec::new();
-        let mut cur_len = 0;
-        while let Some(c) = chunks.last() {
-            let l = c.chars().count();
-            if cur_len + l > avail {
-                break;
-            }
-            cur_len += l;
-            cur.push(chunks.pop().expect("non-empty"));
-        }
-        if let Some(c) = chunks.last_mut() {
-            if c.chars().count() > avail {
-                // `_handle_long_word` (break_long_words=True).
-                let take = if avail < 1 {
-                    1
-                } else {
-                    avail.saturating_sub(cur_len)
-                };
-                let head: String = c.chars().take(take).collect();
-                *c = c.chars().skip(take).collect();
-                if !head.is_empty() {
-                    cur.push(head);
-                }
-            }
-        }
-        if cur.last().is_some_and(|c| c.trim().is_empty()) {
-            cur.pop();
-        }
-        if !cur.is_empty() {
-            lines.push(format!("{indent}{}", cur.concat()));
-        }
-    }
-    lines.join("\n")
-}
-
-/// click's `UsageError.show` output for `message` raised with a context (samcli's formatter
-/// starts it with a blank line; the `sam list` leaves are plain `click.command`s and do not).
+/// click's `UsageError.show` output for `message` raised with a context, as `click.echo`
+/// writes it to stderr (styles stripped unless stderr is a terminal).
 pub fn click_usage_error(c: &CommandSpec, message: &str) -> String {
     let cmd = std::iter::once("sam")
         .chain(c.path.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
-    let lead = if c.path.first() == Some(&"list") {
-        ""
-    } else {
-        "\n"
-    };
-    // `click_usage` already wraps as samcli's formatter does (`wrap_usage`).
     let usage = click_usage(c);
-    format!("{lead}{usage}\nTry '{cmd} -h' for help.\n\nError: {message}\n")
+    help::for_stderr(&format!(
+        "{usage}\nTry '{cmd} -h' for help.\n\nError: {message}\n"
+    ))
 }
 
 /// click's wording for a clap parse error, as `UsageError.show` prints it; `None` for
@@ -581,6 +523,26 @@ pub fn multi_char_short_aliases(path: &[&str]) -> Vec<(&'static str, &'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_wraps_at_the_help_width() {
+        let ge = spec::find(&["local", "generate-event"]).expect("generate-event");
+        // The styled prefix's escapes count toward the width: click breaks early at 75.
+        assert_eq!(
+            help::strip_ansi(&click_usage_at(ge, 75)),
+            "\nUsage: sam local generate-event [OPTIONS] COMMAND\n                                [ARGS]..."
+        );
+        assert_eq!(
+            help::strip_ansi(&click_usage_at(ge, 195)),
+            "\nUsage: sam local generate-event [OPTIONS] COMMAND [ARGS]..."
+        );
+        // The `sam list` leaves use click's plain formatter: no blank line, no styles.
+        let so = spec::find(&["list", "stack-outputs"]).expect("list stack-outputs");
+        assert_eq!(
+            click_usage_at(so, 75),
+            "Usage: sam list stack-outputs [OPTIONS]"
+        );
+    }
 
     #[test]
     fn command_tree_is_well_formed() {
