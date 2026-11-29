@@ -39,6 +39,13 @@ tokio-rustls.workspace = true
 # System roots for HTTPS ARN layer downloads.
 rustls-native-certs.workspace = true
 
+[features]
+default = ["bundled-rie"]
+# Embed upstream's aws-lambda-rie binaries (third_party/aws-lambda-rie) and write them straight
+# into the rapid image's build context; without it the RIE must come from the caller's dir or
+# $SAM_RS_RIE_DIR.
+bundled-rie = []
+
 [dev-dependencies]
 rcgen.workspace = true
 

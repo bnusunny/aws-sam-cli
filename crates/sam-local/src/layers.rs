@@ -7,6 +7,7 @@
 //! sam-local never calls AWS itself: the caller passes a [`LayerFetcher`] that runs
 //! `GetLayerVersion` with its session and returns `Content.Location`.
 
+use std::ffi::OsString;
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,11 +40,21 @@ impl std::fmt::Debug for LayerFetcher {
 
 /// `get_default_layer_cache_dir`: `<app dir>/layers-pkg`.
 pub fn default_cache_dir() -> PathBuf {
-    let app = std::env::var_os("__SAM_CLI_APP_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".aws-sam")))
-        .unwrap_or_else(|| PathBuf::from(".aws-sam"));
-    app.join("layers-pkg")
+    cache_dir_from(
+        std::env::var_os("__SAM_CLI_APP_DIR"),
+        std::env::var_os("HOME"),
+    )
+}
+
+/// [`default_cache_dir`] for given `__SAM_CLI_APP_DIR` and `HOME` values. An empty value
+/// counts as unset: an empty app dir would put the cache under the cwd (upstream's layer
+/// cache never reads `__SAM_CLI_APP_DIR`, so falling through to `HOME` is its path).
+fn cache_dir_from(app_dir: Option<OsString>, home: Option<OsString>) -> PathBuf {
+    let set = |v: Option<OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
+    set(app_dir)
+        .or_else(|| set(home).map(|h| h.join(".aws-sam")))
+        .unwrap_or_else(|| PathBuf::from(".aws-sam"))
+        .join("layers-pkg")
 }
 
 /// `LayerVersion._compute_layer_name` / `_compute_layer_version` for an ARN:
@@ -349,6 +360,21 @@ fn absolute(p: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
+    #[test]
+    fn empty_app_dir_or_home_counts_as_unset() {
+        let f = |a: Option<&str>, h: Option<&str>| {
+            super::cache_dir_from(a.map(OsString::from), h.map(OsString::from))
+        };
+        let p = std::path::PathBuf::from;
+        assert_eq!(f(Some("/a"), Some("/h")), p("/a/layers-pkg"));
+        assert_eq!(f(Some(""), Some("/h")), p("/h/.aws-sam/layers-pkg"));
+        assert_eq!(f(None, Some("/h")), p("/h/.aws-sam/layers-pkg"));
+        assert_eq!(f(Some(""), Some("")), p(".aws-sam/layers-pkg"));
+        assert_eq!(f(None, None), p(".aws-sam/layers-pkg"));
+    }
+
     use super::*;
 
     #[test]

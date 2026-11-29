@@ -4,7 +4,8 @@
 //! test prints `SKIP: ...` (straight to stderr, so it shows without `--nocapture`) and passes.
 //! CI mode (`CI` set to anything but `""`/`0`/`false`, `SAM_RS_STRICT=1` as `make
 //! check-strict` sets, or `SAM_RS_REQUIRE_DOCKER=1`): the same conditions FAIL the test, and
-//! `SAM_RS_RIE_DIR` must be set explicitly (no layout guessing).
+//! `SAM_RS_RIE_DIR`, when set, must hold the RIE; unset, the embedded copy (`bundled-rie`) is
+//! used, and without that feature CI mode requires it (no layout guessing).
 
 #![allow(dead_code)] // each test binary uses a different subset
 
@@ -24,11 +25,13 @@ pub fn ci_mode() -> bool {
     set("CI") || set("SAM_RS_STRICT") || set("SAM_RS_REQUIRE_DOCKER")
 }
 
-fn rie_dir(ci: bool) -> Result<PathBuf, String> {
+/// `Some(dir)`: `$SAM_RS_RIE_DIR` (or, without the `bundled-rie` feature in dev mode, the
+/// upstream clone); `None`: the embedded copy.
+fn rie_dir(ci: bool) -> Result<Option<PathBuf>, String> {
     let ok = |d: &Path| d.join("aws-lambda-rie-x86_64").is_file();
     if let Some(d) = std::env::var_os("SAM_RS_RIE_DIR").map(PathBuf::from) {
         return if ok(&d) {
-            Ok(d)
+            Ok(Some(d))
         } else {
             Err(format!(
                 "SAM_RS_RIE_DIR={} has no aws-lambda-rie-x86_64",
@@ -36,18 +39,22 @@ fn rie_dir(ci: bool) -> Result<PathBuf, String> {
             ))
         };
     }
+    if sam_local::docker::BUNDLED_RIE {
+        return Ok(None);
+    }
     if ci {
-        return Err("SAM_RS_RIE_DIR is not set (required in CI mode)".into());
+        return Err("SAM_RS_RIE_DIR is not set (required in CI mode without bundled-rie)".into());
     }
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     ["../../../upstream", "../../../../upstream"]
         .iter()
         .map(|u| here.join(u).join("aws-sam-cli/samcli/local/rapid"))
         .find(|d| ok(d))
+        .map(Some)
         .ok_or_else(|| "upstream RIE binaries not found (set SAM_RS_RIE_DIR)".into())
 }
 
-async fn check() -> Result<PathBuf, String> {
+async fn check() -> Result<Option<PathBuf>, String> {
     let rie = rie_dir(ci_mode())?;
     let d =
         bollard::Docker::connect_with_local_defaults().map_err(|e| format!("no Docker: {e}"))?;
@@ -87,11 +94,17 @@ pub fn isolate_aws_env() {
         ] {
             std::env::set_var(k, v);
         }
+        // The app dir (the layer cache) never resolves to the real
+        // ~/.aws-sam: one under cargo's per-target temp dir, reused across runs (`cargo clean`
+        // removes it).
+        let app = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sam-local-app-dir");
+        std::env::set_var("__SAM_CLI_APP_DIR", app);
     });
 }
 
-/// The RIE directory when the Docker tests can run; `None` = skip (dev mode only).
-pub async fn ready() -> Option<PathBuf> {
+/// The RIE directory (`None` inside: the embedded copy) when the Docker tests can run;
+/// `None` = skip (dev mode only).
+pub async fn ready() -> Option<Option<PathBuf>> {
     isolate_aws_env();
     match check().await {
         Ok(rie) => Some(rie),

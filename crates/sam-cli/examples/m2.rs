@@ -57,10 +57,22 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         );
         return 2;
     }
+    let t0 = std::time::SystemTime::now();
     let results: Vec<_> = cases
         .iter()
         .map(|c| (c.clone(), harness::check_with(c, &bin, docker, finch)))
         .collect();
+    // Every container a sam-rs process of this run created must be gone by now, whatever
+    // the case (a leak outside `count_containers` cases, or a create that failed client-side).
+    let mut leaked = Vec::new();
+    for (on, daemon) in [(docker, false), (finch, true)] {
+        if on {
+            match harness::own_leaked_containers(t0, daemon) {
+                Ok(l) => leaked.extend(l),
+                Err(e) => leaked.push(format!("could not list containers: {e}")),
+            }
+        }
+    }
     // Flag parity (criterion a) against the checked-in click tree of sam 1.174.1.
     let dump_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/click-tree-1.174.1.json");
@@ -88,12 +100,21 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         .collect();
     let reading = harness::report(&leaves, &results, &harness::required_coverage());
     print!("{}", reading.text);
+    if !leaked.is_empty() {
+        println!(
+            "LEAKED CONTAINERS {} (sam-rs processes of this run left them; removed now):",
+            leaked.len()
+        );
+        for l in &leaked {
+            println!("  {l}");
+        }
+    }
     // Exit 1 only when a case's outcome contradicts its markers (an unmarked failure).
     let unexpected = results
         .iter()
         .filter(|r| !matches!(r.1, Outcome::Skip(_)))
         .any(|r| harness::as_expected(&r.0, &r.1).is_err());
-    i32::from(unexpected)
+    i32::from(unexpected || !leaked.is_empty())
 }
 
 /// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes

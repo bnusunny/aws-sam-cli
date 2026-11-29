@@ -99,7 +99,8 @@ pub struct LocalInvokeOptions {
     pub aws_creds: Option<AwsCreds>,
     /// Shell environment used for template variable overrides; `None` -> this process's env.
     pub shell_env: Option<BTreeMap<String, String>>,
-    /// Directory with upstream's `aws-lambda-rie-<arch>`; else `$SAM_RS_RIE_DIR`.
+    /// Directory with upstream's `aws-lambda-rie-<arch>`; else `$SAM_RS_RIE_DIR`, else the
+    /// embedded copy (feature `bundled-rie`).
     pub rie_dir: Option<PathBuf>,
     /// Warm containers for [`LocalLambdaRunner`] (`local_invoke` always runs cold).
     pub warm_containers: Option<WarmContainers>,
