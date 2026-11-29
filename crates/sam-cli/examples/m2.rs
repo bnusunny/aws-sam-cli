@@ -34,22 +34,31 @@ fn main() {
     }
 }
 
-fn bin() -> PathBuf {
-    // r12: SAM_RS_BIN runs the cases against another build of `sam` (e.g. a static musl
-    // release binary from `make release-musl`).
-    if let Some(b) = std::env::var_os("SAM_RS_BIN") {
-        return PathBuf::from(b);
-    }
+/// The sam-rs binary under test, and the header line naming it when `SAM_RS_BIN` overrides
+/// it (r12: e.g. a static musl release binary from `make release-musl`; validated and shown,
+/// see `harness::sam_rs_bin`). Exits 2 on a refused override.
+fn bin() -> (PathBuf, Option<String>) {
     let exe = std::env::current_exe().expect("current exe");
     // target/<profile>/examples/m2 -> target/<profile>/sam
-    exe.parent()
+    let default = exe
+        .parent()
         .and_then(|p| p.parent())
         .map(|p| p.join("sam"))
-        .expect("target dir")
+        .expect("target dir");
+    match harness::sam_rs_bin(std::env::var_os("SAM_RS_BIN").as_deref(), default) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    }
 }
 
 fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
-    let bin = bin();
+    let (bin, header) = bin();
+    if let Some(h) = &header {
+        print!("{h}");
+    }
     if !bin.exists() {
         eprintln!(
             "{} not built: run `cargo build -p sam-cli` first",
@@ -98,7 +107,10 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
             }
         })
         .collect();
-    let reading = harness::report(&leaves, &results, &harness::required_coverage());
+    let mut reading = harness::report(&leaves, &results, &harness::required_coverage());
+    if let Some(h) = header {
+        reading.text.insert_str(0, &h);
+    }
     print!("{}", reading.text);
     if !leaked.is_empty() {
         println!(
@@ -121,11 +133,15 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
 /// nothing: the reviewed source of a divergence case's `sam_rs_expect` pin. Docker cases only
 /// with `--docker` (outside the netns; the harness isolates credentials in-process).
 fn show_rs(cases: &[harness::Case], docker: bool, finch: bool) {
+    let (bin, header) = bin();
+    if let Some(h) = &header {
+        print!("{h}");
+    }
     for c in cases
         .iter()
         .filter(|c| (docker || !c.docker()) && (finch || !c.finch()))
     {
-        match harness::run_case(c, &Side::Rust { bin: bin() }) {
+        match harness::run_case(c, &Side::Rust { bin: bin.clone() }) {
             Ok(v) => println!(
                 "{}\n{}",
                 c.id,
