@@ -1,0 +1,10 @@
+{
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "<TIME nnnn-nn-nn nn:nn:nn +0m> Stopping generation because post_gen_project hook script didn't exit successfully\nError: An error occurred while generating this project : Hook script failed (exit status: 1)\n",
+  "tree": {
+    "out": {
+      "sub/.keep": "- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

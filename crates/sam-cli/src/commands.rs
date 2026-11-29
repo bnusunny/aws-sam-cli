@@ -3,7 +3,7 @@
 
 mod build;
 mod build_image;
-mod common;
+pub(crate) mod common;
 mod delete;
 mod deploy;
 pub mod docs;
