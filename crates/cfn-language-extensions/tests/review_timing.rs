@@ -1,7 +1,7 @@
 //! Reviewer: resolution time per nesting depth. Nested `Fn::Base64` (output grows 4/3x
 //! per level) and `Fn::ToJsonString` (escaping roughly doubles the text per level) take
 //! exponential time and memory in depth, as their output does in upstream Python; every
-//! other shape is linear. `cargo test --release --test review_timing -- --ignored --nocapture`.
+//! other shape is linear. `cargo test --profile bench --test review_timing -- --ignored --nocapture`.
 use cfn_language_extensions::{process_template, ResolutionMode};
 use serde_json::{json, Value};
 use std::time::Instant;
