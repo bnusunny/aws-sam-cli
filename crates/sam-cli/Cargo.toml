@@ -70,9 +70,9 @@ http-body-util.workspace = true
 mimalloc = { workspace = true, optional = true }
 
 [features]
-# mimalloc as the global allocator: musl's own malloc is slow under the multi-threaded
-# tokio runtime. `make release-musl*` turns it on; dev, test and glibc builds keep the
-# system allocator.
+# mimalloc as the global allocator, a guard against musl malloc contention under the
+# multi-threaded tokio runtime (not measured on sam-rs workloads). `make release-musl*`
+# turns it on; dev, test and glibc builds keep the system allocator.
 mimalloc = ["dep:mimalloc"]
 
 [dev-dependencies]
