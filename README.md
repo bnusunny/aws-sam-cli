@@ -18,6 +18,11 @@ cargo run -p sam-cli -- --help
 
 Requires the stable Rust toolchain (pinned by `rust-toolchain.toml`).
 
+`make release` builds a stripped glibc binary; `make release-musl` and `make release-musl-arm64`
+build static musl binaries with zig 0.14.x and cargo-zigbuild (see the Makefile). The musl
+builds use mimalloc for Rust allocations only (no `override` feature): the C dependencies
+(aws-lc, zlib, bzip2) still use musl's malloc.
+
 ## License
 
 Apache-2.0, matching upstream. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
