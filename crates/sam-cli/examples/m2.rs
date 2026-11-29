@@ -35,6 +35,11 @@ fn main() {
 }
 
 fn bin() -> PathBuf {
+    // r12: SAM_RS_BIN runs the cases against another build of `sam` (e.g. a static musl
+    // release binary from `make release-musl`).
+    if let Some(b) = std::env::var_os("SAM_RS_BIN") {
+        return PathBuf::from(b);
+    }
     let exe = std::env::current_exe().expect("current exe");
     // target/<profile>/examples/m2 -> target/<profile>/sam
     exe.parent()

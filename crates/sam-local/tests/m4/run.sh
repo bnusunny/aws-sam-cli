@@ -63,6 +63,11 @@ build() {
   esac
 }
 
+# r12: M4_LOCAL_INVOKE_BIN runs another build of the local_invoke example (e.g. a static musl
+# release build) instead of the debug one built above.
+if [ -n "${M4_LOCAL_INVOKE_BIN:-}" ]; then BIN="$M4_LOCAL_INVOKE_BIN"; fi
+echo "sam-rs local_invoke: $BIN"
+
 matched=0
 for rt in "${RUNTIMES[@]}"; do
   d="$WORK/$rt"
