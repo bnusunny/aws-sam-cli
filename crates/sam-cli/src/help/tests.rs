@@ -69,3 +69,58 @@ fn short_help_truncates_like_click() {
 fn ansi_is_stripped_like_click() {
     assert_eq!(strip_ansi("\x1b[1m\x1b[4mUsage:\x1b[0m x"), "Usage: x");
 }
+
+#[test]
+fn columns_parse_like_python_int() {
+    assert_eq!(py_int("1_000"), Some(1000));
+    assert_eq!(py_int(" 120\n"), Some(120));
+    assert_eq!(py_int("+90"), Some(90));
+    assert_eq!(py_int("-3"), Some(-3));
+    for bad in ["", "_1", "1_", "1__0", "abc", "12a", "1 0", "+"] {
+        assert_eq!(py_int(bad), None, "{bad:?}");
+    }
+}
+
+/// rich 15 `Console.size` (`rich/console.py`), the console writing to stdout.
+#[test]
+fn rich_width_follows_rich() {
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |k: &str| {
+            pairs
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    // A dumb terminal wins over COLUMNS, but only when stdout is a terminal.
+    let dumb = env(&[("TERM", "dumb"), ("COLUMNS", "150")]);
+    assert_eq!(rich_width_with(&dumb, true, Some(200)), 80);
+    assert_eq!(rich_width_with(&dumb, false, Some(200)), 150);
+    let dumb = env(&[("TERM", "Unknown")]);
+    assert_eq!(rich_width_with(&dumb, false, Some(200)), 200);
+    assert_eq!(rich_width_with(&dumb, false, None), 80);
+    assert_eq!(rich_width_with(&dumb, true, Some(200)), 80);
+    // COLUMNS and LINES both set: COLUMNS, even on a dumb terminal.
+    let both = env(&[("TERM", "dumb"), ("COLUMNS", "150"), ("LINES", "40")]);
+    assert_eq!(rich_width_with(&both, true, None), 150);
+    // TTY_COMPATIBLE / FORCE_COLOR decide `is_terminal`.
+    let forced = env(&[("TERM", "dumb"), ("FORCE_COLOR", "1"), ("COLUMNS", "150")]);
+    assert_eq!(rich_width_with(&forced, false, None), 80);
+    let off = env(&[
+        ("TERM", "dumb"),
+        ("TTY_COMPATIBLE", "0"),
+        ("FORCE_COLOR", "1"),
+    ]);
+    assert_eq!(rich_width_with(&off, true, Some(120)), 120);
+    // COLUMNS=0 is taken as is; a 0-wide terminal falls back to 80.
+    assert_eq!(
+        rich_width_with(&env(&[("COLUMNS", "0")]), false, Some(200)),
+        0
+    );
+    assert_eq!(rich_width_with(&env(&[]), false, Some(0)), 80);
+    // Not all digits: ignored.
+    assert_eq!(
+        rich_width_with(&env(&[("COLUMNS", "1_000")]), false, None),
+        80
+    );
+}

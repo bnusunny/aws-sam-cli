@@ -34,10 +34,10 @@ pub fn width() -> usize {
 fn terminal_columns() -> usize {
     let env = std::env::var("COLUMNS")
         .ok()
-        .and_then(|v| v.trim().parse::<i64>().ok())
+        .and_then(|v| py_int(&v))
         .unwrap_or(0);
     if env > 0 {
-        return env as usize;
+        return usize::try_from(env).unwrap_or(usize::MAX);
     }
     match terminal_size::terminal_size_of(std::io::stdout()) {
         Some((terminal_size::Width(w), _)) if w > 0 => usize::from(w),
@@ -45,24 +45,75 @@ fn terminal_columns() -> usize {
     }
 }
 
-/// The rich console's width (`Console.size`): `COLUMNS` when it is all digits, else 80 on a
-/// dumb terminal, else the first of stdin / stdout / stderr that is a terminal, else 80.
-fn rich_width() -> usize {
-    if let Ok(c) = std::env::var("COLUMNS") {
-        if !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit()) {
-            return c.parse::<usize>().ok().filter(|w| *w > 0).unwrap_or(80);
-        }
+/// Python `int(s)` for a decimal string: surrounding whitespace, an optional sign, and single
+/// underscores between digits (`1_000`). `None` where Python raises `ValueError`.
+/// shortcut: ASCII digits only (Python also takes other Unicode decimal digits).
+fn py_int(s: &str) -> Option<i64> {
+    let s = py_strip(s);
+    let (neg, digits) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let ok = !digits.is_empty()
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__")
+        && digits.chars().all(|c| c.is_ascii_digit() || c == '_');
+    if !ok {
+        return None;
     }
-    if matches!(std::env::var("TERM").as_deref(), Ok("dumb" | "unknown")) {
+    let n: i64 = digits.replace('_', "").parse().ok()?;
+    Some(if neg { -n } else { n })
+}
+
+/// The rich console's width (rich 15 `Console.size`, the console writing to stdout).
+fn rich_width() -> usize {
+    let tty = terminal_size::terminal_size_of(std::io::stdin())
+        .or_else(|| terminal_size::terminal_size_of(std::io::stdout()))
+        .or_else(|| terminal_size::terminal_size_of(std::io::stderr()))
+        .map(|(terminal_size::Width(w), _)| usize::from(w));
+    rich_width_with(
+        &|k| std::env::var(k).ok(),
+        std::io::stdout().is_terminal(),
+        tty,
+    )
+}
+
+/// rich's width rules over `var` (the environment), whether stdout is a terminal, and the
+/// size of the first of stdin / stdout / stderr that is one:
+/// - `COLUMNS` and `LINES` both all digits: `COLUMNS`, as is (0 included);
+/// - a dumb `TERM` (`dumb` / `unknown`) while the console is a terminal
+///   (`Console.is_terminal`: `TTY_COMPATIBLE`, then `FORCE_COLOR`, then stdout): 80;
+/// - `COLUMNS` all digits: `COLUMNS`, as is;
+/// - else the terminal's width when not 0, else 80.
+fn rich_width_with(
+    var: &dyn Fn(&str) -> Option<String>,
+    stdout_tty: bool,
+    tty: Option<usize>,
+) -> usize {
+    let digits = |k: &str| {
+        var(k)
+            .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
+            .map(|v| v.parse::<usize>().unwrap_or(usize::MAX))
+    };
+    let columns = digits("COLUMNS");
+    if let (Some(w), Some(_)) = (columns, digits("LINES")) {
+        return w;
+    }
+    let is_terminal = match var("TTY_COMPATIBLE").as_deref() {
+        Some("0") => false,
+        Some("1") => true,
+        _ => var("FORCE_COLOR").map_or(stdout_tty, |v| !v.is_empty()),
+    };
+    let term = var("TERM").unwrap_or_default().to_lowercase();
+    if is_terminal && matches!(term.as_str(), "dumb" | "unknown") {
         return 80;
     }
-    let size = terminal_size::terminal_size_of(std::io::stdin())
-        .or_else(|| terminal_size::terminal_size_of(std::io::stdout()))
-        .or_else(|| terminal_size::terminal_size_of(std::io::stderr()));
-    match size {
-        Some((terminal_size::Width(w), _)) if w > 0 => usize::from(w),
+    columns.unwrap_or(match tty {
+        Some(w) if w > 0 => w,
         _ => 80,
-    }
+    })
 }
 
 /// rich `Console.print` output, each line cropped at the console width.
