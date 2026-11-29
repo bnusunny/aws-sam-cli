@@ -293,7 +293,11 @@ pub fn normalize_argv(args: Vec<OsString>) -> Vec<OsString> {
             }
         };
         if o.flag {
-            out.push(renamed(spelled).into());
+            // `--flag=x` stays as given: clap rejects it, as click's parser does.
+            out.push(match attached {
+                Some(v) => format!("{}={v}", renamed(spelled)).into(),
+                None => renamed(spelled).into(),
+            });
             continue;
         }
         if !o.nargs_greedy {
@@ -485,6 +489,11 @@ pub fn click_parse_error(c: &'static CommandSpec, e: &clap::Error) -> Option<Str
             } else {
                 format!("Got unexpected extra argument ({arg})")
             }
+        }
+        // `--flag=x` (BadOptionUsage): samcli shows it without the usage block.
+        ErrorKind::TooManyValues => {
+            let arg = ctx(ContextKind::InvalidArg)?;
+            return Some(format!("Error: Option '{arg}' does not take a value.\n"));
         }
         ErrorKind::InvalidSubcommand => {
             format!(
