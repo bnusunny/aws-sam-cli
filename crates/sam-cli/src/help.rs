@@ -908,15 +908,13 @@ pub fn render_with(path: &[&str], width: usize, rich: usize, prog: Option<&str>)
     Some(f.getvalue())
 }
 
-/// Prints upstream's page for `path` (click's help callback); `false` when none is recorded.
-pub fn print(path: &[&str], prog: Option<&str>) -> bool {
-    match render(path, width(), prog) {
-        Some(text) => {
-            echo(&text);
-            true
-        }
-        None => false,
-    }
+/// Prints upstream's page for `path` (click's help callback). Every command in the table has
+/// a recorded page (`tests::every_command_has_a_recorded_page`); re-run `tools/dump_help.sh`
+/// after adding one.
+pub fn print(path: &[&str], prog: Option<&str>) {
+    let text = render(path, width(), prog)
+        .unwrap_or_else(|| panic!("no recorded help page for `sam {}`", path.join(" ")));
+    echo(&text);
 }
 
 #[cfg(test)]

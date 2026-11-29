@@ -124,3 +124,26 @@ fn rich_width_follows_rich() {
         80
     );
 }
+
+/// review-r12-help F5: a command added to `spec_data.rs` without re-running
+/// `tools/dump_help.sh` would have no page.
+#[test]
+fn every_command_has_a_recorded_page() {
+    let mut todo = vec![crate::spec::find(&[]).expect("root")];
+    let mut seen = 0;
+    while let Some(c) = todo.pop() {
+        assert!(
+            has_page(c.path),
+            "no recorded help page for `sam {}`",
+            c.path.join(" ")
+        );
+        seen += 1;
+        for sub in c.subcommands {
+            let mut path = c.path.to_vec();
+            path.push(sub);
+            todo.push(crate::spec::find(&path).expect("subcommand in table"));
+        }
+    }
+    // root, 9 groups, 37 leaves (upstream 1.174.1).
+    assert_eq!(seen, 47);
+}
