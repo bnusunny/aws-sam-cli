@@ -147,3 +147,10 @@ fn every_command_has_a_recorded_page() {
     // root, 9 groups, 37 leaves (upstream 1.174.1).
     assert_eq!(seen, 47);
 }
+
+#[test]
+fn rich_crops_lines_at_its_width() {
+    assert_eq!(crop_lines("abc\nde", 2), "ab\nde");
+    // `Console.render` yields nothing below width 1.
+    assert_eq!(crop_lines("abc\nde", 0), "");
+}

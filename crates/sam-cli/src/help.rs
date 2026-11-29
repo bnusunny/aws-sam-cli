@@ -118,6 +118,10 @@ fn rich_width_with(
 
 /// rich `Console.print` output, each line cropped at the console width.
 fn crop_lines(text: &str, width: usize) -> String {
+    if width == 0 {
+        // `Console.render` yields nothing below width 1 (the closing newline included).
+        return String::new();
+    }
     text.split('\n')
         .map(|l| l.chars().take(width).collect::<String>())
         .collect::<Vec<_>>()
