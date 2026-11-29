@@ -11,8 +11,23 @@ use std::path::{Path, PathBuf};
 
 use sam_cli::cookiecutter;
 
+/// `CARGO_TARGET_TMPDIR/review-r7`, lexically folded (`os.path.abspath`), so paths the tests
+/// expect compare equal to cookiecutter's folded project dir whatever CARGO_TARGET_DIR spells.
 fn base() -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("review-r7")
+    let mut out = PathBuf::new();
+    for c in Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("review-r7")
+        .components()
+    {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// The binary-wide `HOME` and `TMPDIR` (`<base>/home`, `<base>/tmproot`), set once before any
@@ -32,9 +47,7 @@ fn isolate() -> PathBuf {
 
 fn sandbox(name: &str) -> PathBuf {
     isolate();
-    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("review-r7")
-        .join(name);
+    let d = base().join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -494,4 +507,48 @@ fn template_include_is_confined_to_the_repo() {
             assert!(!out.join("proj").exists(), "{inc}");
         }
     }
+}
+
+/// review-r12-release F2: an output dir that spells `..` (`-o sub/../out`) still gets the
+/// failed project deleted, as upstream's `rmtree(os.path.abspath(project_dir))` does, and a
+/// re-run with `overwrite` still replaces a copy-only dir inside it. Independent of where
+/// CARGO_TARGET_DIR lives: the `..` is in the output dir itself.
+#[test]
+fn dotdot_output_dir_keeps_project_cleanup_and_copy_only_replace() {
+    let sb = sandbox("dotdot-output");
+    std::fs::create_dir_all(sb.join("sub")).unwrap();
+    let t = sb.join("tmpl");
+    let p = t.join("{{cookiecutter.project_name}}");
+    std::fs::create_dir_all(p.join("raw")).unwrap();
+    std::fs::write(p.join("raw/a.txt"), "{{ not rendered }}\n").unwrap();
+    std::fs::write(
+        t.join("cookiecutter.json"),
+        r#"{"project_name": "proj", "_copy_without_render": ["raw"]}"#,
+    )
+    .unwrap();
+    let out = sb.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let dotted = sb.join("sub").join("..").join("out");
+
+    // A failing render: the partial project is removed.
+    std::fs::write(p.join("README.md"), "{% include '../secret.txt' %}").unwrap();
+    let r = cookiecutter::cookiecutter(&opts(&t, &dotted));
+    assert!(r.is_err(), "{r:?}");
+    assert!(!out.join("proj").exists(), "failed project left behind");
+
+    // A good render, then an overwrite re-run: the copy-only dir is replaced, not refused.
+    std::fs::write(p.join("README.md"), "ok\n").unwrap();
+    let project = cookiecutter::cookiecutter(&opts(&t, &dotted)).unwrap();
+    assert_eq!(
+        project,
+        out.join("proj"),
+        "project path is os.path.abspath-folded"
+    );
+    let mut o = opts(&t, &dotted);
+    o.overwrite_if_exists = true;
+    cookiecutter::cookiecutter(&o).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(out.join("proj/raw/a.txt")).unwrap(),
+        "{{ not rendered }}\n"
+    );
 }

@@ -28,6 +28,7 @@
 //! shortcut: not covered are password-protected zips, replay mode and `~/.cookiecutterrc` /
 //! `COOKIECUTTER_CONFIG` (sam never passes them); upgrade when a caller needs one.
 
+use crate::commands::common::abspath;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -1247,19 +1248,12 @@ fn copy_tree(root: &Path, from: &Path, to: &Path) -> Result<(), CcError> {
 }
 
 /// `path` lexically inside `project` (and not `project` itself): the only places
-/// `generate_files` may delete, since it created `project` in this run.
+/// `generate_files` may delete, since it created `project` in this run. Both sides get the
+/// same `os.path.abspath` fold (no symlink resolution, as upstream's `abspath(project_dir)`),
+/// so a `..` in either one (e.g. `-o a/../b`) cannot make the check miss.
 fn strictly_inside(project: &Path, path: &Path) -> bool {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out != project && out.starts_with(project)
+    let (project, path) = (abspath(project), abspath(path));
+    path != project && path.starts_with(&project)
 }
 
 /// `%(asctime)s` as the root logger prints it.
@@ -1359,7 +1353,8 @@ fn generate_files(
         )));
     }
     std::fs::create_dir_all(&project).map_err(|_| unable_to_create(&project))?;
-    let project = std::path::absolute(&project)?;
+    // `project_dir = os.path.abspath(project_dir)`: lexically normalised, `..` folded.
+    let project = abspath(&project);
     // `run_hook_from_repo_dir` logs a failed hook (not the bundle's `.py` refusal, which
     // `_DropRefusalTraceback` filters) with the root logger's `%(asctime)s %(message)s`.
     let hook = |name: &str| {
@@ -1389,10 +1384,7 @@ fn generate_files(
     // `delete_project_on_failure`: only a project dir this run created. remove_dir_all does
     // not follow a symlink a hook may have left in its place.
     // The project must also lie strictly inside the output dir.
-    if result.is_err()
-        && !existed
-        && std::path::absolute(output_dir).is_ok_and(|o| strictly_inside(&o, &project))
-    {
+    if result.is_err() && !existed && strictly_inside(output_dir, &project) {
         let _ = std::fs::remove_dir_all(&project);
     }
     result?;
@@ -1715,5 +1707,16 @@ mod tests {
         assert!(fnmatch("x1", "x[0-9]"));
         assert!(!fnmatch("x1", "x[!0-9]"));
         assert!(!fnmatch("ab", "a"));
+    }
+
+    #[test]
+    fn strictly_inside_folds_dotdot_on_both_sides() {
+        let p = |s: &str| Path::new(s).to_path_buf();
+        assert!(strictly_inside(&p("/a/b/../c"), &p("/a/c/proj")));
+        assert!(strictly_inside(&p("/a/c"), &p("/a/b/../c/proj")));
+        assert!(strictly_inside(&p("/a/./c"), &p("/a/c/proj/x")));
+        assert!(!strictly_inside(&p("/a/b/../c"), &p("/a/c")));
+        assert!(!strictly_inside(&p("/a/c"), &p("/a/c/proj/../..")));
+        assert!(!strictly_inside(&p("/a/c"), &p("/a/cd/proj")));
     }
 }
