@@ -70,8 +70,21 @@ if [ ${#missing[@]} -gt 0 ]; then
 fi
 echo "python sam: $("$SAM" --version)"
 
-(cd "$REPO" && cargo build -q -p sam-local --example local_invoke) || exit 1
-BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/local_invoke"
+# r12: M4_LOCAL_INVOKE_BIN runs another build of the local_invoke example (e.g. a static musl
+# release build) instead of the debug one, which is then not built. The value is resolved to
+# an absolute path here, because each runtime later runs from its own directory.
+if [ -n "${M4_LOCAL_INVOKE_BIN:-}" ]; then
+  BIN="$(realpath -e -- "$M4_LOCAL_INVOKE_BIN" 2>/dev/null)" || BIN=""
+  if [ -z "$BIN" ] || [ ! -f "$BIN" ] || [ ! -x "$BIN" ]; then
+    echo "M4_LOCAL_INVOKE_BIN=$M4_LOCAL_INVOKE_BIN is not an existing executable file; M4 cannot run." >&2
+    exit 2
+  fi
+  echo "sam-rs local_invoke: $BIN (M4_LOCAL_INVOKE_BIN override)"
+else
+  (cd "$REPO" && cargo build -q -p sam-local --example local_invoke) || exit 1
+  BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/local_invoke"
+  echo "sam-rs local_invoke: $BIN"
+fi
 
 build() {
   local rt="$1" out="$2"
@@ -84,6 +97,7 @@ build() {
     *) "$SAM" build -b "$out" ;;
   esac
 }
+
 
 matched=0
 for rt in "${RUNTIMES[@]}"; do

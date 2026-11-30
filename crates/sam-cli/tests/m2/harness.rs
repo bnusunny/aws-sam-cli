@@ -3519,3 +3519,116 @@ pub fn report(
     text.push_str(&format!("COMMANDS CORE PATH {core} / {}\n", leaves.len()));
     Reading { text, strict, core }
 }
+
+/// Review r12 F1: the binary M2 runs as sam-rs. `SAM_RS_BIN` unset gives `default` (the
+/// `target/<profile>/sam` next to the m2 example) and no header, as before. Set, it must name
+/// an existing absolute executable file: a bare name would be looked up on PATH by
+/// `Command::new` (Python sam is there), and a relative one would resolve under each case's
+/// cwd. The value is canonicalized, and the header line (path plus the first 12 hex digits of
+/// its sha256) goes first in `check` / `show-rs` output and in the report text.
+pub fn sam_rs_bin(
+    var: Option<&std::ffi::OsStr>,
+    default: PathBuf,
+) -> Result<(PathBuf, Option<String>), String> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::PermissionsExt;
+    let Some(raw) = var else {
+        return Ok((default, None));
+    };
+    let p = Path::new(raw);
+    if !p.is_absolute() {
+        return Err(format!(
+            "SAM_RS_BIN={} refused: give an absolute path to a sam-rs binary \
+             (a bare name is looked up on PATH, a relative path under each case's cwd)",
+            p.display()
+        ));
+    }
+    let bin =
+        std::fs::canonicalize(p).map_err(|e| format!("SAM_RS_BIN={} refused: {e}", p.display()))?;
+    let md =
+        std::fs::metadata(&bin).map_err(|e| format!("SAM_RS_BIN={} refused: {e}", p.display()))?;
+    if !md.is_file() || md.permissions().mode() & 0o111 == 0 {
+        return Err(format!(
+            "SAM_RS_BIN={} refused: {} is not an executable file",
+            p.display(),
+            bin.display()
+        ));
+    }
+    let bytes =
+        std::fs::read(&bin).map_err(|e| format!("SAM_RS_BIN={} refused: {e}", p.display()))?;
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let header = format!(
+        "sam-rs binary: {} (SAM_RS_BIN override, sha256 {})\n",
+        bin.display(),
+        &sha[..12]
+    );
+    Ok((bin, Some(header)))
+}
+
+#[cfg(test)]
+mod sam_rs_bin_tests {
+    use super::sam_rs_bin;
+    use std::ffi::OsStr;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    #[test]
+    fn unset_keeps_the_default_path_and_prints_nothing() {
+        let default = PathBuf::from("/nonexistent/target/debug/sam");
+        assert_eq!(sam_rs_bin(None, default.clone()), Ok((default, None)));
+    }
+
+    #[test]
+    fn absolute_executable_is_canonicalized_and_named_in_the_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(real.join("sub")).unwrap();
+        let exe = real.join("sam");
+        std::fs::write(&exe, b"abc").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A `..` in the value is folded away.
+        let raw = real.join("sub/../sam");
+        let (bin, header) = sam_rs_bin(Some(raw.as_os_str()), PathBuf::from("/d")).unwrap();
+        assert_eq!(bin, exe);
+        // sha256("abc") = ba7816bf8f01...
+        assert_eq!(
+            header.unwrap(),
+            format!(
+                "sam-rs binary: {} (SAM_RS_BIN override, sha256 ba7816bf8f01)\n",
+                exe.display()
+            )
+        );
+    }
+
+    #[test]
+    fn bare_name_is_refused() {
+        let e = sam_rs_bin(Some(OsStr::new("sam")), PathBuf::from("/d")).unwrap_err();
+        assert!(
+            e.contains("SAM_RS_BIN=sam refused") && e.contains("absolute"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn relative_path_is_refused() {
+        for raw in ["./target/release/sam", "target/release/sam", "../sam"] {
+            let e = sam_rs_bin(Some(OsStr::new(raw)), PathBuf::from("/d")).unwrap_err();
+            assert!(e.contains("absolute"), "{raw}: {e}");
+        }
+    }
+
+    #[test]
+    fn missing_or_non_executable_file_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("nope");
+        let e = sam_rs_bin(Some(missing.as_os_str()), PathBuf::from("/d")).unwrap_err();
+        assert!(e.contains("refused"), "{e}");
+        let plain = dir.path().join("plain");
+        std::fs::write(&plain, b"x").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let e = sam_rs_bin(Some(plain.as_os_str()), PathBuf::from("/d")).unwrap_err();
+        assert!(e.contains("not an executable file"), "{e}");
+        let e = sam_rs_bin(Some(dir.path().as_os_str()), PathBuf::from("/d")).unwrap_err();
+        assert!(e.contains("not an executable file"), "{e}");
+    }
+}

@@ -67,6 +67,13 @@ hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "tokio"] }
 hyper-rustls.workspace = true
 http-body-util.workspace = true
+mimalloc = { workspace = true, optional = true }
+
+[features]
+# mimalloc as the global allocator, a guard against musl malloc contention under the
+# multi-threaded tokio runtime (not measured on sam-rs workloads). `make release-musl*`
+# turns it on; dev, test and glibc builds keep the system allocator.
+mimalloc = ["dep:mimalloc"]
 
 [dev-dependencies]
 # M2 harness: HTTPS client and throwaway certificates for start-api --ssl-* cases.

@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -18,6 +18,8 @@ fmt-check:
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 	cargo clippy -p sam-local --no-default-features --all-targets --locked -- -D warnings
+# The optional allocator the musl release builds turn on (`make release-musl*`).
+	cargo clippy -p sam-cli --features mimalloc --bins --locked -- -D warnings
 
 build:
 	cargo build --workspace --locked
@@ -83,3 +85,54 @@ parity-builders:
 	PATH="$(PARITY_PATH):$$PATH" DOTNET_ROOT="$(DOTNET_MULTI)" GOPROXY=direct GOSUMDB=off \
 		cargo run -q --locked -p lambda-builders --bin lambda-builders-parity -- \
 		--upstream "$(SAM_UPSTREAM_DIR)/aws-lambda-builders" $(PARITY_ARGS)
+
+# Release builds ([profile.release] in Cargo.toml: fat LTO, 1 codegen unit, stripped).
+# `release`: glibc, dynamically linked -> $(CARGO_TARGET_DIR or target)/release/sam.
+# `release-musl` / `release-musl-arm64`: static musl binaries ->
+# <target dir>/{x86_64,aarch64}-unknown-linux-musl/release/sam. The C deps (aws-lc-sys, ring,
+# bzip2-sys, libz-sys, libmimalloc-sys) are compiled and linked by `zig cc` through
+# cargo-zigbuild (no musl-gcc needed); needs `zig` (0.14, e.g. via mise) and
+# `cargo install cargo-zigbuild`, plus `rustup target add <target>`.
+# MUSL_FEATURES=mimalloc (default) makes mimalloc the global allocator; MUSL_FEATURES= keeps
+# musl's malloc.
+MUSL_FEATURES ?= mimalloc
+# The release builds keep the build user's home out of the binary: panic locations of std
+# (rustup's rust-src) and of registry crates, and the __FILE__ strings of the C deps
+# (aws-lc), name ~, /rustup/... and /cargo/... instead of absolute home paths. Each prefix is
+# mapped as spelled and canonicalized (a symlinked $(HOME) shows up both ways). rustc and the
+# C compilers apply the last matching prefix, so $(HOME) goes first. These flags go to the
+# release targets only; dev and test builds are unchanged.
+RUSTUP_DIR = $(or $(RUSTUP_HOME),$(HOME)/.rustup)
+CARGO_DIR = $(or $(CARGO_HOME),$(HOME)/.cargo)
+remap = $(foreach d,$(sort $(2) $(realpath $(2))),$(1)$(d)=$(3))
+release_remap = $(call remap,$(1),$(HOME),~) $(call remap,$(1),$(RUSTUP_DIR),/rustup) \
+	$(call remap,$(1),$(CARGO_DIR),/cargo)
+RELEASE_ENV = RUSTFLAGS="$(strip $(RUSTFLAGS) $(call release_remap,--remap-path-prefix=))" \
+	CFLAGS="$(strip $(CFLAGS) $(call release_remap,-ffile-prefix-map=))"
+
+release:
+	$(RELEASE_ENV) \
+		cargo build --release --locked -p sam-cli --bin sam
+
+# The musl builds are pinned to zig 0.14.x (the version they were verified with); the
+# preflight stops on any other zig and prints cargo-zigbuild's version into the build log.
+musl-preflight:
+	@v="$$(zig version 2>/dev/null)"; \
+	case "$$v" in \
+	0.14.*) ;; \
+	"") echo "release-musl: zig not found on PATH; install zig 0.14.x (e.g. via mise)" >&2; exit 1 ;; \
+	*) echo "release-musl: found zig $$v, but the musl builds are pinned to zig 0.14.x" >&2; exit 1 ;; \
+	esac; \
+	zb="$$(cargo-zigbuild --version 2>/dev/null)" || { \
+		echo "release-musl: cargo-zigbuild not found; run 'cargo install cargo-zigbuild'" >&2; exit 1; }; \
+	echo "musl toolchain: zig $$v, $$zb"
+
+release-musl: musl-preflight
+	$(RELEASE_ENV) \
+		cargo zigbuild --release --locked -p sam-cli --bin sam --target x86_64-unknown-linux-musl \
+		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
+
+release-musl-arm64: musl-preflight
+	$(RELEASE_ENV) \
+		cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
+		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
