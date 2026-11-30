@@ -1062,9 +1062,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let reg_addr = registry.as_ref().map(|r| r.addr.clone());
     let docker = case.container();
     let norm = |s: &str| {
-        // The run token first: outputs read as if the case named its images without it.
-        let s = s.replace(&run, "");
-        let mut s = normalize(&s, &root, endpoint.as_deref())
+        let mut s = normalize(s, &root, endpoint.as_deref(), &run)
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>")
             .replace(&upstream_s, "<UPSTREAM>");
         if let Some(a) = &reg_addr {
@@ -1236,7 +1234,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         result["registry"] = json!(r
             .contents()
             .iter()
-            .map(|t| t.replace(&run, ""))
+            .map(|t| strip_run(t, &run))
             .collect::<Vec<_>>());
     }
     if let Some(l) = leftovers {
@@ -2976,7 +2974,18 @@ fn real_home_changes(
     out
 }
 
-pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
+/// r13: this run's [`run_token`] removed, so outputs read as if the case named its images
+/// without it.
+pub fn strip_run(s: &str, run: &str) -> String {
+    if run.is_empty() {
+        return s.to_owned();
+    }
+    s.replace(run, "")
+}
+
+pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>, run: &str) -> String {
+    // The run token first, before any other rule can see it.
+    let s = strip_run(s, run);
     let mut s = s.replace(&root.join("case").display().to_string(), "<CASE>");
     s = s.replace(&root.display().to_string(), "<ROOT>");
     if let Some(e) = endpoint {
@@ -3140,8 +3149,32 @@ pub fn names_aws_endpoint(text: &str) -> bool {
 
 #[cfg(test)]
 mod run_token_tests {
-    use super::{archive_image, cases, run_image_name, run_token, with_run_token};
+    use super::{
+        archive_image, cases, normalize, run_image_name, run_token, strip_run, with_run_token,
+    };
     use serde_json::{json, Value};
+
+    /// Review r13 m3: the harness's own normalization (what `run_case`'s `norm` calls) drops
+    /// the run token; another run's token stays visible, so a mix-up would show.
+    #[test]
+    fn normalize_strips_this_runs_token() {
+        let run = run_token();
+        let root = std::path::Path::new("/nonexistent-m2-root");
+        let printed = format!(
+            "Successfully tagged m2fn:v1{run}\nm2-li{run}-9d0ef31f4c54-v1\n{}/case/x\n",
+            root.display()
+        );
+        assert_eq!(
+            normalize(&printed, root, None, &run),
+            "Successfully tagged m2fn:v1\nm2-li-9d0ef31f4c54-v1\n<CASE>/x\n"
+        );
+        assert_eq!(
+            strip_run("m2-repo:m2-pkg-image-m2run7x3-9d0ef31f4c54-v1", "-m2run7x3"),
+            "m2-repo:m2-pkg-image-9d0ef31f4c54-v1"
+        );
+        assert_eq!(strip_run("tag:v1-m2run9x9", "-m2run7x3"), "tag:v1-m2run9x9");
+        assert_eq!(strip_run("unchanged", ""), "unchanged");
+    }
 
     #[test]
     fn tokens_differ_per_run_and_fit_image_names() {
@@ -3178,12 +3211,6 @@ mod run_token_tests {
         assert_eq!(c.spec["build_images"][0][0], json!("m2-li-m2run7x3:v1"));
         assert_eq!(c.spec["image_files"]["image"], json!("m2fn:v1-m2run7x3"));
         assert_eq!(c.spec["docker"], json!(true));
-        // What sam prints with the per-run names normalizes to the recorded text.
-        let printed = "Successfully tagged m2fn:v1-m2run7x3\nm2-li-m2run7x3-9d0ef31f4c54-v1";
-        assert_eq!(
-            printed.replace(run, ""),
-            "Successfully tagged m2fn:v1\nm2-li-9d0ef31f4c54-v1"
-        );
         assert_eq!(
             run_image_name("m2-pkg-image:v1", run),
             "m2-pkg-image-m2run7x3:v1"
