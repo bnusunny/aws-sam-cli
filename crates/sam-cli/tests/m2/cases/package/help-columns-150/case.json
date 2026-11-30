@@ -1,0 +1,10 @@
+{
+  "args": [
+    "package",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "150"
+  },
+  "help": true
+}

@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "start-lambda",
+    "--help"
+  ],
+  "help": true
+}

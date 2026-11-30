@@ -1,0 +1,10 @@
+{
+  "args": [
+    "remote",
+    "execution",
+    "history"
+  ],
+  "env": {
+    "COLUMNS": "200"
+  }
+}

@@ -72,6 +72,8 @@ minijinja = { version = "2", features = ["preserve_order", "json"] }
 minijinja-contrib = { version = "2", features = ["pycompat"] }
 proptest = "1"
 regex = "1"
+# `sam --help` width: the terminal size on stdout, as Python `shutil.get_terminal_size`.
+terminal_size = "0.4"
 reqwest = { version = "0.12", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }

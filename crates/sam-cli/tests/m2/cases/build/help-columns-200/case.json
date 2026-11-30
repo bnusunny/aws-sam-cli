@@ -1,0 +1,10 @@
+{
+  "args": [
+    "build",
+    "--help"
+  ],
+  "env": {
+    "COLUMNS": "200"
+  },
+  "help": true
+}

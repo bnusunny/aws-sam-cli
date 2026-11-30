@@ -1,0 +1,8 @@
+{
+  "args": [
+    "local",
+    "start-api",
+    "--help"
+  ],
+  "help": true
+}

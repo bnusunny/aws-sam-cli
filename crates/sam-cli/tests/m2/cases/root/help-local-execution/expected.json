@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam local execution [OPTIONS] COMMAND [ARGS]...\n\n  Manage durable function executions\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    get             Get details of a durable function execution.\n    history         Get execution history of a durable function execution.\n    stop            Stop a durable function execution.\n",
+  "stderr": ""
+}

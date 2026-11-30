@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam local [OPTIONS] COMMAND [ARGS]...\n\n  Run your Serverless application locally for quick development & testing\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    callback NEW!   Send callbacks to durable function executions\n    execution NEW!  Manage durable function executions\n    generate-event  Generate events for Lambda functions.\n    invoke          Invoke AWS serverless functions locally.\n    start-api       Run & test AWS serverless functions locally as a HTTP\n                    API.\n    start-lambda    Emulate AWS serverless functions locally.\n",
+  "stderr": ""
+}

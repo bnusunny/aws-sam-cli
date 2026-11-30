@@ -1,0 +1,7 @@
+{
+  "args": [
+    "local",
+    "--help"
+  ],
+  "help": true
+}

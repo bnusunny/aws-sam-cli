@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam remote test-event [OPTIONS] COMMAND\n                             [ARGS]...\n\n  Manage remote test events\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    delete          Delete a remote test event for a function\n    get             Get the contents of a remote test event\n    list            List remote test events for a function\n    put             Put a remote test event.\n",
+  "stderr": ""
+}

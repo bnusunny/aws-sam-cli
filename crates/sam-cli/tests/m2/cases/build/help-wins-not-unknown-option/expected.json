@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam build [OPTIONS] [RESOURCE_LOGICAL_ID]\nTry 'sam build -h' for help.\n\nError: No such option: --no-such-option\n"
+}

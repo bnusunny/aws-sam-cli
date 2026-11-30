@@ -1,0 +1,5 @@
+{
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "\nUsage: sam remote execution history [OPTIONS] DURABLE_EXECUTION_ARN\nTry 'sam remote execution history -h' for help.\n\nError: Missing argument 'DURABLE_EXECUTION_ARN'.\n"
+}

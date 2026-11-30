@@ -1,0 +1,10 @@
+{
+  "args": [
+    "local",
+    "invoke",
+    "--help",
+    "a",
+    "b"
+  ],
+  "help": true
+}

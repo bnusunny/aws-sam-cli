@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "\nUsage: sam remote [OPTIONS] COMMAND [ARGS]...\n\n  Interact with your Serverless application in the cloud for quick\n  development & testing\n\nOptions:\n    -h, --help      Show this message and exit.\n\nCommands:\n    callback NEW!   Send callbacks to remote durable function executions\n    execution NEW!  Manage durable function executions\n    invoke          Invoke a deployed resource in the cloud\n    test-event      Manage remote test events\n",
+  "stderr": ""
+}

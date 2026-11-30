@@ -1,0 +1,6 @@
+{
+  "args": [
+    "build",
+    "--cached=x"
+  ]
+}

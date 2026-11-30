@@ -33,9 +33,10 @@ run-help:
 
 # M2: run every per-command case (crates/sam-cli/tests/m2/cases: the author's, the
 # reviewer's probes and the fix cases) against the sam-rs binary and print both readings,
-# COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus help separately (see
-# harness::report). Docker cases need Docker; without it they are skipped and their commands
-# are not counted, or fail under SAM_RS_STRICT=1 (as Finch cases do). The RIE is the binary's embedded copy (sam-local feature `bundled-rie`, on
+# COMMANDS WORKING (strict) n / 37 and COMMANDS CORE PATH m / 37, plus HELP TEXT (see
+# harness::report; help cases also gate strict). Docker cases need Docker; without it they
+# are skipped and their commands are not counted, or fail under SAM_RS_STRICT=1 (as Finch
+# cases do). The RIE is the binary's embedded copy (sam-local feature `bundled-rie`, on
 # by default); SAM_RS_RIE_DIR, when set, overrides it (still hash-checked).
 # Finch cases (r11) run when finch-daemon answers at /run/finch.sock; otherwise they are
 # skipped, or fail under SAM_RS_STRICT=1.

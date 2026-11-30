@@ -1,0 +1,7 @@
+{
+  "args": [
+    "pipeline",
+    "-h"
+  ],
+  "help": true
+}
