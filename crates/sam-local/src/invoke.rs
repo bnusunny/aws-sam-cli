@@ -1019,13 +1019,14 @@ impl LocalLambdaRunner {
             let r = self
                 .wait_for_result(c, &path, event, timeout, debugging)
                 .await;
-            // Warm, or cold without `--shutdown` (the container is force-removed, not
-            // stopped): let the invoke's REPORT line out first.
-            if (cold.is_none() || !self.opts.shutdown) && matches!(r, Ok(Some(_))) {
+            // Let the invoke's REPORT line out first (upstream's log-event wait,
+            // container.py:632): the closing newline is written before any teardown.
+            if matches!(r, Ok(Some(_))) {
                 c.wait_for_report(Duration::from_secs(5)).await;
             }
             r
         };
+        let responded = matches!(result, Ok(Some(_)));
         let mut timed_out = false;
         let out = match result {
             Ok(Some(bytes)) => bytes,
@@ -1059,6 +1060,19 @@ impl LocalLambdaRunner {
                 return Err(e);
             }
         };
+        let newline = |sink: &LogSink| {
+            if let Ok(mut w) = sink.lock() {
+                let _ = w.write_all(b"\n");
+                let _ = w.flush();
+            }
+        };
+        // A response ends `Container.wait_for_result` with this newline (container.py:640);
+        // only then does `LambdaRuntime._on_invoke_done` check the exit state and remove a
+        // cold container, so whatever the container prints while it is torn down (the RIE's
+        // "Failed to get next invocation" under SIGKILL) comes after it.
+        if responded {
+            newline(&self.sink);
+        }
         if let Some(c) = cold.take() {
             let oom = c.oom_killed(&self.docker).await;
             self.discard(c).await?;
@@ -1066,9 +1080,8 @@ impl LocalLambdaRunner {
                 return Err(LocalError::OutOfMemory { stdout: out });
             }
         }
-        if let Ok(mut w) = self.sink.lock() {
-            let _ = w.write_all(b"\n");
-            let _ = w.flush();
+        if !responded {
+            newline(&self.sink);
         }
         Ok(InvokeOutput {
             stdout: out,
