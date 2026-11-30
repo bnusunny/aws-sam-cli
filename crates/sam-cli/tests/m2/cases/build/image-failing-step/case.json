@@ -12,5 +12,9 @@
   ],
   "images": [
     "public.ecr.aws/lambda/python:3.13-x86_64"
-  ]
+  ],
+  "failed_build_containers": {
+    "ancestor": "public.ecr.aws/lambda/python:3.13-x86_64",
+    "cmd": "/bin/sh -c exit 3"
+  }
 }

@@ -117,6 +117,9 @@
 //!   v1<RUN>`, `ImageUri: m2-li-image<RUN>:v1`, its `cleanup_images`) is unique to the run and
 //!   two m2 runs on one daemon never share or remove each other's images. The token is
 //!   removed from every compared output, so results read as if the case had no token.
+//! - `failed_build_containers` (r13): `{"ancestor": image, "cmd": "/bin/sh -c ..."}`: the
+//!   legacy builder keeps a failed `RUN` step's container on both sides; after the run the
+//!   harness removes exactly those ([`select_failed_build_containers`]) and logs the count.
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
@@ -932,6 +935,20 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         t.join()
             .map_err(|_| "interrupt thread panicked".to_owned())?
             .map_err(|e| format!("interrupt: {e}"))?;
+    }
+    // r13: the failed `RUN` step's container the legacy builder keeps (both sides).
+    if let Some(spec) = case.spec.get("failed_build_containers") {
+        let raw = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let n =
+            remove_failed_build_containers(spec, &raw, docker_t0, std::time::SystemTime::now())?;
+        eprintln!(
+            "m2: {}: removed {n} failed-build container(s) the run left",
+            case.id
+        );
     }
     // `server.count_containers`: Docker containers left behind that mount this case's work
     // dir (each side must remove all of its own). Counted, then removed.
@@ -2203,6 +2220,108 @@ fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
     Captured(buf, h)
 }
 
+/// What the harness knows about one container a failed build may have left.
+#[derive(Debug, Clone)]
+pub struct BuildContainer {
+    /// Full id.
+    pub id: String,
+    /// `.Created` (RFC 3339).
+    pub created: String,
+    /// `.Config.Cmd` joined with spaces (`/bin/sh -c exit 3`).
+    pub cmd: String,
+    /// The daemon lists it under `ancestor=<the case's image>`.
+    pub from_ancestor: bool,
+}
+
+/// r13 `failed_build_containers`: the containers this run's failed legacy build left, and
+/// nothing else on the shared daemon. A container qualifies only if the run's own output
+/// named it (` ---> Running in <12 hex>`), it was created inside `[since, until]`, it descends
+/// from the case's image, and its command is the case's failing step.
+pub fn select_failed_build_containers(
+    output: &str,
+    candidates: &[BuildContainer],
+    since: chrono::DateTime<chrono::Utc>,
+    until: chrono::DateTime<chrono::Utc>,
+    cmd: &str,
+) -> Vec<String> {
+    let re = regex::Regex::new(r" ---> Running in ([0-9a-f]{12})\b").expect("regex");
+    let named: Vec<&str> = re
+        .captures_iter(output)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect();
+    candidates
+        .iter()
+        .filter(|c| named.iter().any(|n| c.id.starts_with(n)))
+        .filter(|c| c.from_ancestor && c.cmd == cmd)
+        .filter(|c| {
+            chrono::DateTime::parse_from_rfc3339(&c.created)
+                .map(|t| t >= since && t <= until)
+                .unwrap_or(false)
+        })
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+/// Remove what [`select_failed_build_containers`] picks for this run; the count removed.
+fn remove_failed_build_containers(
+    spec: &Value,
+    output: &str,
+    since: std::time::SystemTime,
+    until: std::time::SystemTime,
+) -> Result<usize, String> {
+    let ancestor = spec["ancestor"].as_str().unwrap_or("");
+    let cmd = spec["cmd"].as_str().unwrap_or("");
+    if ancestor.is_empty() || cmd.is_empty() {
+        return Err("failed_build_containers needs `ancestor` and `cmd`".into());
+    }
+    let re = regex::Regex::new(r" ---> Running in ([0-9a-f]{12})\b").expect("regex");
+    let mut candidates = Vec::new();
+    for short in re.captures_iter(output).filter_map(|c| c.get(1)) {
+        let short = short.as_str();
+        // Exact id prefix, and the daemon's own descendant-of-image test.
+        let listed = docker_cli(&[
+            "ps",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            &format!("id={short}"),
+            "--filter",
+            &format!("ancestor={ancestor}"),
+            "--format",
+            "{{.ID}}",
+        ])?;
+        let all = docker_cli(&[
+            "ps",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            &format!("id={short}"),
+            "--format",
+            "{{.ID}}",
+        ])?;
+        for id in all.lines().filter(|l| l.starts_with(short)) {
+            let facts = docker_cli(&[
+                "inspect",
+                "--format",
+                "{{.Created}}\t{{join .Config.Cmd \" \"}}",
+                id,
+            ])?;
+            let (created, c) = facts.split_once('\t').unwrap_or((&facts, ""));
+            candidates.push(BuildContainer {
+                id: id.to_owned(),
+                created: created.to_owned(),
+                cmd: c.to_owned(),
+                from_ancestor: listed.lines().any(|l| l == id),
+            });
+        }
+    }
+    let ids = select_failed_build_containers(output, &candidates, since.into(), until.into(), cmd);
+    for id in &ids {
+        docker_cli(&["rm", id])?;
+    }
+    Ok(ids.len())
+}
+
 /// Count and force-remove the Docker containers (any state) with a mount under `root`.
 fn remove_case_containers(root: &Path) -> usize {
     let ids = docker_cmd()
@@ -3071,6 +3190,59 @@ mod run_token_tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
+
+#[cfg(test)]
+mod failed_build_container_tests {
+    use super::{select_failed_build_containers, BuildContainer};
+
+    fn t(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(s).unwrap().into()
+    }
+
+    fn c(id: &str, created: &str, cmd: &str, from_ancestor: bool) -> BuildContainer {
+        BuildContainer {
+            id: format!("{id}{}", "0".repeat(64 - id.len())),
+            created: created.into(),
+            cmd: cmd.into(),
+            from_ancestor,
+        }
+    }
+
+    #[test]
+    fn picks_only_this_runs_failed_step_container() {
+        let out = "Step 2/2 : RUN exit 3\n ---> Running in aaaaaaaaaaaa\nThe command '/bin/sh -c exit 3' returned a non-zero code: 3\n";
+        let (since, until) = (t("2026-11-30T07:00:00Z"), t("2026-11-30T07:01:00Z"));
+        let cmd = "/bin/sh -c exit 3";
+        let mine = c("aaaaaaaaaaaa", "2026-11-30T07:00:10.123456789Z", cmd, true);
+        let candidates = vec![
+            mine.clone(),
+            // Another session's identical container in the same window: not named by this
+            // run's output.
+            c("bbbbbbbbbbbb", "2026-11-30T07:00:20Z", cmd, true),
+            // Named, but created outside the window (an older run's id reused in a log).
+            c("aaaaaaaaaaaa1", "2026-11-30T06:00:00Z", cmd, true),
+            // Named, in window, but another image or another command.
+            c("aaaaaaaaaaaa2", "2026-11-30T07:00:30Z", cmd, false),
+            c(
+                "aaaaaaaaaaaa3",
+                "2026-11-30T07:00:30Z",
+                "/bin/sh -c exit 4",
+                true,
+            ),
+            // Unparseable creation time: never removed.
+            c("aaaaaaaaaaaa4", "yesterday", cmd, true),
+        ];
+        assert_eq!(
+            select_failed_build_containers(out, &candidates, since, until, cmd),
+            vec![mine.id]
+        );
+        // Output naming no container selects nothing.
+        assert!(
+            select_failed_build_containers("Build Failed\n", &candidates, since, until, cmd)
+                .is_empty()
+        );
     }
 }
 
