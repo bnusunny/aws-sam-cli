@@ -120,6 +120,10 @@
 //! - `failed_build_containers` (r13): `{"ancestor": image, "cmd": "/bin/sh -c ..."}`: the
 //!   legacy builder keeps a failed `RUN` step's container on both sides; after the run the
 //!   harness removes exactly those ([`select_failed_build_containers`]) and logs the count.
+//! - `cold_build_cache` (r13): the case's recorded legacy-builder log shows uncached steps,
+//!   which another m2 run building the same Dockerfile at the same time would turn into
+//!   `Using cache`; such cases hold one host-wide [`HostLock`] for the whole run, so they
+//!   never overlap across m2 processes (other cases still run concurrently).
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
@@ -537,6 +541,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
+    // r13 `cold_build_cache`: held from the image cleanup before the run to the one after it
+    // (declared first, so dropped last), so no other m2 run's identical build is in the
+    // daemon's layer cache meanwhile.
+    let _cold = if case.flag("cold_build_cache") {
+        Some(HostLock::acquire("sam-rs-m2-cold-build")?)
+    } else {
+        None
+    };
     let images = ImageCleanup(
         case.spec["cleanup_images"]
             .as_array()
@@ -1970,6 +1982,50 @@ fn load_image_for_run(case: &Case, archive: &Path, run: &str) -> Result<(), Stri
     Ok(())
 }
 
+/// A host-wide exclusive lock (`$XDG_RUNTIME_DIR/<name>.lock`, else `/tmp`), held while the
+/// guard lives. The kernel releases it when the holder dies (Ctrl-C, SIGKILL), so a crashed
+/// run never leaves it stuck.
+/// shortcut: util-linux `flock(1)` holds it (std's `File::lock` is Rust 1.89, above the
+/// MSRV); switch to `File::lock` once the MSRV reaches 1.89.
+pub struct HostLock(std::process::Child);
+
+impl HostLock {
+    pub fn acquire(name: &str) -> Result<Self, String> {
+        use std::io::BufRead;
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|d| d.is_dir())
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
+        let path = dir.join(format!("{name}.lock"));
+        let mut child = Command::new("flock")
+            .args(["-x", "-w", "1800"])
+            .arg(&path)
+            .args(["-c", "echo locked; exec cat >/dev/null"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("flock {}: {e}", path.display()))?;
+        let mut line = String::new();
+        let out = child.stdout.take().expect("piped stdout");
+        let _ = std::io::BufReader::new(out).read_line(&mut line);
+        if line.trim() != "locked" {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("could not lock {} within 30 min", path.display()));
+        }
+        Ok(HostLock(child))
+    }
+}
+
+impl Drop for HostLock {
+    fn drop(&mut self) {
+        // EOF on its stdin ends `cat`, which closes the locked fd.
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
+}
+
 /// Images a case creates; removed (with their untagged build parents) before and after.
 struct ImageCleanup(Vec<String>);
 
@@ -3243,6 +3299,49 @@ mod failed_build_container_tests {
             select_failed_build_containers("Build Failed\n", &candidates, since, until, cmd)
                 .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod host_lock_tests {
+    use super::{cases, HostLock};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn host_lock_excludes_a_second_holder_until_dropped() {
+        let name = format!("sam-rs-m2-lock-test-{}", std::process::id());
+        let first = HostLock::acquire(&name).unwrap();
+        let n = name.clone();
+        let t = std::thread::spawn(move || {
+            let start = Instant::now();
+            let _second = HostLock::acquire(&n).unwrap();
+            start.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(700));
+        drop(first);
+        let waited = t.join().unwrap();
+        assert!(waited >= Duration::from_millis(600), "{waited:?}");
+    }
+
+    /// Regression (r13, `build/fix-image-context` read `Using cache` when two m2 runs
+    /// overlapped): a successful container case whose recorded legacy-builder log has a step
+    /// after `FROM` (`Step 2/`) depends on a cold layer cache and must hold the lock. (A
+    /// failing `RUN` step is never cached, so failing builds are exempt.)
+    #[test]
+    fn cold_cache_cases_hold_the_lock() {
+        let mut bad = Vec::new();
+        for c in cases().into_iter().filter(|c| c.container()) {
+            let Ok(text) = std::fs::read_to_string(c.expected_path()) else {
+                continue;
+            };
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let log = format!("{}{}", v["stdout"], v["stderr"]);
+            if v["exit_code"] == 0 && log.contains("Step 2/") && c.spec["cold_build_cache"] != true
+            {
+                bad.push(c.id);
+            }
+        }
+        assert!(bad.is_empty(), "need cold_build_cache: {bad:?}");
     }
 }
 

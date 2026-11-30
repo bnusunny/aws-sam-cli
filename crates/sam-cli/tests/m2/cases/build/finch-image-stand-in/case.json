@@ -3,6 +3,7 @@
     "build"
   ],
   "docker": true,
+  "cold_build_cache": true,
   "cleanup_images": [
     "m2imagefunction:finch-v1<RUN>"
   ],
