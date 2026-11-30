@@ -122,8 +122,10 @@
 //!   harness removes exactly those ([`select_failed_build_containers`]) and logs the count.
 //! - `cold_build_cache` (r13): the case's recorded legacy-builder log shows uncached steps,
 //!   which another m2 run building the same Dockerfile at the same time would turn into
-//!   `Using cache`; such cases hold one host-wide [`HostLock`] for the whole run, so they
-//!   never overlap across m2 processes (other cases still run concurrently).
+//!   `Using cache`; such cases hold one host-wide [`HostLock`] per daemon
+//!   ([`cold_build_lock_path`]: under `/tmp`, keyed by the daemon socket, whatever the
+//!   caller's environment) for the whole run, so they never overlap across m2 processes
+//!   (other cases still run concurrently).
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
@@ -545,7 +547,12 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // (declared first, so dropped last), so no other m2 run's identical build is in the
     // daemon's layer cache meanwhile.
     let _cold = if case.flag("cold_build_cache") {
-        Some(HostLock::acquire("sam-rs-m2-cold-build")?)
+        let daemon = if case.finch() {
+            PathBuf::from(FINCH_SOCKET)
+        } else {
+            docker_proxy::daemon_socket()?
+        };
+        Some(HostLock::acquire(&cold_build_lock_path(&daemon))?)
     } else {
         None
     };
@@ -1980,37 +1987,53 @@ fn load_image_for_run(case: &Case, archive: &Path, run: &str) -> Result<(), Stri
     Ok(())
 }
 
-/// A host-wide exclusive lock (`$XDG_RUNTIME_DIR/<name>.lock`, else `/tmp`), held while the
-/// guard lives. The kernel releases it when the holder dies (Ctrl-C, SIGKILL), so a crashed
-/// run never leaves it stuck.
+/// Review r13 m1: the `cold_build_cache` lock for the daemon at `socket`. The guarded resource
+/// is that daemon's layer cache, which every user and environment on the host shares, so the
+/// path depends only on the daemon (Docker and Finch get separate locks), never on the
+/// caller's environment (`XDG_RUNTIME_DIR`, `TMPDIR`, user): always under `/tmp`.
+pub fn cold_build_lock_path(socket: &Path) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    // `/var/run/docker.sock` and `/run/docker.sock` are one daemon.
+    let socket = socket.canonicalize().unwrap_or_else(|_| socket.to_owned());
+    let h = hex::encode(Sha256::digest(socket.as_os_str().as_encoded_bytes()));
+    PathBuf::from(format!("/tmp/sam-rs-m2-cold-build-{}.lock", &h[..16]))
+}
+
+/// A host-wide exclusive lock on the file at `path`, held while the guard lives. The kernel
+/// releases it when the holder dies (Ctrl-C, SIGKILL), so a crashed run never leaves it stuck.
 /// shortcut: util-linux `flock(1)` holds it (std's `File::lock` is Rust 1.89, above the
 /// MSRV); switch to `File::lock` once the MSRV reaches 1.89.
 pub struct HostLock(std::process::Child);
 
 impl HostLock {
-    pub fn acquire(name: &str) -> Result<Self, String> {
-        use std::io::BufRead;
-        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .filter(|d| d.is_dir())
-            .unwrap_or_else(|| PathBuf::from("/tmp"));
-        let path = dir.join(format!("{name}.lock"));
+    pub fn acquire(path: &Path) -> Result<Self, String> {
+        use std::io::{BufRead, Read};
         let mut child = Command::new("flock")
             .args(["-x", "-w", "1800"])
-            .arg(&path)
+            .arg(path)
             .args(["-c", "echo locked; exec cat >/dev/null"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("flock {}: {e}", path.display()))?;
         let mut line = String::new();
         let out = child.stdout.take().expect("piped stdout");
         let _ = std::io::BufReader::new(out).read_line(&mut line);
         if line.trim() != "locked" {
+            // Review r13 n2: say why (timeout, permission, a missing `flock`), not just "30 min".
             let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("could not lock {} within 30 min", path.display()));
+            let status = child.wait();
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                let _ = e.read_to_string(&mut err);
+            }
+            let status = status.map_or_else(|e| e.to_string(), |s| s.to_string());
+            return Err(format!(
+                "could not lock {} ({status}, waits at most 30 min): {}",
+                path.display(),
+                err.trim()
+            ));
         }
         Ok(HostLock(child))
     }
@@ -3331,23 +3354,94 @@ mod failed_build_container_tests {
 
 #[cfg(test)]
 mod host_lock_tests {
-    use super::{cases, HostLock};
+    use super::{cases, cold_build_lock_path, HostLock, FINCH_SOCKET};
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
     #[test]
     fn host_lock_excludes_a_second_holder_until_dropped() {
-        let name = format!("sam-rs-m2-lock-test-{}", std::process::id());
-        let first = HostLock::acquire(&name).unwrap();
-        let n = name.clone();
+        // Review r13 n1: the lock file lives in a temp dir removed with it.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.lock");
+        let first = HostLock::acquire(&path).unwrap();
+        let p = path.clone();
         let t = std::thread::spawn(move || {
             let start = Instant::now();
-            let _second = HostLock::acquire(&n).unwrap();
+            let _second = HostLock::acquire(&p).unwrap();
             start.elapsed()
         });
         std::thread::sleep(Duration::from_millis(700));
         drop(first);
         let waited = t.join().unwrap();
         assert!(waited >= Duration::from_millis(600), "{waited:?}");
+    }
+
+    /// Review r13 n2: a lock that cannot be taken says why.
+    #[test]
+    fn host_lock_failure_names_the_cause() {
+        let err = HostLock::acquire(Path::new("/nonexistent-m2-dir/x.lock"))
+            .err()
+            .expect("no such dir");
+        assert!(err.contains("/nonexistent-m2-dir/x.lock"), "{err}");
+        assert!(err.contains("exit status"), "{err}");
+        assert!(err.contains("No such file or directory"), "{err}");
+    }
+
+    /// Child side of `cold_build_lock_path_ignores_the_environment`: prints the paths when
+    /// the parent asks for them (otherwise a no-op).
+    #[test]
+    fn cold_build_lock_path_probe() {
+        if std::env::var_os("M2_LOCK_PATH_PROBE").is_some() {
+            println!(
+                "M2LOCK {} {}",
+                cold_build_lock_path(Path::new("/var/run/docker.sock")).display(),
+                cold_build_lock_path(Path::new(FINCH_SOCKET)).display()
+            );
+        }
+    }
+
+    /// Review r13 m1: one path per daemon, under /tmp, whatever the caller's environment. The
+    /// probe runs in child processes (no env mutation in this multi-threaded test binary):
+    /// with XDG_RUNTIME_DIR and TMPDIR unset, and set to other dirs.
+    #[test]
+    fn cold_build_lock_path_ignores_the_environment() {
+        let probe = |set: bool| -> String {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            c.args([
+                "cold_build_lock_path_probe",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("M2_LOCK_PATH_PROBE", "1");
+            if set {
+                c.env("XDG_RUNTIME_DIR", "/nonexistent-xdg")
+                    .env("TMPDIR", "/nonexistent-tmp");
+            } else {
+                c.env_remove("XDG_RUNTIME_DIR").env_remove("TMPDIR");
+            }
+            let out = String::from_utf8(c.output().unwrap().stdout).unwrap();
+            out.lines()
+                .find_map(|l| l.split_once("M2LOCK ").map(|(_, p)| p.to_owned()))
+                .unwrap_or_else(|| panic!("no probe line in {out}"))
+        };
+        let (unset, set) = (probe(false), probe(true));
+        assert_eq!(unset, set);
+        let (docker, finch) = unset.split_once(' ').unwrap();
+        assert_ne!(docker, finch, "Docker and Finch need separate locks");
+        assert!(docker.starts_with("/tmp/sam-rs-m2-cold-build-"), "{docker}");
+        assert_eq!(
+            docker,
+            cold_build_lock_path(Path::new("/var/run/docker.sock"))
+                .display()
+                .to_string()
+        );
+        // One daemon, two spellings (`/var/run` is a symlink to `/run` where both exist).
+        if Path::new("/run/docker.sock").exists() && Path::new("/var/run/docker.sock").exists() {
+            assert_eq!(
+                cold_build_lock_path(Path::new("/run/docker.sock")),
+                cold_build_lock_path(Path::new("/var/run/docker.sock"))
+            );
+        }
     }
 
     /// Regression (r13, `build/fix-image-context` read `Using cache` when two m2 runs
