@@ -193,7 +193,9 @@
 //! (`container image....`) `container image<DOTS>`. CPython's one-time `GetPassWarning` (a
 //! warnings line naming the interpreter's `getpass.py`, printed when a hidden prompt reads a
 //! non-terminal stdin) is dropped: it is the interpreter's, not sam's. Docker cases only (see
-//! [`normalize_docker`]): image / container ids and digests, and the push progress block.
+//! [`normalize_docker`]): image / container ids and digests, the push progress block, and
+//! the RIE runtime's `Failed to get next invocation. No Response from endpoint` line, which a
+//! `docker rm -f` makes it print on some runs only (r14).
 //! Real-clock timestamps (within 16 h of now) become `<TIME shape offset Δ>`
 //! ([`normalize_times`]); seeded timestamps are compared as is.
 
@@ -2247,6 +2249,15 @@ pub fn normalize_docker(s: &str) -> String {
             r"Removed intermediate container [0-9a-f]{12}",
             "Removed intermediate container <ID>",
         ),
+        // r14: the runtime's line when `docker rm -f` kills the RIE (PID 1) while the runtime
+        // waits on `/next`. Whether the runtime gets to print it before its own SIGKILL is the
+        // kernel's teardown race, and the daemon hands it to the attached log stream before
+        // the removal returns, so upstream (its log thread reads until the container is gone)
+        // and sam-rs each print it on some runs only. Dropped on both sides.
+        (
+            r"(?m)^\[ERROR\] \[\d+\] LAMBDA_RUNTIME Failed to get next invocation\. No Response from endpoint\n",
+            "",
+        ),
     ];
     // Push progress: the intermediate `Pushing [====>] <bytes>` / `Waiting` frames of a
     // layer (their number follows upload timing) are dropped; `Preparing`, `Pushed` and the
@@ -3635,6 +3646,29 @@ mod endpoint_guard_tests {
             ),
             "28 Nov 2026 08:00:00,123 [ERROR] (rapid) Invoke failed InvokeID=1-2 error=e"
         );
+    }
+
+    /// r14: the RIE runtime's teardown line (r13 `warm-eager`, r12 `hello` sightings) is
+    /// dropped on both sides; any other runtime error line stays.
+    #[test]
+    fn rie_teardown_line_is_dropped() {
+        let line = "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to get next invocation. No Response from endpoint\n";
+        let tail =
+            "REPORT RequestId: <UUID>\tDuration: <N> ms\n\n<TIME> 127.0.0.1 - - \"POST\" 200 -\n";
+        // At the end (warm shutdown) and mid-stream (cold teardown, before the next invoke).
+        assert_eq!(super::normalize_docker(&format!("{tail}{line}")), tail);
+        let next = "Invoking app.lambda_handler (python3.13)\n";
+        assert_eq!(
+            super::normalize_docker(&format!("{tail}{line}{next}")),
+            format!("{tail}{next}")
+        );
+        for kept in [
+            "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to get next invocation, HTTP status: 500\n",
+            "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to post handler success response\n",
+            "x [ERROR] [1] LAMBDA_RUNTIME Failed to get next invocation. No Response from endpoint\n",
+        ] {
+            assert_eq!(super::normalize_docker(kept), kept);
+        }
     }
 
     #[test]
