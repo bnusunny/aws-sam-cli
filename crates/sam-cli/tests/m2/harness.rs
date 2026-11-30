@@ -1775,6 +1775,35 @@ pub fn own_leaked_containers(
     Ok(leaked)
 }
 
+/// Review r13 m2: the image references in `refs` (`repo:tag` per line) that carry a
+/// [`run_token`] of the process `pid` (`-m2run<pid>x<seq>`): this run's own images, and no
+/// other process's (`-m2run<pid>x` never occurs inside a token of a different pid).
+pub fn select_run_images(refs: &str, pid: u32) -> Vec<String> {
+    let mine = regex::Regex::new(&format!(r"-m2run{pid}x\d")).expect("regex");
+    refs.lines()
+        .map(str::trim)
+        .filter(|r| mine.is_match(r))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// End-of-run leak check (mirrors [`own_leaked_containers`]): image tags on the daemon
+/// (Docker, or Finch with `finch`) that still carry this process's run token. Every case
+/// removes its own on the way out, so any left is a leak: listed, then removed; nothing
+/// else is touched.
+/// shortcut: tags of runs that died (another pid) are not swept: the tag names no host,
+/// and a daemon socket may be shared by several hosts or pid namespaces, so a dead-looking
+/// pid is not proof the run is gone. Sweep them by hand if one is ever killed mid-case.
+pub fn own_leaked_images(finch: bool) -> Result<Vec<String>, String> {
+    let _daemon = DaemonScope::enter(finch);
+    let refs = docker_cli(&["images", "--format", "{{.Repository}}:{{.Tag}}"])?;
+    let leaked = select_run_images(&refs, std::process::id());
+    for r in &leaked {
+        let _ = docker_cli(&["image", "rm", "-f", r]);
+    }
+    Ok(leaked)
+}
+
 /// Points [`docker_cmd`] at Finch for one case; restored on drop.
 struct DaemonScope(bool);
 
@@ -3176,6 +3205,33 @@ mod run_token_tests {
         archive_image, cases, normalize, run_image_name, run_token, strip_run, with_run_token,
     };
     use serde_json::{json, Value};
+
+    /// Review r13 m2: the end-of-run image check picks exactly this process's tags.
+    #[test]
+    fn select_run_images_picks_only_this_pids_tags() {
+        let refs = "m2imagefunction:v1-m2run123x0\n\
+                    m2-li-image-m2run123x7:rapid-x86_64\n\
+                    127.0.0.1:5000/m2-repo:m2-pkg-image-m2run123x2-9d0ef31f4c54-v1\n\
+                    m2imagefunction:v1-m2run1234x0\n\
+                    m2imagefunction:v1-m2run12x3\n\
+                    m2imagefunction:v1\n\
+                    public.ecr.aws/lambda/python:3.13-x86_64\n";
+        assert_eq!(
+            super::select_run_images(refs, 123),
+            vec![
+                "m2imagefunction:v1-m2run123x0",
+                "m2-li-image-m2run123x7:rapid-x86_64",
+                "127.0.0.1:5000/m2-repo:m2-pkg-image-m2run123x2-9d0ef31f4c54-v1",
+            ]
+        );
+        assert!(super::select_run_images(refs, 99).is_empty());
+        // The pid the end-of-run check uses is the one run_token embeds.
+        let own = format!("m2fn:v1{}", run_token());
+        assert_eq!(
+            super::select_run_images(&own, std::process::id()),
+            vec![own]
+        );
+    }
 
     /// Review r13 m3: the harness's own normalization (what `run_case`'s `norm` calls) drops
     /// the run token; another run's token stays visible, so a mix-up would show.
