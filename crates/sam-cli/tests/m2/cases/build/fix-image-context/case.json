@@ -1,9 +1,9 @@
 {
   "args": ["build"],
   "docker": true,
-  "cleanup_images": ["m2fixctxfunction:v1"],
+  "cleanup_images": ["m2fixctxfunction:v1<RUN>"],
   "images": ["public.ecr.aws/lambda/python:3.13-x86_64"],
-  "image_files": {"image": "m2fixctxfunction:v1", "prefix": "var/task/"},
+  "image_files": {"image": "m2fixctxfunction:v1<RUN>", "prefix": "var/task/"},
   "files": [".aws-sam/build/template.yaml"],
   "covers": ["mode:image"],
   "_note": "Review r8 H1/M1: the build context holds a symlink to a file outside it (link-out -> ../secret.txt), which must reach the image as a link, never as the secret's bytes, and a .dockerignore with globs, a re-include and a directory exclusion. image_files compares the image's /var/task on both sides. Recorded by oracle_docker.sh."

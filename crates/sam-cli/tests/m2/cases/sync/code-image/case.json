@@ -38,8 +38,8 @@
     "m2-pkg-image.tar"
   ],
   "cleanup_images": [
-    "m2-pkg-image:v1",
-    "m2imagefunction:v1"
+    "m2-pkg-image<RUN>:v1",
+    "m2imagefunction:v1<RUN>"
   ],
   "images": [
     "registry:2"

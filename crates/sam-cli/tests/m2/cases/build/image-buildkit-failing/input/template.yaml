@@ -9,7 +9,7 @@ Resources:
     Metadata:
       Dockerfile: Dockerfile
       DockerContext: ./hello
-      DockerTag: v1
+      DockerTag: v1<RUN>
       DockerBuildArgs:
         GREETING: hi-from-buildkit
   M2ZipFunction:

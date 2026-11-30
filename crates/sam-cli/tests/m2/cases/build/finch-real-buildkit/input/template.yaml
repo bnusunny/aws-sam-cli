@@ -9,7 +9,7 @@ Resources:
     Metadata:
       Dockerfile: Dockerfile
       DockerContext: ./hello
-      DockerTag: finch-real
+      DockerTag: finch-real<RUN>
       DockerBuildTarget: final
       DockerBuildArgs:
         GREETING: hi-from-buildkit

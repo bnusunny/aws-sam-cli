@@ -6,5 +6,5 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
-      ImageUri: m2-pkg-image:v1
+      ImageUri: m2-pkg-image<RUN>:v1
       Timeout: 5

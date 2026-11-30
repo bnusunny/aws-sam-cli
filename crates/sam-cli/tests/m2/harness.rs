@@ -110,7 +110,13 @@
 //!   both sides build from a cold cache and nothing is left behind.
 //! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
 //! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
-//!   image id on both sides; list their tags in `cleanup_images`).
+//!   image id on both sides). Each archive tag `repo:tag` is retagged `repo<RUN>:tag` for the
+//!   run and the fixed tag dropped; list `repo<RUN>:tag` in `cleanup_images`.
+//! - `<RUN>` (r13): in any spec string and in the input's text files, this run's own token
+//!   ([`run_token`], `-m2run<pid>x<seq>`), so every image a case creates (`DockerTag:
+//!   v1<RUN>`, `ImageUri: m2-li-image<RUN>:v1`, its `cleanup_images`) is unique to the run and
+//!   two m2 runs on one daemon never share or remove each other's images. The token is
+//!   removed from every compared output, so results read as if the case had no token.
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
@@ -475,6 +481,10 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
+    // r13: `<RUN>` in the spec and the input becomes this run's own token, so image names a
+    // case creates never clash with another run's on the shared daemon.
+    let run = run_token();
+    let case = &with_run_token(case, &run);
     // The harness's own `docker` CLI bookkeeping talks to this case's daemon.
     let _daemon = DaemonScope::enter(case.finch());
     if case.container() {
@@ -492,6 +502,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     std::fs::create_dir(&root).map_err(|e| e.to_string())?;
     let cwd = root.join("case");
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
+    substitute_tree(&cwd, "<RUN>", &run).map_err(|e| format!("substitute: {e}"))?;
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     if let Some(id) = case.spec["installation_id"].as_str() {
@@ -534,7 +545,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     images.remove();
     for f in case.spec["load_images"].as_array().into_iter().flatten() {
         let p = cwd.join(f.as_str().unwrap_or(""));
-        docker_cli(&["load", "-q", "-i", &p.display().to_string()])?;
+        load_image_for_run(case, &p, &run)?;
     }
     for b in case.spec["build_images"].as_array().into_iter().flatten() {
         // `[tag, context dir in input]`: a runnable image the case needs (an Image function's
@@ -1022,7 +1033,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let reg_addr = registry.as_ref().map(|r| r.addr.clone());
     let docker = case.container();
     let norm = |s: &str| {
-        let mut s = normalize(s, &root, endpoint.as_deref())
+        // The run token first: outputs read as if the case named its images without it.
+        let s = s.replace(&run, "");
+        let mut s = normalize(&s, &root, endpoint.as_deref())
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>")
             .replace(&upstream_s, "<UPSTREAM>");
         if let Some(a) = &reg_addr {
@@ -1191,7 +1204,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         result["paired_lines"] = Value::Array(pairs);
     }
     if let Some(r) = &registry {
-        result["registry"] = json!(r.contents());
+        result["registry"] = json!(r
+            .contents()
+            .iter()
+            .map(|t| t.replace(&run, ""))
+            .collect::<Vec<_>>());
     }
     if let Some(l) = leftovers {
         result["leftovers"] = l;
@@ -1842,6 +1859,98 @@ fn image_pulls_between(
         .filter(|l| !l.is_empty())
         .map(str::to_owned)
         .collect())
+}
+
+/// r13: this run's token (`-m2run<pid>x<seq>`), unique per `run_case` call and per harness
+/// process, so two m2 runs on one daemon never name the same image. It fits a Docker tag and
+/// a repository name (lowercase, `-` separated).
+pub fn run_token() -> String {
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("-m2run{}x{n}", std::process::id())
+}
+
+/// `case` with `<RUN>` replaced by `run` in every string of its spec (args, env,
+/// `cleanup_images`, `build_images`, `image_files`, ...).
+pub fn with_run_token(case: &Case, run: &str) -> Case {
+    fn walk(v: &mut Value, run: &str) {
+        match v {
+            Value::String(s) if s.contains("<RUN>") => *s = s.replace("<RUN>", run),
+            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, run)),
+            Value::Object(o) => o.values_mut().for_each(|x| walk(x, run)),
+            _ => {}
+        }
+    }
+    let mut c = case.clone();
+    walk(&mut c.spec, run);
+    c
+}
+
+/// `repo:tag` -> `repo<run>:tag` (the name a `load_images` archive's tag gets for one run).
+pub fn run_image_name(fixed: &str, run: &str) -> String {
+    match fixed.rsplit_once(':') {
+        Some((repo, tag)) if !tag.contains('/') => format!("{repo}{run}:{tag}"),
+        _ => format!("{fixed}{run}"),
+    }
+}
+
+/// The image id and `RepoTags` a `docker save` archive's `manifest.json` names.
+fn archive_image(path: &Path) -> Result<(String, Vec<String>), String> {
+    let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut ar = tar::Archive::new(f);
+    for e in ar.entries().map_err(|e| e.to_string())? {
+        let mut e = e.map_err(|e| e.to_string())?;
+        if e.path().map_err(|e| e.to_string())?.as_os_str() != "manifest.json" {
+            continue;
+        }
+        let m: Value = serde_json::from_reader(&mut e).map_err(|e| e.to_string())?;
+        let config = m[0]["Config"].as_str().unwrap_or("");
+        // `<hex>.json` (classic layout) or `blobs/sha256/<hex>` (OCI layout).
+        let hex = config
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".json");
+        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("{}: manifest Config {config:?}", path.display()));
+        }
+        let tags = m[0]["RepoTags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str().map(str::to_owned))
+            .collect();
+        return Ok((format!("sha256:{hex}"), tags));
+    }
+    Err(format!("{}: no manifest.json", path.display()))
+}
+
+/// `load_images`: load the archive, tag its image (by id, so a concurrent run's untag never
+/// races this one) as `repo<RUN>:tag` for each of its `repo:tag`, then drop the archive's
+/// fixed tag. The case names (and `cleanup_images` lists) only the per-run names.
+fn load_image_for_run(case: &Case, archive: &Path, run: &str) -> Result<(), String> {
+    let (id, tags) = archive_image(archive)?;
+    docker_cli(&["load", "-q", "-i", &archive.display().to_string()])?;
+    let cleanup: Vec<&str> = case.spec["cleanup_images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    for t in &tags {
+        let name = run_image_name(t, run);
+        if !cleanup.contains(&name.as_str()) {
+            return Err(format!(
+                "{}: load_images tag {t} must appear in cleanup_images as {}",
+                case.id,
+                run_image_name(t, "<RUN>")
+            ));
+        }
+        docker_cli(&["tag", &id, &name])?;
+        // Untag only (the image keeps this run's tag); another run may have dropped it first.
+        let _ = docker_cli(&["image", "rm", t]);
+    }
+    Ok(())
 }
 
 /// Images a case creates; removed (with their untagged build parents) before and after.
@@ -2852,6 +2961,117 @@ pub fn names_aws_endpoint(text: &str) -> bool {
         let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
         !(principal.is_match(tok) && standalone && !endpoint_key)
     })
+}
+
+#[cfg(test)]
+mod run_token_tests {
+    use super::{archive_image, cases, run_image_name, run_token, with_run_token};
+    use serde_json::{json, Value};
+
+    #[test]
+    fn tokens_differ_per_run_and_fit_image_names() {
+        let (a, b) = (run_token(), run_token());
+        assert_ne!(a, b);
+        let pid = format!("-m2run{}x", std::process::id());
+        assert!(a.starts_with(&pid) && b.starts_with(&pid), "{a} {b}");
+        // A valid tag suffix and repository component: lowercase alnum and `-`.
+        assert!(a
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'));
+    }
+
+    #[test]
+    fn spec_strings_get_the_token_and_outputs_lose_it() {
+        let case = super::Case {
+            id: "build/x".into(),
+            command: "build".into(),
+            dir: "/nonexistent".into(),
+            spec: json!({
+                "args": ["build"],
+                "cleanup_images": ["m2fn:v1<RUN>", "m2-li<RUN>:rapid-x86_64"],
+                "build_images": [["m2-li<RUN>:v1", "img"]],
+                "image_files": {"image": "m2fn:v1<RUN>", "prefix": "var/task/"},
+                "docker": true,
+            }),
+        };
+        let run = "-m2run7x3";
+        let c = with_run_token(&case, run);
+        assert_eq!(
+            c.spec["cleanup_images"],
+            json!(["m2fn:v1-m2run7x3", "m2-li-m2run7x3:rapid-x86_64"])
+        );
+        assert_eq!(c.spec["build_images"][0][0], json!("m2-li-m2run7x3:v1"));
+        assert_eq!(c.spec["image_files"]["image"], json!("m2fn:v1-m2run7x3"));
+        assert_eq!(c.spec["docker"], json!(true));
+        // What sam prints with the per-run names normalizes to the recorded text.
+        let printed = "Successfully tagged m2fn:v1-m2run7x3\nm2-li-m2run7x3-9d0ef31f4c54-v1";
+        assert_eq!(
+            printed.replace(run, ""),
+            "Successfully tagged m2fn:v1\nm2-li-9d0ef31f4c54-v1"
+        );
+        assert_eq!(
+            run_image_name("m2-pkg-image:v1", run),
+            "m2-pkg-image-m2run7x3:v1"
+        );
+        assert_eq!(
+            run_image_name("127.0.0.1:5000/m2", run),
+            "127.0.0.1:5000/m2-m2run7x3"
+        );
+    }
+
+    /// Regression (r13): no container case may create or remove a fixed image name, which a
+    /// concurrent m2 run on the same daemon would share. A case that succeeds creates its
+    /// `cleanup_images`, so each needs `<RUN>`; a `load_images` archive's tags must be listed
+    /// in their per-run form.
+    #[test]
+    fn container_cases_name_their_images_per_run() {
+        let mut bad = Vec::new();
+        for c in cases().into_iter().filter(|c| c.container()) {
+            let expected: Value = std::fs::read_to_string(c.expected_path())
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or(Value::Null);
+            let succeeds = expected["exit_code"].as_i64() == Some(0);
+            let strs = |k: &str| -> Vec<String> {
+                c.spec[k]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            };
+            let cleanup = strs("cleanup_images");
+            for i in &cleanup {
+                if succeeds && !i.contains("<RUN>") {
+                    bad.push(format!("{}: cleanup_images {i} has no <RUN>", c.id));
+                }
+            }
+            for b in c.spec["build_images"].as_array().into_iter().flatten() {
+                let t = b[0].as_str().unwrap_or("");
+                if !t.contains("<RUN>") {
+                    bad.push(format!("{}: build_images {t} has no <RUN>", c.id));
+                }
+            }
+            if let Some(i) = c.spec["image_files"]["image"].as_str() {
+                if !i.contains("<RUN>") {
+                    bad.push(format!("{}: image_files {i} has no <RUN>", c.id));
+                }
+            }
+            for f in strs("load_images") {
+                let (_, tags) = archive_image(&c.dir.join("input").join(&f)).unwrap();
+                for t in tags {
+                    let want = run_image_name(&t, "<RUN>");
+                    if !cleanup.contains(&want) {
+                        bad.push(format!(
+                            "{}: {f} tag {t}: cleanup_images lacks {want}",
+                            c.id
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 }
 
 #[cfg(test)]
