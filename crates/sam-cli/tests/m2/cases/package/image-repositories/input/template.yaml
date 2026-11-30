@@ -5,7 +5,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
-      ImageUri: m2-pkg-image:v1
+      ImageUri: m2-pkg-image<RUN>:v1
   M2ArchiveFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -17,4 +17,4 @@ Resources:
       PackageType: Image
       Role: arn:aws:iam::123456789012:role/m2
       Code:
-        ImageUri: m2-pkg-image:v1
+        ImageUri: m2-pkg-image<RUN>:v1

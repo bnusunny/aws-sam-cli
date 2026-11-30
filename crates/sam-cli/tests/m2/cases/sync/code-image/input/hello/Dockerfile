@@ -1,1 +1,1 @@
-FROM m2-pkg-image:v1
+FROM m2-pkg-image<RUN>:v1

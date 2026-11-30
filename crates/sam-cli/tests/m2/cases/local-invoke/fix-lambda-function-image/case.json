@@ -11,13 +11,13 @@
   "ignore_stderr": true,
   "build_images": [
     [
-      "m2-li-image:v1",
+      "m2-li-image<RUN>:v1",
       "img"
     ]
   ],
   "cleanup_images": [
-    "m2-li-image:v1",
-    "m2-li-image:rapid-x86_64"
+    "m2-li-image<RUN>:v1",
+    "m2-li-image<RUN>:rapid-x86_64"
   ],
   "covers": [
     "mode:image"

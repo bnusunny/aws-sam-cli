@@ -4,8 +4,9 @@
     "--parallel"
   ],
   "docker": true,
+  "cold_build_cache": true,
   "cleanup_images": [
-    "m2imagefunction:v1"
+    "m2imagefunction:v1<RUN>"
   ],
   "files": [
     "out/template.yaml"
@@ -17,7 +18,7 @@
     "public.ecr.aws/lambda/python:3.13-x86_64"
   ],
   "image_files": {
-    "image": "m2imagefunction:v1",
+    "image": "m2imagefunction:v1<RUN>",
     "prefix": "var/task/"
   }
 }

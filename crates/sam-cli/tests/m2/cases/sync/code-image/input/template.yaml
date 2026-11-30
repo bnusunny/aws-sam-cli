@@ -11,4 +11,4 @@ Resources:
     Metadata:
       Dockerfile: Dockerfile
       DockerContext: ./hello
-      DockerTag: v1
+      DockerTag: v1<RUN>

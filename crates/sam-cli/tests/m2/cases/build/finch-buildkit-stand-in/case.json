@@ -5,7 +5,7 @@
   ],
   "docker": true,
   "cleanup_images": [
-    "m2buildkitfunction:finch-v1"
+    "m2buildkitfunction:finch-v1<RUN>"
   ],
   "files": [
     ".aws-sam/build.toml",
@@ -22,7 +22,7 @@
     "mode:finch"
   ],
   "image_files": {
-    "image": "m2buildkitfunction:finch-v1",
+    "image": "m2buildkitfunction:finch-v1<RUN>",
     "prefix": "var/task/"
   },
   "note": "r11 Finch: --use-buildkit with Finch picked runs `finch build` (no buildx, no --load/--provenance/--sbom); bin/finch is a fake that runs `docker build` against the Docker daemon standing in for finch-daemon. FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides",

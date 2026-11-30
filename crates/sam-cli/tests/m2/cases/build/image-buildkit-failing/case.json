@@ -6,7 +6,7 @@
   ],
   "docker": true,
   "cleanup_images": [
-    "m2buildkitfailfunction:v1"
+    "m2buildkitfailfunction:v1<RUN>"
   ],
   "normalize": [
     [

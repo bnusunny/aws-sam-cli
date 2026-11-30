@@ -110,7 +110,22 @@
 //!   both sides build from a cold cache and nothing is left behind.
 //! - `build_images`: `[tag, context dir]` pairs built (`docker build`) before the run.
 //! - `load_images`: `docker save` archives in the input loaded before the run (a fixed
-//!   image id on both sides; list their tags in `cleanup_images`).
+//!   image id on both sides). Each archive tag `repo:tag` is retagged `repo<RUN>:tag` for the
+//!   run and the fixed tag dropped; list `repo<RUN>:tag` in `cleanup_images`.
+//! - `<RUN>` (r13): in any spec string and in the input's text files, this run's own token
+//!   ([`run_token`], `-m2run<pid>x<seq>`), so every image a case creates (`DockerTag:
+//!   v1<RUN>`, `ImageUri: m2-li-image<RUN>:v1`, its `cleanup_images`) is unique to the run and
+//!   two m2 runs on one daemon never share or remove each other's images. The token is
+//!   removed from every compared output, so results read as if the case had no token.
+//! - `failed_build_containers` (r13): `{"ancestor": image, "cmd": "/bin/sh -c ..."}`: the
+//!   legacy builder keeps a failed `RUN` step's container on both sides; after the run the
+//!   harness removes exactly those ([`select_failed_build_containers`]) and logs the count.
+//! - `cold_build_cache` (r13): the case's recorded legacy-builder log shows uncached steps,
+//!   which another m2 run building the same Dockerfile at the same time would turn into
+//!   `Using cache`; such cases hold one host-wide [`HostLock`] per daemon
+//!   ([`cold_build_lock_path`]: under `/tmp`, keyed by the daemon socket, whatever the
+//!   caller's environment) for the whole run, so they never overlap across m2 processes
+//!   (other cases still run concurrently).
 //! - `signal`: `{"after": "<text>", "sig": "INT" | "TERM"}`: once the child's stdout or
 //!   stderr contains `after`, wait `delay_ms` (default 1000) and send it the signal (Ctrl-C
 //!   tests). Stdin stays open until the child exits, so a prompt waits for the signal.
@@ -475,6 +490,10 @@ pub enum Side {
 
 /// What a run produced, normalized.
 pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
+    // r13: `<RUN>` in the spec and the input becomes this run's own token, so image names a
+    // case creates never clash with another run's on the shared daemon.
+    let run = run_token();
+    let case = &with_run_token(case, &run);
     // The harness's own `docker` CLI bookkeeping talks to this case's daemon.
     let _daemon = DaemonScope::enter(case.finch());
     if case.container() {
@@ -492,6 +511,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     std::fs::create_dir(&root).map_err(|e| e.to_string())?;
     let cwd = root.join("case");
     copy_tree(&case.dir.join("input"), &cwd).map_err(|e| format!("copy input: {e}"))?;
+    substitute_tree(&cwd, "<RUN>", &run).map_err(|e| format!("substitute: {e}"))?;
     let home = root.join("home");
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     if let Some(id) = case.spec["installation_id"].as_str() {
@@ -523,6 +543,19 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None
     };
 
+    // r13 `cold_build_cache`: held from the image cleanup before the run to the one after it
+    // (declared first, so dropped last), so no other m2 run's identical build is in the
+    // daemon's layer cache meanwhile.
+    let _cold = if case.flag("cold_build_cache") {
+        let daemon = if case.finch() {
+            PathBuf::from(FINCH_SOCKET)
+        } else {
+            docker_proxy::daemon_socket()?
+        };
+        Some(HostLock::acquire(&cold_build_lock_path(&daemon))?)
+    } else {
+        None
+    };
     let images = ImageCleanup(
         case.spec["cleanup_images"]
             .as_array()
@@ -534,7 +567,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     images.remove();
     for f in case.spec["load_images"].as_array().into_iter().flatten() {
         let p = cwd.join(f.as_str().unwrap_or(""));
-        docker_cli(&["load", "-q", "-i", &p.display().to_string()])?;
+        load_image_for_run(case, &p, &run)?;
     }
     for b in case.spec["build_images"].as_array().into_iter().flatten() {
         // `[tag, context dir in input]`: a runnable image the case needs (an Image function's
@@ -922,6 +955,22 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .map_err(|_| "interrupt thread panicked".to_owned())?
             .map_err(|e| format!("interrupt: {e}"))?;
     }
+    // r13: the failed `RUN` step's container the legacy builder keeps (both sides). An error
+    // is returned only after the rest of the case's container bookkeeping (review r13 n4).
+    let failed_build = case.spec.get("failed_build_containers").map(|spec| {
+        let raw = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        remove_failed_build_containers(spec, &raw, docker_t0, std::time::SystemTime::now())
+    });
+    if let Some(Ok(n)) = &failed_build {
+        eprintln!(
+            "m2: {}: removed {n} failed-build container(s) the run left",
+            case.id
+        );
+    }
     // `server.count_containers`: Docker containers left behind that mount this case's work
     // dir (each side must remove all of its own). Counted, then removed.
     let containers_left = case.spec["server"]["count_containers"]
@@ -1022,7 +1071,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let reg_addr = registry.as_ref().map(|r| r.addr.clone());
     let docker = case.container();
     let norm = |s: &str| {
-        let mut s = normalize(s, &root, endpoint.as_deref())
+        let mut s = normalize(s, &root, endpoint.as_deref(), &run)
             .replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<PORT>")
             .replace(&upstream_s, "<UPSTREAM>");
         if let Some(a) = &reg_addr {
@@ -1191,7 +1240,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         result["paired_lines"] = Value::Array(pairs);
     }
     if let Some(r) = &registry {
-        result["registry"] = json!(r.contents());
+        result["registry"] = json!(r
+            .contents()
+            .iter()
+            .map(|t| strip_run(t, &run))
+            .collect::<Vec<_>>());
     }
     if let Some(l) = leftovers {
         result["leftovers"] = l;
@@ -1204,6 +1257,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     drop(registry);
     drop(images);
+    if let Some(Err(e)) = failed_build {
+        return Err(format!("{}: failed_build_containers: {e}", case.id));
+    }
     Ok(result)
 }
 
@@ -1724,6 +1780,35 @@ pub fn own_leaked_containers(
     Ok(leaked)
 }
 
+/// Review r13 m2: the image references in `refs` (`repo:tag` per line) that carry a
+/// [`run_token`] of the process `pid` (`-m2run<pid>x<seq>`): this run's own images, and no
+/// other process's (`-m2run<pid>x` never occurs inside a token of a different pid).
+pub fn select_run_images(refs: &str, pid: u32) -> Vec<String> {
+    let mine = regex::Regex::new(&format!(r"-m2run{pid}x\d")).expect("regex");
+    refs.lines()
+        .map(str::trim)
+        .filter(|r| mine.is_match(r))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// End-of-run leak check (mirrors [`own_leaked_containers`]): image tags on the daemon
+/// (Docker, or Finch with `finch`) that still carry this process's run token. Every case
+/// removes its own on the way out, so any left is a leak: listed, then removed; nothing
+/// else is touched.
+/// shortcut: tags of runs that died (another pid) are not swept: the tag names no host,
+/// and a daemon socket may be shared by several hosts or pid namespaces, so a dead-looking
+/// pid is not proof the run is gone. Sweep them by hand if one is ever killed mid-case.
+pub fn own_leaked_images(finch: bool) -> Result<Vec<String>, String> {
+    let _daemon = DaemonScope::enter(finch);
+    let refs = docker_cli(&["images", "--format", "{{.Repository}}:{{.Tag}}"])?;
+    let leaked = select_run_images(&refs, std::process::id());
+    for r in &leaked {
+        let _ = docker_cli(&["image", "rm", "-f", r]);
+    }
+    Ok(leaked)
+}
+
 /// Points [`docker_cmd`] at Finch for one case; restored on drop.
 struct DaemonScope(bool);
 
@@ -1842,6 +1927,158 @@ fn image_pulls_between(
         .filter(|l| !l.is_empty())
         .map(str::to_owned)
         .collect())
+}
+
+/// r13: this run's token (`-m2run<pid>x<seq>`), unique per `run_case` call and per harness
+/// process, so two m2 runs on one daemon never name the same image. It fits a Docker tag and
+/// a repository name (lowercase, `-` separated).
+pub fn run_token() -> String {
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("-m2run{}x{n}", std::process::id())
+}
+
+/// `case` with `<RUN>` replaced by `run` in every string of its spec (args, env,
+/// `cleanup_images`, `build_images`, `image_files`, ...).
+pub fn with_run_token(case: &Case, run: &str) -> Case {
+    fn walk(v: &mut Value, run: &str) {
+        match v {
+            Value::String(s) if s.contains("<RUN>") => *s = s.replace("<RUN>", run),
+            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, run)),
+            Value::Object(o) => o.values_mut().for_each(|x| walk(x, run)),
+            _ => {}
+        }
+    }
+    let mut c = case.clone();
+    walk(&mut c.spec, run);
+    c
+}
+
+/// `repo:tag` -> `repo<run>:tag` (the name a `load_images` archive's tag gets for one run).
+pub fn run_image_name(fixed: &str, run: &str) -> String {
+    match fixed.rsplit_once(':') {
+        Some((repo, tag)) if !tag.contains('/') => format!("{repo}{run}:{tag}"),
+        _ => format!("{fixed}{run}"),
+    }
+}
+
+/// The image id and `RepoTags` a `docker save` archive's `manifest.json` names.
+fn archive_image(path: &Path) -> Result<(String, Vec<String>), String> {
+    let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut ar = tar::Archive::new(f);
+    for e in ar.entries().map_err(|e| e.to_string())? {
+        let mut e = e.map_err(|e| e.to_string())?;
+        if e.path().map_err(|e| e.to_string())?.as_os_str() != "manifest.json" {
+            continue;
+        }
+        let m: Value = serde_json::from_reader(&mut e).map_err(|e| e.to_string())?;
+        let config = m[0]["Config"].as_str().unwrap_or("");
+        // `<hex>.json` (classic layout) or `blobs/sha256/<hex>` (OCI layout).
+        let hex = config
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".json");
+        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("{}: manifest Config {config:?}", path.display()));
+        }
+        let tags = m[0]["RepoTags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str().map(str::to_owned))
+            .collect();
+        return Ok((format!("sha256:{hex}"), tags));
+    }
+    Err(format!("{}: no manifest.json", path.display()))
+}
+
+/// `load_images`: load the archive, tag its image (by id, so a concurrent run's untag never
+/// races this one) as `repo<RUN>:tag` for each of its `repo:tag`, then drop the archive's
+/// fixed tag. The case names (and `cleanup_images` lists) only the per-run names.
+fn load_image_for_run(case: &Case, archive: &Path, run: &str) -> Result<(), String> {
+    let (id, tags) = archive_image(archive)?;
+    docker_cli(&["load", "-q", "-i", &archive.display().to_string()])?;
+    let cleanup: Vec<&str> = case.spec["cleanup_images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    for t in &tags {
+        let name = run_image_name(t, run);
+        if !cleanup.contains(&name.as_str()) {
+            return Err(format!(
+                "{}: load_images tag {t} must appear in cleanup_images as {}",
+                case.id,
+                run_image_name(t, "<RUN>")
+            ));
+        }
+        docker_cli(&["tag", &id, &name])?;
+        // Untag only (the image keeps this run's tag); another run may have dropped it first.
+        let _ = docker_cli(&["image", "rm", t]);
+    }
+    Ok(())
+}
+
+/// Review r13 m1: the `cold_build_cache` lock for the daemon at `socket`. The guarded resource
+/// is that daemon's layer cache, which every user and environment on the host shares, so the
+/// path depends only on the daemon (Docker and Finch get separate locks), never on the
+/// caller's environment (`XDG_RUNTIME_DIR`, `TMPDIR`, user): always under `/tmp`.
+pub fn cold_build_lock_path(socket: &Path) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    // `/var/run/docker.sock` and `/run/docker.sock` are one daemon.
+    let socket = socket.canonicalize().unwrap_or_else(|_| socket.to_owned());
+    let h = hex::encode(Sha256::digest(socket.as_os_str().as_encoded_bytes()));
+    PathBuf::from(format!("/tmp/sam-rs-m2-cold-build-{}.lock", &h[..16]))
+}
+
+/// A host-wide exclusive lock on the file at `path`, held while the guard lives. The kernel
+/// releases it when the holder dies (Ctrl-C, SIGKILL), so a crashed run never leaves it stuck.
+/// shortcut: util-linux `flock(1)` holds it (std's `File::lock` is Rust 1.89, above the
+/// MSRV); switch to `File::lock` once the MSRV reaches 1.89.
+pub struct HostLock(std::process::Child);
+
+impl HostLock {
+    pub fn acquire(path: &Path) -> Result<Self, String> {
+        use std::io::{BufRead, Read};
+        let mut child = Command::new("flock")
+            .args(["-x", "-w", "1800"])
+            .arg(path)
+            .args(["-c", "echo locked; exec cat >/dev/null"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("flock {}: {e}", path.display()))?;
+        let mut line = String::new();
+        let out = child.stdout.take().expect("piped stdout");
+        let _ = std::io::BufReader::new(out).read_line(&mut line);
+        if line.trim() != "locked" {
+            // Review r13 n2: say why (timeout, permission, a missing `flock`), not just "30 min".
+            let _ = child.kill();
+            let status = child.wait();
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                let _ = e.read_to_string(&mut err);
+            }
+            let status = status.map_or_else(|e| e.to_string(), |s| s.to_string());
+            return Err(format!(
+                "could not lock {} ({status}, waits at most 30 min): {}",
+                path.display(),
+                err.trim()
+            ));
+        }
+        Ok(HostLock(child))
+    }
+}
+
+impl Drop for HostLock {
+    fn drop(&mut self) {
+        // EOF on its stdin ends `cat`, which closes the locked fd.
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
 }
 
 /// Images a case creates; removed (with their untagged build parents) before and after.
@@ -2092,6 +2329,106 @@ fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
         }
     });
     Captured(buf, h)
+}
+
+/// What the harness knows about one container a failed build may have left.
+#[derive(Debug, Clone)]
+pub struct BuildContainer {
+    /// Full id.
+    pub id: String,
+    /// `.Created` (RFC 3339).
+    pub created: String,
+    /// `.Config.Cmd` joined with spaces (`/bin/sh -c exit 3`).
+    pub cmd: String,
+    /// The daemon lists it under `ancestor=<the case's image>`.
+    pub from_ancestor: bool,
+}
+
+/// r13 `failed_build_containers`: the containers this run's failed legacy build left, and
+/// nothing else on the shared daemon. A container qualifies only if the run's own output
+/// named it (` ---> Running in <12 hex>`), it was created inside `[since, until]`, it descends
+/// from the case's image, and its command is the case's failing step.
+pub fn select_failed_build_containers(
+    output: &str,
+    candidates: &[BuildContainer],
+    since: chrono::DateTime<chrono::Utc>,
+    until: chrono::DateTime<chrono::Utc>,
+    cmd: &str,
+) -> Vec<String> {
+    let re = regex::Regex::new(r" ---> Running in ([0-9a-f]{12})\b").expect("regex");
+    let named: Vec<&str> = re
+        .captures_iter(output)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect();
+    candidates
+        .iter()
+        .filter(|c| named.iter().any(|n| c.id.starts_with(n)))
+        .filter(|c| c.from_ancestor && c.cmd == cmd)
+        .filter(|c| {
+            chrono::DateTime::parse_from_rfc3339(&c.created)
+                .map(|t| t >= since && t <= until)
+                .unwrap_or(false)
+        })
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+/// Remove what [`select_failed_build_containers`] picks for this run; the count removed.
+fn remove_failed_build_containers(
+    spec: &Value,
+    output: &str,
+    since: std::time::SystemTime,
+    until: std::time::SystemTime,
+) -> Result<usize, String> {
+    let ancestor = spec["ancestor"].as_str().unwrap_or("");
+    let cmd = spec["cmd"].as_str().unwrap_or("");
+    if ancestor.is_empty() || cmd.is_empty() {
+        return Err("failed_build_containers needs `ancestor` and `cmd`".into());
+    }
+    let re = regex::Regex::new(r" ---> Running in ([0-9a-f]{12})\b").expect("regex");
+    let named: Vec<&str> = re
+        .captures_iter(output)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect();
+    if named.is_empty() {
+        return Ok(0);
+    }
+    // Review r13 n4: one listing under the daemon's own descendant-of-image test, then one
+    // inspect per container the output named (only those can be picked anyway).
+    let listed = docker_cli(&[
+        "ps",
+        "-a",
+        "--no-trunc",
+        "--filter",
+        &format!("ancestor={ancestor}"),
+        "--format",
+        "{{.ID}}",
+    ])?;
+    let mut candidates = Vec::new();
+    for id in listed
+        .lines()
+        .map(str::trim)
+        .filter(|id| named.iter().any(|n| id.starts_with(n)))
+    {
+        let facts = docker_cli(&[
+            "inspect",
+            "--format",
+            "{{.Created}}\t{{join .Config.Cmd \" \"}}",
+            id,
+        ])?;
+        let (created, c) = facts.split_once('\t').unwrap_or((&facts, ""));
+        candidates.push(BuildContainer {
+            id: id.to_owned(),
+            created: created.to_owned(),
+            cmd: c.to_owned(),
+            from_ancestor: true,
+        });
+    }
+    let ids = select_failed_build_containers(output, &candidates, since.into(), until.into(), cmd);
+    for id in &ids {
+        docker_cli(&["rm", id])?;
+    }
+    Ok(ids.len())
 }
 
 /// Count and force-remove the Docker containers (any state) with a mount under `root`.
@@ -2692,7 +3029,18 @@ fn real_home_changes(
     out
 }
 
-pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>) -> String {
+/// r13: this run's [`run_token`] removed, so outputs read as if the case named its images
+/// without it.
+pub fn strip_run(s: &str, run: &str) -> String {
+    if run.is_empty() {
+        return s.to_owned();
+    }
+    s.replace(run, "")
+}
+
+pub fn normalize(s: &str, root: &Path, endpoint: Option<&str>, run: &str) -> String {
+    // The run token first, before any other rule can see it.
+    let s = strip_run(s, run);
     let mut s = s.replace(&root.join("case").display().to_string(), "<CASE>");
     s = s.replace(&root.display().to_string(), "<ROOT>");
     if let Some(e) = endpoint {
@@ -2852,6 +3200,332 @@ pub fn names_aws_endpoint(text: &str) -> bool {
         let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
         !(principal.is_match(tok) && standalone && !endpoint_key)
     })
+}
+
+#[cfg(test)]
+mod run_token_tests {
+    use super::{
+        archive_image, cases, normalize, run_image_name, run_token, strip_run, with_run_token,
+    };
+    use serde_json::{json, Value};
+
+    /// Review r13 m2: the end-of-run image check picks exactly this process's tags.
+    #[test]
+    fn select_run_images_picks_only_this_pids_tags() {
+        let refs = "m2imagefunction:v1-m2run123x0\n\
+                    m2-li-image-m2run123x7:rapid-x86_64\n\
+                    127.0.0.1:5000/m2-repo:m2-pkg-image-m2run123x2-9d0ef31f4c54-v1\n\
+                    m2imagefunction:v1-m2run1234x0\n\
+                    m2imagefunction:v1-m2run12x3\n\
+                    m2imagefunction:v1\n\
+                    public.ecr.aws/lambda/python:3.13-x86_64\n";
+        assert_eq!(
+            super::select_run_images(refs, 123),
+            vec![
+                "m2imagefunction:v1-m2run123x0",
+                "m2-li-image-m2run123x7:rapid-x86_64",
+                "127.0.0.1:5000/m2-repo:m2-pkg-image-m2run123x2-9d0ef31f4c54-v1",
+            ]
+        );
+        assert!(super::select_run_images(refs, 99).is_empty());
+        // The pid the end-of-run check uses is the one run_token embeds.
+        let own = format!("m2fn:v1{}", run_token());
+        assert_eq!(
+            super::select_run_images(&own, std::process::id()),
+            vec![own]
+        );
+    }
+
+    /// Review r13 m3: the harness's own normalization (what `run_case`'s `norm` calls) drops
+    /// the run token; another run's token stays visible, so a mix-up would show.
+    #[test]
+    fn normalize_strips_this_runs_token() {
+        let run = run_token();
+        let root = std::path::Path::new("/nonexistent-m2-root");
+        let printed = format!(
+            "Successfully tagged m2fn:v1{run}\nm2-li{run}-9d0ef31f4c54-v1\n{}/case/x\n",
+            root.display()
+        );
+        assert_eq!(
+            normalize(&printed, root, None, &run),
+            "Successfully tagged m2fn:v1\nm2-li-9d0ef31f4c54-v1\n<CASE>/x\n"
+        );
+        assert_eq!(
+            strip_run("m2-repo:m2-pkg-image-m2run7x3-9d0ef31f4c54-v1", "-m2run7x3"),
+            "m2-repo:m2-pkg-image-9d0ef31f4c54-v1"
+        );
+        assert_eq!(strip_run("tag:v1-m2run9x9", "-m2run7x3"), "tag:v1-m2run9x9");
+        assert_eq!(strip_run("unchanged", ""), "unchanged");
+    }
+
+    #[test]
+    fn tokens_differ_per_run_and_fit_image_names() {
+        let (a, b) = (run_token(), run_token());
+        assert_ne!(a, b);
+        let pid = format!("-m2run{}x", std::process::id());
+        assert!(a.starts_with(&pid) && b.starts_with(&pid), "{a} {b}");
+        // A valid tag suffix and repository component: lowercase alnum and `-`.
+        assert!(a
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'));
+    }
+
+    #[test]
+    fn spec_strings_get_the_token_and_outputs_lose_it() {
+        let case = super::Case {
+            id: "build/x".into(),
+            command: "build".into(),
+            dir: "/nonexistent".into(),
+            spec: json!({
+                "args": ["build"],
+                "cleanup_images": ["m2fn:v1<RUN>", "m2-li<RUN>:rapid-x86_64"],
+                "build_images": [["m2-li<RUN>:v1", "img"]],
+                "image_files": {"image": "m2fn:v1<RUN>", "prefix": "var/task/"},
+                "docker": true,
+            }),
+        };
+        let run = "-m2run7x3";
+        let c = with_run_token(&case, run);
+        assert_eq!(
+            c.spec["cleanup_images"],
+            json!(["m2fn:v1-m2run7x3", "m2-li-m2run7x3:rapid-x86_64"])
+        );
+        assert_eq!(c.spec["build_images"][0][0], json!("m2-li-m2run7x3:v1"));
+        assert_eq!(c.spec["image_files"]["image"], json!("m2fn:v1-m2run7x3"));
+        assert_eq!(c.spec["docker"], json!(true));
+        assert_eq!(
+            run_image_name("m2-pkg-image:v1", run),
+            "m2-pkg-image-m2run7x3:v1"
+        );
+        assert_eq!(
+            run_image_name("127.0.0.1:5000/m2", run),
+            "127.0.0.1:5000/m2-m2run7x3"
+        );
+    }
+
+    /// Regression (r13): no container case may create or remove a fixed image name, which a
+    /// concurrent m2 run on the same daemon would share. A case that succeeds creates its
+    /// `cleanup_images`, so each needs `<RUN>`; a `load_images` archive's tags must be listed
+    /// in their per-run form.
+    #[test]
+    fn container_cases_name_their_images_per_run() {
+        let mut bad = Vec::new();
+        for c in cases().into_iter().filter(|c| c.container()) {
+            let expected: Value = std::fs::read_to_string(c.expected_path())
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or(Value::Null);
+            // Review r13 n5: the exemption for failing cases assumes they fail before tagging
+            // any image (image-failing-step, image-missing-dockerfile today). A case that
+            // tags an image and then fails must use `<RUN>` anyway.
+            let succeeds = expected["exit_code"].as_i64() == Some(0);
+            let strs = |k: &str| -> Vec<String> {
+                c.spec[k]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            };
+            let cleanup = strs("cleanup_images");
+            for i in &cleanup {
+                if succeeds && !i.contains("<RUN>") {
+                    bad.push(format!("{}: cleanup_images {i} has no <RUN>", c.id));
+                }
+            }
+            for b in c.spec["build_images"].as_array().into_iter().flatten() {
+                let t = b[0].as_str().unwrap_or("");
+                if !t.contains("<RUN>") {
+                    bad.push(format!("{}: build_images {t} has no <RUN>", c.id));
+                }
+            }
+            if let Some(i) = c.spec["image_files"]["image"].as_str() {
+                if !i.contains("<RUN>") {
+                    bad.push(format!("{}: image_files {i} has no <RUN>", c.id));
+                }
+            }
+            for f in strs("load_images") {
+                let (_, tags) = archive_image(&c.dir.join("input").join(&f)).unwrap();
+                for t in tags {
+                    let want = run_image_name(&t, "<RUN>");
+                    if !cleanup.contains(&want) {
+                        bad.push(format!(
+                            "{}: {f} tag {t}: cleanup_images lacks {want}",
+                            c.id
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
+
+#[cfg(test)]
+mod failed_build_container_tests {
+    use super::{select_failed_build_containers, BuildContainer};
+
+    fn t(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(s).unwrap().into()
+    }
+
+    fn c(id: &str, created: &str, cmd: &str, from_ancestor: bool) -> BuildContainer {
+        BuildContainer {
+            id: format!("{id}{}", "0".repeat(64 - id.len())),
+            created: created.into(),
+            cmd: cmd.into(),
+            from_ancestor,
+        }
+    }
+
+    #[test]
+    fn picks_only_this_runs_failed_step_container() {
+        let out = "Step 2/2 : RUN exit 3\n ---> Running in aaaaaaaaaaaa\nThe command '/bin/sh -c exit 3' returned a non-zero code: 3\n";
+        let (since, until) = (t("2026-11-30T07:00:00Z"), t("2026-11-30T07:01:00Z"));
+        let cmd = "/bin/sh -c exit 3";
+        let mine = c("aaaaaaaaaaaa", "2026-11-30T07:00:10.123456789Z", cmd, true);
+        let candidates = vec![
+            mine.clone(),
+            // Another session's identical container in the same window: not named by this
+            // run's output.
+            c("bbbbbbbbbbbb", "2026-11-30T07:00:20Z", cmd, true),
+            // Named, but created outside the window (an older run's id reused in a log).
+            c("aaaaaaaaaaaa1", "2026-11-30T06:00:00Z", cmd, true),
+            // Named, in window, but another image or another command.
+            c("aaaaaaaaaaaa2", "2026-11-30T07:00:30Z", cmd, false),
+            c(
+                "aaaaaaaaaaaa3",
+                "2026-11-30T07:00:30Z",
+                "/bin/sh -c exit 4",
+                true,
+            ),
+            // Unparseable creation time: never removed.
+            c("aaaaaaaaaaaa4", "yesterday", cmd, true),
+        ];
+        assert_eq!(
+            select_failed_build_containers(out, &candidates, since, until, cmd),
+            vec![mine.id]
+        );
+        // Output naming no container selects nothing.
+        assert!(
+            select_failed_build_containers("Build Failed\n", &candidates, since, until, cmd)
+                .is_empty()
+        );
+    }
+}
+
+#[cfg(test)]
+mod host_lock_tests {
+    use super::{cases, cold_build_lock_path, HostLock, FINCH_SOCKET};
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn host_lock_excludes_a_second_holder_until_dropped() {
+        // Review r13 n1: the lock file lives in a temp dir removed with it.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.lock");
+        let first = HostLock::acquire(&path).unwrap();
+        let p = path.clone();
+        let t = std::thread::spawn(move || {
+            let start = Instant::now();
+            let _second = HostLock::acquire(&p).unwrap();
+            start.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(700));
+        drop(first);
+        let waited = t.join().unwrap();
+        assert!(waited >= Duration::from_millis(600), "{waited:?}");
+    }
+
+    /// Review r13 n2: a lock that cannot be taken says why.
+    #[test]
+    fn host_lock_failure_names_the_cause() {
+        let err = HostLock::acquire(Path::new("/nonexistent-m2-dir/x.lock"))
+            .err()
+            .expect("no such dir");
+        assert!(err.contains("/nonexistent-m2-dir/x.lock"), "{err}");
+        assert!(err.contains("exit status"), "{err}");
+        assert!(err.contains("No such file or directory"), "{err}");
+    }
+
+    /// Child side of `cold_build_lock_path_ignores_the_environment`: prints the paths when
+    /// the parent asks for them (otherwise a no-op).
+    #[test]
+    fn cold_build_lock_path_probe() {
+        if std::env::var_os("M2_LOCK_PATH_PROBE").is_some() {
+            println!(
+                "M2LOCK {} {}",
+                cold_build_lock_path(Path::new("/var/run/docker.sock")).display(),
+                cold_build_lock_path(Path::new(FINCH_SOCKET)).display()
+            );
+        }
+    }
+
+    /// Review r13 m1: one path per daemon, under /tmp, whatever the caller's environment. The
+    /// probe runs in child processes (no env mutation in this multi-threaded test binary):
+    /// with XDG_RUNTIME_DIR and TMPDIR unset, and set to other dirs.
+    #[test]
+    fn cold_build_lock_path_ignores_the_environment() {
+        let probe = |set: bool| -> String {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            c.args([
+                "cold_build_lock_path_probe",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("M2_LOCK_PATH_PROBE", "1");
+            if set {
+                c.env("XDG_RUNTIME_DIR", "/nonexistent-xdg")
+                    .env("TMPDIR", "/nonexistent-tmp");
+            } else {
+                c.env_remove("XDG_RUNTIME_DIR").env_remove("TMPDIR");
+            }
+            let out = String::from_utf8(c.output().unwrap().stdout).unwrap();
+            out.lines()
+                .find_map(|l| l.split_once("M2LOCK ").map(|(_, p)| p.to_owned()))
+                .unwrap_or_else(|| panic!("no probe line in {out}"))
+        };
+        let (unset, set) = (probe(false), probe(true));
+        assert_eq!(unset, set);
+        let (docker, finch) = unset.split_once(' ').unwrap();
+        assert_ne!(docker, finch, "Docker and Finch need separate locks");
+        assert!(docker.starts_with("/tmp/sam-rs-m2-cold-build-"), "{docker}");
+        assert_eq!(
+            docker,
+            cold_build_lock_path(Path::new("/var/run/docker.sock"))
+                .display()
+                .to_string()
+        );
+        // One daemon, two spellings (`/var/run` is a symlink to `/run` where both exist).
+        if Path::new("/run/docker.sock").exists() && Path::new("/var/run/docker.sock").exists() {
+            assert_eq!(
+                cold_build_lock_path(Path::new("/run/docker.sock")),
+                cold_build_lock_path(Path::new("/var/run/docker.sock"))
+            );
+        }
+    }
+
+    /// Regression (r13, `build/fix-image-context` read `Using cache` when two m2 runs
+    /// overlapped): a successful container case whose recorded legacy-builder log has a step
+    /// after `FROM` (`Step 2/`) depends on a cold layer cache and must hold the lock. (A
+    /// failing `RUN` step is never cached, so failing builds are exempt.)
+    #[test]
+    fn cold_cache_cases_hold_the_lock() {
+        let mut bad = Vec::new();
+        for c in cases().into_iter().filter(|c| c.container()) {
+            let Ok(text) = std::fs::read_to_string(c.expected_path()) else {
+                continue;
+            };
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let log = format!("{}{}", v["stdout"], v["stderr"]);
+            if v["exit_code"] == 0 && log.contains("Step 2/") && c.spec["cold_build_cache"] != true
+            {
+                bad.push(c.id);
+            }
+        }
+        assert!(bad.is_empty(), "need cold_build_cache: {bad:?}");
+    }
 }
 
 #[cfg(test)]

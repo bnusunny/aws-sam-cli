@@ -82,6 +82,16 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
             }
         }
     }
+    // Review r13 m2: likewise every image tagged with this process's run token.
+    let mut leaked_images = Vec::new();
+    for (on, daemon) in [(docker, false), (finch, true)] {
+        if on {
+            match harness::own_leaked_images(daemon) {
+                Ok(l) => leaked_images.extend(l),
+                Err(e) => leaked_images.push(format!("could not list images: {e}")),
+            }
+        }
+    }
     // Flag parity (criterion a) against the checked-in click tree of sam 1.174.1.
     let dump_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/click-tree-1.174.1.json");
@@ -121,12 +131,21 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
             println!("  {l}");
         }
     }
+    if !leaked_images.is_empty() {
+        println!(
+            "LEAKED IMAGES {} (tagged with this run's token; removed now):",
+            leaked_images.len()
+        );
+        for l in &leaked_images {
+            println!("  {l}");
+        }
+    }
     // Exit 1 only when a case's outcome contradicts its markers (an unmarked failure).
     let unexpected = results
         .iter()
         .filter(|r| !matches!(r.1, Outcome::Skip(_)))
         .any(|r| harness::as_expected(&r.0, &r.1).is_err());
-    i32::from(unexpected || !leaked.is_empty())
+    i32::from(unexpected || !leaked.is_empty() || !leaked_images.is_empty())
 }
 
 /// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes

@@ -5,7 +5,7 @@
   ],
   "docker": true,
   "cleanup_images": [
-    "m2buildkitfunction:v1"
+    "m2buildkitfunction:v1<RUN>"
   ],
   "files": [
     ".aws-sam/build.toml",
@@ -18,7 +18,7 @@
     "mode:buildkit"
   ],
   "image_files": {
-    "image": "m2buildkitfunction:v1",
+    "image": "m2buildkitfunction:v1<RUN>",
     "prefix": "var/task/"
   },
   "note": "FROM scratch: BuildKit never resolves a registry image, so nothing is pulled; buildx's '#n' progress lines (timings, digests, buildx version) are dropped on both sides"
