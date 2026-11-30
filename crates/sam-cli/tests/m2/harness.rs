@@ -955,15 +955,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .map_err(|_| "interrupt thread panicked".to_owned())?
             .map_err(|e| format!("interrupt: {e}"))?;
     }
-    // r13: the failed `RUN` step's container the legacy builder keeps (both sides).
-    if let Some(spec) = case.spec.get("failed_build_containers") {
+    // r13: the failed `RUN` step's container the legacy builder keeps (both sides). An error
+    // is returned only after the rest of the case's container bookkeeping (review r13 n4).
+    let failed_build = case.spec.get("failed_build_containers").map(|spec| {
         let raw = format!(
             "{}\n{}",
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        let n =
-            remove_failed_build_containers(spec, &raw, docker_t0, std::time::SystemTime::now())?;
+        remove_failed_build_containers(spec, &raw, docker_t0, std::time::SystemTime::now())
+    });
+    if let Some(Ok(n)) = &failed_build {
         eprintln!(
             "m2: {}: removed {n} failed-build container(s) the run left",
             case.id
@@ -1255,6 +1257,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     }
     drop(registry);
     drop(images);
+    if let Some(Err(e)) = failed_build {
+        return Err(format!("{}: failed_build_containers: {e}", case.id));
+    }
     Ok(result)
 }
 
@@ -2381,45 +2386,43 @@ fn remove_failed_build_containers(
         return Err("failed_build_containers needs `ancestor` and `cmd`".into());
     }
     let re = regex::Regex::new(r" ---> Running in ([0-9a-f]{12})\b").expect("regex");
+    let named: Vec<&str> = re
+        .captures_iter(output)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect();
+    if named.is_empty() {
+        return Ok(0);
+    }
+    // Review r13 n4: one listing under the daemon's own descendant-of-image test, then one
+    // inspect per container the output named (only those can be picked anyway).
+    let listed = docker_cli(&[
+        "ps",
+        "-a",
+        "--no-trunc",
+        "--filter",
+        &format!("ancestor={ancestor}"),
+        "--format",
+        "{{.ID}}",
+    ])?;
     let mut candidates = Vec::new();
-    for short in re.captures_iter(output).filter_map(|c| c.get(1)) {
-        let short = short.as_str();
-        // Exact id prefix, and the daemon's own descendant-of-image test.
-        let listed = docker_cli(&[
-            "ps",
-            "-a",
-            "--no-trunc",
-            "--filter",
-            &format!("id={short}"),
-            "--filter",
-            &format!("ancestor={ancestor}"),
+    for id in listed
+        .lines()
+        .map(str::trim)
+        .filter(|id| named.iter().any(|n| id.starts_with(n)))
+    {
+        let facts = docker_cli(&[
+            "inspect",
             "--format",
-            "{{.ID}}",
+            "{{.Created}}\t{{join .Config.Cmd \" \"}}",
+            id,
         ])?;
-        let all = docker_cli(&[
-            "ps",
-            "-a",
-            "--no-trunc",
-            "--filter",
-            &format!("id={short}"),
-            "--format",
-            "{{.ID}}",
-        ])?;
-        for id in all.lines().filter(|l| l.starts_with(short)) {
-            let facts = docker_cli(&[
-                "inspect",
-                "--format",
-                "{{.Created}}\t{{join .Config.Cmd \" \"}}",
-                id,
-            ])?;
-            let (created, c) = facts.split_once('\t').unwrap_or((&facts, ""));
-            candidates.push(BuildContainer {
-                id: id.to_owned(),
-                created: created.to_owned(),
-                cmd: c.to_owned(),
-                from_ancestor: listed.lines().any(|l| l == id),
-            });
-        }
+        let (created, c) = facts.split_once('\t').unwrap_or((&facts, ""));
+        candidates.push(BuildContainer {
+            id: id.to_owned(),
+            created: created.to_owned(),
+            cmd: c.to_owned(),
+            from_ancestor: true,
+        });
     }
     let ids = select_failed_build_containers(output, &candidates, since.into(), until.into(), cmd);
     for id in &ids {
@@ -3312,6 +3315,9 @@ mod run_token_tests {
                 .ok()
                 .and_then(|t| serde_json::from_str(&t).ok())
                 .unwrap_or(Value::Null);
+            // Review r13 n5: the exemption for failing cases assumes they fail before tagging
+            // any image (image-failing-step, image-missing-dockerfile today). A case that
+            // tags an image and then fails must use `<RUN>` anyway.
             let succeeds = expected["exit_code"].as_i64() == Some(0);
             let strs = |k: &str| -> Vec<String> {
                 c.spec[k]
