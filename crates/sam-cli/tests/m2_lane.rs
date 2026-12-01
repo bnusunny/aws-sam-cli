@@ -250,3 +250,32 @@ fn interrupt_join_is_timed_as_its_own_phase() {
     assert!(phases.contains_key(harness::PHASE_SIGNAL), "{phases:?}");
     assert!(phases.contains_key(harness::PHASE_RS), "{phases:?}");
 }
+
+/// F8: a skipped case reads `skipped` in the verdict list, not UNEXPECTED (the run's exit code
+/// ignores skips).
+#[test]
+fn skipped_case_verdict_reads_skipped() {
+    use harness::Outcome;
+    let case = |spec: serde_json::Value| harness::Case {
+        id: "build/v".into(),
+        command: "build".into(),
+        dir: PathBuf::from("/nonexistent"),
+        spec,
+    };
+    let plain = case(serde_json::json!({}));
+    let gap = case(serde_json::json!({"gap": "refused mode"}));
+    let v = |c: &harness::Case, o: Outcome| harness::verdict(c, &o);
+    assert_eq!(
+        v(&plain, Outcome::Skip("no Docker".into())),
+        "build/v\tSKIP\tskipped"
+    );
+    assert_eq!(v(&plain, Outcome::Pass), "build/v\tPASS\texpected");
+    assert_eq!(
+        v(&plain, Outcome::Fail(vec!["x".into()])),
+        "build/v\tFAIL\tUNEXPECTED"
+    );
+    assert_eq!(
+        v(&gap, Outcome::Fail(vec!["x".into()])),
+        "build/v\tFAIL\texpected"
+    );
+}

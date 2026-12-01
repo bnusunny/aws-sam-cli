@@ -317,21 +317,6 @@ fn secs(d: Duration) -> String {
     format!("{:.1}", d.as_secs_f64())
 }
 
-/// The per-case verdict: the outcome, and whether it is what the case's markers say (the
-/// list two runs must agree on).
-fn verdict(c: &harness::Case, o: &Outcome) -> String {
-    let outcome = match o {
-        Outcome::Pass => "PASS",
-        Outcome::Fail(_) => "FAIL",
-        Outcome::Skip(_) => "SKIP",
-    };
-    let fits = match harness::as_expected(c, o) {
-        Ok(()) => "expected",
-        Err(_) => "UNEXPECTED",
-    };
-    format!("{}\t{outcome}\t{fits}", c.id)
-}
-
 /// The end-of-run timing summary: wall time, time per kind and phase, the 20 slowest cases.
 fn timing_summary(
     results: &[(harness::Case, Outcome)],
@@ -457,7 +442,7 @@ fn write_records(
             phases.join("\t"),
             t.harness().as_secs_f64()
         ));
-        verdicts.push_str(&verdict(c, o));
+        verdicts.push_str(&harness::verdict(c, o));
         verdicts.push('\n');
         match o {
             Outcome::Pass => {}

@@ -4719,6 +4719,23 @@ pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
     }
 }
 
+/// The per-case verdict line of `m2 check`'s `-verdicts.txt` (the list two runs must agree
+/// on): the id, the outcome, and whether it is what the case's markers say. A skip is
+/// `skipped` (review r16 F8: the run's exit code ignores skips, so it is not UNEXPECTED).
+pub fn verdict(c: &Case, o: &Outcome) -> String {
+    let outcome = match o {
+        Outcome::Pass => "PASS",
+        Outcome::Fail(_) => "FAIL",
+        Outcome::Skip(_) => "SKIP",
+    };
+    let fits = match (o, as_expected(c, o)) {
+        (Outcome::Skip(_), _) => "skipped",
+        (_, Ok(())) => "expected",
+        (_, Err(_)) => "UNEXPECTED",
+    };
+    format!("{}\t{outcome}\t{fits}", c.id)
+}
+
 /// The M2 report (review r6/cli-wave1 §1.4).
 ///
 /// A command is **WORKING (strict)** when (a) every upstream option parses (`flags_ok`),
