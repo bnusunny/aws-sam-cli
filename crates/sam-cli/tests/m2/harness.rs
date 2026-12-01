@@ -500,6 +500,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // The harness's own `docker` CLI bookkeeping talks to this case's daemon.
     let _daemon = DaemonScope::enter(case.finch());
     if case.container() {
+        let _t = Phase::start(PHASE_PREFLIGHT);
         docker_preflight(case)?;
     }
     let work = tempfile::Builder::new()
@@ -559,6 +560,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    let daemon_setup = Phase::start(PHASE_DAEMON);
     let images = ImageCleanup(
         case.spec["cleanup_images"]
             .as_array()
@@ -597,6 +599,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    drop(daemon_setup);
 
     let fake = if case.flag("aws") || case.container() {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
@@ -651,7 +654,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // The backstop's window: `docker events` pulls from here to the end of the run.
     // r11: a Finch case's proxy forwards to finch-daemon; its backstop is the image listing.
     let docker_t0 = std::time::SystemTime::now();
-    let finch_images_before = case.finch().then(finch_image_refs).transpose()?;
+    let finch_images_before = {
+        let _t = Phase::start(PHASE_PULL_GUARD);
+        case.finch().then(finch_image_refs).transpose()?
+    };
+    let daemon_setup = Phase::start(PHASE_DAEMON);
     let docker_proxy = if case.container() {
         let daemon = if case.finch() {
             PathBuf::from(FINCH_SOCKET)
@@ -667,6 +674,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         None => None,
     };
     let emulator = CaseEmulator::for_case(case)?;
+    drop(daemon_setup);
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
@@ -881,7 +889,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             Ok((child, stdin))
         };
 
-    let real_home = real_home_state();
+    let real_home = {
+        let _t = Phase::start(PHASE_HOME_GUARD);
+        real_home_state()
+    };
+    let side_phase = match side {
+        Side::Rust { .. } => PHASE_RS,
+        Side::Python { .. } => PHASE_PY,
+    };
+    let side_time = Phase::start(side_phase);
     // `setup_args`: command lines run first in the same work dir (output discarded), e.g. a
     // first `build --cached` so the case's own run finds the cache.
     for setup in case.spec["setup_args"].as_array().into_iter().flatten() {
@@ -895,10 +911,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         drop(stdin);
         child.wait_with_output().map_err(|e| e.to_string())?;
     }
-    let before = case
-        .flag("check_leftovers")
-        .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
-        .transpose()?;
+    drop(side_time);
+    let before = {
+        let _t = Phase::start(PHASE_DAEMON);
+        case.flag("check_leftovers")
+            .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
+            .transpose()?
+    };
+    let side_time = Phase::start(side_phase);
     let (mut child, stdin) = spawn(&case.args())?;
     let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
         let pid = child.id();
@@ -944,6 +964,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             }
         }
     };
+    drop(side_time);
+    let daemon_cleanup = Phase::start(PHASE_DAEMON);
     let leftovers = match &before {
         Some(b) => Some(leftovers(b, &cwd)?),
         None => None,
@@ -991,7 +1013,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             );
         }
     }
-    let real_home_after = real_home_state();
+    drop(daemon_cleanup);
+    let real_home_after = {
+        let _t = Phase::start(PHASE_HOME_GUARD);
+        real_home_state()
+    };
     // A stat or listing that failed says nothing about the run (review r14 m2).
     let home_errors = real_home_errors(&real_home, &real_home_after);
     let mut changed = if home_errors.is_empty() {
@@ -1029,6 +1055,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         // Backstop: a pull the proxy cannot see (a `/build` whose `FROM` image is absent
         // pulls inside the daemon). Read-only; another session's pull on the shared daemon
         // shows up here too (loudly, by image name).
+        let _t = Phase::start(PHASE_PULL_GUARD);
         match &finch_images_before {
             None => why.extend(
                 image_pulls_between(docker_t0, std::time::SystemTime::now())?
@@ -1274,13 +1301,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         result["leftovers"] = l;
     }
     if let Some(spec) = case.spec.get("image_files") {
+        let _t = Phase::start(PHASE_DAEMON);
         result["image_files"] = image_files(spec)?;
     }
     if case.flag("unordered") {
         unorder(&mut result);
     }
+    let _t = Phase::start(PHASE_DAEMON);
     drop(registry);
     drop(images);
+    drop(emulator);
+    drop(docker_proxy);
     if let Some(Err(e)) = failed_build {
         return Err(format!("{}: failed_build_containers: {e}", case.id));
     }
@@ -1754,6 +1785,50 @@ pub const FINCH_SOCKET: &str = "/run/finch.sock";
 thread_local! {
     /// The daemon this thread's [`docker_cmd`] talks to: Finch while a Finch case runs.
     static FINCH_DAEMON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// r16 timings: the phases of [`run_case`] whose wall time `m2 check` records per case
+/// ([`take_phases`]). The rest of a case's time is the harness's own work (input copy, fakes,
+/// normalization, comparison).
+/// The side under test: sam-rs processes (`setup_args` and the case's own run, server
+/// requests included) and Python sam's, from spawn to exit.
+pub const PHASE_RS: &str = "rs";
+pub const PHASE_PY: &str = "py";
+/// [`docker_preflight`]: registry-name scan of the input and `docker image inspect` per image.
+pub const PHASE_PREFLIGHT: &str = "preflight";
+/// The two real-HOME snapshots ([`real_home_state`]).
+pub const PHASE_HOME_GUARD: &str = "home_guard";
+/// The pull backstop: `docker events` after the run, Finch image listings before and after.
+pub const PHASE_PULL_GUARD: &str = "pull_guard";
+/// Daemon setup and clean-up around the run: images, registry, proxy, emulator, leftover and
+/// failed-build container sweeps, `image_files`.
+pub const PHASE_DAEMON: &str = "daemon";
+
+thread_local! {
+    /// Time per phase of the case this thread is running (one case per thread at a time).
+    static PHASES: std::cell::RefCell<BTreeMap<&'static str, std::time::Duration>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// Adds the time from [`Phase::start`] to its drop to that phase of this thread's case.
+pub struct Phase(&'static str, std::time::Instant);
+
+impl Phase {
+    pub fn start(name: &'static str) -> Self {
+        Phase(name, std::time::Instant::now())
+    }
+}
+
+impl Drop for Phase {
+    fn drop(&mut self) {
+        let d = self.1.elapsed();
+        PHASES.with(|p| *p.borrow_mut().entry(self.0).or_default() += d);
+    }
+}
+
+/// The phase times this thread recorded since the last call, cleared.
+pub fn take_phases() -> BTreeMap<&'static str, std::time::Duration> {
+    PHASES.with(|p| std::mem::take(&mut *p.borrow_mut()))
 }
 
 /// Pids of every sam-rs process this harness spawned (its containers are `sam-rs-<pid>-*`).

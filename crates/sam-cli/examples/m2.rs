@@ -7,7 +7,9 @@
 #[path = "../tests/m2/harness.rs"]
 mod harness;
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use harness::{Outcome, Side};
 
@@ -67,10 +69,16 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         return 2;
     }
     let t0 = std::time::SystemTime::now();
-    let results: Vec<_> = cases
+    let wall = std::time::Instant::now();
+    let timed: Vec<_> = cases
         .iter()
-        .map(|c| (c.clone(), harness::check_with(c, &bin, docker, finch)))
+        .map(|c| timed_check(c, &bin, docker, finch))
         .collect();
+    let (results, times): (Vec<_>, Vec<_>) = cases
+        .iter()
+        .zip(timed)
+        .map(|(c, (o, t))| ((c.clone(), o), t))
+        .unzip();
     // Every container a sam-rs process of this run created must be gone by now, whatever
     // the case (a leak outside `count_containers` cases, or a create that failed client-side).
     let mut leaked = Vec::new();
@@ -145,7 +153,232 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         .iter()
         .filter(|r| !matches!(r.1, Outcome::Skip(_)))
         .any(|r| harness::as_expected(&r.0, &r.1).is_err());
+    print!("{}", timing_summary(&results, &times, wall.elapsed()));
+    match write_records(&record_prefix(), &results, &times) {
+        Ok(paths) => println!("M2 TIMING records: {}", paths.join(", ")),
+        Err(e) => println!("M2 TIMING records not written: {e}"),
+    }
     i32::from(unexpected || !leaked.is_empty() || !leaked_images.is_empty())
+}
+
+/// r16: one case's wall time and its [`harness::take_phases`] breakdown.
+struct CaseTime {
+    total: Duration,
+    phases: BTreeMap<&'static str, Duration>,
+}
+
+impl CaseTime {
+    fn phase(&self, p: &str) -> Duration {
+        self.phases.get(p).copied().unwrap_or_default()
+    }
+    /// The harness's own work: the total less every recorded phase.
+    fn harness(&self) -> Duration {
+        self.total
+            .saturating_sub(self.phases.values().copied().sum::<Duration>())
+    }
+}
+
+/// The recorded phases, in report order (the side, then the guards and daemon work).
+const PHASES: [&str; 6] = [
+    harness::PHASE_RS,
+    harness::PHASE_PY,
+    harness::PHASE_PREFLIGHT,
+    harness::PHASE_HOME_GUARD,
+    harness::PHASE_PULL_GUARD,
+    harness::PHASE_DAEMON,
+];
+
+/// [`harness::check_with`], timed on this thread.
+fn timed_check(c: &harness::Case, bin: &Path, docker: bool, finch: bool) -> (Outcome, CaseTime) {
+    harness::take_phases();
+    let t = Instant::now();
+    let o = harness::check_with(c, bin, docker, finch);
+    let total = t.elapsed();
+    (
+        o,
+        CaseTime {
+            total,
+            phases: harness::take_phases(),
+        },
+    )
+}
+
+/// `docker`, `finch` or `other` (no container daemon).
+fn kind(c: &harness::Case) -> &'static str {
+    if c.finch() {
+        "finch"
+    } else if c.docker() {
+        "docker"
+    } else {
+        "other"
+    }
+}
+
+fn secs(d: Duration) -> String {
+    format!("{:.1}", d.as_secs_f64())
+}
+
+/// The per-case verdict: the outcome, and whether it is what the case's markers say (the
+/// list two runs must agree on).
+fn verdict(c: &harness::Case, o: &Outcome) -> String {
+    let outcome = match o {
+        Outcome::Pass => "PASS",
+        Outcome::Fail(_) => "FAIL",
+        Outcome::Skip(_) => "SKIP",
+    };
+    let fits = match harness::as_expected(c, o) {
+        Ok(()) => "expected",
+        Err(_) => "UNEXPECTED",
+    };
+    format!("{}\t{outcome}\t{fits}", c.id)
+}
+
+/// The end-of-run timing summary: wall time, time per kind and phase, the 20 slowest cases.
+fn timing_summary(
+    results: &[(harness::Case, Outcome)],
+    times: &[CaseTime],
+    wall: Duration,
+) -> String {
+    let mut out = String::new();
+    let sum: Duration = times.iter().map(|t| t.total).sum();
+    out.push_str(&format!(
+        "M2 TIMING wall {} s, case time summed {} s, {} cases\n",
+        secs(wall),
+        secs(sum),
+        times.len()
+    ));
+    out.push_str(&format!(
+        "M2 TIMING {:<7} {:>5} {:>8} {}  {:>8}\n",
+        "kind",
+        "cases",
+        "total_s",
+        PHASES
+            .iter()
+            .map(|p| format!("{:>10}", format!("{p}_s")))
+            .collect::<String>(),
+        "harness_s"
+    ));
+    for k in ["docker", "finch", "other"] {
+        let ts: Vec<&CaseTime> = results
+            .iter()
+            .zip(times)
+            .filter(|(r, _)| kind(&r.0) == k)
+            .map(|(_, t)| t)
+            .collect();
+        let total: Duration = ts.iter().map(|t| t.total).sum();
+        let phases: String = PHASES
+            .iter()
+            .map(|p| format!("{:>10}", secs(ts.iter().map(|t| t.phase(p)).sum())))
+            .collect();
+        let harness: Duration = ts.iter().map(|t| t.harness()).sum();
+        out.push_str(&format!(
+            "M2 TIMING {k:<7} {:>5} {:>8} {phases}  {:>8}\n",
+            ts.len(),
+            secs(total),
+            secs(harness)
+        ));
+    }
+    let mut order: Vec<usize> = (0..times.len()).collect();
+    order.sort_by(|a, b| times[*b].total.cmp(&times[*a].total));
+    out.push_str("M2 TIMING slowest 20 cases (total_s kind case: phases):\n");
+    for i in order.into_iter().take(20) {
+        let t = &times[i];
+        let phases: Vec<String> = PHASES
+            .iter()
+            .filter(|p| !t.phase(p).is_zero())
+            .map(|p| format!("{p} {}", secs(t.phase(p))))
+            .chain([format!("harness {}", secs(t.harness()))])
+            .collect();
+        out.push_str(&format!(
+            "  {:>7} {:<6} {}: {}\n",
+            secs(t.total),
+            kind(&results[i].0),
+            results[i].0.id,
+            phases.join(", ")
+        ));
+    }
+    out
+}
+
+/// `M2_RECORD_PREFIX` (the gate puts it next to its run log), else `m2-run` in the target
+/// profile dir (`target/debug/m2-run`).
+fn record_prefix() -> PathBuf {
+    match std::env::var_os("M2_RECORD_PREFIX") {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let exe = std::env::current_exe().expect("current exe");
+            exe.parent()
+                .and_then(Path::parent)
+                .map(|d| d.join("m2-run"))
+                .expect("target dir")
+        }
+    }
+}
+
+/// Writes `<prefix>-timings.tsv` (per case: kind, total and per-phase seconds, `-` for a side
+/// that did not run), `<prefix>-verdicts.txt` (per case, in case order: [`verdict`]) and
+/// `<prefix>-details.txt` (every non-passing case's failure lines). Returns the paths.
+fn write_records(
+    prefix: &Path,
+    results: &[(harness::Case, Outcome)],
+    times: &[CaseTime],
+) -> std::io::Result<Vec<String>> {
+    let path = |suffix: &str| {
+        let mut p = prefix.as_os_str().to_owned();
+        p.push(suffix);
+        PathBuf::from(p)
+    };
+    let mut tsv = format!(
+        "case\tkind\ttotal_s\t{}\tharness_s\n",
+        PHASES
+            .iter()
+            .map(|p| format!("{p}_s"))
+            .collect::<Vec<_>>()
+            .join("\t")
+    );
+    let mut verdicts = String::new();
+    let mut details = String::new();
+    for ((c, o), t) in results.iter().zip(times) {
+        let phases: Vec<String> = PHASES
+            .iter()
+            .map(|p| match t.phases.get(p) {
+                Some(d) => format!("{:.3}", d.as_secs_f64()),
+                None => "-".into(),
+            })
+            .collect();
+        tsv.push_str(&format!(
+            "{}\t{}\t{:.3}\t{}\t{:.3}\n",
+            c.id,
+            kind(c),
+            t.total.as_secs_f64(),
+            phases.join("\t"),
+            t.harness().as_secs_f64()
+        ));
+        verdicts.push_str(&verdict(c, o));
+        verdicts.push('\n');
+        match o {
+            Outcome::Pass => {}
+            Outcome::Fail(d) => {
+                details.push_str(&format!("== {} FAIL\n", c.id));
+                for l in d {
+                    details.push_str(l);
+                    details.push('\n');
+                }
+            }
+            Outcome::Skip(why) => details.push_str(&format!("== {} SKIP\n{why}\n", c.id)),
+        }
+    }
+    let mut out = Vec::new();
+    for (suffix, text) in [
+        ("-timings.tsv", tsv),
+        ("-verdicts.txt", verdicts),
+        ("-details.txt", details),
+    ] {
+        let p = path(suffix);
+        std::fs::write(&p, text)?;
+        out.push(p.display().to_string());
+    }
+    Ok(out)
 }
 
 /// `show-rs <filter>` prints sam-rs's own normalized result for each case and writes
