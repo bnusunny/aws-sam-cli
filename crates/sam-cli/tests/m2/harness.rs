@@ -2886,6 +2886,21 @@ const EMU_PREFIX: &str = "sam-m2-emu-";
 /// harness on the shared daemon) cannot remove a test's planted "dead" emulator first.
 pub const EMU_TEST_PREFIX: &str = "sam-m2-emutest-";
 
+/// r16 fix pass: [`EMU_TEST_PREFIX`] narrowed to the test process `pid`
+/// (`sam-m2-emutest-<pid>x-`). The sweep test plants a "dead" emulator (owned by a pid that
+/// has exited) and sweeps its prefix; under the shared prefix, the same test running in
+/// another process at the same time (another worktree's gate on the shared daemon) swept it
+/// first. Neither the `name=` filter nor [`emulator_owner_in`] of one process's prefix matches
+/// another's names.
+pub fn emu_test_prefix_for(pid: u32) -> String {
+    format!("{EMU_TEST_PREFIX}{pid}x-")
+}
+
+/// [`emu_test_prefix_for`] this process.
+pub fn emu_test_prefix() -> String {
+    emu_test_prefix_for(std::process::id())
+}
+
 /// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
 /// started at `run` (its `/proc/<pid>/stat` start time).
 pub fn emulator_name(pid: u32, run: &str, hash: u64) -> String {
