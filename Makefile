@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -137,3 +137,20 @@ release-musl-arm64: musl-preflight
 	$(RELEASE_ENV) \
 		cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
+
+# Release assets for install.sh -> dist/<version>/ (git-ignored): sam-rs-<target>.tar.gz for the
+# static musl builds (aarch64 only when `rustup target add aarch64-unknown-linux-musl` is done;
+# it is skipped otherwise), install.sh and SHA256SUMS, plus links that lay dist/ out like GitHub
+# Releases (latest/download/, download/sam-rs-v<version>/). Publishing is a separate, manual
+# step: see docs/install.md.
+dist: musl-preflight
+	scripts/dist.sh clean
+	$(MAKE) release-musl
+	MUSL_FEATURES="$(MUSL_FEATURES)" scripts/dist.sh pack x86_64-unknown-linux-musl
+	@if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-linux-musl; then \
+		$(MAKE) release-musl-arm64 && \
+		MUSL_FEATURES="$(MUSL_FEATURES)" scripts/dist.sh pack aarch64-unknown-linux-musl; \
+	else \
+		echo "dist: rustup target aarch64-unknown-linux-musl not installed, skipping aarch64"; \
+	fi
+	scripts/dist.sh finish
