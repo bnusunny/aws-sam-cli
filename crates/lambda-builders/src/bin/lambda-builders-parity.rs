@@ -25,7 +25,8 @@
 //! Also normalised: Gradle's "BUILD FAILED in <time>". Zip/jar files are compared with their
 //! timestamps zeroed (DOS times, timestamp extra fields), all other bytes as is; a case line says
 //! when an archive was equal only that way. Java and .NET cases build both sides at the same path,
-//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised.
+//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised. Gradle runs on
+//! both sides with this run's own `GRADLE_USER_HOME` (see [`GradleHome`]).
 //! A workflow MATCHES when all of its cases match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2011,6 +2012,73 @@ fn run_case(
     (po, ro, ps, rs)
 }
 
+/// This run's own `GRADLE_USER_HOME`, `<work>/gradle-home`, made afresh (r15). Gradle keeps its
+/// daemon registry there, and a daemon outlives the build that started it (3 h idle). Once the
+/// agent sandbox a daemon was started in is gone, every `open(2)` it makes fails with ENOSYS, yet
+/// it stays registered as idle in the shared `~/.gradle`, and the next build of that Gradle version
+/// is handed to it and fails with "java.io.IOException: Function not implemented"
+/// (analysis/r15-m3-isolation.md). No other run's daemon is registered in this home.
+///
+/// Seeded from `seed` (the user's Gradle home) by copy-on-write copies (`cp --reflink=auto`)
+/// of the wrapper dists and the dependency cache (`caches/modules-2`, without its lock file and GC
+/// state, as Gradle documents for copying it), so no distribution is downloaded again and nothing
+/// writes to `seed`. Daemons stay on (a warm daemon builds in ~0.6 s, a `--no-daemon` build takes
+/// ~4 s), with a 10 min idle timeout; dropping this stops the ones the run started.
+struct GradleHome(PathBuf);
+
+impl GradleHome {
+    fn new(work: &Path, seed: Option<&Path>) -> Self {
+        let home = work.join("gradle-home");
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join("caches")).expect("mkdir gradle home");
+        for (from, to) in [("wrapper", ""), ("caches/modules-2", "caches")] {
+            let Some(from) = seed.map(|s| s.join(from)).filter(|f| f.is_dir()) else {
+                continue;
+            };
+            let st = Command::new("cp")
+                .args(["-a", "--reflink=auto"])
+                .arg(&from)
+                .arg(home.join(to))
+                .status()
+                .expect("cp");
+            assert!(st.success(), "seeding {} failed", from.display());
+        }
+        for f in ["modules-2.lock", "gc.properties"] {
+            let _ = fs::remove_file(home.join("caches/modules-2").join(f));
+        }
+        fs::write(
+            home.join("gradle.properties"),
+            "org.gradle.daemon.idletimeout=600000\n",
+        )
+        .expect("write gradle.properties");
+        Self(home)
+    }
+}
+
+impl Drop for GradleHome {
+    /// SIGTERM every process whose cwd is under `<home>/daemon` (a daemon runs in
+    /// `daemon/<version>`), and wait up to 30 s for them to exit, so none outlives the run or
+    /// writes into the next run's home while it shuts down.
+    fn drop(&mut self) {
+        let daemons = self.0.join("daemon");
+        let mut pids = Vec::new();
+        for pid in listdir_os(Path::new("/proc")).unwrap_or_default() {
+            let proc = Path::new("/proc").join(&pid);
+            if fs::read_link(proc.join("cwd")).is_ok_and(|c| c.starts_with(&daemons)) {
+                let _ = Command::new("kill").arg(&pid).status();
+                pids.push(proc);
+            }
+        }
+        for _ in 0..300 {
+            pids.retain(|p| p.join("cwd").exists());
+            if pids.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+}
+
 fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
     if let Some(p) = explicit {
         return p;
@@ -2189,6 +2257,12 @@ fn main() {
             std::env::set_var(var, work.join(dir));
         }
     }
+    // Gradle, for both sides alike: this run's own GRADLE_USER_HOME (see `GradleHome`).
+    let seed = std::env::var_os("GRADLE_USER_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".gradle")));
+    let gradle = GradleHome::new(&work, seed.as_deref());
+    std::env::set_var("GRADLE_USER_HOME", &gradle.0);
 
     let mut per_workflow: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
@@ -2318,6 +2392,8 @@ fn main() {
     let pm = projects.values().filter(|v| **v).count();
     println!("PROJECTS MATCHED {pm} / {}", projects.len());
     println!("WORKFLOWS MATCHED {matched} / 11");
+    // `exit` runs no destructors.
+    drop(gradle);
     if !diffs.is_empty() {
         std::process::exit(1);
     }
@@ -2378,5 +2454,52 @@ mod tests {
         assert_ne!(na, normalise_native_elf(&b2, &root(&rb)).unwrap());
         // Not an ELF, or a stripped one: left to the other rules.
         assert!(normalise_native_elf(b"not an elf", b"/x").is_none());
+    }
+
+    /// r15: the run's Gradle home starts with no daemon registry, holds copies of the seed's
+    /// wrapper dists and dependency cache (minus its lock and GC state), and leaves the seed as
+    /// it was.
+    #[test]
+    fn gradle_home_is_fresh_and_seeded_from_a_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let (seed, work) = (t.path().join("seed"), t.path().join("work"));
+        let files = [
+            "wrapper/dists/gradle-7.4-bin/x/gradle-7.4-bin.zip.ok",
+            "caches/modules-2/files-2.1/g/a.jar",
+            "caches/modules-2/modules-2.lock",
+            "caches/modules-2/gc.properties",
+            "daemon/7.4/registry.bin",
+        ];
+        for f in files {
+            fs::create_dir_all(seed.join(f).parent().unwrap()).unwrap();
+            fs::write(seed.join(f), f).unwrap();
+        }
+        // A previous run's home, with its daemon registry.
+        fs::create_dir_all(work.join("gradle-home/daemon/7.4")).unwrap();
+        fs::write(work.join("gradle-home/daemon/7.4/registry.bin"), "old").unwrap();
+
+        let home = GradleHome::new(&work, Some(&seed));
+        let h = home.0.clone();
+        assert_eq!(h, work.join("gradle-home"));
+        assert_eq!(
+            fs::read_to_string(h.join(files[0])).unwrap(),
+            files[0],
+            "wrapper dists copied"
+        );
+        assert_eq!(fs::read_to_string(h.join(files[1])).unwrap(), files[1]);
+        for f in &files[2..] {
+            assert!(!h.join(f).exists(), "{f} must not be in the run's home");
+        }
+        assert_eq!(
+            fs::read_to_string(h.join("gradle.properties")).unwrap(),
+            "org.gradle.daemon.idletimeout=600000\n"
+        );
+        drop(home);
+        for f in files {
+            assert_eq!(fs::read_to_string(seed.join(f)).unwrap(), f, "seed changed");
+        }
+        // No seed (no Gradle home on the host): an empty home.
+        let bare = GradleHome::new(&work, None);
+        assert!(!bare.0.join("wrapper").exists());
     }
 }
