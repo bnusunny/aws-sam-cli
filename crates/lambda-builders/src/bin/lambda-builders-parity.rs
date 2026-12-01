@@ -25,7 +25,8 @@
 //! Also normalised: Gradle's "BUILD FAILED in <time>". Zip/jar files are compared with their
 //! timestamps zeroed (DOS times, timestamp extra fields), all other bytes as is; a case line says
 //! when an archive was equal only that way. Java and .NET cases build both sides at the same path,
-//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised.
+//! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised. Gradle runs on
+//! both sides with this run's own `GRADLE_USER_HOME` (see [`GradleHome`]).
 //! A workflow MATCHES when all of its cases match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1655,21 +1656,34 @@ fn mask_elf_sections(b: &mut [u8], debug: bool) {
 /// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
 /// name (see [`normalise_content`]) or the side's root (a local package's `direct_url.json`),
 /// that hash is masked: the file itself is compared after normalisation, and its hash only
-/// reflects the dir name.
+/// reflects the dir name. For uv's `uv_cache.json` the size is also taken after masking its
+/// timestamps (r15): a `nanos_since_epoch` below 10^8 has fewer digits, so the raw size differs
+/// between two builds a few ms apart (r14: 194 vs 190 bytes, analysis/r15-m3-isolation.md).
 fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(record) else {
         return record.to_vec();
     };
     text.split_inclusive('\n')
         .map(|line| {
-            let mut f: Vec<&str> = line.splitn(3, ',').collect();
+            let mut f: Vec<String> = line.splitn(3, ',').map(str::to_string).collect();
+            let uv_cache = is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""));
             if f.len() == 3
-                && fs::read(site.join(f[0]))
+                && fs::read(site.join(&f[0]))
                     .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
-                || is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""))
+                || uv_cache
             {
-                f[1] = "<pip-tmp-hash>";
+                f[1] = "<pip-tmp-hash>".into();
+            }
+            if f.len() == 3 && uv_cache && mask("uv-cache") {
+                // A RECORD size that is not the file's real length stays as written, so the
+                // wrong size shows.
+                if let Ok(b) = fs::read(site.join(&f[0])) {
+                    if f[2].trim_end() == b.len().to_string() {
+                        let end = &f[2][f[2].trim_end().len()..];
+                        f[2] = format!("{}{end}", mask_uv_cache_info(&b).len());
+                    }
+                }
             }
             f.join(",")
         })
@@ -2011,6 +2025,119 @@ fn run_case(
     (po, ro, ps, rs)
 }
 
+/// This run's own `GRADLE_USER_HOME`, `<work>/gradle-home`, made afresh (r15). Gradle keeps its
+/// daemon registry there, and a daemon outlives the build that started it (3 h idle). Once the
+/// agent sandbox a daemon was started in is gone, every `open(2)` it makes fails with ENOSYS, yet
+/// it stays registered as idle in the shared `~/.gradle`, and the next build of that Gradle version
+/// is handed to it and fails with "java.io.IOException: Function not implemented"
+/// (analysis/r15-m3-isolation.md). No other run's daemon is registered in this home.
+///
+/// Seeded from `seed` (the user's Gradle home) by copy-on-write copies (`cp --reflink=auto`)
+/// of the wrapper dists and the dependency cache (`caches/modules-2`, without its lock file and GC
+/// state, as Gradle documents for copying it), so no distribution is downloaded again and nothing
+/// writes to `seed`. Daemons stay on (a warm daemon builds in ~0.6 s, a `--no-daemon` build takes
+/// ~4 s), with a 10 min idle timeout; making this stops daemons a previous run left on the home,
+/// and dropping it stops the ones this run started (`stop_daemons`).
+///
+/// Linux/GNU only: the daemon sweep reads `/proc/<pid>/cwd`, and the seeding runs GNU
+/// `cp -a --reflink=auto`. Without `/proc` the sweep stops nothing (it prints that it cannot
+/// list `/proc`), and only the 10 min idle timeout stops the daemons.
+struct GradleHome(PathBuf);
+
+impl GradleHome {
+    fn new(work: &Path, seed: Option<&Path>) -> Self {
+        let home = work.join("gradle-home");
+        // A previous run that never reached `Drop` (Ctrl-C, SIGKILL, a timeout) can leave live
+        // daemons on this home; stop them first, or they write into the new home as they stop.
+        stop_daemons(&home);
+        match fs::remove_dir_all(&home) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                panic!("removing the old gradle home {}: {e}", home.display())
+            }
+            _ => {}
+        }
+        assert!(
+            !home.join("daemon").exists(),
+            "{} still exists after removing the old gradle home",
+            home.join("daemon").display()
+        );
+        fs::create_dir_all(home.join("caches")).expect("mkdir gradle home");
+        for (from, to) in [("wrapper", ""), ("caches/modules-2", "caches")] {
+            let Some(from) = seed.map(|s| s.join(from)).filter(|f| f.is_dir()) else {
+                continue;
+            };
+            let st = Command::new("cp")
+                .args(["-a", "--reflink=auto"])
+                .arg(&from)
+                .arg(home.join(to))
+                .status()
+                .expect("cp");
+            assert!(st.success(), "seeding {} failed", from.display());
+        }
+        for f in ["modules-2.lock", "gc.properties"] {
+            let _ = fs::remove_file(home.join("caches/modules-2").join(f));
+        }
+        fs::write(
+            home.join("gradle.properties"),
+            "org.gradle.daemon.idletimeout=600000\n",
+        )
+        .expect("write gradle.properties");
+        Self(home)
+    }
+}
+
+impl Drop for GradleHome {
+    /// Stop the daemons this run started, so none outlives the run.
+    fn drop(&mut self) {
+        stop_daemons(&self.0);
+    }
+}
+
+/// SIGTERM every process whose cwd is under `<home>/daemon` (a daemon runs in
+/// `daemon/<version>`), and wait up to 30 s for them to exit, so none writes into a home that is
+/// about to be deleted or made afresh.
+fn stop_daemons(home: &Path) {
+    let daemons = home.join("daemon");
+    let mut pids = Vec::new();
+    // Only the numeric entries are processes (not `self`, `thread-self`, `meminfo`, ...).
+    let all = listdir_os(Path::new("/proc")).unwrap_or_else(|e| {
+        eprintln!(
+            "cannot list /proc ({e}): gradle daemons under {} not stopped",
+            daemons.display()
+        );
+        Vec::new()
+    });
+    for pid in all.iter().filter(|p| {
+        p.to_str()
+            .is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))
+    }) {
+        let proc = Path::new("/proc").join(pid);
+        // shortcut: the pid could be reused between this cwd read and the kill (the time to
+        // spawn `kill`, a few ms); not worth a pidfd for a test harness, whose own uid owns
+        // every process it can read the cwd of.
+        if fs::read_link(proc.join("cwd")).is_ok_and(|c| c.starts_with(&daemons)) {
+            let _ = Command::new("kill").arg(pid).status();
+            pids.push(proc);
+        }
+    }
+    for _ in 0..300 {
+        pids.retain(|p| p.join("cwd").exists());
+        if pids.is_empty() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // Not a failure of the run, but a leak the log must show.
+    for p in pids {
+        let cwd = fs::read_link(p.join("cwd")).unwrap_or_default();
+        eprintln!(
+            "gradle daemon {} still alive 30 s after SIGTERM, cwd {}",
+            p.display(),
+            cwd.display()
+        );
+    }
+}
+
 fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
     if let Some(p) = explicit {
         return p;
@@ -2189,6 +2316,17 @@ fn main() {
             std::env::set_var(var, work.join(dir));
         }
     }
+    // A CARGO_TARGET_DIR the caller set to build this harness (`make parity-builders` with an
+    // on-disk target dir) is not for the cases: both tools honour it as cargo does, so every
+    // rust_cargo fixture of both sides would build into that one dir. Upstream's tests run
+    // with none set.
+    std::env::remove_var("CARGO_TARGET_DIR");
+    // Gradle, for both sides alike: this run's own GRADLE_USER_HOME (see `GradleHome`).
+    let seed = std::env::var_os("GRADLE_USER_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".gradle")));
+    let gradle = GradleHome::new(&work, seed.as_deref());
+    std::env::set_var("GRADLE_USER_HOME", &gradle.0);
 
     let mut per_workflow: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut projects: BTreeMap<(&str, String), bool> = BTreeMap::new();
@@ -2318,6 +2456,8 @@ fn main() {
     let pm = projects.values().filter(|v| **v).count();
     println!("PROJECTS MATCHED {pm} / {}", projects.len());
     println!("WORKFLOWS MATCHED {matched} / 11");
+    // `exit` runs no destructors.
+    drop(gradle);
     if !diffs.is_empty() {
         std::process::exit(1);
     }
@@ -2378,5 +2518,137 @@ mod tests {
         assert_ne!(na, normalise_native_elf(&b2, &root(&rb)).unwrap());
         // Not an ELF, or a stripped one: left to the other rules.
         assert!(normalise_native_elf(b"not an elf", b"/x").is_none());
+    }
+
+    /// r15: two RECORDs whose `uv_cache.json` timestamps differ in digit count (so in size and
+    /// hash) normalise equal; a size change in any other line is still seen.
+    #[test]
+    fn record_masks_uv_cache_size_only() {
+        let t = tempfile::tempdir().unwrap();
+        let cache = |n: &str| {
+            format!(
+                r#"{{"timestamp":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}},"directories":{{"src":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}}}}}}"#
+            )
+        };
+        // `init_nanos` goes into `lib/__init__.py`, written to disk so the size rule really
+        // reads it (review F6): its timestamp-like text masks equal, so only a mask on the
+        // uv_cache.json line alone keeps its size difference visible.
+        let side = |name: &str, nanos: &str, init_nanos: &str| {
+            let site = t.path().join(name);
+            let di = site.join("lib-0.1.0.dist-info");
+            fs::create_dir_all(&di).unwrap();
+            let c = cache(nanos);
+            fs::write(di.join("uv_cache.json"), &c).unwrap();
+            let init = format!("T = {{\"nanos_since_epoch\":{init_nanos}}}\n");
+            fs::create_dir_all(site.join("lib")).unwrap();
+            fs::write(site.join("lib/__init__.py"), &init).unwrap();
+            let record = format!(
+                "lib/__init__.py,sha256=AAA,{}\nlib-0.1.0.dist-info/uv_cache.json,sha256={nanos},{}\nlib-0.1.0.dist-info/RECORD,,\n",
+                init.len(),
+                c.len()
+            );
+            normalise_record(record.as_bytes(), &site, b"/no-root")
+        };
+        let (a, b) = (
+            side("a", "788986048", "788986048"),
+            side("b", "4986070", "788986048"),
+        );
+        assert_eq!(String::from_utf8_lossy(&a), String::from_utf8_lossy(&b));
+        assert!(String::from_utf8_lossy(&a).contains("uv_cache.json,<pip-tmp-hash>,"));
+        assert_ne!(
+            String::from_utf8_lossy(&a),
+            String::from_utf8_lossy(&side("c", "4986070", "4986070"))
+        );
+        // review F7: a uv_cache.json size that is not the file's real length is kept as written.
+        let site = t.path().join("a");
+        let real = cache("788986048").len();
+        let wrong = format!("lib-0.1.0.dist-info/uv_cache.json,sha256=x,{}\n", real + 1);
+        assert_eq!(
+            String::from_utf8_lossy(&normalise_record(wrong.as_bytes(), &site, b"/no-root")),
+            format!(
+                "lib-0.1.0.dist-info/uv_cache.json,<pip-tmp-hash>,{}\n",
+                real + 1
+            )
+        );
+    }
+
+    /// r15: the run's Gradle home starts with no daemon registry, holds copies of the seed's
+    /// wrapper dists and dependency cache (minus its lock and GC state), and leaves the seed as
+    /// it was.
+    #[test]
+    fn gradle_home_is_fresh_and_seeded_from_a_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let (seed, work) = (t.path().join("seed"), t.path().join("work"));
+        let files = [
+            "wrapper/dists/gradle-7.4-bin/x/gradle-7.4-bin.zip.ok",
+            "caches/modules-2/files-2.1/g/a.jar",
+            "caches/modules-2/modules-2.lock",
+            "caches/modules-2/gc.properties",
+            "daemon/7.4/registry.bin",
+        ];
+        for f in files {
+            fs::create_dir_all(seed.join(f).parent().unwrap()).unwrap();
+            fs::write(seed.join(f), f).unwrap();
+        }
+        // A previous run's home, with its daemon registry.
+        fs::create_dir_all(work.join("gradle-home/daemon/7.4")).unwrap();
+        fs::write(work.join("gradle-home/daemon/7.4/registry.bin"), "old").unwrap();
+
+        let home = GradleHome::new(&work, Some(&seed));
+        let h = home.0.clone();
+        assert_eq!(h, work.join("gradle-home"));
+        assert_eq!(
+            fs::read_to_string(h.join(files[0])).unwrap(),
+            files[0],
+            "wrapper dists copied"
+        );
+        assert_eq!(fs::read_to_string(h.join(files[1])).unwrap(), files[1]);
+        for f in &files[2..] {
+            assert!(!h.join(f).exists(), "{f} must not be in the run's home");
+        }
+        assert_eq!(
+            fs::read_to_string(h.join("gradle.properties")).unwrap(),
+            "org.gradle.daemon.idletimeout=600000\n"
+        );
+        drop(home);
+        for f in files {
+            assert_eq!(fs::read_to_string(seed.join(f)).unwrap(), f, "seed changed");
+        }
+        // No seed (no Gradle home on the host): an empty home.
+        let bare = GradleHome::new(&work, None);
+        assert!(!bare.0.join("wrapper").exists());
+    }
+
+    /// review F1/F2: a process whose cwd is under `<home>/daemon` is stopped both by `new` (one a
+    /// previous run left behind) and by `Drop` (one this run started); a process outside the
+    /// home is left alone.
+    #[test]
+    fn gradle_home_stops_only_its_own_daemons() {
+        use std::os::unix::process::ExitStatusExt;
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        let (work, outside) = (root.join("work"), root.join("outside"));
+        let sleep_in = |dir: &Path| {
+            fs::create_dir_all(dir).unwrap();
+            Command::new("sleep")
+                .arg("60")
+                .current_dir(dir)
+                .spawn()
+                .unwrap()
+        };
+        let stopped = |c: &mut std::process::Child| {
+            let st = c.try_wait().unwrap().expect("stopped by the sweep");
+            assert_eq!(st.signal(), Some(15), "{st:?}");
+        };
+        let mut other = sleep_in(&outside);
+        let mut left = sleep_in(&work.join("gradle-home/daemon/7.4"));
+        let home = GradleHome::new(&work, None);
+        stopped(&mut left);
+        let mut ours = sleep_in(&home.0.join("daemon/8.0"));
+        drop(home);
+        stopped(&mut ours);
+        assert!(other.try_wait().unwrap().is_none(), "outside the home");
+        other.kill().unwrap();
+        other.wait().unwrap();
     }
 }
