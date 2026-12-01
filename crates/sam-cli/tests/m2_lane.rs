@@ -104,3 +104,89 @@ fn nested_daemon_keys_put_a_case_on_the_lane() {
     assert!(!case(serde_json::json!({"server": {"requests": []}})).daemon_lane());
     assert!(!case(serde_json::json!({"count_containers": true})).daemon_lane());
 }
+
+/// F3: a failed `docker rm` is an error, not ignored, after one retry.
+#[test]
+fn emulator_removal_reports_a_failed_rm() {
+    let calls = std::cell::RefCell::new(Vec::new());
+    let cli = |a: &[&str]| -> Result<String, String> {
+        calls.borrow_mut().push(a.join(" "));
+        match a[0] {
+            "rm" => Err("Error response from daemon: device or resource busy".into()),
+            _ => Ok("0123abcd\n".into()),
+        }
+    };
+    let e =
+        harness::remove_container_until_gone("emu", &cli, std::time::Duration::ZERO).unwrap_err();
+    assert!(
+        e.contains("still exists") && e.contains("resource busy"),
+        "{e}"
+    );
+    let rms = calls
+        .borrow()
+        .iter()
+        .filter(|c| c.starts_with("rm "))
+        .count();
+    assert_eq!(rms, 2);
+}
+
+/// F3: a container still there after a successful rm (a create the daemon was still
+/// landing, as in ser1) is removed by the retry; an absent one is success.
+#[test]
+fn emulator_removal_retries_a_container_that_reappears() {
+    let ps = std::cell::Cell::new(0);
+    let cli = |a: &[&str]| -> Result<String, String> {
+        match a[0] {
+            "rm" => Err("Error response from daemon: No such container: emu".into()),
+            _ => {
+                ps.set(ps.get() + 1);
+                Ok(if ps.get() == 1 { "0123abcd\n" } else { "" }.into())
+            }
+        }
+    };
+    harness::remove_container_until_gone("emu", &cli, std::time::Duration::ZERO).unwrap();
+    assert_eq!(ps.get(), 2);
+}
+
+/// F3: the end-of-run leak check lists (and removes) this harness's own durable emulators,
+/// not only `sam-rs-<pid>-*` containers. The planted container is only created, never
+/// started, from a local image.
+#[test]
+fn end_of_run_leak_check_includes_own_emulators() {
+    const IMAGE: &str = "public.ecr.aws/sam/build-python3.12:latest-x86_64";
+    let ready = std::process::Command::new("docker")
+        .args(["image", "inspect", IMAGE])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ready {
+        let strict = std::env::var("SAM_RS_STRICT").as_deref() == Ok("1");
+        assert!(!strict, "Docker with {IMAGE} is required (SAM_RS_STRICT=1)");
+        println!("SKIP: Docker or {IMAGE} unavailable");
+        return;
+    }
+    let me = std::process::id();
+    let run = harness::proc_start_time(me).expect("own start time");
+    let name = harness::emulator_name(me, &run, 0xf3f3);
+    let ok = std::process::Command::new("docker")
+        .args(["create", "--pull", "never", "--name", &name, IMAGE, "true"])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    assert!(ok, "docker create {name}");
+    let leaked = harness::own_leaked_containers(std::time::SystemTime::now(), false);
+    let left = std::process::Command::new("docker")
+        .args(["ps", "-aq", "--filter", &format!("name=^/{name}$")])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_default();
+    let _ = std::process::Command::new("docker")
+        .args(["rm", "-f", "-v", &name])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let leaked = leaked.unwrap();
+    assert!(leaked.iter().any(|l| l.starts_with(&name)), "{leaked:?}");
+    assert!(left.is_empty(), "{name} not removed");
+}

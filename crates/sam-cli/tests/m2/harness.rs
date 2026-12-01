@@ -1368,12 +1368,13 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let _t = Phase::start(PHASE_DAEMON);
     drop(registry);
     drop(images);
-    drop(emulator);
+    let emulator_removed = emulator.map(CaseEmulator::close).transpose();
     drop(docker_proxy);
     drop(ping_only);
     if let Some(Err(e)) = failed_build {
         return Err(format!("{}: failed_build_containers: {e}", case.id));
     }
+    emulator_removed.map_err(|e| format!("{}: durable emulator: {e}", case.id))?;
     Ok(result)
 }
 
@@ -1912,7 +1913,8 @@ static RUST_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new())
 
 /// End-of-run leak check: the `sam-rs-<pid>-*` containers still on the daemon (Docker, or
 /// Finch with `finch`) whose pid is one of the sam-rs processes this run spawned and that
-/// were created at or after `since` (so an older container of a reused pid is not counted).
+/// were created at or after `since` (so an older container of a reused pid is not counted),
+/// and on Docker this harness's own `sam-m2-emu-<pid>-<run id>-*` durable emulators.
 /// They are listed, then removed; nothing else is touched. `Err` when the listing fails.
 pub fn own_leaked_containers(
     since: std::time::SystemTime,
@@ -1951,6 +1953,10 @@ pub fn own_leaked_containers(
             leaked.push(format!("{name} ({})", state.trim()));
             let _ = docker_cli(&["rm", "-f", name]);
         }
+    }
+    // Review r16 F3: and this harness's own durable emulators (Docker cases only).
+    if !finch {
+        leaked.extend(own_leaked_emulators()?);
     }
     Ok(leaked)
 }
@@ -2729,7 +2735,7 @@ impl CaseEmulator {
             name: emulator_name(pid, &run, h.finish()),
             port: free_port().map_err(|e| format!("free port: {e}"))?,
         };
-        emu.remove();
+        emu.remove()?;
         Ok(Some(emu))
     }
 
@@ -2750,19 +2756,119 @@ impl CaseEmulator {
         s.replace(&self.name, "<EMULATOR_NAME>")
     }
 
-    fn remove(&self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", "-v", &self.name])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+    /// Review r16 F3: removed and confirmed gone, or an error naming why.
+    fn remove(&self) -> Result<(), String> {
+        remove_container_until_gone(
+            &self.name,
+            &|args| {
+                let out = Command::new("docker")
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .output()
+                    .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
+                if out.status.success() {
+                    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+                } else {
+                    Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+                }
+            },
+            std::time::Duration::from_secs(1),
+        )
+    }
+
+    /// Remove the emulator at the end of the case; an error fails the case.
+    fn close(self) -> Result<(), String> {
+        let r = self.remove();
+        std::mem::forget(self);
+        r
     }
 }
 
 impl Drop for CaseEmulator {
+    /// An early return out of the case: removed, and a failure printed.
     fn drop(&mut self) {
-        self.remove();
+        if let Err(e) = self.remove() {
+            eprintln!("m2: emulator {}: {e}", self.name);
+        }
     }
+}
+
+/// Review r16 F3: `docker rm -f -v <name>` through `cli` (`Ok(stdout)` or `Err(stderr)`), then
+/// a check that no container of that exact name is left; once more after `pause` when the rm
+/// failed or the container is still there (a create the daemon was still landing). An absent
+/// container is success. `Err` names the last rm error or the container still present.
+pub fn remove_container_until_gone(
+    name: &str,
+    cli: &dyn Fn(&[&str]) -> Result<String, String>,
+    pause: std::time::Duration,
+) -> Result<(), String> {
+    let filter = format!("name=^/{name}$");
+    let mut why = String::new();
+    for attempt in 0..2 {
+        if attempt > 0 {
+            std::thread::sleep(pause);
+        }
+        let rm = match cli(&["rm", "-f", "-v", name]) {
+            Err(e) if !e.contains("No such container") => Some(e),
+            _ => None,
+        };
+        match cli(&["ps", "-aq", "--filter", &filter]) {
+            Ok(ids) if ids.trim().is_empty() && rm.is_none() => return Ok(()),
+            Ok(ids) if ids.trim().is_empty() => {
+                why = format!("docker rm -f -v {name}: {}", rm.unwrap_or_default());
+            }
+            Ok(ids) => {
+                why = format!(
+                    "container {name} ({}) still exists after docker rm -f -v{}",
+                    ids.trim(),
+                    rm.map(|e| format!(": {e}")).unwrap_or_default()
+                );
+            }
+            Err(e) => why = format!("docker ps --filter {filter}: {e}"),
+        }
+    }
+    Err(why)
+}
+
+/// Review r16 F3: the end-of-run leak check for this harness's own durable emulators
+/// (`sam-m2-emu-<pid>-<run id>-*`; every case removes its own on the way out, so any left is
+/// a leak). Each is listed with its state, then removed.
+fn own_leaked_emulators() -> Result<Vec<String>, String> {
+    let pid = std::process::id();
+    let run = proc_start_time(pid).ok_or("no start time in /proc/self/stat")?;
+    let names = Command::new("docker")
+        .args([
+            "ps",
+            "-a",
+            "--filter",
+            &format!("name=^/{EMU_PREFIX}{pid}-{run}-"),
+        ])
+        .args(["--format", "{{.Names}} ({{.State}})"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("docker ps: {e}"))?;
+    if !names.status.success() {
+        return Err(format!(
+            "docker ps: {}",
+            String::from_utf8_lossy(&names.stderr).trim()
+        ));
+    }
+    let mut leaked = Vec::new();
+    for line in String::from_utf8_lossy(&names.stdout).lines() {
+        let name = line.split_whitespace().next().unwrap_or("");
+        if emulator_owner(name).is_none() {
+            continue;
+        }
+        let emu = CaseEmulator {
+            name: name.to_owned(),
+            port: 0,
+        };
+        match emu.close() {
+            Ok(()) => leaked.push(format!("{line} [durable emulator]")),
+            Err(e) => leaked.push(format!("{line} [durable emulator; not removed: {e}]")),
+        }
+    }
+    Ok(leaked)
 }
 
 const EMU_PREFIX: &str = "sam-m2-emu-";
