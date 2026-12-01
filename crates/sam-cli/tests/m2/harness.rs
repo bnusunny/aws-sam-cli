@@ -1415,8 +1415,7 @@ fn edit_on(
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    std::thread::sleep(std::time::Duration::from_millis(after_ms));
-    if !alive() {
+    if !sleep_while_alive(after_ms, alive) {
         return Ok(());
     }
     let mut f = std::fs::OpenOptions::new()
@@ -1461,8 +1460,7 @@ fn interrupt(
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
-    std::thread::sleep(std::time::Duration::from_millis(ms));
-    if !alive() {
+    if !sleep_while_alive(ms, alive) {
         return Ok(());
     }
     Command::new("kill")
@@ -1484,6 +1482,25 @@ fn interrupt(
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     Ok(())
+}
+
+/// r16: sleeps `ms`, or less once `alive` reads false (polled every 20 ms); whether the
+/// child is still alive at the end. Same effect as sleeping `ms` and then checking `alive`
+/// (nothing is sent to a child that has exited), without waiting out the full delay after
+/// the child is gone: `sync --code` cases sleep 60-300 s before a Ctrl-C that a run which
+/// finished long before never needs.
+fn sleep_while_alive(ms: u64, alive: impl Fn() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    loop {
+        if !alive() {
+            return false;
+        }
+        let now = std::time::Instant::now();
+        if now >= end {
+            return true;
+        }
+        std::thread::sleep((end - now).min(std::time::Duration::from_millis(20)));
+    }
 }
 
 /// Wait for `child`, sending `spec.sig` once its stdout or stderr contains `spec.after`.
@@ -3534,6 +3551,52 @@ mod real_home_guard_tests {
             changes.contains(&format!("{} went", f.display())),
             "{changes:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod interrupt_tests {
+    use super::interrupt;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// r16: `interrupt_after_ms` on a child that already exited returns once it is gone
+    /// instead of sleeping out the delay (the `sync --code` cases' 180 s), and sends nothing.
+    #[test]
+    fn returns_early_once_the_child_has_exited() {
+        let mut child = Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        let start = Instant::now();
+        interrupt(pid, 60_000, 30_000, None, None).unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    /// A child still running at `interrupt_after_ms` gets its SIGINT then, not earlier. A
+    /// test run started in the background by a non-interactive shell inherits SIGINT ignored
+    /// (and passes that on to `sleep`); the child then ends by the group SIGKILL `kill_ms`
+    /// later, which still shows the delay was honoured on a live child.
+    #[test]
+    fn interrupts_a_live_child_after_the_delay() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let start = Instant::now();
+        let t = std::thread::spawn(move || interrupt(pid, 400, 1_000, None, None));
+        let status = child.wait().unwrap();
+        let waited = start.elapsed();
+        t.join().unwrap().unwrap();
+        assert!(matches!(status.signal(), Some(2 | 9)), "{status:?}");
+        assert!(waited >= Duration::from_millis(400), "{waited:?}");
+        assert!(waited < Duration::from_secs(10), "{waited:?}");
     }
 }
 
