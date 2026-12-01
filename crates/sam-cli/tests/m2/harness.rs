@@ -346,6 +346,22 @@ impl Case {
     pub fn container(&self) -> bool {
         self.docker() || self.finch()
     }
+    /// r16: runs in `m2 check`'s one serial lane, in case order: a container case, or one
+    /// whose spec drives the daemon through the harness's own `docker` CLI. Every other case
+    /// may run beside others (`M2_JOBS`): it starts no container and shares nothing writable.
+    pub fn daemon_lane(&self) -> bool {
+        const DAEMON_KEYS: [&str; 8] = [
+            "check_leftovers",
+            "image_files",
+            "build_images",
+            "load_images",
+            "cleanup_images",
+            "registry",
+            "failed_build_containers",
+            "cold_build_cache",
+        ];
+        self.container() || DAEMON_KEYS.iter().any(|k| self.spec.get(*k).is_some())
+    }
     pub fn requires(&self) -> Vec<String> {
         self.spec["requires"]
             .as_array()

@@ -40,6 +40,10 @@ run-help:
 # by default); SAM_RS_RIE_DIR, when set, overrides it (still hash-checked).
 # Finch cases (r11) run when finch-daemon answers at /run/finch.sock; otherwise they are
 # skipped, or fail under SAM_RS_STRICT=1.
+# r16: Docker and Finch cases run one at a time in case order, beside M2_JOBS workers for
+# the rest (default min(8, nproc); M2_JOBS=1 runs every case serially). The report is in case
+# order; timings and the per-case verdict list go to <M2_RECORD_PREFIX>-timings.tsv,
+# -verdicts.txt and -details.txt (default target/debug/m2-run-*).
 m2:
 	cargo build -q --locked -p sam-cli --bins --examples
 	@FINCH=""; \

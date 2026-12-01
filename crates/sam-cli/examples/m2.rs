@@ -3,6 +3,12 @@
 //! `COMMANDS WORKING (strict) n / 37` and `COMMANDS CORE PATH m / 37` (see `harness::report`);
 //! `record [FILTER]` regenerates `expected.json` from Python sam 1.174.1 (run it under
 //! `unshare -rn`, see `tests/m2/oracle.sh`). See `tests/m2/harness.rs` for the case format.
+//!
+//! r16: `check` runs the Docker and Finch cases one at a time in case order, beside a pool of
+//! `M2_JOBS` workers (default `min(8, nproc)`; `1` runs every case serially, as before) for
+//! the rest, and prints its report in case order whatever the completion order. It also
+//! prints a timing summary and writes `<M2_RECORD_PREFIX>-timings.tsv`, `-verdicts.txt` and
+//! `-details.txt` (default prefix `target/<profile>/m2-run`).
 
 #[path = "../tests/m2/harness.rs"]
 mod harness;
@@ -68,12 +74,16 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         );
         return 2;
     }
+    let jobs = match jobs() {
+        Ok(j) => j,
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
+    };
     let t0 = std::time::SystemTime::now();
     let wall = std::time::Instant::now();
-    let timed: Vec<_> = cases
-        .iter()
-        .map(|c| timed_check(c, &bin, docker, finch))
-        .collect();
+    let timed = run_all(cases, &bin, docker, finch, jobs);
     let (results, times): (Vec<_>, Vec<_>) = cases
         .iter()
         .zip(timed)
@@ -153,7 +163,7 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
         .iter()
         .filter(|r| !matches!(r.1, Outcome::Skip(_)))
         .any(|r| harness::as_expected(&r.0, &r.1).is_err());
-    print!("{}", timing_summary(&results, &times, wall.elapsed()));
+    print!("{}", timing_summary(&results, &times, wall.elapsed(), jobs));
     match write_records(&record_prefix(), &results, &times) {
         Ok(paths) => println!("M2 TIMING records: {}", paths.join(", ")),
         Err(e) => println!("M2 TIMING records not written: {e}"),
@@ -187,6 +197,82 @@ const PHASES: [&str; 6] = [
     harness::PHASE_PULL_GUARD,
     harness::PHASE_DAEMON,
 ];
+
+/// r16: how many cases outside the daemon lane run at once: `M2_JOBS` (a positive integer),
+/// else `min(8, available parallelism)`. `1` is the serial run, exactly as before.
+fn jobs() -> Result<usize, String> {
+    match std::env::var("M2_JOBS") {
+        Ok(v) => match v.trim().parse::<usize>() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!(
+                "M2_JOBS={v} refused: give a positive integer (1 = serial)"
+            )),
+        },
+        Err(_) => Ok(std::thread::available_parallelism().map_or(1, |n| n.get().min(8))),
+    }
+}
+
+/// Every case's outcome and time, in case order.
+///
+/// `jobs == 1`: one after another on this thread, as before r16. Otherwise the daemon-lane
+/// cases ([`harness::Case::daemon_lane`]: Docker, Finch, and any case that drives the daemon)
+/// run one at a time in case order on one thread, while `jobs` worker threads take the other
+/// cases (each in its own temp dir, HOME, TMPDIR, fakes and ports, see `harness::run_case`).
+/// Results land in their case's slot, so the report and records read the same whatever the
+/// completion order.
+fn run_all(
+    cases: &[harness::Case],
+    bin: &Path,
+    docker: bool,
+    finch: bool,
+    jobs: usize,
+) -> Vec<(Outcome, CaseTime)> {
+    if jobs <= 1 {
+        return cases
+            .iter()
+            .map(|c| timed_check(c, bin, docker, finch))
+            .collect();
+    }
+    let slots: Vec<std::sync::Mutex<Option<(Outcome, CaseTime)>>> =
+        cases.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let (lane, pool): (Vec<usize>, Vec<usize>) =
+        (0..cases.len()).partition(|&i| cases[i].daemon_lane());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let run = |i: usize| {
+        let r = timed_check(&cases[i], bin, docker, finch);
+        *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+    };
+    // The main thread's stack size for every runner (spawned threads default to 2 MiB).
+    const STACK: usize = 8 << 20;
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .name("m2-daemon-lane".into())
+            .stack_size(STACK)
+            .spawn_scoped(s, || lane.iter().for_each(|&i| run(i)))
+            .expect("spawn the daemon lane");
+        for w in 0..jobs.min(pool.len()) {
+            std::thread::Builder::new()
+                .name(format!("m2-worker-{w}"))
+                .stack_size(STACK)
+                .spawn_scoped(s, || loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    match pool.get(k) {
+                        Some(&i) => run(i),
+                        None => break,
+                    }
+                })
+                .expect("spawn an m2 worker");
+        }
+    });
+    slots
+        .into_iter()
+        .map(|s| {
+            s.into_inner()
+                .unwrap_or_else(|e| e.into_inner())
+                .expect("every case ran")
+        })
+        .collect()
+}
 
 /// [`harness::check_with`], timed on this thread.
 fn timed_check(c: &harness::Case, bin: &Path, docker: bool, finch: bool) -> (Outcome, CaseTime) {
@@ -238,11 +324,12 @@ fn timing_summary(
     results: &[(harness::Case, Outcome)],
     times: &[CaseTime],
     wall: Duration,
+    jobs: usize,
 ) -> String {
     let mut out = String::new();
     let sum: Duration = times.iter().map(|t| t.total).sum();
     out.push_str(&format!(
-        "M2 TIMING wall {} s, case time summed {} s, {} cases\n",
+        "M2 TIMING wall {} s, case time summed {} s, {} cases, M2_JOBS {jobs}\n",
         secs(wall),
         secs(sum),
         times.len()
