@@ -991,7 +991,14 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             );
         }
     }
-    let mut changed = real_home_changes(&real_home, &real_home_state());
+    let real_home_after = real_home_state();
+    // A stat or listing that failed says nothing about the run (review r14 m2).
+    let home_errors = real_home_errors(&real_home, &real_home_after);
+    let mut changed = if home_errors.is_empty() {
+        real_home_changes(&real_home, &real_home_after)
+    } else {
+        Vec::new()
+    };
     // Writes outside the sandbox: next to `root`, and the case's `outside_sandbox` paths
     // (absolute, or relative to the case dir: a traversal's target past the temp dir).
     for e in std::fs::read_dir(&outer).into_iter().flatten().flatten() {
@@ -1047,6 +1054,20 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 why.join("; ")
             ));
         }
+    }
+    if !home_errors.is_empty() {
+        let mut why = format!(
+            "{}: environment error, not a sandbox escape: the real-HOME guard could not stat or list {}",
+            case.id,
+            home_errors.join(", ")
+        );
+        if !changed.is_empty() {
+            why.push_str(&format!(
+                "; and the run wrote outside its sandbox: {}",
+                changed.join(", ")
+            ));
+        }
+        return Err(why);
     }
     if !changed.is_empty() {
         return Err(format!(
@@ -3016,11 +3037,33 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 /// `~/.kiro/crew` is the crew's own (write probes, SQLite journals, `session_*` files)
 /// and changed under every run. shortcut: a write deeper in an unwatched dir is not
 /// caught; upgrade to a mount-namespace read-only HOME if a probe ever needs that.
+///
+/// A stat or listing that fails other than with `NotFound` (EACCES, ENOSYS, ...) is
+/// recorded as `<error ...>` under the path (a listing under `<path> (read_dir)`), never
+/// as "absent": [`real_home_changes`] then reports an environment error instead of a tree
+/// that "went" (review r14 m2). Listing `$HOME` itself fails on any error, `NotFound`
+/// included.
 fn real_home_state() -> BTreeMap<String, String> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    real_home_state_at(&PathBuf::from(std::env::var_os("HOME").unwrap_or_default()))
+}
+
+/// The `<error ...>` value [`real_home_state_at`] records for a failed stat or listing.
+fn home_state_error(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(n) => format!("<error {:?} (os error {n})>", e.kind()),
+        None => format!("<error {:?}>", e.kind()),
+    }
+}
+
+fn real_home_state_at(home: &Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    fn stat(p: &Path) -> Option<(std::fs::Metadata, String)> {
-        let m = std::fs::symlink_metadata(p).ok()?;
+    /// `None`: the path does not exist. `Some((None, error))`: it could not be stat'ed.
+    fn stat(p: &Path) -> Option<(Option<std::fs::Metadata>, String)> {
+        let m = match std::fs::symlink_metadata(p) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) => return Some((None, home_state_error(&e))),
+        };
         let mtime = m
             .modified()
             .ok()
@@ -3028,24 +3071,54 @@ fn real_home_state() -> BTreeMap<String, String> {
             .map(|t| t.as_nanos())
             .unwrap_or(0);
         let v = format!("{} {mtime}", m.len());
-        Some((m, v))
+        Some((Some(m), v))
     }
     fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
         let Some((m, v)) = stat(d) else { return };
         out.insert(d.display().to_string(), v);
-        if m.is_dir() {
-            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-                walk(&e.path(), out);
+        if m.is_some_and(|m| m.is_dir()) {
+            let listing = format!("{} (read_dir)", d.display());
+            match std::fs::read_dir(d) {
+                Ok(rd) => {
+                    for e in rd {
+                        match e {
+                            Ok(e) => walk(&e.path(), out),
+                            Err(e) => {
+                                out.insert(listing.clone(), home_state_error(&e));
+                            }
+                        }
+                    }
+                }
+                // Removed between its parent's listing and this one: it went.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    out.insert(listing, home_state_error(&e));
+                }
             }
         }
     }
-    let names: Vec<String> = std::fs::read_dir(&home)
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut names = Vec::new();
+    match std::fs::read_dir(home) {
+        Ok(rd) => {
+            for e in rd {
+                match e {
+                    Ok(e) => names.push(e.file_name().to_string_lossy().into_owned()),
+                    Err(e) => {
+                        out.insert(
+                            format!("{} (read_dir)", home.display()),
+                            home_state_error(&e),
+                        );
+                    }
+                }
+            }
+        }
+        Err(e) => {
+            out.insert(
+                format!("{} (read_dir)", home.display()),
+                home_state_error(&e),
+            );
+        }
+    }
     for n in &names {
         out.insert(home.join(n).display().to_string(), String::new());
         if n.starts_with(".aws-sam") || n.starts_with(".cookiecutter") || n.starts_with("samconfig")
@@ -3062,7 +3135,25 @@ fn real_home_state() -> BTreeMap<String, String> {
     out
 }
 
-/// The guard's verdict: every watched path that appeared, went or changed.
+/// Paths the guard could not stat or list, before or after the case (`<error ...>`
+/// values). Non-empty means the environment failed, not that the run escaped its sandbox.
+fn real_home_errors(
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (when, state) in [("before", before), ("after", after)] {
+        for (k, v) in state {
+            if v.starts_with("<error ") {
+                out.push(format!("{k}: {v} ({when} the case)"));
+            }
+        }
+    }
+    out
+}
+
+/// The guard's verdict: every watched path that appeared, went or changed. Only
+/// meaningful when [`real_home_errors`] is empty.
 fn real_home_changes(
     before: &BTreeMap<String, String>,
     after: &BTreeMap<String, String>,
@@ -3254,6 +3345,89 @@ pub fn names_aws_endpoint(text: &str) -> bool {
         let endpoint_key = ["endpoint", "url", "host"].iter().any(|k| key.contains(k));
         !(principal.is_match(tok) && standalone && !endpoint_key)
     })
+}
+
+#[cfg(test)]
+mod real_home_guard_tests {
+    /// review r14 m2: a dir under a watched tree that cannot be listed is recorded as an
+    /// error and reported as an environment error, not as its whole subtree having gone.
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_dir_is_an_environment_error_not_went() {
+        use std::os::unix::fs::PermissionsExt as _;
+        struct Restore(std::path::PathBuf);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+        let home = tempfile::tempdir().unwrap();
+        let locked = home.path().join(".aws-sam/locked");
+        std::fs::create_dir_all(locked.join("cache")).unwrap();
+        std::fs::write(locked.join("cache/f"), "x").unwrap();
+        let before = super::real_home_state_at(home.path());
+        assert!(
+            super::real_home_errors(&before, &before).is_empty(),
+            "{before:?}"
+        );
+        assert!(before.contains_key(&locked.join("cache/f").display().to_string()));
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let _restore = Restore(locked.clone());
+        // Root (CAP_DAC_OVERRIDE) lists it anyway, so the check only runs when the listing
+        // really fails (as `unreadable_override_names_the_path` in sam-local).
+        if std::fs::read_dir(&locked).is_ok() {
+            return;
+        }
+        let after = super::real_home_state_at(home.path());
+        assert_eq!(
+            after
+                .get(&format!("{} (read_dir)", locked.display()))
+                .map(String::as_str),
+            Some("<error PermissionDenied (os error 13)>"),
+            "{after:?}"
+        );
+        let errors = super::real_home_errors(&before, &after);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains("PermissionDenied") && errors[0].ends_with("(after the case)"),
+            "{errors:?}"
+        );
+        // Without the error check the verdict would read the unreadable subtree as gone.
+        assert!(super::real_home_changes(&before, &after)
+            .iter()
+            .any(|c| c.ends_with("cache/f went")));
+    }
+
+    /// A HOME that cannot be listed at all (here: missing) is an error too, while a real
+    /// removal under a watched tree is still "went" with no error.
+    #[test]
+    fn missing_home_is_an_error_and_a_removal_still_went() {
+        let home = tempfile::tempdir().unwrap();
+        let gone = home.path().join("nope");
+        let state = super::real_home_state_at(&gone);
+        assert_eq!(
+            state
+                .get(&format!("{} (read_dir)", gone.display()))
+                .map(String::as_str),
+            Some("<error NotFound (os error 2)>"),
+            "{state:?}"
+        );
+        assert_eq!(super::real_home_errors(&state, &state).len(), 2);
+
+        let f = home.path().join(".aws-sam/metadata.json");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "{}").unwrap();
+        let before = super::real_home_state_at(home.path());
+        std::fs::remove_file(&f).unwrap();
+        let after = super::real_home_state_at(home.path());
+        assert!(super::real_home_errors(&before, &after).is_empty());
+        // (`.aws-sam` itself may also read "changed": its mtime, at the clock's granularity.)
+        let changes = super::real_home_changes(&before, &after);
+        assert!(
+            changes.contains(&format!("{} went", f.display())),
+            "{changes:?}"
+        );
+    }
 }
 
 #[cfg(test)]
