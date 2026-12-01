@@ -1676,9 +1676,13 @@ fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
                 f[1] = "<pip-tmp-hash>".into();
             }
             if f.len() == 3 && uv_cache && mask("uv-cache") {
+                // A RECORD size that is not the file's real length stays as written, so the
+                // wrong size shows.
                 if let Ok(b) = fs::read(site.join(&f[0])) {
-                    let end = &f[2][f[2].trim_end().len()..];
-                    f[2] = format!("{}{end}", mask_uv_cache_info(&b).len());
+                    if f[2].trim_end() == b.len().to_string() {
+                        let end = &f[2][f[2].trim_end().len()..];
+                        f[2] = format!("{}{end}", mask_uv_cache_info(&b).len());
+                    }
                 }
             }
             f.join(",")
@@ -2549,6 +2553,17 @@ mod tests {
         assert_ne!(
             String::from_utf8_lossy(&a),
             String::from_utf8_lossy(&side("c", "4986070", "4986070"))
+        );
+        // review F7: a uv_cache.json size that is not the file's real length is kept as written.
+        let site = t.path().join("a");
+        let real = cache("788986048").len();
+        let wrong = format!("lib-0.1.0.dist-info/uv_cache.json,sha256=x,{}\n", real + 1);
+        assert_eq!(
+            String::from_utf8_lossy(&normalise_record(wrong.as_bytes(), &site, b"/no-root")),
+            format!(
+                "lib-0.1.0.dist-info/uv_cache.json,<pip-tmp-hash>,{}\n",
+                real + 1
+            )
         );
     }
 
