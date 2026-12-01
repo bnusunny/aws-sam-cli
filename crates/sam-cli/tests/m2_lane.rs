@@ -236,3 +236,17 @@ fn shared_guard_failures_name_the_overlapping_cases() {
         lines(&par[3])
     );
 }
+
+/// F7: the interrupter's join is timed as its own phase (`signal`), not as daemon work.
+#[test]
+fn interrupt_join_is_timed_as_its_own_phase() {
+    let (_d, case, bin) = script_case(
+        "exec sleep 5",
+        serde_json::json!({"args": [], "interrupt_after_ms": 200, "interrupt_kill_after_ms": 300}),
+    );
+    harness::take_phases();
+    harness::run_case(&case, &harness::Side::Rust { bin }).unwrap();
+    let phases = harness::take_phases();
+    assert!(phases.contains_key(harness::PHASE_SIGNAL), "{phases:?}");
+    assert!(phases.contains_key(harness::PHASE_RS), "{phases:?}");
+}

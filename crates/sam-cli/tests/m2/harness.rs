@@ -1011,6 +1011,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         Some(b) => Some(leftovers(b, &cwd)?),
         None => None,
     };
+    drop(daemon_cleanup);
+    // Review r16 F7: the interrupter's and editor's own time, not daemon work.
+    let signal = Phase::start(PHASE_SIGNAL);
     if let Some(t) = editor {
         t.join()
             .map_err(|_| "edit thread panicked".to_owned())?
@@ -1021,6 +1024,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .map_err(|_| "interrupt thread panicked".to_owned())?
             .map_err(|e| format!("interrupt: {e}"))?;
     }
+    drop(signal);
+    let daemon_cleanup = Phase::start(PHASE_DAEMON);
     // r13: the failed `RUN` step's container the legacy builder keeps (both sides). An error
     // is returned only after the rest of the case's container bookkeeping (review r13 n4).
     let failed_build = case.spec.get("failed_build_containers").map(|spec| {
@@ -1880,6 +1885,9 @@ pub const PHASE_PULL_GUARD: &str = "pull_guard";
 /// Daemon setup and clean-up around the run: images, registry, proxy, emulator, leftover and
 /// failed-build container sweeps, `image_files`.
 pub const PHASE_DAEMON: &str = "daemon";
+/// Review r16 F7: the wait for the `interrupt_after_ms` / `edit_on` threads after the run
+/// (what is left of their delay, and their wait for the child they act on).
+pub const PHASE_SIGNAL: &str = "signal";
 
 thread_local! {
     /// Time per phase of the case this thread is running (one case per thread at a time).

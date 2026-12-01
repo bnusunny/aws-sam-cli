@@ -192,13 +192,14 @@ impl CaseTime {
 }
 
 /// The recorded phases, in report order (the side, then the guards and daemon work).
-const PHASES: [&str; 6] = [
+const PHASES: [&str; 7] = [
     harness::PHASE_RS,
     harness::PHASE_PY,
     harness::PHASE_PREFLIGHT,
     harness::PHASE_HOME_GUARD,
     harness::PHASE_PULL_GUARD,
     harness::PHASE_DAEMON,
+    harness::PHASE_SIGNAL,
 ];
 
 /// r16: how many cases outside the daemon lane run at once: `M2_JOBS` (a positive integer),
