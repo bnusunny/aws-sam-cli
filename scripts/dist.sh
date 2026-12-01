@@ -2,24 +2,28 @@
 # Packs sam-rs release assets into $DIST_DIR/<version>/ (default dist/, git-ignored).
 #
 #   scripts/dist.sh clean              remove this version's assets
-#   scripts/dist.sh pack <target>      <target dir>/<target>/release/sam -> sam-rs-<target>.tar.gz
-#   scripts/dist.sh finish             copy install.sh, write SHA256SUMS and the layout links
+#   scripts/dist.sh pack <target>      <target dir>/<target>/release/sam[.exe] ->
+#                                      sam-rs-<target>.tar.gz (Linux, macOS) or .zip (Windows)
+#   scripts/dist.sh finish             copy install.sh and install.ps1, write SHA256SUMS over
+#                                      every archive in <version>/, and the layout links
 #
-# Each tarball holds sam-rs-<target>/{sam, VERSION, LICENSE, NOTICE, THIRD-PARTY-LICENSES,
-# aws-lambda-rie/, toolchain/}. Asset names carry no version (GitHub's releases/latest/download
-# URLs need fixed names); the release tag is sam-rs-v<version>. `finish` also links
-# $DIST_DIR/latest/download and $DIST_DIR/download/sam-rs-v<version> to <version>/, so serving
-# $DIST_DIR gives the GitHub Releases URL layout install.sh expects.
-# Tarballs are reproducible for a given binary: GNU tar with sorted names, fixed owner and
-# SOURCE_DATE_EPOCH (default: the HEAD commit time) as mtime, and gzip -n.
+# Each archive holds sam-rs-<target>/{sam (sam-rs.exe on Windows), VERSION, LICENSE, NOTICE,
+# THIRD-PARTY-LICENSES, aws-lambda-rie/, toolchain/}. Asset names carry no version (GitHub's
+# releases/latest/download URLs need fixed names); the release tag is sam-rs-v<version>.
+# `finish` also links $DIST_DIR/latest/download and $DIST_DIR/download/sam-rs-v<version> to
+# <version>/, so serving $DIST_DIR gives the GitHub Releases URL layout the installers expect.
+# Archives are reproducible for a given binary: sorted names, fixed owner and modes, and
+# SOURCE_DATE_EPOCH (default: the HEAD commit time) as mtime (GNU tar + gzip -n, or
+# scripts/dist-zip.py for the Windows zips).
 # MUSL_FEATURES (default mimalloc) must match the features the musl binaries were built with;
-# it selects the crate set the licence list is generated for.
+# it selects the crate set the licence list is generated for. PYTHON defaults to python3.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 DIST_DIR="${DIST_DIR:-dist}"
 TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+PYTHON="${PYTHON:-python3}"
 VERSION="$(cargo pkgid --offline -p sam-cli)"
 VERSION="${VERSION##*[#@]}"
 OUT="$DIST_DIR/$VERSION"
@@ -53,16 +57,19 @@ sha256() {
 
 pack() {
     target="$1"
-    bin="$TARGET_DIR/$target/release/sam"
+    case "$target" in
+        *-windows-*) exe=sam.exe packed=sam-rs.exe ;;
+        *) exe=sam packed=sam ;;
+    esac
+    bin="$TARGET_DIR/$target/release/$exe"
     [ -f "$bin" ] || die "$bin not found; build it first"
-    tar_cmd="$(gnu_tar)"
     stage="$OUT/.stage"
     name="sam-rs-$target"
     rm -rf "${stage:?}/$name"
     mkdir -p "$stage/$name/aws-lambda-rie" "$stage/$name/toolchain"
     d="$stage/$name"
 
-    cp "$bin" "$d/sam"
+    cp "$bin" "$d/$packed"
     printf '%s\n' "$VERSION" >"$d/VERSION"
     cp LICENSE NOTICE "$d/"
     cp third_party/aws-lambda-rie/LICENSE third_party/aws-lambda-rie/THIRD-PARTY-LICENSES \
@@ -72,11 +79,14 @@ pack() {
     case "$target" in
         *-musl) features="${MUSL_FEATURES-mimalloc}" ;;
     esac
-    python3 scripts/third-party-licenses.py --target "$target" \
+    "$PYTHON" scripts/third-party-licenses.py --target "$target" \
         ${features:+--features "sam-cli/$features"} --out "$d/THIRD-PARTY-LICENSES"
 
     # The toolchain parts linked into the binary, with the licence texts the toolchains ship.
     sysroot="$(rustc --print sysroot)"
+    if command -v cygpath >/dev/null 2>&1; then
+        sysroot="$(cygpath -u "$sysroot")"
+    fi
     if [ -f "$sysroot/share/doc/rust/COPYRIGHT-library.html" ]; then
         cp "$sysroot/share/doc/rust/COPYRIGHT-library.html" "$d/toolchain/rust-std-COPYRIGHT-library.html"
     else
@@ -96,24 +106,37 @@ pack() {
 
     find "$d" -type d -exec chmod 755 {} +
     find "$d" -type f -exec chmod 644 {} +
-    chmod 755 "$d/sam"
+    chmod 755 "$d/$packed"
     epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
-    "$tar_cmd" --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-        -C "$stage" -cf - "$name" | gzip -n -9 >"$OUT/$name.tar.gz"
+    case "$target" in
+        *-windows-*)
+            asset="$OUT/$name.zip"
+            "$PYTHON" scripts/dist-zip.py "$stage" "$name" "$asset" "$epoch"
+            ;;
+        *)
+            asset="$OUT/$name.tar.gz"
+            tar_cmd="$(gnu_tar)"
+            "$tar_cmd" --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+                -C "$stage" -cf - "$name" | gzip -n -9 >"$asset"
+            ;;
+    esac
     rm -rf "${stage:?}/$name"
     rmdir "$stage" 2>/dev/null || true
-    printf 'dist: %s\n' "$OUT/$name.tar.gz"
+    printf 'dist: %s\n' "$asset"
 }
 
 finish() {
     [ -d "$OUT" ] || die "$OUT not found; pack a target first"
-    cp install.sh "$OUT/install.sh"
-    chmod 644 "$OUT/install.sh"
+    cp install.sh install.ps1 "$OUT/"
+    chmod 644 "$OUT/install.sh" "$OUT/install.ps1"
     (
         cd "$OUT"
-        set -- sam-rs-*.tar.gz
-        [ -f "$1" ] || die "no tarballs in $OUT"
-        sha256 "$@" install.sh >SHA256SUMS
+        set --
+        for f in sam-rs-*.tar.gz sam-rs-*.zip; do
+            if [ -f "$f" ]; then set -- "$@" "$f"; fi
+        done
+        [ $# -gt 0 ] || die "no archives in $OUT"
+        sha256 "$@" install.sh install.ps1 >SHA256SUMS
     )
     mkdir -p "$DIST_DIR/latest" "$DIST_DIR/download"
     ln -sfn "../$VERSION" "$DIST_DIR/latest/download"
@@ -124,7 +147,8 @@ finish() {
 
 case "${1:-}" in
     clean)
-        rm -f "$OUT"/sam-rs-*.tar.gz "$OUT/SHA256SUMS" "$OUT/install.sh"
+        rm -f "$OUT"/sam-rs-*.tar.gz "$OUT"/sam-rs-*.zip "$OUT/SHA256SUMS" "$OUT/install.sh" \
+            "$OUT/install.ps1"
         rm -rf "${OUT:?}/.stage"
         ;;
     pack)

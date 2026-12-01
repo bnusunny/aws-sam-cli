@@ -140,7 +140,7 @@ release-musl-arm64: musl-preflight
 
 # Release assets for install.sh -> dist/<version>/ (git-ignored): sam-rs-<target>.tar.gz for the
 # static musl builds (aarch64 only when `rustup target add aarch64-unknown-linux-musl` is done;
-# it is skipped otherwise), install.sh and SHA256SUMS, plus links that lay dist/ out like GitHub
+# it is skipped otherwise), install.sh, install.ps1 and SHA256SUMS, plus links that lay dist/ out like GitHub
 # Releases (latest/download/, download/sam-rs-v<version>/). Publishing is a separate, manual
 # step: see docs/install.md.
 dist: musl-preflight
@@ -153,6 +153,8 @@ dist: musl-preflight
 	else \
 		echo "dist: rustup target aarch64-unknown-linux-musl not installed, skipping aarch64"; \
 	fi
+	@echo "dist: macOS (x86_64/aarch64-apple-darwin) and Windows (x86_64/aarch64-pc-windows-msvc)" \
+		"archives are not built here; .github/workflows/sam-rs-release.yml builds them on native runners"
 	scripts/dist.sh finish
 
 # install.sh end to end against dist/ on a 127.0.0.1-only http server (tests/installer/run.sh).
