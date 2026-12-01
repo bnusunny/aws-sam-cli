@@ -341,12 +341,17 @@ fn unzip(bytes: &[u8], dir: &Path, mount_symlinks: bool, max: u64) -> Result<(),
     r
 }
 
+/// Creates `p` (and its parents) with mode 0700 on Unix; on Windows the directory inherits its
+/// parent's ACL (under the user profile, the user's own).
 fn create_dir_0700(p: &Path) -> Result<(), LocalError> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(p)?;
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    b.create(p)?;
     Ok(())
 }
 
@@ -376,6 +381,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn create_dir_0700_makes_private_dirs() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let leaf = dir.path().join("a/b");
+        create_dir_0700(&leaf).unwrap();
+        for p in [dir.path().join("a"), leaf.clone()] {
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode & !0o700, 0, "{}: {mode:o}", p.display());
+            assert_eq!(mode & 0o700, 0o700, "{}: {mode:o}", p.display());
+        }
+        create_dir_0700(&leaf).unwrap();
+    }
 
     #[test]
     fn arn_names_match_upstream() {
