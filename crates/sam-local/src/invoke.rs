@@ -1020,9 +1020,10 @@ impl LocalLambdaRunner {
                 .wait_for_result(c, &path, event, timeout, debugging)
                 .await;
             // Let the invoke's REPORT line out first (upstream's log-event wait,
-            // container.py:632): the closing newline is written before any teardown.
+            // `self._logs_thread_event.wait(timeout=1)`, container.py:632, same 1 s cap):
+            // the closing newline is written before any teardown.
             if matches!(r, Ok(Some(_))) {
-                c.wait_for_report(Duration::from_secs(5)).await;
+                c.wait_for_report(Duration::from_secs(1)).await;
             }
             r
         };
