@@ -2562,4 +2562,37 @@ mod tests {
         let bare = GradleHome::new(&work, None);
         assert!(!bare.0.join("wrapper").exists());
     }
+
+    /// review F1/F2: a process whose cwd is under `<home>/daemon` is stopped both by `new` (one a
+    /// previous run left behind) and by `Drop` (one this run started); a process outside the
+    /// home is left alone.
+    #[test]
+    fn gradle_home_stops_only_its_own_daemons() {
+        use std::os::unix::process::ExitStatusExt;
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        let (work, outside) = (root.join("work"), root.join("outside"));
+        let sleep_in = |dir: &Path| {
+            fs::create_dir_all(dir).unwrap();
+            Command::new("sleep")
+                .arg("60")
+                .current_dir(dir)
+                .spawn()
+                .unwrap()
+        };
+        let stopped = |c: &mut std::process::Child| {
+            let st = c.try_wait().unwrap().expect("stopped by the sweep");
+            assert_eq!(st.signal(), Some(15), "{st:?}");
+        };
+        let mut other = sleep_in(&outside);
+        let mut left = sleep_in(&work.join("gradle-home/daemon/7.4"));
+        let home = GradleHome::new(&work, None);
+        stopped(&mut left);
+        let mut ours = sleep_in(&home.0.join("daemon/8.0"));
+        drop(home);
+        stopped(&mut ours);
+        assert!(other.try_wait().unwrap().is_none(), "outside the home");
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
 }
