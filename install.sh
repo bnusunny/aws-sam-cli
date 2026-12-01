@@ -5,6 +5,9 @@
 #
 #   curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.sh | sh
 #
+# Linux and macOS (x86_64, aarch64/arm64). Windows has install.ps1:
+#   irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex
+#
 # Environment:
 #   SAM_RS_VERSION       version to install, e.g. 0.1.0 (default: the latest release)
 #   SAM_RS_INSTALL_DIR   install directory (default: $HOME/.local/bin)
@@ -47,7 +50,18 @@ detect_target() {
     esac
     case "$_os" in
         Linux) _sys=unknown-linux-musl ;;
-        Darwin) _sys=apple-darwin ;;
+        Darwin)
+            _sys=apple-darwin
+            # An x86_64 shell under Rosetta 2 on Apple silicon: take the native arm64 build.
+            if [ "$_cpu" = x86_64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+                _cpu=aarch64
+            fi
+            ;;
+        MINGW* | MSYS* | CYGWIN* | Windows_NT)
+            err "this is Windows ($_os); use the PowerShell installer instead:"
+            err "    irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex"
+            return 1
+            ;;
         *) _sys="" ;;
     esac
     if [ -z "$_cpu" ] || [ -z "$_sys" ]; then
