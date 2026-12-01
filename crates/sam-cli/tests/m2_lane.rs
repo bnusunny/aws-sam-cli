@@ -279,3 +279,25 @@ fn skipped_case_verdict_reads_skipped() {
         "build/v\tFAIL\texpected"
     );
 }
+
+/// F9: a panic in a case's harness code becomes that case's failure at once, and no marker
+/// accepts it, so the run's exit code is 1 even for a case expected to fail.
+#[test]
+fn harness_panic_fails_the_case_and_the_run() {
+    use harness::Outcome;
+    let gap = harness::Case {
+        id: "build/p".into(),
+        command: "build".into(),
+        dir: PathBuf::from("/nonexistent"),
+        spec: serde_json::json!({"gap": "refused mode"}),
+    };
+    let o = harness::caught(&gap.id, || panic!("expected.json parses: boom"));
+    let Outcome::Fail(d) = &o else {
+        panic!("{o:?}")
+    };
+    assert_eq!(d[0], "harness panic: expected.json parses: boom");
+    assert!(harness::as_expected(&gap, &o).is_err());
+    assert_eq!(harness::verdict(&gap, &o), "build/p\tFAIL\tUNEXPECTED");
+    let ok = harness::caught(&gap.id, || Outcome::Pass);
+    assert!(matches!(ok, Outcome::Pass));
+}

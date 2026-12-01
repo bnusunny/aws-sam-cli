@@ -290,7 +290,8 @@ fn timed_check(
     harness::take_phases();
     let t = Instant::now();
     let start = t.duration_since(t0);
-    let o = harness::check_with(c, bin, docker, finch);
+    // Review r16 F9: a panic fails this case (and the run) at once, on any thread.
+    let o = harness::caught(&c.id, || harness::check_with(c, bin, docker, finch));
     let total = t.elapsed();
     (
         o,

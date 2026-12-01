@@ -4706,6 +4706,10 @@ pub struct Reading {
 pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
     let marked = case.gap().is_some() || case.divergence().is_some();
     match (outcome, marked) {
+        // Review r16 F9: a harness panic is never what a marker expects.
+        (Outcome::Fail(d), _) if d.first().is_some_and(|l| l.starts_with(HARNESS_PANIC)) => {
+            Err(format!("{}: {}", case.id, d[0]))
+        }
         (Outcome::Fail(d), true) if d.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) => {
             Err(format!("{}: {}", case.id, d[0]))
         }
@@ -4716,6 +4720,28 @@ pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
         )),
         (Outcome::Fail(d), false) => Err(format!("{}:\n  {}", case.id, d.join("\n  "))),
         (Outcome::Skip(why), _) => Err(format!("{}: skipped: {why}", case.id)),
+    }
+}
+
+/// Review r16 F9: the first failure line of a case whose harness code panicked ([`caught`]).
+pub const HARNESS_PANIC: &str = "harness panic: ";
+
+/// Review r16 F9: `f`'s outcome, or, when the harness panics in it (an `expect` on a case's
+/// files, say), a failure that [`as_expected`] never accepts, printed at once on stderr, so
+/// a pool worker's panic shows when it happens and fails the run instead of tearing the
+/// scope down only after every other case has run.
+pub fn caught(id: &str, f: impl FnOnce() -> Outcome) -> Outcome {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(o) => o,
+        Err(p) => {
+            let msg = p
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| p.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "(not a string payload)".to_owned());
+            eprintln!("m2: {id}: {HARNESS_PANIC}{msg} (this run fails)");
+            Outcome::Fail(vec![format!("{HARNESS_PANIC}{msg}")])
+        }
     }
 }
 
