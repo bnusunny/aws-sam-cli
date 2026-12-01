@@ -2521,22 +2521,35 @@ mod tests {
                 r#"{{"timestamp":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}},"directories":{{"src":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}}}}}}"#
             )
         };
-        let side = |name: &str, nanos: &str, init_size: usize| {
+        // `init_nanos` goes into `lib/__init__.py`, written to disk so the size rule really
+        // reads it (review F6): its timestamp-like text masks equal, so only a mask on the
+        // uv_cache.json line alone keeps its size difference visible.
+        let side = |name: &str, nanos: &str, init_nanos: &str| {
             let site = t.path().join(name);
             let di = site.join("lib-0.1.0.dist-info");
             fs::create_dir_all(&di).unwrap();
             let c = cache(nanos);
             fs::write(di.join("uv_cache.json"), &c).unwrap();
+            let init = format!("T = {{\"nanos_since_epoch\":{init_nanos}}}\n");
+            fs::create_dir_all(site.join("lib")).unwrap();
+            fs::write(site.join("lib/__init__.py"), &init).unwrap();
             let record = format!(
-                "lib/__init__.py,sha256=AAA,{init_size}\nlib-0.1.0.dist-info/uv_cache.json,sha256={nanos},{}\nlib-0.1.0.dist-info/RECORD,,\n",
+                "lib/__init__.py,sha256=AAA,{}\nlib-0.1.0.dist-info/uv_cache.json,sha256={nanos},{}\nlib-0.1.0.dist-info/RECORD,,\n",
+                init.len(),
                 c.len()
             );
             normalise_record(record.as_bytes(), &site, b"/no-root")
         };
-        let (a, b) = (side("a", "788986048", 64), side("b", "4986070", 64));
+        let (a, b) = (
+            side("a", "788986048", "788986048"),
+            side("b", "4986070", "788986048"),
+        );
         assert_eq!(String::from_utf8_lossy(&a), String::from_utf8_lossy(&b));
         assert!(String::from_utf8_lossy(&a).contains("uv_cache.json,<pip-tmp-hash>,"));
-        assert_ne!(a, side("c", "4986070", 65));
+        assert_ne!(
+            String::from_utf8_lossy(&a),
+            String::from_utf8_lossy(&side("c", "4986070", "4986070"))
+        );
     }
 
     /// r15: the run's Gradle home starts with no daemon registry, holds copies of the seed's
