@@ -354,7 +354,8 @@ impl Case {
     /// whose spec drives the daemon through the harness's own `docker` CLI. Every other case
     /// may run beside others (`M2_JOBS`): it starts no container and shares nothing writable.
     pub fn daemon_lane(&self) -> bool {
-        const DAEMON_KEYS: [&str; 8] = [
+        // A dotted key is nested (`server.count_containers` is `{"server": {"count_containers"}}`).
+        const DAEMON_KEYS: [&str; 9] = [
             "check_leftovers",
             "image_files",
             "build_images",
@@ -363,8 +364,14 @@ impl Case {
             "registry",
             "failed_build_containers",
             "cold_build_cache",
+            "server.count_containers",
         ];
-        self.container() || DAEMON_KEYS.iter().any(|k| self.spec.get(*k).is_some())
+        self.container()
+            || DAEMON_KEYS.iter().any(|k| {
+                k.split('.')
+                    .try_fold(&self.spec, |v, part| v.get(part))
+                    .is_some()
+            })
     }
     pub fn requires(&self) -> Vec<String> {
         self.spec["requires"]

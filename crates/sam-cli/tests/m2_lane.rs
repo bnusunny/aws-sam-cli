@@ -86,3 +86,21 @@ fn case_env_docker_host_in_case_dir_still_wins() {
         "DOCKER_HOST=unix://<CASE>/no-docker.sock"
     );
 }
+
+/// F2: a daemon-driving key nested under another (`server.count_containers`) puts a case on
+/// the serial daemon lane, as the top-level ones do.
+#[test]
+fn nested_daemon_keys_put_a_case_on_the_lane() {
+    let case = |spec: serde_json::Value| harness::Case {
+        id: "local-start-api/lane-probe".into(),
+        command: "local start-api".into(),
+        dir: PathBuf::from("/nonexistent"),
+        spec,
+    };
+    let nested = serde_json::json!({"server": {"count_containers": true, "requests": []}});
+    assert!(case(nested).daemon_lane());
+    assert!(case(serde_json::json!({"check_leftovers": true})).daemon_lane());
+    assert!(case(serde_json::json!({"docker": true})).daemon_lane());
+    assert!(!case(serde_json::json!({"server": {"requests": []}})).daemon_lane());
+    assert!(!case(serde_json::json!({"count_containers": true})).daemon_lane());
+}
