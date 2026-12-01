@@ -30,7 +30,6 @@ cfn-language-extensions = { path = "crates/cfn-language-extensions" }
 sam-hook-terraform = { path = "crates/sam-hook-terraform" }
 
 # external (add a crate here first, then reference it with `{ workspace = true }`)
-anyhow = "1"
 aws-config = "1"
 aws-credential-types = "1"
 aws-sdk-apigateway = "1"

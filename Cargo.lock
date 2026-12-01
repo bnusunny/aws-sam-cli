@@ -1308,7 +1308,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "indexmap 2.14.2",
- "proptest",
  "regex",
  "sam-template",
  "serde_json",
@@ -3258,7 +3257,6 @@ dependencies = [
  "sam-local",
  "sam-template",
  "sam-translator",
- "serde",
  "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
@@ -3366,7 +3364,6 @@ dependencies = [
  "sam-common",
  "sam-template",
  "sam-translator",
- "serde",
  "serde_json",
  "sha2 0.10.9",
  "tar",
