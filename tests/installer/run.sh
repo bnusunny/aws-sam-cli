@@ -319,21 +319,62 @@ else
 fi
 
 # --- platforms (fake uname) -------------------------------------------------------------
-for p in "FreeBSD x86_64" "Linux riscv64" "Darwin ppc" "MINGW64_NT-10.0 x86_64"; do
-    # shellcheck disable=SC2086 # split "<os> <arch> [target]" on purpose
+for p in "FreeBSD x86_64" "Linux riscv64" "Darwin ppc" "SunOS i86pc"; do
+    # shellcheck disable=SC2086 # split "<os> <arch>" on purpose
     set -- $p
     fake_uname "$WORK/uname-$1-$2" "$1" "$2"
     run_installer "$WORK/uname-$1-$2:$WORK/fake-curl:$SYS_PATH" SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/good"
     expect_refused "unsupported platform refused: $1 $2" "unsupported platform: OS '$1', architecture '$2'"
 done
-for p in "Linux x86_64 x86_64-unknown-linux-musl" "Linux amd64 x86_64-unknown-linux-musl" \
-    "Linux aarch64 aarch64-unknown-linux-musl" "Linux arm64 aarch64-unknown-linux-musl" \
-    "Darwin x86_64 x86_64-apple-darwin" "Darwin arm64 aarch64-apple-darwin"; do
-    # shellcheck disable=SC2086 # split "<os> <arch> [target]" on purpose
+for p in "MINGW64_NT-10.0-19045 x86_64" "MSYS_NT-10.0-19045 x86_64" "CYGWIN_NT-10.0 x86_64"; do
+    # shellcheck disable=SC2086 # split "<os> <arch>" on purpose
     set -- $p
     fake_uname "$WORK/uname-$1-$2" "$1" "$2"
     run_installer "$WORK/uname-$1-$2:$WORK/fake-curl:$SYS_PATH"
-    if has "installing the latest sam-rs ($3)"; then ok "target mapping: $1 $2 -> $3"; else bad "target mapping $1 $2" "$OUT"; fi
+    expect_refused "Windows shell $1 points at install.ps1" "irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex"
+done
+# Fake sysctl for the Rosetta check: prints $2 for sysctl.proc_translated.
+fake_sysctl() {
+    mkdir -p "$1"
+    printf '#!/bin/sh\n[ "$2" = sysctl.proc_translated ] && echo %s\n' "$2" >"$1/sysctl"
+    chmod 755 "$1/sysctl"
+}
+fake_sysctl "$WORK/sysctl-rosetta" 1
+fake_sysctl "$WORK/sysctl-native" 0
+# The picked asset: fake curl serves an empty SHA256SUMS, so the tarball URL gets requested.
+mkdir -p "$WORK/fake-curl-sums"
+cat >"$WORK/fake-curl-sums/curl" <<EOF
+#!/bin/sh
+printf 'curl %s\n' "\$*" >>"$WORK/calls.log"
+case "\$*" in
+    *SHA256SUMS) ;;
+    *) exit 22 ;;
+esac
+while [ \$# -gt 1 ]; do
+    if [ "\$1" = -o ]; then : >"\$2"; exit 0; fi
+    shift
+done
+exit 22
+EOF
+chmod 755 "$WORK/fake-curl-sums/curl"
+for p in "Linux x86_64 - x86_64-unknown-linux-musl" "Linux amd64 - x86_64-unknown-linux-musl" \
+    "Linux aarch64 - aarch64-unknown-linux-musl" "Linux arm64 - aarch64-unknown-linux-musl" \
+    "Darwin x86_64 - x86_64-apple-darwin" "Darwin x86_64 native x86_64-apple-darwin" \
+    "Darwin x86_64 rosetta aarch64-apple-darwin" "Darwin arm64 - aarch64-apple-darwin" \
+    "Darwin arm64 rosetta aarch64-apple-darwin"; do
+    # shellcheck disable=SC2086 # split "<os> <arch> <sysctl> <target>" on purpose
+    set -- $p
+    fake_uname "$WORK/uname-$1-$2" "$1" "$2"
+    path="$WORK/uname-$1-$2:$WORK/fake-curl-sums:$SYS_PATH"
+    if [ "$3" != - ]; then path="$WORK/sysctl-$3:$path"; fi
+    : >"$WORK/calls.log"
+    run_installer "$path"
+    if has "installing the latest sam-rs ($4)" &&
+        grep -q " https://github.com/bnusunny/aws-sam-cli/releases/latest/download/sam-rs-$4.tar.gz\$" "$WORK/calls.log"; then
+        ok "target mapping: $1 $2 (sysctl: $3) -> sam-rs-$4.tar.gz"
+    else
+        bad "target mapping $1 $2 (sysctl: $3)" "$WORK/calls.log"
+    fi
 done
 
 # --- re-install / upgrade in place ------------------------------------------------------
@@ -359,6 +400,129 @@ for round in 1 2; do
     fi
     inode_before="$inode_after"
 done
+
+# --- install.ps1 (PowerShell 7 on this host; Windows is faked with PROCESSOR_ARCHITECTURE) --
+# Windows binaries are not built here, so the zips hold a stand-in sam-rs.exe; what is tested is
+# install.ps1's download, checksum, unpack and install. Set PWSH to a pwsh binary or wrapper.
+PWSH="${PWSH:-$(command -v pwsh || true)}"
+if [ -n "$PWSH" ]; then
+    # win site: the release plus a zip per Windows target, packed like scripts/dist.sh does.
+    site win
+    for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+        mkdir -p "$WORK/winstage/sam-rs-$t"
+        printf 'stand-in sam-rs.exe for %s\n' "$t" >"$WORK/winstage/sam-rs-$t/sam-rs.exe"
+        printf '%s\n' "$VERSION" >"$WORK/winstage/sam-rs-$t/VERSION"
+        python3 "$ROOT/scripts/dist-zip.py" "$WORK/winstage" "sam-rs-$t" "$WORK/sam-rs-$t.zip" 0
+        for d in latest/download "download/sam-rs-v$VERSION"; do
+            cp "$WORK/sam-rs-$t.zip" "$www/win/$d/"
+            (cd "$www/win/$d" && sha256sum "sam-rs-$t.zip" >>SHA256SUMS)
+        done
+    done
+    mkdir -p "$www/winbad/latest/download" "$www/winnosum/latest/download"
+    cp "$www/win/latest/download/"* "$www/winbad/latest/download/"
+    printf 'x' >>"$www/winbad/latest/download/sam-rs-x86_64-pc-windows-msvc.zip"
+    cp "$www/win/latest/download/"* "$www/winnosum/latest/download/"
+    grep -v ' sam-rs-x86_64-pc-windows-msvc.zip$' "$www/win/latest/download/SHA256SUMS" \
+        >"$www/winnosum/latest/download/SHA256SUMS"
+
+    # run_ps [VAR=value...]: `irm <install.ps1> | iex` in pwsh under env -i with a temp HOME,
+    # TMPDIR and LOCALAPPDATA. Sets H, T, OUT, RC and DEST (the default install path).
+    run_ps() {
+        N=$((N + 1))
+        H="$WORK/home$N"
+        T="$WORK/tmp$N"
+        OUT="$WORK/out$N"
+        mkdir -p "$H" "$T"
+        DEST="$H/AppData/Local/sam-rs/bin/sam-rs.exe"
+        RC=0
+        env -i HOME="$H" TMPDIR="$T" PATH="$SYS_PATH" LOCALAPPDATA="$H/AppData/Local" "$@" \
+            "$PWSH" -NoProfile -NonInteractive -Command \
+            "irm '$BASE/win/latest/download/install.ps1' | iex" >"$OUT" 2>&1 || RC=$?
+    }
+    ps_refused() {
+        if [ "$RC" -ne 0 ] && has "$2" && [ ! -e "$DEST" ] && tmp_clean; then
+            ok "install.ps1: $1"
+        else
+            bad "install.ps1: $1 (rc=$RC)" "$OUT"
+        fi
+    }
+    for p in "AMD64 x86_64-pc-windows-msvc" "ARM64 aarch64-pc-windows-msvc"; do
+        # shellcheck disable=SC2086 # split "<arch> <target>" on purpose
+        set -- $p
+        run_ps PROCESSOR_ARCHITECTURE="$1" SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
+        if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-$2/sam-rs.exe" "$DEST" &&
+            has "installing the latest sam-rs ($2)" && has "installed sam-rs $VERSION to $DEST" &&
+            has "SetEnvironmentVariable('Path', '$H/AppData/Local/sam-rs/bin;'" && tmp_clean; then
+            ok "install.ps1: irm | iex installs sam-rs-$2.zip for PROCESSOR_ARCHITECTURE=$1, PATH command printed"
+        else
+            bad "install.ps1: $1 install (rc=$RC)" "$OUT"
+        fi
+    done
+    run_ps PROCESSOR_ARCHITECTURE=x86 PROCESSOR_ARCHITEW6432=ARM64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-aarch64-pc-windows-msvc/sam-rs.exe" "$DEST"; then
+        ok "install.ps1: PROCESSOR_ARCHITEW6432 wins over PROCESSOR_ARCHITECTURE"
+    else
+        bad "install.ps1: PROCESSOR_ARCHITEW6432 (rc=$RC)" "$OUT"
+    fi
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
+        SAM_RS_VERSION="$VERSION" SAM_RS_INSTALL_DIR="$WORK/ps-custom" PATH="$WORK/ps-custom:$SYS_PATH"
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam-rs.exe" "$WORK/ps-custom/sam-rs.exe" &&
+        has "from $BASE/win/download/sam-rs-v$VERSION" && ! has "is not on PATH" && [ ! -e "$DEST" ]; then
+        ok "install.ps1: SAM_RS_VERSION and SAM_RS_INSTALL_DIR (on PATH: no hint)"
+    else
+        bad "install.ps1: pinned + install dir (rc=$RC)" "$OUT"
+    fi
+    printf 'old\n' >"$WORK/ps-custom/sam-rs.exe"
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
+        SAM_RS_INSTALL_DIR="$WORK/ps-custom"
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam-rs.exe" "$WORK/ps-custom/sam-rs.exe" &&
+        [ "$(ls -A "$WORK/ps-custom")" = sam-rs.exe ]; then
+        ok "install.ps1: re-install replaces sam-rs.exe, no leftovers"
+    else
+        bad "install.ps1: re-install (rc=$RC)" "$OUT"
+        ls -A "$WORK/ps-custom"
+    fi
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/winbad"
+    ps_refused "checksum mismatch refused" "checksum mismatch for sam-rs-x86_64-pc-windows-msvc.zip"
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/winnosum"
+    ps_refused "missing SHA256SUMS entry refused" "SHA256SUMS has no entry for sam-rs-x86_64-pc-windows-msvc.zip"
+    for url in "http://example.com/x" "http://127.0.0.1:80@example.com/x" "ftp://127.0.0.1:21/x"; do
+        run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$url"
+        ps_refused "non-HTTPS URL refused: $url" "refusing download URL '$url': only https:// is allowed"
+    done
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_DIST_URL="$BASE/win"
+    ps_refused "loopback http refused without the opt-in" "only https:// is allowed"
+    run_ps PROCESSOR_ARCHITECTURE=x86 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
+    ps_refused "unsupported architecture refused: x86" "unsupported architecture 'x86'"
+    run_ps SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
+    ps_refused "no PROCESSOR_ARCHITECTURE: not Windows, points at install.sh" "this is not Windows; on Linux and macOS use: curl -sSfL"
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" SAM_RS_VERSION='1;x'
+    ps_refused "invalid SAM_RS_VERSION refused" "invalid SAM_RS_VERSION"
+
+    # PSScriptAnalyzer, when the module is on PSModulePath: default rules plus the 5.1 / 7 syntax
+    # and command compatibility rules.
+    # pwsh writes caches under HOME: give it a temporary one.
+    mkdir -p "$WORK/pshome"
+    if HOME="$WORK/pshome" "$PWSH" -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable PSScriptAnalyzer) { exit 0 } else { exit 1 }' >/dev/null 2>&1; then
+        pssa="$(HOME="$WORK/pshome" "$PWSH" -NoProfile -NonInteractive -Command "
+            \$p = @('win-8_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework', 'win-8_x64_10.0.17763.0_7.0.0_x64_3.1.2_core')
+            \$s = @{ IncludeDefaultRules = \$true; Severity = @('Error', 'Warning', 'Information'); Rules = @{
+                PSUseCompatibleSyntax = @{ Enable = \$true; TargetVersions = @('5.1', '7.0') }
+                PSUseCompatibleCommands = @{ Enable = \$true; TargetProfiles = \$p }
+                PSUseCompatibleTypes = @{ Enable = \$true; TargetProfiles = \$p } } }
+            Invoke-ScriptAnalyzer -Path '$ROOT/install.ps1' -Settings \$s | ForEach-Object { \"\$(\$_.RuleName) line \$(\$_.Line): \$(\$_.Message)\" }" 2>&1)" || true
+        if [ -z "$pssa" ]; then
+            ok "install.ps1: PSScriptAnalyzer (default, 5.1/7 compatibility rules) reports nothing"
+        else
+            bad "install.ps1: PSScriptAnalyzer"
+            printf '%s\n' "$pssa" | sed 's/^/     | /'
+        fi
+    else
+        printf 'skip PSScriptAnalyzer (module not on PSModulePath)\n'
+    fi
+else
+    printf 'skip install.ps1 tests (no pwsh; set PWSH)\n'
+fi
 
 # --- teardown ---------------------------------------------------------------------------
 stop_server
