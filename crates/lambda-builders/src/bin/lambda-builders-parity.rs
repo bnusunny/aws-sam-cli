@@ -2090,19 +2090,42 @@ impl Drop for GradleHome {
 fn stop_daemons(home: &Path) {
     let daemons = home.join("daemon");
     let mut pids = Vec::new();
-    for pid in listdir_os(Path::new("/proc")).unwrap_or_default() {
-        let proc = Path::new("/proc").join(&pid);
+    // Only the numeric entries are processes (not `self`, `thread-self`, `meminfo`, ...).
+    let all = listdir_os(Path::new("/proc")).unwrap_or_else(|e| {
+        eprintln!(
+            "cannot list /proc ({e}): gradle daemons under {} not stopped",
+            daemons.display()
+        );
+        Vec::new()
+    });
+    for pid in all.iter().filter(|p| {
+        p.to_str()
+            .is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))
+    }) {
+        let proc = Path::new("/proc").join(pid);
+        // shortcut: the pid could be reused between this cwd read and the kill (the time to
+        // spawn `kill`, a few ms); not worth a pidfd for a test harness, whose own uid owns
+        // every process it can read the cwd of.
         if fs::read_link(proc.join("cwd")).is_ok_and(|c| c.starts_with(&daemons)) {
-            let _ = Command::new("kill").arg(&pid).status();
+            let _ = Command::new("kill").arg(pid).status();
             pids.push(proc);
         }
     }
     for _ in 0..300 {
         pids.retain(|p| p.join("cwd").exists());
         if pids.is_empty() {
-            break;
+            return;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // Not a failure of the run, but a leak the log must show.
+    for p in pids {
+        let cwd = fs::read_link(p.join("cwd")).unwrap_or_default();
+        eprintln!(
+            "gradle daemon {} still alive 30 s after SIGTERM, cwd {}",
+            p.display(),
+            cwd.display()
+        );
     }
 }
 
