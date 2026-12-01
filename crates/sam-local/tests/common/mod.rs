@@ -140,12 +140,21 @@ pub fn app_with(dir: &Path, name: &str, handler_src: &str, extra: &str) -> PathB
     t
 }
 
-/// Ids of the containers (running or not) labelled with this function name.
+/// Ids of the containers (running or not) labelled with this function name that this test
+/// process created (sam-local names every container `sam-rs-<pid>-...`). r16 fix pass: the
+/// label alone matched the same test's containers in another process on the shared daemon
+/// (another worktree's gate), which read as a leak or as this test's own container.
 pub async fn lambda_containers(d: &bollard::Docker, fn_name: &str) -> Vec<String> {
-    let filters = HashMap::from([(
-        "label".to_string(),
-        vec![format!("sam.cli.function.name={fn_name}")],
-    )]);
+    let filters = HashMap::from([
+        (
+            "label".to_string(),
+            vec![format!("sam.cli.function.name={fn_name}")],
+        ),
+        (
+            "name".to_string(),
+            vec![format!("^/sam-rs-{}-", std::process::id())],
+        ),
+    ]);
     d.list_containers(Some(ListContainersOptions {
         all: true,
         filters: Some(filters),

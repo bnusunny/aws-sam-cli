@@ -215,3 +215,51 @@ async fn oom_returns_the_body_with_the_error() {
         .collect();
     assert!(leaked.is_empty(), "OOM container removed: {leaked:?}");
 }
+
+/// r16 fix pass: `lambda_containers` lists only this process's containers. Another process's
+/// container with the same function label (the same test in another worktree's gate on the
+/// shared daemon) is not this test's. The containers are only created, never started.
+#[tokio::test]
+async fn lambda_containers_lists_only_this_processes_containers() {
+    if ready().await.is_none() {
+        return;
+    }
+    let docker = bollard::Docker::connect_with_local_defaults().unwrap();
+    let me = std::process::id();
+    let other = {
+        let mut c = std::process::Command::new("true").spawn().unwrap();
+        let pid = c.id();
+        c.wait().unwrap();
+        pid
+    };
+    let label = format!("IsoFn{me}");
+    let mine = format!("sam-rs-{me}-iso-{me}");
+    let theirs = format!("sam-rs-{other}-iso-{me}");
+    for n in [&mine, &theirs] {
+        let ok = std::process::Command::new("docker")
+            .args(["create", "--pull", "never", "--name", n])
+            .args(["--label", &format!("sam.cli.function.name={label}")])
+            .args([common::BASE_IMAGE, "true"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        assert!(ok, "docker create {n}");
+    }
+    let listed = lambda_containers(&docker, &label).await;
+    let id = |n: &str| {
+        std::process::Command::new("docker")
+            .args(["inspect", "--format", "{{.Id}}", n])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default()
+    };
+    let (mine_id, theirs_id) = (id(&mine), id(&theirs));
+    for n in [&mine, &theirs] {
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", "-v", n])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    assert_eq!(listed, [mine_id], "another process's {theirs_id} listed");
+}
