@@ -4599,6 +4599,59 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
     }
 }
 
+/// Review r16 F4: a failure line from a guard whose window is daemon- or host-wide, so a
+/// case running at the same time can trip it: a real-HOME change, or a pull (Docker events)
+/// or new image (Finch) the backstop saw.
+pub fn shared_guard_failure(line: &str) -> bool {
+    line.contains("the real HOME must stay untouched")
+        || line.contains("docker events: the daemon pulled")
+        || line.contains("Finch: image ")
+}
+
+/// Review r16 F4: the cases (indices) whose `[start, end)` window overlaps case `i`'s.
+pub fn overlapping(windows: &[(std::time::Duration, std::time::Duration)], i: usize) -> Vec<usize> {
+    let (s, e) = windows[i];
+    (0..windows.len())
+        .filter(|&j| j != i && windows[j].0 < e && s < windows[j].1)
+        .collect()
+}
+
+/// Review r16 F4: with `jobs > 1`, every case that failed on a [`shared_guard_failure`] gets
+/// one more failure line naming every case whose window overlapped its own, so the blame is
+/// not put on the failing case alone. Detection is unchanged; `jobs == 1` adds nothing.
+pub fn note_overlaps(
+    ids: &[String],
+    outcomes: &mut [Outcome],
+    windows: &[(std::time::Duration, std::time::Duration)],
+    jobs: usize,
+) {
+    if jobs <= 1 {
+        return;
+    }
+    for (i, o) in outcomes.iter_mut().enumerate() {
+        let Outcome::Fail(d) = o else {
+            continue;
+        };
+        if !d.iter().any(|l| shared_guard_failure(l)) {
+            continue;
+        }
+        let names: Vec<&str> = overlapping(windows, i)
+            .into_iter()
+            .map(|j| ids[j].as_str())
+            .collect();
+        d.push(format!(
+            "M2_JOBS={jobs}: this guard sees the whole host or daemon, and {} other case(s) ran \
+             during this one: {}; re-run with M2_JOBS=1 to attribute",
+            names.len(),
+            if names.is_empty() {
+                "none".to_owned()
+            } else {
+                names.join(", ")
+            }
+        ));
+    }
+}
+
 /// One leaf command, as the M2 report sees it.
 pub struct Leaf {
     /// `local invoke`.

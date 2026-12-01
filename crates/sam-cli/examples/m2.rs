@@ -83,12 +83,13 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
     };
     let t0 = std::time::SystemTime::now();
     let wall = std::time::Instant::now();
-    let timed = run_all(cases, &bin, docker, finch, jobs);
-    let (results, times): (Vec<_>, Vec<_>) = cases
-        .iter()
-        .zip(timed)
-        .map(|(c, (o, t))| ((c.clone(), o), t))
-        .unzip();
+    let timed = run_all(cases, &bin, docker, finch, jobs, wall);
+    let (mut outcomes, times): (Vec<_>, Vec<_>) = timed.into_iter().unzip();
+    // Review r16 F4: a host- or daemon-wide guard failure names every case that overlapped it.
+    let ids: Vec<String> = cases.iter().map(|c| c.id.clone()).collect();
+    let windows: Vec<_> = times.iter().map(|t| (t.start, t.start + t.total)).collect();
+    harness::note_overlaps(&ids, &mut outcomes, &windows, jobs);
+    let results: Vec<_> = cases.iter().cloned().zip(outcomes).collect();
     // Every container a sam-rs process of this run created must be gone by now, whatever
     // the case (a leak outside `count_containers` cases, or a create that failed client-side).
     let mut leaked = Vec::new();
@@ -173,6 +174,8 @@ fn check(cases: &[harness::Case], docker: bool, finch: bool) -> i32 {
 
 /// r16: one case's wall time and its [`harness::take_phases`] breakdown.
 struct CaseTime {
+    /// Review r16 F4: when the case started, from the start of the run.
+    start: Duration,
     total: Duration,
     phases: BTreeMap<&'static str, Duration>,
 }
@@ -226,11 +229,12 @@ fn run_all(
     docker: bool,
     finch: bool,
     jobs: usize,
+    t0: Instant,
 ) -> Vec<(Outcome, CaseTime)> {
     if jobs <= 1 {
         return cases
             .iter()
-            .map(|c| timed_check(c, bin, docker, finch))
+            .map(|c| timed_check(c, bin, docker, finch, t0))
             .collect();
     }
     let slots: Vec<std::sync::Mutex<Option<(Outcome, CaseTime)>>> =
@@ -239,7 +243,7 @@ fn run_all(
         (0..cases.len()).partition(|&i| cases[i].daemon_lane());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let run = |i: usize| {
-        let r = timed_check(&cases[i], bin, docker, finch);
+        let r = timed_check(&cases[i], bin, docker, finch, t0);
         *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
     };
     // The main thread's stack size for every runner (spawned threads default to 2 MiB).
@@ -275,14 +279,22 @@ fn run_all(
 }
 
 /// [`harness::check_with`], timed on this thread.
-fn timed_check(c: &harness::Case, bin: &Path, docker: bool, finch: bool) -> (Outcome, CaseTime) {
+fn timed_check(
+    c: &harness::Case,
+    bin: &Path,
+    docker: bool,
+    finch: bool,
+    t0: Instant,
+) -> (Outcome, CaseTime) {
     harness::take_phases();
     let t = Instant::now();
+    let start = t.duration_since(t0);
     let o = harness::check_with(c, bin, docker, finch);
     let total = t.elapsed();
     (
         o,
         CaseTime {
+            start,
             total,
             phases: harness::take_phases(),
         },
@@ -402,7 +414,8 @@ fn record_prefix() -> PathBuf {
     }
 }
 
-/// Writes `<prefix>-timings.tsv` (per case: kind, total and per-phase seconds, `-` for a side
+/// Writes `<prefix>-timings.tsv` (per case: kind, start and end offsets from the start of the
+/// run, total and per-phase seconds, `-` for a side
 /// that did not run), `<prefix>-verdicts.txt` (per case, in case order: [`verdict`]) and
 /// `<prefix>-details.txt` (every non-passing case's failure lines). Returns the paths.
 fn write_records(
@@ -416,7 +429,7 @@ fn write_records(
         PathBuf::from(p)
     };
     let mut tsv = format!(
-        "case\tkind\ttotal_s\t{}\tharness_s\n",
+        "case\tkind\tstart_s\tend_s\ttotal_s\t{}\tharness_s\n",
         PHASES
             .iter()
             .map(|p| format!("{p}_s"))
@@ -434,9 +447,11 @@ fn write_records(
             })
             .collect();
         tsv.push_str(&format!(
-            "{}\t{}\t{:.3}\t{}\t{:.3}\n",
+            "{}\t{}\t{:.3}\t{:.3}\t{:.3}\t{}\t{:.3}\n",
             c.id,
             kind(c),
+            t.start.as_secs_f64(),
+            (t.start + t.total).as_secs_f64(),
             t.total.as_secs_f64(),
             phases.join("\t"),
             t.harness().as_secs_f64()

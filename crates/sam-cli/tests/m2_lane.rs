@@ -190,3 +190,49 @@ fn end_of_run_leak_check_includes_own_emulators() {
     assert!(leaked.iter().any(|l| l.starts_with(&name)), "{leaked:?}");
     assert!(left.is_empty(), "{name} not removed");
 }
+
+/// F4: with M2_JOBS > 1, a real-HOME or pull-backstop failure names every case whose window
+/// overlapped the failing one; other failures, and serial runs, are left as they are.
+#[test]
+fn shared_guard_failures_name_the_overlapping_cases() {
+    use harness::Outcome;
+    use std::time::Duration;
+    let s = Duration::from_secs;
+    let ids: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+    // a [0,10) overlaps b [5,15) and c [9,20); d [10,12) starts as a ends.
+    let windows = [(s(0), s(10)), (s(5), s(15)), (s(9), s(20)), (s(10), s(12))];
+    assert_eq!(harness::overlapping(&windows, 0), [1, 2]);
+    assert_eq!(harness::overlapping(&windows, 3), [1, 2]);
+    let home = "a: the run wrote outside its sandbox (the real HOME must stay untouched): x";
+    let pull = "d: registry access in a test (tests never pull or reach a registry): docker events: the daemon pulled img during the case";
+    let fresh = || {
+        vec![
+            Outcome::Fail(vec![home.into()]),
+            Outcome::Fail(vec!["stdout differs".into()]),
+            Outcome::Pass,
+            Outcome::Fail(vec![pull.into()]),
+        ]
+    };
+    let mut serial = fresh();
+    harness::note_overlaps(&ids, &mut serial, &windows, 1);
+    assert!(matches!(&serial[0], Outcome::Fail(d) if d.len() == 1));
+    let mut par = fresh();
+    harness::note_overlaps(&ids, &mut par, &windows, 8);
+    let lines = |o: &Outcome| match o {
+        Outcome::Fail(d) => d.clone(),
+        _ => Vec::new(),
+    };
+    let a = lines(&par[0]);
+    assert_eq!(a.len(), 2, "{a:?}");
+    assert!(
+        a[1].contains("2 other case(s) ran during this one: b, c"),
+        "{a:?}"
+    );
+    assert!(a[1].contains("re-run with M2_JOBS=1"), "{a:?}");
+    assert_eq!(lines(&par[1]), ["stdout differs"]);
+    assert!(
+        lines(&par[3])[1].contains(": b, c;"),
+        "{:?}",
+        lines(&par[3])
+    );
+}
