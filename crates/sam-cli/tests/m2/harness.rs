@@ -2291,10 +2291,11 @@ pub fn normalize_docker(s: &str) -> String {
 
 /// r14: the runtime's line when `docker rm -f` kills the RIE (PID 1) while the runtime
 /// waits on `/next`. Whether the runtime gets to print it before its own SIGKILL is the
-/// kernel's teardown race, and the daemon hands it to the attached log stream before the
-/// removal returns, so upstream (its log thread reads until the container is gone) and
-/// sam-rs each print it on some runs only. Dropped on both sides, but only where that race
-/// puts it (review r14 m1):
+/// kernel's teardown race. With Docker, the daemon hands it to the attached log stream
+/// before the removal returns (the r14 `docker attach` probe); Finch/nerdctl was not probed
+/// separately, its cases are covered by the Finch m2 run. So upstream (its log thread reads
+/// until the container is gone) and sam-rs each print it on some runs only. Dropped on both
+/// sides, but only where that race puts it (review r14 m1):
 /// - right after a `REPORT RequestId:` line or a blank line (a cold container removed after
 ///   its invoke: before or after the invoke's closing newline), or in the run of lines that
 ///   ends the stream (warm containers removed at shutdown). Position is judged against the
