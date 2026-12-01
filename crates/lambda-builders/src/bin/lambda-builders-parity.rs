@@ -2036,7 +2036,12 @@ fn run_case(
 /// of the wrapper dists and the dependency cache (`caches/modules-2`, without its lock file and GC
 /// state, as Gradle documents for copying it), so no distribution is downloaded again and nothing
 /// writes to `seed`. Daemons stay on (a warm daemon builds in ~0.6 s, a `--no-daemon` build takes
-/// ~4 s), with a 10 min idle timeout; dropping this stops the ones the run started.
+/// ~4 s), with a 10 min idle timeout; making this stops daemons a previous run left on the home,
+/// and dropping it stops the ones this run started (`stop_daemons`).
+///
+/// Linux/GNU only: the daemon sweep reads `/proc/<pid>/cwd`, and the seeding runs GNU
+/// `cp -a --reflink=auto`. Without `/proc` the sweep stops nothing (it prints that it cannot
+/// list `/proc`), and only the 10 min idle timeout stops the daemons.
 struct GradleHome(PathBuf);
 
 impl GradleHome {
