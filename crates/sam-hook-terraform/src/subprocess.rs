@@ -116,14 +116,7 @@ pub fn invoke_subprocess_with_loading_pattern(
     }
     let status = status.map_err(|e| spawn_failed(&e))?;
     if !status.success() {
-        let code = status.code().map_or_else(
-            || {
-                use std::os::unix::process::ExitStatusExt;
-                // Popen.returncode is -signal for a signalled process
-                format!("-{}", status.signal().unwrap_or(0))
-            },
-            |c| c.to_string(),
-        );
+        let code = returncode(status);
         return Err(LoadingPatternError::new(format!(
             "The process {} returned a non-zero exit code {code}.\n{process_stderr}",
             repr_args(args)
@@ -132,9 +125,41 @@ pub fn invoke_subprocess_with_loading_pattern(
     Ok(process_output)
 }
 
+/// `Popen.returncode` as text: the exit code, or `-<signal>` for a signalled process (Unix
+/// only; on Windows every exit has a code).
+fn returncode(status: std::process::ExitStatus) -> String {
+    if let Some(c) = status.code() {
+        return c.to_string();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        format!("-{}", status.signal().unwrap_or(0))
+    }
+    #[cfg(not(unix))]
+    {
+        "-0".to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn signalled_exit_is_minus_signal() {
+        let args: Vec<String> = ["sh", "-c", "kill -9 $$"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let err = invoke_subprocess_with_loading_pattern(&args, Path::new("."), true).unwrap_err();
+        assert!(
+            err.message.contains("returned a non-zero exit code -9."),
+            "{}",
+            err.message
+        );
+    }
 
     #[test]
     fn missing_executable() {
