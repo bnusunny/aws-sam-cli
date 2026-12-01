@@ -3415,7 +3415,7 @@ fn real_home_state_at(home: &Path) -> BTreeMap<String, String> {
             );
         }
     }
-    for n in &names {
+    for n in names.iter().filter(|n| !foreign_home_entry(n)) {
         out.insert(home.join(n).display().to_string(), String::new());
         if n.starts_with(".aws-sam") || n.starts_with(".cookiecutter") || n.starts_with("samconfig")
         {
@@ -3429,6 +3429,17 @@ fn real_home_state_at(home: &Path) -> BTreeMap<String, String> {
         }
     }
     out
+}
+
+/// r16 fix pass: top-level HOME entries that another program on the host creates and removes
+/// on its own while a case runs (Claude Code's config lock and its temp file before the
+/// rename), so their coming and going says nothing about the case: a per-commit gate failed
+/// on `~/.claude.json.lock went`. Exact names only; every other top-level entry is watched.
+fn foreign_home_entry(name: &str) -> bool {
+    name == ".claude.json.lock"
+        || name
+            .strip_prefix(".claude.json.tmp.")
+            .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
 /// Paths the guard could not stat or list, before or after the case (`<error ...>`
@@ -3645,6 +3656,37 @@ pub fn names_aws_endpoint(text: &str) -> bool {
 
 #[cfg(test)]
 mod real_home_guard_tests {
+    /// r16 fix pass: another program's lock and temp files in the real HOME are not the
+    /// case's writes; any other new top-level entry still is, near-misses included.
+    #[test]
+    fn foreign_lock_files_are_not_a_change_and_others_still_are() {
+        let home = tempfile::tempdir().unwrap();
+        let before = super::real_home_state_at(home.path());
+        for f in [".claude.json.lock", ".claude.json.tmp.12345.1764630000000"] {
+            std::fs::write(home.path().join(f), "").unwrap();
+        }
+        let after = super::real_home_state_at(home.path());
+        assert!(
+            super::real_home_changes(&before, &after).is_empty(),
+            "{after:?}"
+        );
+        for f in [
+            "evil.txt",
+            ".claude.json.lockx",
+            ".claude.json.tmp.x",
+            ".claude.json.tmp.",
+        ] {
+            std::fs::write(home.path().join(f), "").unwrap();
+        }
+        let after = super::real_home_state_at(home.path());
+        let changes = super::real_home_changes(&before, &after);
+        assert_eq!(changes.len(), 4, "{changes:?}");
+        assert!(
+            changes.iter().all(|c| c.ends_with(" appeared")),
+            "{changes:?}"
+        );
+    }
+
     /// review r14 m2: a dir under a watched tree that cannot be listed is recorded as an
     /// error and reported as an environment error, not as its whole subtree having gone.
     #[cfg(unix)]
