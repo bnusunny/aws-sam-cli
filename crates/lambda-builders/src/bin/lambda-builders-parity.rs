@@ -2266,6 +2266,11 @@ fn main() {
             std::env::set_var(var, work.join(dir));
         }
     }
+    // A CARGO_TARGET_DIR the caller set to build this harness (`make parity-builders` with an
+    // on-disk target dir) is not for the cases: both tools honour it as cargo does, so every
+    // rust_cargo fixture of both sides would build into that one dir. Upstream's tests run
+    // with none set.
+    std::env::remove_var("CARGO_TARGET_DIR");
     // Gradle, for both sides alike: this run's own GRADLE_USER_HOME (see `GradleHome`).
     let seed = std::env::var_os("GRADLE_USER_HOME")
         .map(PathBuf::from)
