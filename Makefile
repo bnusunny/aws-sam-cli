@@ -159,4 +159,9 @@ dist: musl-preflight
 
 # install.sh end to end against dist/ on a 127.0.0.1-only http server (tests/installer/run.sh).
 installer-test: dist
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		shellcheck install.sh tests/installer/run.sh scripts/dist.sh && echo "shellcheck: clean"; \
+	else \
+		echo "installer-test: shellcheck not found, not run"; \
+	fi
 	tests/installer/run.sh

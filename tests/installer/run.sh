@@ -125,6 +125,7 @@ chmod 755 "$WORK/fake-curl/curl" "$WORK/fake-wget-redirect/wget"
 # fake_uname <dir> <os> <arch>
 fake_uname() {
     mkdir -p "$1"
+    # shellcheck disable=SC2016 # $1 belongs to the generated script
     printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; *) echo %s ;; esac\n' \
         "$2" "$3" "$2" >"$1/uname"
     chmod 755 "$1/uname"
@@ -336,6 +337,7 @@ done
 # Fake sysctl for the Rosetta check: prints $2 for sysctl.proc_translated.
 fake_sysctl() {
     mkdir -p "$1"
+    # shellcheck disable=SC2016 # $2 belongs to the generated script
     printf '#!/bin/sh\n[ "$2" = sysctl.proc_translated ] && echo %s\n' "$2" >"$1/sysctl"
     chmod 755 "$1/sysctl"
 }
@@ -383,7 +385,7 @@ H="$WORK/home$N"
 mkdir -p "$H/.local/bin"
 printf '#!/bin/sh\necho old\n' >"$H/.local/bin/sam"
 chmod 755 "$H/.local/bin/sam"
-inode_before="$(ls -i "$H/.local/bin/sam" | awk '{ print $1 }')"
+inode_before="$(stat -c %i "$H/.local/bin/sam")"
 for round in 1 2; do
     T="$WORK/tmp$N-$round"
     OUT="$WORK/out$N-$round"
@@ -391,7 +393,7 @@ for round in 1 2; do
     RC=0
     env -i HOME="$H" TMPDIR="$T" PATH="$H/.local/bin:$SYS_PATH" SAM_RS_DIST_URL="$BASE/good" \
         SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 sh "$ROOT/install.sh" >"$OUT" 2>&1 || RC=$?
-    inode_after="$(ls -i "$H/.local/bin/sam" | awk '{ print $1 }')"
+    inode_after="$(stat -c %i "$H/.local/bin/sam")"
     if [ "$RC" -eq 0 ] && cmp -s "$REF_BIN" "$H/.local/bin/sam" && [ "$inode_after" != "$inode_before" ] &&
         only_file_in_home "$H" .local/bin/sam && ! has "is not on PATH" && tmp_clean; then
         ok "re-install $round replaces the existing binary by rename, no leftovers, no PATH hint"
