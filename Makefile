@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-banner m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -44,7 +44,9 @@ run-help:
 # the rest (default min(8, nproc); M2_JOBS=1 runs every case serially). The report is in case
 # order; timings and the per-case verdict list go to <M2_RECORD_PREFIX>-timings.tsv,
 # -verdicts.txt and -details.txt (default target/debug/m2-run-*).
-m2:
+# r16 F5: the run starts with the head and `git status --porcelain` in full (m2-banner), so
+# a run on a dirty tree says so.
+m2: m2-banner
 	cargo build -q --locked -p sam-cli --bins --examples
 	@FINCH=""; \
 	if curl -sf --unix-socket /run/finch.sock http://finch/_ping >/dev/null 2>&1; then \
@@ -58,6 +60,12 @@ m2:
 		echo "m2: Docker unavailable, Docker cases skipped"; \
 		$${CARGO_TARGET_DIR:-target}/debug/examples/m2 check $$FINCH; \
 	fi
+
+m2-banner:
+	@st=$$(git status --porcelain 2>&1); \
+	if [ -z "$$st" ]; then n=clean; else n="$$(printf '%s\n' "$$st" | wc -l) entries:"; fi; \
+	echo "m2: HEAD $$(git rev-parse --short HEAD 2>&1), git status --porcelain: $$n"; \
+	if [ -n "$$st" ]; then printf '%s\n' "$$st" | sed 's/^/m2:   /'; fi
 
 # Re-record the cases' expected.json from Python sam 1.174.1 under `unshare -rn`
 # (needs SAM_UPSTREAM_DIR).
