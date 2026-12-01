@@ -16,6 +16,10 @@
 //!   registry or the network are refused; a refusal fails the case, and so does any image
 //!   pull in the daemon's `docker events` during the case (the backstop for pulls the proxy
 //!   cannot see, such as a `/build` whose `FROM` image is absent).
+//! - Every other case (r16 F1) gets `DOCKER_HOST` pointing at its own ping-only endpoint
+//!   ([`docker_proxy::DockerProxy::ping_only`]), never at a real daemon: `/_ping` and
+//!   `/version` are answered there, and any other request fails the case ("mark the case
+//!   docker"). A case's own `env` may still point `DOCKER_HOST` at a dead socket in `<CASE>`.
 //! - `finch` (r11): as `docker`, but on the real Finch daemon ([`FINCH_SOCKET`]): both sides
 //!   get `DOCKER_HOST` pointing at a dead socket in the case dir (runtime selection falls
 //!   through to Finch) and `__SAM_RS_FINCH_SOCKET` at a no-pull proxy to finch-daemon. Its
@@ -685,6 +689,17 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    // r16 F1: a case that is neither a Docker nor a Finch case never gets a real daemon's
+    // socket, whichever thread runs it: its DOCKER_HOST is a ping-only endpoint (a runtime
+    // that is up), and any other request to it fails the case below.
+    let ping_only = if case.container() {
+        None
+    } else {
+        Some(
+            docker_proxy::DockerProxy::ping_only()
+                .map_err(|e| format!("ping-only endpoint: {e}"))?,
+        )
+    };
     let durable = match case.spec.get("durable") {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
@@ -833,6 +848,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             } else {
                 cmd.env("DOCKER_HOST", p.docker_host());
             }
+        }
+        if let Some(p) = &ping_only {
+            cmd.env("DOCKER_HOST", p.docker_host());
         }
         // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
@@ -1098,6 +1116,23 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             ));
         }
     }
+    if let Some(p) = &ping_only {
+        let reached = p.intercepted();
+        if !reached.is_empty() {
+            let mut why = reached.join("; ");
+            if !changed.is_empty() {
+                why.push_str(&format!(
+                    "; and the run wrote outside its sandbox: {}",
+                    changed.join(", ")
+                ));
+            }
+            return Err(format!(
+                "{}: not a Docker or Finch case, but the run reached the container daemon \
+                 beyond /_ping (mark the case docker): {why}",
+                case.id
+            ));
+        }
+    }
     if !home_errors.is_empty() {
         let mut why = format!(
             "{}: environment error, not a sandbox escape: the real-HOME guard could not stat or list {}",
@@ -1328,6 +1363,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     drop(images);
     drop(emulator);
     drop(docker_proxy);
+    drop(ping_only);
     if let Some(Err(e)) = failed_build {
         return Err(format!("{}: failed_build_containers: {e}", case.id));
     }

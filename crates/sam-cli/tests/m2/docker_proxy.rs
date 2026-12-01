@@ -68,6 +68,26 @@ pub fn daemon_socket() -> Result<PathBuf, String> {
 impl DockerProxy {
     /// Listen on a new owner-only socket and forward to the daemon at `daemon`.
     pub fn start(daemon: &Path) -> io::Result<Self> {
+        let daemon = daemon.to_owned();
+        Self::listen(move |conn, log| serve(conn, &daemon, log))
+    }
+
+    /// r16 F1: the container endpoint of a case that is neither a Docker nor a Finch case. It
+    /// answers `GET`/`HEAD /_ping` and `GET /version` itself (a runtime that is up, so the
+    /// command gets past runtime selection, as it does with a real daemon) and refuses every
+    /// other request with a 403; it never connects to any daemon. Each refusal is logged
+    /// ([`DockerProxy::intercepted`]), and the harness fails the case on any.
+    pub fn ping_only() -> io::Result<Self> {
+        Self::listen(serve_ping_only)
+    }
+
+    fn listen(
+        handler: impl Fn(UnixStream, &Mutex<Vec<String>>) -> io::Result<()>
+            + Send
+            + Sync
+            + Clone
+            + 'static,
+    ) -> io::Result<Self> {
         // Short path (sockaddr_un holds 108 bytes); tempfile creates the dir 0700.
         let dir = tempfile::Builder::new()
             .prefix("m2-dp-")
@@ -79,7 +99,7 @@ impl DockerProxy {
         let log = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let accept = {
-            let (log, stop, daemon) = (log.clone(), stop.clone(), daemon.to_owned());
+            let (log, stop) = (log.clone(), stop.clone());
             std::thread::spawn(move || {
                 let mut backoff = std::time::Duration::from_millis(1);
                 for conn in listener.incoming() {
@@ -98,9 +118,9 @@ impl DockerProxy {
                             continue;
                         }
                     };
-                    let (log, daemon) = (log.clone(), daemon.clone());
+                    let (log, handler) = (log.clone(), handler.clone());
                     std::thread::spawn(move || {
-                        let _ = serve(conn, &daemon, &log);
+                        let _ = handler(conn, &log);
                     });
                 }
             })
@@ -693,6 +713,56 @@ fn answer_pull(daemon: &Path, query: &str, log: &Mutex<Vec<String>>) -> Vec<u8> 
             )
         }
     }
+}
+
+/// The `/_ping` answer of [`DockerProxy::ping_only`] (the daemon's own headers, fixed values).
+const PING_HEAD: &str = "HTTP/1.1 200 OK\r\nApi-Version: 1.44\r\nBuilder-Version: 2\r\nCache-Control: no-cache, no-store, must-revalidate\r\nContent-Type: text/plain; charset=utf-8\r\nDocker-Experimental: false\r\nOstype: linux\r\nPragma: no-cache\r\nContent-Length: 2\r\n\r\n";
+/// The `/version` body of [`DockerProxy::ping_only`].
+const VERSION_BODY: &str = r#"{"Platform":{"Name":"m2 ping-only endpoint"},"Components":[{"Name":"Engine","Version":"27.0.0"}],"Version":"27.0.0","ApiVersion":"1.44","MinAPIVersion":"1.24","Os":"linux","Arch":"amd64"}"#;
+
+/// Serve one connection of [`DockerProxy::ping_only`]: never reaches a daemon.
+fn serve_ping_only(client: UnixStream, log: &Mutex<Vec<String>>) -> io::Result<()> {
+    let mut client_w = client.try_clone()?;
+    let mut client_r = BufReader::new(client);
+    while let Some(req) = read_head(&mut client_r)? {
+        let mut parts = req.start.split_whitespace();
+        let method = parts.next().unwrap_or("").to_owned();
+        let target = parts.next().unwrap_or("").to_owned();
+        let (path, _) = route(&target);
+        let expect = req.has_token("expect", "100-continue");
+        if !expect {
+            copy_body(&req, &mut client_r, &mut io::sink())?;
+        }
+        let resp = match (method.as_str(), path.as_str()) {
+            ("GET", "/_ping") => format!("{PING_HEAD}OK").into_bytes(),
+            ("HEAD", "/_ping") => PING_HEAD.as_bytes().to_vec(),
+            ("GET", "/version") => json_response(
+                "200 OK",
+                &[serde_json::from_str(VERSION_BODY).expect("version body")],
+            ),
+            _ => {
+                let m = format!(
+                    "refused {method} {target}: not a Docker or Finch case, and this endpoint \
+                     answers only /_ping and /version (mark the case docker)"
+                );
+                eprintln!("m2 ping-only endpoint: {m}");
+                if let Ok(mut l) = log.lock() {
+                    l.push(m.clone());
+                }
+                json_response(
+                    "403 Forbidden",
+                    &[serde_json::json!({"message": format!("m2 ping-only endpoint: {m}")})],
+                )
+            }
+        };
+        client_w.write_all(&resp)?;
+        client_w.flush()?;
+        if expect {
+            // Answered before the body: the connection cannot be reused.
+            return Ok(());
+        }
+    }
+    Ok(())
 }
 
 /// Serve one client connection.
@@ -1347,5 +1417,40 @@ mod tests {
         assert_eq!(statuses, [200, 403, 200]);
         assert_eq!(bodies[0], b"OK");
         assert_eq!(bodies[2], b"abcde");
+    }
+
+    /// r16 F1: the ping-only endpoint answers a ping and the version itself, and refuses (and
+    /// logs) everything else, a read-only listing included, without any daemon behind it.
+    #[test]
+    fn ping_only_answers_ping_and_version_and_refuses_the_rest() {
+        let p = DockerProxy::ping_only().unwrap();
+        let mut s = UnixStream::connect(p.socket()).unwrap();
+        let (h, b) = exchange(&mut s, "GET /v1.44/_ping HTTP/1.1\r\nHost: d\r\n\r\n");
+        assert_eq!((h.status(), b.as_slice()), (200, b"OK".as_slice()));
+        let (h, b) = exchange(&mut s, "GET /version HTTP/1.1\r\nHost: d\r\n\r\n");
+        assert_eq!(h.status(), 200);
+        let v: serde_json::Value = serde_json::from_slice(&b).unwrap();
+        assert_eq!(v["ApiVersion"], "1.44");
+        assert!(p.intercepted().is_empty());
+        let (h, _) = exchange(
+            &mut s,
+            "GET /v1.44/containers/json HTTP/1.1\r\nHost: d\r\n\r\n",
+        );
+        assert_eq!(h.status(), 403);
+        let (h, _) = exchange(
+            &mut s,
+            "POST /containers/create HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}",
+        );
+        assert_eq!(h.status(), 403);
+        let log = p.intercepted();
+        assert_eq!(log.len(), 2, "{log:?}");
+        assert!(
+            log[0].starts_with("refused GET /v1.44/containers/json"),
+            "{log:?}"
+        );
+        assert!(
+            log[1].starts_with("refused POST /containers/create"),
+            "{log:?}"
+        );
     }
 }
