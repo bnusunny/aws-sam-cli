@@ -1656,21 +1656,30 @@ fn mask_elf_sections(b: &mut [u8], debug: bool) {
 /// A wheel `RECORD` hashes each installed file; for a file whose content held a pip temp-dir
 /// name (see [`normalise_content`]) or the side's root (a local package's `direct_url.json`),
 /// that hash is masked: the file itself is compared after normalisation, and its hash only
-/// reflects the dir name.
+/// reflects the dir name. For uv's `uv_cache.json` the size is also taken after masking its
+/// timestamps (r15): a `nanos_since_epoch` below 10^8 has fewer digits, so the raw size differs
+/// between two builds a few ms apart (r14: 194 vs 190 bytes, analysis/r15-m3-isolation.md).
 fn normalise_record(record: &[u8], site: &Path, root: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(record) else {
         return record.to_vec();
     };
     text.split_inclusive('\n')
         .map(|line| {
-            let mut f: Vec<&str> = line.splitn(3, ',').collect();
+            let mut f: Vec<String> = line.splitn(3, ',').map(str::to_string).collect();
+            let uv_cache = is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""));
             if f.len() == 3
-                && fs::read(site.join(f[0]))
+                && fs::read(site.join(&f[0]))
                     .map(|b| has_pip_tmp(&b) || contains(&b, root))
                     .unwrap_or(false)
-                || is_uv_cache_info(f[0].rsplit('/').next().unwrap_or(""))
+                || uv_cache
             {
-                f[1] = "<pip-tmp-hash>";
+                f[1] = "<pip-tmp-hash>".into();
+            }
+            if f.len() == 3 && uv_cache && mask("uv-cache") {
+                if let Ok(b) = fs::read(site.join(&f[0])) {
+                    let end = &f[2][f[2].trim_end().len()..];
+                    f[2] = format!("{}{end}", mask_uv_cache_info(&b).len());
+                }
             }
             f.join(",")
         })
@@ -2454,6 +2463,34 @@ mod tests {
         assert_ne!(na, normalise_native_elf(&b2, &root(&rb)).unwrap());
         // Not an ELF, or a stripped one: left to the other rules.
         assert!(normalise_native_elf(b"not an elf", b"/x").is_none());
+    }
+
+    /// r15: two RECORDs whose `uv_cache.json` timestamps differ in digit count (so in size and
+    /// hash) normalise equal; a size change in any other line is still seen.
+    #[test]
+    fn record_masks_uv_cache_size_only() {
+        let t = tempfile::tempdir().unwrap();
+        let cache = |n: &str| {
+            format!(
+                r#"{{"timestamp":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}},"directories":{{"src":{{"secs_since_epoch":1796123831,"nanos_since_epoch":{n}}}}}}}"#
+            )
+        };
+        let side = |name: &str, nanos: &str, init_size: usize| {
+            let site = t.path().join(name);
+            let di = site.join("lib-0.1.0.dist-info");
+            fs::create_dir_all(&di).unwrap();
+            let c = cache(nanos);
+            fs::write(di.join("uv_cache.json"), &c).unwrap();
+            let record = format!(
+                "lib/__init__.py,sha256=AAA,{init_size}\nlib-0.1.0.dist-info/uv_cache.json,sha256={nanos},{}\nlib-0.1.0.dist-info/RECORD,,\n",
+                c.len()
+            );
+            normalise_record(record.as_bytes(), &site, b"/no-root")
+        };
+        let (a, b) = (side("a", "788986048", 64), side("b", "4986070", 64));
+        assert_eq!(String::from_utf8_lossy(&a), String::from_utf8_lossy(&b));
+        assert!(String::from_utf8_lossy(&a).contains("uv_cache.json,<pip-tmp-hash>,"));
+        assert_ne!(a, side("c", "4986070", 65));
     }
 
     /// r15: the run's Gradle home starts with no daemon registry, holds copies of the seed's
