@@ -2249,15 +2249,6 @@ pub fn normalize_docker(s: &str) -> String {
             r"Removed intermediate container [0-9a-f]{12}",
             "Removed intermediate container <ID>",
         ),
-        // r14: the runtime's line when `docker rm -f` kills the RIE (PID 1) while the runtime
-        // waits on `/next`. Whether the runtime gets to print it before its own SIGKILL is the
-        // kernel's teardown race, and the daemon hands it to the attached log stream before
-        // the removal returns, so upstream (its log thread reads until the container is gone)
-        // and sam-rs each print it on some runs only. Dropped on both sides.
-        (
-            r"(?m)^\[ERROR\] \[\d+\] LAMBDA_RUNTIME Failed to get next invocation\. No Response from endpoint\n",
-            "",
-        ),
     ];
     // Push progress: the intermediate `Pushing [====>] <bytes>` / `Waiting` frames of a
     // layer (their number follows upload timing) are dropped; `Preparing`, `Pushed` and the
@@ -2274,7 +2265,58 @@ pub fn normalize_docker(s: &str) -> String {
             .replace_all(&s, to)
             .into_owned();
     }
-    sort_rie_logfmt(&s)
+    sort_rie_logfmt(&drop_rie_teardown_lines(&s))
+}
+
+/// r14: the runtime's line when `docker rm -f` kills the RIE (PID 1) while the runtime
+/// waits on `/next`. Whether the runtime gets to print it before its own SIGKILL is the
+/// kernel's teardown race, and the daemon hands it to the attached log stream before the
+/// removal returns, so upstream (its log thread reads until the container is gone) and
+/// sam-rs each print it on some runs only. Dropped on both sides, but only where that race
+/// puts it (review r14 m1):
+/// - right after a `REPORT RequestId:` line or a blank line (a cold container removed after
+///   its invoke: before or after the invoke's closing newline), or in the run of lines that
+///   ends the stream (warm containers removed at shutdown). Position is judged against the
+///   previous line kept, so two containers' lines in a row both qualify;
+/// - at most once per `REPORT` line before it: only a runtime that finished an invoke waits
+///   on `/next`, and each container's runtime prints the line at most once.
+///
+/// Anywhere else (mid-invoke, before any REPORT, more often than invokes ran) it stays and
+/// compares. shortcut: a warm container replaced mid-run (upstream `_on_code_change`) would
+/// print it after the reload message; no case covers that yet, add that anchor when one does.
+fn drop_rie_teardown_lines(s: &str) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(
+            r"^\[ERROR\] \[\d+\] LAMBDA_RUNTIME Failed to get next invocation\. No Response from endpoint\n$",
+        )
+        .expect("static regex")
+    });
+    let lines: Vec<&str> = s.split_inclusive('\n').collect();
+    // Where the trailing run of teardown lines starts.
+    let tail = lines
+        .iter()
+        .rposition(|l| !re.is_match(l))
+        .map_or(0, |i| i + 1);
+    let mut out = String::with_capacity(s.len());
+    let mut budget = 0usize;
+    let mut prev: Option<&str> = None;
+    for (i, l) in lines.iter().enumerate() {
+        if budget > 0 && re.is_match(l) {
+            let after_invoke =
+                prev.is_some_and(|p| p == "\n" || p.starts_with("REPORT RequestId:"));
+            if after_invoke || i >= tail {
+                budget -= 1;
+                continue;
+            }
+        }
+        if l.starts_with("REPORT RequestId:") {
+            budget += 1;
+        }
+        prev = Some(l);
+        out.push_str(l);
+    }
+    out
 }
 
 /// RIE's `(rapid)` log lines end in logfmt `key=value` fields whose order varies between
@@ -3648,26 +3690,75 @@ mod endpoint_guard_tests {
         );
     }
 
+    const RIE_TEARDOWN: &str = "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to get next invocation. No Response from endpoint\n";
+    const REPORT: &str = "REPORT RequestId: <UUID>\tDuration: <N> ms\n";
+    const ACCESS: &str = "<TIME> 127.0.0.1 - - \"POST\" 200 -\n";
+    const START: &str = "START RequestId: <UUID> Version: $LATEST\n";
+    const INVOKING: &str = "Invoking app.lambda_handler (python3.13)\n";
+
     /// r14: the RIE runtime's teardown line (r13 `warm-eager`, r12 `hello` sightings) is
-    /// dropped on both sides; any other runtime error line stays.
+    /// dropped on both sides where the teardown race puts it (review r14 m1).
     #[test]
     fn rie_teardown_line_is_dropped() {
-        let line = "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to get next invocation. No Response from endpoint\n";
-        let tail =
-            "REPORT RequestId: <UUID>\tDuration: <N> ms\n\n<TIME> 127.0.0.1 - - \"POST\" 200 -\n";
-        // At the end (warm shutdown) and mid-stream (cold teardown, before the next invoke).
-        assert_eq!(super::normalize_docker(&format!("{tail}{line}")), tail);
-        let next = "Invoking app.lambda_handler (python3.13)\n";
+        let line = RIE_TEARDOWN;
+        // Cold teardown after the closing newline (upstream; sam-rs since cfa7c23), before
+        // the access log line and before the next invoke.
         assert_eq!(
-            super::normalize_docker(&format!("{tail}{line}{next}")),
-            format!("{tail}{next}")
+            super::normalize_docker(&format!("{START}{REPORT}\n{line}{ACCESS}{INVOKING}")),
+            format!("{START}{REPORT}\n{ACCESS}{INVOKING}")
+        );
+        // Cold teardown before the closing newline (the r12 `hello` / r10 `hook-terraform`
+        // position: right after REPORT).
+        assert_eq!(
+            super::normalize_docker(&format!("{REPORT}{line}\n{ACCESS}")),
+            format!("{REPORT}\n{ACCESS}")
+        );
+        // Warm shutdown: the end of the stream, after the last access log line; two warm
+        // containers' lines in a row, with two invokes before them.
+        let two = format!("{REPORT}\n{ACCESS}{REPORT}\n{ACCESS}");
+        assert_eq!(super::normalize_docker(&format!("{two}{line}")), two);
+        assert_eq!(super::normalize_docker(&format!("{two}{line}{line}")), two);
+        // Two cold invokes, one line each.
+        let cold = format!("{REPORT}\n{line}{ACCESS}{REPORT}{line}\n{ACCESS}");
+        assert_eq!(
+            super::normalize_docker(&cold),
+            format!("{REPORT}\n{ACCESS}{REPORT}\n{ACCESS}")
+        );
+    }
+
+    /// r14 m1: anywhere the teardown race cannot put it, the line stays and compares; so do
+    /// other runtime error lines.
+    #[test]
+    fn rie_teardown_line_is_kept_elsewhere() {
+        let line = RIE_TEARDOWN;
+        for kept in [
+            // Before any invoke finished (no REPORT yet), even after a blank line or at the end.
+            format!("{INVOKING}\n{line}{START}"),
+            format!("{INVOKING}{line}"),
+            // Mid-invoke, between START and REPORT (an earlier invoke did finish).
+            format!("{REPORT}\n{ACCESS}{START}{line}{REPORT}\n"),
+            // After the access log line, with more output following (not the stream's end).
+            format!("{REPORT}\n{ACCESS}{line}{INVOKING}"),
+        ] {
+            assert_eq!(super::normalize_docker(&kept), kept);
+        }
+        // More lines than invokes ran: one per REPORT is dropped, the rest stay.
+        assert_eq!(
+            super::normalize_docker(&format!("{REPORT}\n{line}{line}{ACCESS}")),
+            format!("{REPORT}\n{line}{ACCESS}")
+        );
+        assert_eq!(
+            super::normalize_docker(&format!("{REPORT}\n{ACCESS}{line}{line}")),
+            format!("{REPORT}\n{ACCESS}{line}")
         );
         for kept in [
             "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to get next invocation, HTTP status: 500\n",
             "[ERROR] [1796067071324] LAMBDA_RUNTIME Failed to post handler success response\n",
             "x [ERROR] [1] LAMBDA_RUNTIME Failed to get next invocation. No Response from endpoint\n",
         ] {
-            assert_eq!(super::normalize_docker(kept), kept);
+            // In a position where the teardown line itself would be dropped.
+            let s = format!("{REPORT}\n{kept}");
+            assert_eq!(super::normalize_docker(&s), s);
         }
     }
 
