@@ -2796,8 +2796,13 @@ pub fn ephemeral_low() -> u16 {
 /// the kernel or Docker hands out, so a container created meanwhile could take it before the
 /// program binds it. Here only another harness's pick can collide, and the start is per
 /// process. Falls back to `bind(0)` when the range starts too low.
+///
+/// r16: a port is handed out once per harness process ([`HANDED_OUT`]): with cases running
+/// side by side (`M2_JOBS`), two cases' picks would otherwise both find the port free before
+/// either program binds it.
 pub fn free_port() -> std::io::Result<u16> {
     const LOW: u32 = 10_000;
+    let mut handed = HANDED_OUT.lock().unwrap_or_else(|e| e.into_inner());
     let high = u32::from(ephemeral_low());
     if high > LOW + 100 {
         let span = high - LOW;
@@ -2808,15 +2813,25 @@ pub fn free_port() -> std::io::Result<u16> {
         for i in 0..512u32 {
             let p = LOW + (seed.wrapping_add(i.wrapping_mul(7919)) % span);
             let p = p as u16;
-            if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+            if !handed.contains(&p) && std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+                handed.insert(p);
                 return Ok(p);
             }
         }
     }
-    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
-        .local_addr()?
-        .port())
+    loop {
+        let p = std::net::TcpListener::bind(("127.0.0.1", 0))?
+            .local_addr()?
+            .port();
+        if handed.insert(p) {
+            return Ok(p);
+        }
+    }
 }
+
+/// Every port [`free_port`] handed out in this process.
+static HANDED_OUT: std::sync::Mutex<std::collections::BTreeSet<u16>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 /// Wait for the server's port, send the case's requests, then SIGINT the server. A server
 /// that exits before its port opens yields an empty list (its stderr says why).

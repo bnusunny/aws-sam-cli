@@ -132,6 +132,31 @@ fn harness_ports_avoid_the_ephemeral_range() {
     assert!(seen.len() > 1, "always the same port: {seen:?}");
 }
 
+/// r16: with cases running side by side (`M2_JOBS`), a port is handed out once per harness
+/// process, so two cases never get the same `<PORT>` before either binds it. 1200 picks from
+/// 8 threads over the ~22k ports below the ephemeral range would repeat one almost surely
+/// without the record (birthday bound).
+#[test]
+fn harness_ports_are_handed_out_once_across_threads() {
+    let picks: Vec<u16> = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    (0..150)
+                        .map(|_| harness::free_port().expect("free port"))
+                        .collect::<Vec<u16>>()
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().expect("thread"))
+            .collect()
+    });
+    let unique: std::collections::HashSet<u16> = picks.iter().copied().collect();
+    assert_eq!(unique.len(), picks.len(), "a port was handed out twice");
+}
+
 /// The sweep's test fixtures are invisible to the production sweep: a planted name under
 /// [`harness::EMU_TEST_PREFIX`] is neither matched by the production `name=` filter nor owned
 /// under the production prefix, so no concurrent production sweep can remove it (the race
