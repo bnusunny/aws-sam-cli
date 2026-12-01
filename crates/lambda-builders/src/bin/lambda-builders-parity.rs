@@ -2038,7 +2038,20 @@ struct GradleHome(PathBuf);
 impl GradleHome {
     fn new(work: &Path, seed: Option<&Path>) -> Self {
         let home = work.join("gradle-home");
-        let _ = fs::remove_dir_all(&home);
+        // A previous run that never reached `Drop` (Ctrl-C, SIGKILL, a timeout) can leave live
+        // daemons on this home; stop them first, or they write into the new home as they stop.
+        stop_daemons(&home);
+        match fs::remove_dir_all(&home) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                panic!("removing the old gradle home {}: {e}", home.display())
+            }
+            _ => {}
+        }
+        assert!(
+            !home.join("daemon").exists(),
+            "{} still exists after removing the old gradle home",
+            home.join("daemon").display()
+        );
         fs::create_dir_all(home.join("caches")).expect("mkdir gradle home");
         for (from, to) in [("wrapper", ""), ("caches/modules-2", "caches")] {
             let Some(from) = seed.map(|s| s.join(from)).filter(|f| f.is_dir()) else {
@@ -2065,26 +2078,31 @@ impl GradleHome {
 }
 
 impl Drop for GradleHome {
-    /// SIGTERM every process whose cwd is under `<home>/daemon` (a daemon runs in
-    /// `daemon/<version>`), and wait up to 30 s for them to exit, so none outlives the run or
-    /// writes into the next run's home while it shuts down.
+    /// Stop the daemons this run started, so none outlives the run.
     fn drop(&mut self) {
-        let daemons = self.0.join("daemon");
-        let mut pids = Vec::new();
-        for pid in listdir_os(Path::new("/proc")).unwrap_or_default() {
-            let proc = Path::new("/proc").join(&pid);
-            if fs::read_link(proc.join("cwd")).is_ok_and(|c| c.starts_with(&daemons)) {
-                let _ = Command::new("kill").arg(&pid).status();
-                pids.push(proc);
-            }
+        stop_daemons(&self.0);
+    }
+}
+
+/// SIGTERM every process whose cwd is under `<home>/daemon` (a daemon runs in
+/// `daemon/<version>`), and wait up to 30 s for them to exit, so none writes into a home that is
+/// about to be deleted or made afresh.
+fn stop_daemons(home: &Path) {
+    let daemons = home.join("daemon");
+    let mut pids = Vec::new();
+    for pid in listdir_os(Path::new("/proc")).unwrap_or_default() {
+        let proc = Path::new("/proc").join(&pid);
+        if fs::read_link(proc.join("cwd")).is_ok_and(|c| c.starts_with(&daemons)) {
+            let _ = Command::new("kill").arg(&pid).status();
+            pids.push(proc);
         }
-        for _ in 0..300 {
-            pids.retain(|p| p.join("cwd").exists());
-            if pids.is_empty() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    for _ in 0..300 {
+        pids.retain(|p| p.join("cwd").exists());
+        if pids.is_empty() {
+            break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 
