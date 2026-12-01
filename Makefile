@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist installer-test
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -154,3 +154,7 @@ dist: musl-preflight
 		echo "dist: rustup target aarch64-unknown-linux-musl not installed, skipping aarch64"; \
 	fi
 	scripts/dist.sh finish
+
+# install.sh end to end against dist/ on a 127.0.0.1-only http server (tests/installer/run.sh).
+installer-test: dist
+	tests/installer/run.sh
