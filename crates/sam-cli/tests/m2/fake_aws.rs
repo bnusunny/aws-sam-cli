@@ -132,12 +132,62 @@ impl State {
     }
 }
 
-/// A running fake. Dropping it leaves the listener thread parked on `accept`; the
-/// process ends it.
+/// A fake's accept loop on `listener`, with `serve` run on its own thread per connection.
+/// Dropping the last clone of the returned handle ends the loop and joins it, so the listener
+/// closes with the case (r16: a long `m2 check` run held one parked accept thread and one
+/// listening socket per finished case, 709 of them by the time it wedged).
+pub fn serve_until_dropped(
+    listener: TcpListener,
+    serve: impl Fn(TcpStream) + Send + Sync + Clone + 'static,
+) -> std::io::Result<Arc<AcceptLoop>> {
+    let addr = listener.local_addr()?;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let s = stop.clone();
+    let thread = std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            if s.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            let Ok(conn) = conn else {
+                // A persistent error (EMFILE) must not busy-spin.
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            };
+            let serve = serve.clone();
+            std::thread::spawn(move || serve(conn));
+        }
+    });
+    Ok(Arc::new(AcceptLoop {
+        addr,
+        stop,
+        thread: Mutex::new(Some(thread)),
+    }))
+}
+
+/// See [`serve_until_dropped`]. Connections already accepted are served to their end.
+pub struct AcceptLoop {
+    addr: SocketAddr,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl Drop for AcceptLoop {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Wake the blocking accept; the loop sees `stop` and returns, closing the listener.
+        let _ = TcpStream::connect_timeout(&self.addr, std::time::Duration::from_secs(5));
+        if let Some(t) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// A running fake. Dropping the last clone closes its listener (see [`AcceptLoop`]).
 #[derive(Clone)]
 pub struct FakeAws {
     pub addr: SocketAddr,
     state: Arc<Mutex<State>>,
+    _accept: Arc<AcceptLoop>,
 }
 
 impl FakeAws {
@@ -147,15 +197,14 @@ impl FakeAws {
         let addr = listener.local_addr()?;
         let state = Arc::new(Mutex::new(State::default()));
         let st = state.clone();
-        std::thread::spawn(move || {
-            for conn in listener.incoming().flatten() {
-                let st = st.clone();
-                std::thread::spawn(move || {
-                    let _ = serve(conn, &st);
-                });
-            }
-        });
-        Ok(FakeAws { addr, state })
+        let accept = serve_until_dropped(listener, move |conn| {
+            let _ = serve(conn, &st);
+        })?;
+        Ok(FakeAws {
+            addr,
+            state,
+            _accept: accept,
+        })
     }
 
     pub fn endpoint(&self) -> String {

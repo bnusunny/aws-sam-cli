@@ -28,26 +28,28 @@ pub struct FakeDurable {
     pub addr: SocketAddr,
     spec: Arc<Value>,
     log: Arc<Mutex<Vec<Value>>>,
+    /// Dropping the last handle's loop closes the listener; `None` in the serving copy, so
+    /// the accept thread does not keep its own listener alive.
+    accept: Option<Arc<super::fake_aws::AcceptLoop>>,
 }
 
 impl FakeDurable {
     pub fn start(spec: &Value) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let addr = listener.local_addr()?;
-        let fake = FakeDurable {
+        let mut fake = FakeDurable {
             addr,
             spec: Arc::new(spec.clone()),
             log: Arc::default(),
+            accept: None,
         };
         let f = fake.clone();
-        std::thread::spawn(move || {
-            for conn in listener.incoming().flatten() {
-                let f = f.clone();
-                std::thread::spawn(move || {
-                    let _ = f.serve(conn);
-                });
-            }
-        });
+        fake.accept = Some(super::fake_aws::serve_until_dropped(
+            listener,
+            move |conn| {
+                let _ = f.serve(conn);
+            },
+        )?);
         Ok(fake)
     }
 
