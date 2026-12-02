@@ -5,8 +5,7 @@
 #
 #   curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.sh | sh
 #
-# Linux and macOS (x86_64, aarch64/arm64). Windows has install.ps1:
-#   irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex
+# Linux and macOS (x86_64, aarch64/arm64). Windows is not supported yet.
 #
 # Environment:
 #   SAM_RS_VERSION       version to install, e.g. 0.1.0 (default: the latest release)
@@ -58,8 +57,7 @@ detect_target() {
             fi
             ;;
         MINGW* | MSYS* | CYGWIN* | Windows_NT)
-            err "this is Windows ($_os); use the PowerShell installer instead:"
-            err "    irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex"
+            err "this is Windows ($_os); sam-rs does not support Windows yet (Linux and macOS only)"
             return 1
             ;;
         *) _sys="" ;;

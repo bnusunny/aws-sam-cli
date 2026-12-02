@@ -4,8 +4,11 @@
 #   scripts/dist.sh clean              remove this version's assets
 #   scripts/dist.sh pack <target>      <target dir>/<target>/release/sam[.exe] ->
 #                                      sam-rs-<target>.tar.gz (Linux, macOS) or .zip (Windows)
-#   scripts/dist.sh finish             copy install.sh and install.ps1, write SHA256SUMS over
-#                                      every archive in <version>/, and the layout links
+#   scripts/dist.sh finish             copy install.sh, write SHA256SUMS over every archive in
+#                                      <version>/ and install.sh, and the layout links
+#
+# shortcut: install.ps1 is not a release asset until the Windows port lands (its zips would
+# 404); `pack` still writes .zip archives for *-windows-* targets for that port.
 #
 # Each archive holds sam-rs-<target>/{sam (sam.exe on Windows), VERSION, LICENSE, NOTICE,
 # THIRD-PARTY-LICENSES, aws-lambda-rie/{LICENSE,NOTICE,...}, toolchain/}. Asset names carry no version (GitHub's
@@ -130,8 +133,8 @@ pack() {
 
 finish() {
     [ -d "$OUT" ] || die "$OUT not found; pack a target first"
-    cp install.sh install.ps1 "$OUT/"
-    chmod 644 "$OUT/install.sh" "$OUT/install.ps1"
+    cp install.sh "$OUT/"
+    chmod 644 "$OUT/install.sh"
     (
         cd "$OUT"
         set --
@@ -139,7 +142,7 @@ finish() {
             if [ -f "$f" ]; then set -- "$@" "$f"; fi
         done
         [ $# -gt 0 ] || die "no archives in $OUT"
-        sha256 "$@" install.sh install.ps1 >SHA256SUMS
+        sha256 "$@" install.sh >SHA256SUMS
     )
     mkdir -p "$DIST_DIR/latest" "$DIST_DIR/download"
     ln -sfn "../$VERSION" "$DIST_DIR/latest/download"
