@@ -42,8 +42,9 @@ jobs:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
           - { target: aarch64-apple-darwin, os: macos-15 }
-          # Intel macOS runners are being retired: cross-compile on the arm64 runner.
-          - { target: x86_64-apple-darwin, os: macos-15 }
+          # Native x64 build on the Intel image, off the arm64 pool (actions/runner-images#15291),
+          # so the built binary runs natively. When macos-15-intel retires, use macos-26-intel.
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
     env:
       TARGET: ${{ matrix.target }}
       # The release toolchain, pinned (rust-toolchain.toml says "stable", which moves): the
@@ -137,13 +138,13 @@ jobs:
         if: runner.os == 'macOS'
         run: CARGO_BUILD_TARGET="$TARGET" make release
       # Runs the binary that ships, on its own OS and CPU: --version only, which needs no
-      # credentials, under env -i with an empty HOME. The x86_64 macOS build runs under Rosetta
-      # when the arm64 runner has it.
+      # credentials, under env -i with an empty HOME. The x86_64 macOS build runs natively on
+      # the Intel runner; on an arm64 runner it runs under Rosetta, or is skipped without it.
       - name: Run the built binary
         run: |
           bin="target/$TARGET/release/sam"
           run=()
-          if [ "$TARGET" = x86_64-apple-darwin ]; then
+          if [ "$TARGET" = x86_64-apple-darwin ] && [ "$(uname -m)" != x86_64 ]; then
             if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
               echo "no Rosetta on this runner: $bin not run"
               exit 0
