@@ -910,9 +910,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let spawn =
         |args: &[String]| -> Result<(std::process::Child, std::process::ChildStdin), String> {
             let mut cmd = command(args)?;
-            if case.spec["interrupt_after_ms"].is_u64() {
-                // Its own process group, so the hard kill reaches what it started too
-                // (sync's `sam build` child, Python's pip). SIGINT still goes to it alone.
+            // Its own process group, so every hard kill (the interrupter's, a case timeout's,
+            // the server driver's) reaches what it started too: sync's `sam build` child,
+            // npm or pip, the docker CLI, Python sam's subprocesses (r16 re-review R2).
+            // SIGINT and the `signal` spec's signal still go to it alone.
+            {
                 use std::os::unix::process::CommandExt;
                 cmd.process_group(0);
             }
@@ -953,12 +955,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         let what = format!("{}: setup {}", case.id, a.join(" "));
         let out = child.stdout.take().map(capture);
         let err = child.stderr.take().map(capture);
-        wait_bounded(
-            &mut child,
-            case_limit(case),
-            &what,
-            case.spec["interrupt_after_ms"].is_u64(),
-        )?;
+        wait_bounded(&mut child, case_limit(case), &what, true)?;
         let tail = std::time::Duration::from_secs(60);
         for c in out.into_iter().chain(err) {
             c.join_within(tail, &what)?;
@@ -995,7 +992,6 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // The server driver had to SIGKILL the side (still running 30 s after its signal).
     let mut sigkilled = false;
     let limit = case_limit(case);
-    let group = case.spec["interrupt_after_ms"].is_u64();
     let what = format!("{}: the command", case.id);
     let out = match case.spec.get("signal") {
         Some(sig) => wait_with_signal(child, sig, stdin, limit, &what)?,
@@ -1012,7 +1008,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 };
                 drive_server(&mut child, &client, server, &stderr.0, &mut sigkilled)
             });
-            let status = wait_bounded(&mut child, limit, &what, group)?;
+            let status = wait_bounded(&mut child, limit, &what, true)?;
             let tail = std::time::Duration::from_secs(60);
             std::process::Output {
                 status,
@@ -1631,8 +1627,9 @@ fn wait_with_signal(
     }
     let out_t = reader(Box::new(child.stdout.take().expect("piped stdout")));
     let err_t = reader(Box::new(child.stderr.take().expect("piped stderr")));
-    // A child that ignores the signal it was sent must not hang the run either.
-    let status = wait_bounded(&mut child, limit, what, false)?;
+    // A child that ignores the signal it was sent must not hang the run either. It is a
+    // group leader (`run_case`'s spawn), so the kill reaches its children too.
+    let status = wait_bounded(&mut child, limit, what, true)?;
     drop(stdin);
     let stdout = out_t.join().unwrap_or_default();
     let stderr = err_t.join().unwrap_or_default();
@@ -3313,6 +3310,13 @@ fn drive_server(
     }
     if !exited {
         *sigkilled = true;
+        // Its whole process group (`run_case` spawns it as the leader), then the child.
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status_within(HELPER_LIMIT);
         let _ = child.kill();
     }
     if let Some(h) = background {

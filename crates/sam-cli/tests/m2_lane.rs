@@ -342,8 +342,13 @@ fn child_ignoring_sigint_fails_its_case_instead_of_wedging() {
 /// ignores SIGINT, its SIGKILL 30 s later; the case fails with the request's error.
 #[test]
 fn server_request_error_still_stops_the_server() {
+    let pids = tempfile::tempdir().unwrap();
+    let pid_file = pids.path().join("grandchild");
     let (_d, case, bin) = script_case(
-        r#"trap '' INT
+        &format!(
+            "sleep 600 >/dev/null 2>&1 &\necho $! >{}\n{}",
+            pid_file.display(),
+            r#"trap '' INT
 exec python3 -c 'import socket, sys, time
 s = socket.socket()
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -351,15 +356,95 @@ s.bind(("127.0.0.1", int(sys.argv[1])))
 s.listen()
 s.accept()
 s.close()
-time.sleep(600)' "$2""#,
+time.sleep(600)' "$2""#
+        ),
         serde_json::json!({
             "args": ["--port", "<PORT>"],
             "server": {"requests": [{"method": "GET", "path": "/"}]}
         }),
     );
     let r = run_within(case, bin, 90).expect("run_case returned within 90 s");
+    let grandchild = Reap::read(&pid_file);
     let e = r.unwrap_err();
     assert!(e.contains("connect:"), "{e}");
+    // r16 re-review R2: the SIGKILL went to the server's process group.
+    assert!(
+        grandchild.gone(),
+        "the server's child {} outlived its SIGKILL",
+        grandchild.0
+    );
+}
+
+/// Kills the pid on drop (a test that fails leaves no `sleep 600` behind).
+struct Reap(u32);
+
+impl Reap {
+    fn read(path: &std::path::Path) -> Reap {
+        Reap(
+            std::fs::read_to_string(path)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap(),
+        )
+    }
+
+    /// Gone (or a zombie) within 5 s.
+    fn gone(&self) -> bool {
+        for _ in 0..250 {
+            match std::fs::read_to_string(format!("/proc/{}/stat", self.0)) {
+                Err(_) => return true,
+                Ok(st)
+                    if st
+                        .rsplit(')')
+                        .next()
+                        .unwrap_or("")
+                        .trim_start()
+                        .starts_with('Z') =>
+                {
+                    return true
+                }
+                Ok(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+        false
+    }
+}
+
+impl Drop for Reap {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &self.0.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
+/// r16 re-review R2: a case's command that outlives its `timeout_s` is killed with its whole
+/// process group, so what it started (npm, pip, the docker CLI) does not keep running.
+#[test]
+fn case_timeout_kills_the_commands_children_too() {
+    let pids = tempfile::tempdir().unwrap();
+    let pid_file = pids.path().join("grandchild");
+    let (_d, case, bin) = script_case(
+        &format!(
+            "sleep 600 >/dev/null 2>&1 &\necho $! >{}\nexec sleep 600",
+            pid_file.display()
+        ),
+        serde_json::json!({"args": [], "timeout_s": 3}),
+    );
+    let r = run_within(case, bin, 60).expect("run_case returned within 60 s");
+    let grandchild = Reap::read(&pid_file);
+    let e = r.unwrap_err();
+    assert!(
+        e.contains("local-invoke/lane-probe: the command: still running after 3 s, killed"),
+        "{e}"
+    );
+    assert!(
+        grandchild.gone(),
+        "the command's child {} outlived the timeout",
+        grandchild.0
+    );
 }
 
 /// r16 re-review R1: dropping a fake's accept loop returns even when the wake connect fails
