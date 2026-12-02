@@ -467,7 +467,12 @@ CASES["empty_plan"] = {"dirs": [], "plan": {"format_version": "1.2", "planned_va
 
 
 def run_case(upstream, name, case):
-    sys.path.insert(0, upstream)
+    # The pinned upstream checkouts (the aws-sam-cli checkout's parent) first on sys.path,
+    # or exit (scripts/upstream_pins.py).
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+    import upstream_pins
+
+    upstream_pins.pin(os.path.dirname(os.path.abspath(upstream)))
     from samcli.hook_packages.terraform.hooks.prepare import hook
 
     case_dir = os.path.join(FIXTURES, name)

@@ -33,6 +33,15 @@ os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["SAM_CLI_TELEMETRY"] = "0"
 
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py);
+# mini_pytest.py imports this module before any upstream test module.
+import sys  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
+
 _DEPTH = [0]
 _OUT = []
 _SEEN = set()

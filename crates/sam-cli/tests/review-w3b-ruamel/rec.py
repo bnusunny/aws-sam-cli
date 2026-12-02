@@ -35,7 +35,11 @@ UP, SCR = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 INPUTS = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "inputs")
 DEST = sys.argv[4] if len(sys.argv) > 4 else os.path.join(HERE, "expected.jsonl")
 assert os.environ["HOME"].startswith(SCR) or os.environ["HOME"].startswith("/tmp"), "use a throwaway HOME"
-sys.path.insert(0, os.path.join(UP, "aws-sam-cli"))
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin(UP)
 
 import ruamel.yaml  # noqa: E402
 import samcli  # noqa: E402

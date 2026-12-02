@@ -4,8 +4,15 @@
 """
 import json
 import os
+import sys
 
-from samcli.lib.build.constants import DEPRECATED_RUNTIMES
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
+
+from samcli.lib.build.constants import DEPRECATED_RUNTIMES  # noqa: E402
 from samcli.lib.utils.architecture import SUPPORTED_RUNTIMES
 from samcli.commands._utils.constants import SAM_TEMPLATE_FILE_NAMES
 from samcli.local.common.runtime_template import (

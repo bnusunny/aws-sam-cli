@@ -512,7 +512,7 @@ fn command_of(dir: &str) -> String {
 
 /// Which `sam` runs.
 pub enum Side {
-    /// Python sam 1.174.1 through `sam_oracle.py` (`PYTHONPATH` = the upstream checkout).
+    /// Python sam 1.174.1 through `sam_oracle.py` (pinned to the upstream checkouts).
     Python { upstream: PathBuf },
     /// The sam-rs binary.
     Rust { bin: PathBuf },
@@ -757,6 +757,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 c.arg("--");
                 c.env_clear();
                 c.env("PYTHONPATH", upstream.join("aws-sam-cli"));
+                // sam_oracle.py pins samcli, samtranslator and aws_lambda_builders to the
+                // checkouts here (scripts/upstream_pins.py); PYTHONPATH alone let
+                // samtranslator resolve to site-packages.
+                c.env("SAM_UPSTREAM_DIR", upstream);
                 c
             }
             Side::Rust { bin } => {

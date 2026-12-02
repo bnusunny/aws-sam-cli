@@ -4,7 +4,7 @@
 # (`cargo run -p sam-local --example local_invoke`) on the same build dir and event, and compare
 # stdout byte for byte. Prints `RUNTIMES MATCHED n / 6`.
 #
-# Needs: Docker, Python `sam` on PATH. RIE: sam-rs's embedded copy, or SAM_RS_RIE_DIR. Python sam and
+# Needs: Docker, python3 with samcli 1.174.1's dependencies, the upstream checkouts. RIE: sam-rs's embedded copy, or SAM_RS_RIE_DIR. Python sam and
 # sam-rs run with dummy AWS credentials only (no profile, IMDS or config files). Toolchains: python3.13 + go via mise, maven + JDK 21,
 # node/npm; ruby3.4 and dotnet8 build in containers (--use-container).
 # Usage: run.sh [runtime ...]   (default: all six). Work dir: $M4_WORK or $KIROCREW_SCRATCH/m4.
@@ -37,7 +37,13 @@ unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_R
   AWS_WEB_IDENTITY_TOKEN_FILE AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
 export AWS_ACCESS_KEY_ID=testing AWS_SECRET_ACCESS_KEY=testing AWS_EC2_METADATA_DISABLED=true \
   AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
-SAM="$(command -v sam)"
+# Python sam 1.174.1 from the upstream checkouts (sam_py.py pins samcli, samtranslator and
+# aws_lambda_builders and exits on any other version), on the python3 that has samcli's
+# dependencies ($M4_PYTHON, else the one on PATH now, before `mise exec` changes PATH).
+# The `sam` console script on PATH imported whatever site-packages held.
+PY="${M4_PYTHON:-$(command -v python3)}"
+[ -x "$PY" ] || { echo "M4 needs python3 (or M4_PYTHON); M4 cannot run." >&2; exit 2; }
+SAM=("$PY" "$HERE/sam_py.py")
 RUNTIMES=("$@")
 [ ${#RUNTIMES[@]} -eq 0 ] && RUNTIMES=(python3.13 nodejs22.x java21 dotnet8 ruby3.4 provided.al2023)
 
@@ -68,7 +74,7 @@ if [ ${#missing[@]} -gt 0 ]; then
   echo "M4 needs these images locally and never pulls them: ${missing[*]}; M4 cannot run." >&2
   exit 2
 fi
-echo "python sam: $("$SAM" --version)"
+echo "python sam: $("${SAM[@]}" --version)"
 
 # r12: M4_LOCAL_INVOKE_BIN runs another build of the local_invoke example (e.g. a static musl
 # release build) instead of the debug one, which is then not built. The value is resolved to
@@ -89,12 +95,12 @@ fi
 build() {
   local rt="$1" out="$2"
   case "$rt" in
-    python3.13) mise exec python@3.13 -- "$SAM" build -b "$out" ;;
-    provided.al2023) GOPROXY=direct mise exec go@1.25 -- "$SAM" build -b "$out" ;;
+    python3.13) mise exec python@3.13 -- "${SAM[@]}" build -b "$out" ;;
+    provided.al2023) GOPROXY=direct mise exec go@1.25 -- "${SAM[@]}" build -b "$out" ;;
     # --skip-pull-image: the build images are local (checked above); never ask a registry.
-    ruby3.4) "$SAM" build --use-container --skip-pull-image -b "$out" ;;
-    dotnet8) "$SAM" build --use-container --skip-pull-image --mount-with WRITE -b "$out" ;;
-    *) "$SAM" build -b "$out" ;;
+    ruby3.4) "${SAM[@]}" build --use-container --skip-pull-image -b "$out" ;;
+    dotnet8) "${SAM[@]}" build --use-container --skip-pull-image --mount-with WRITE -b "$out" ;;
+    *) "${SAM[@]}" build -b "$out" ;;
   esac
 }
 
@@ -110,7 +116,7 @@ for rt in "${RUNTIMES[@]}"; do
     tail -5 "$d/build.log" | sed 's/^/    /'
     continue
   fi
-  (cd "$d" && "$SAM" local invoke -t build/template.yaml HelloFunction -e "$EVENT" --skip-pull-image >py.out 2>py.err)
+  (cd "$d" && "${SAM[@]}" local invoke -t build/template.yaml HelloFunction -e "$EVENT" --skip-pull-image >py.out 2>py.err)
   py_rc=$?
   # --force-image-build: the rapid overlay is rebuilt by sam-rs, not reused from Python sam.
   (cd "$d" && "$BIN" -t build/template.yaml -e "$EVENT" --skip-pull-image --force-image-build HelloFunction >rs.out 2>rs.err)

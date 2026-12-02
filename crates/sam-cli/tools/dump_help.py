@@ -51,6 +51,12 @@ os.environ.pop("COLUMNS", None)
 sys.argv_out = sys.argv[1:3]
 sys.argv = ["sam"]
 
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
+
 import click  # noqa: E402
 
 assert click.__version__ == "8.1.8", click.__version__

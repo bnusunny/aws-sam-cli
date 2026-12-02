@@ -27,6 +27,12 @@ os.environ.update({
     "SAM_CLI_TELEMETRY": "0",
 })
 
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
+
 import click
 from samcli import __version__
 

@@ -16,6 +16,14 @@ os.environ["AWS_ACCESS_KEY_ID"] = "testing"
 os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+import sys  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
+
 import copy  # noqa: E402
 
 from samcli.lib.cfn_language_extensions.sam_integration import expand_language_extensions  # noqa: E402
