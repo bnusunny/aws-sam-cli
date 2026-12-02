@@ -78,6 +78,15 @@ class CrateTexts(Fixture):
                                     "vendor/LICENSE": "", "vendor/third_party/z/LICENSE": "z"}, links="v")
         self.assertEqual(self.problems(vendored), [])
 
+    def test_nested_licence_in_a_crate_without_links_is_shipped(self):
+        # regex-syntax ships src/unicode_tables/LICENSE-UNICODE; it has no `links`.
+        pkg = self.crate("rs", {"LICENSE-MIT": "m", "src/unicode_tables/LICENSE-UNICODE": "u",
+                                "src/a/b/c/LICENSE": "too deep", "tests/x/LICENSE": "test only"})
+        self.assertEqual(tpl.licence_files(pkg)[1], ["LICENSE-MIT", "src/unicode_tables/LICENSE-UNICODE"])
+        texts, problems = tpl.crate_texts(pkg, licences=self.licences)
+        self.assertEqual(problems, [])
+        self.assertIn(("rs 1.0.0: src/unicode_tables/LICENSE-UNICODE", "u"), texts)
+
     def test_missing_license_file_fails(self):
         pkg = self.crate("lf", {"LICENSE-MIT": "m"}, license_file="LICENSE.txt")
         self.assertEqual(self.problems(pkg), ["lf 1.0.0: license-file LICENSE.txt is not in the published crate"])

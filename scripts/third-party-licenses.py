@@ -7,8 +7,9 @@ Usage: third-party-licenses.py --target <triple> [--features <f,...>] --out <fil
 Walks `cargo metadata` (offline, --locked) from sam-cli along normal (non-dev, non-build)
 dependency edges for one target and concatenates every licence file each crate ships
 (LICENSE*, LICENCE*, COPYING*, COPYRIGHT*, NOTICE*, UNLICENSE*) from the local registry
-sources. Crates with `links` (bundled C code) also contribute the licence files of the C
-sources they vendor, up to MAX_NATIVE_DEPTH directories deep. Texts a published crate does not
+sources, up to MAX_DEPTH directories below the crate's top: vendored C sources (crates with
+`links`) and vendored Rust code or data (regex-syntax's src/unicode_tables/LICENSE-UNICODE,
+minijinja's src/vendor/self_cell/LICENSE) carry their own licence files. Texts a published crate does not
 ship come from third_party/licenses/crates/<name>-<version>/ (same relative paths), fetched by
 third_party/licenses/fetch.py. The output ends with the licences of the code sam-rs ports
 (third_party/licenses/ported/, see NOTICE).
@@ -36,7 +37,7 @@ LICENCES = os.path.join(ROOT, "third_party", "licenses")
 LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE|UNLICENSE)([-._].*)?$", re.I)
 # "See third_party/fiat/LICENSE." in a licence file: a pointer to another licence file.
 SEE_REF = re.compile(r"\b[Ss]ee\s+((?:[\w.+-]+/)+(?:LICEN[CS]E|COPYING|NOTICE)[\w.+-]*?)\.?(?=[\s)]|$)")
-MAX_NATIVE_DEPTH = 3
+MAX_DEPTH = 3
 SKIP_DIRS = {"tests", "test", "testdata", "fuzz", "examples", "docs", "doc", "benches", ".git"}
 ROOT_CRATE = "sam-cli"
 RULE = "=" * 80
@@ -74,7 +75,7 @@ def licence_files(pkg):
     for dirpath, dirnames, filenames in os.walk(top):
         depth = os.path.relpath(dirpath, top).count(os.sep) + (dirpath != top)
         dirnames[:] = sorted(d for d in dirnames if d.lower() not in SKIP_DIRS)
-        if depth >= (MAX_NATIVE_DEPTH if pkg.get("links") else 0):
+        if depth >= MAX_DEPTH:
             dirnames[:] = []
         for f in sorted(filenames):
             path = os.path.join(dirpath, f)
