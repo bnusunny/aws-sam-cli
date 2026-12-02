@@ -301,3 +301,63 @@ fn harness_panic_fails_the_case_and_the_run() {
     let ok = harness::caught(&gap.id, || Outcome::Pass);
     assert!(matches!(ok, Outcome::Pass));
 }
+
+/// Runs `case` on a thread; `None` when it has not returned within `secs` (the run would
+/// have wedged on it).
+fn run_within(
+    case: harness::Case,
+    bin: PathBuf,
+    secs: u64,
+) -> Option<Result<serde_json::Value, String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(harness::run_case(&case, &harness::Side::Rust { bin }));
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(secs)).ok()
+}
+
+/// fin2 wedge: a command that ignores the harness's SIGINT and outlives every kill delay
+/// is killed at the case's `timeout_s` and fails that case; the run goes on.
+#[test]
+fn child_ignoring_sigint_fails_its_case_instead_of_wedging() {
+    let (_d, case, bin) = script_case(
+        "trap '' INT\nexec sleep 600",
+        serde_json::json!({
+            "args": [],
+            "interrupt_after_ms": 1000,
+            "interrupt_kill_after_ms": 600_000,
+            "timeout_s": 3
+        }),
+    );
+    let r = run_within(case, bin, 60).expect("run_case returned within 60 s");
+    let e = r.unwrap_err();
+    assert!(
+        e.contains("local-invoke/lane-probe: the command: still running after 3 s, killed"),
+        "{e}"
+    );
+}
+
+/// fin2 wedge: a server case whose request fails (here: the listener closes after the
+/// readiness probe, so the request's connect is refused) still gets its signal and, as it
+/// ignores SIGINT, its SIGKILL 30 s later; the case fails with the request's error.
+#[test]
+fn server_request_error_still_stops_the_server() {
+    let (_d, case, bin) = script_case(
+        r#"trap '' INT
+exec python3 -c 'import socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1])))
+s.listen()
+s.accept()
+s.close()
+time.sleep(600)' "$2""#,
+        serde_json::json!({
+            "args": ["--port", "<PORT>"],
+            "server": {"requests": [{"method": "GET", "path": "/"}]}
+        }),
+    );
+    let r = run_within(case, bin, 90).expect("run_case returned within 90 s");
+    let e = r.unwrap_err();
+    assert!(e.contains("connect:"), "{e}");
+}

@@ -948,9 +948,21 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .flatten()
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect();
-        let (child, stdin) = spawn(&a)?;
+        let (mut child, stdin) = spawn(&a)?;
         drop(stdin);
-        child.wait_with_output().map_err(|e| e.to_string())?;
+        let what = format!("{}: setup {}", case.id, a.join(" "));
+        let out = child.stdout.take().map(capture);
+        let err = child.stderr.take().map(capture);
+        wait_bounded(
+            &mut child,
+            case_limit(case),
+            &what,
+            case.spec["interrupt_after_ms"].is_u64(),
+        )?;
+        let tail = std::time::Duration::from_secs(60);
+        for c in out.into_iter().chain(err) {
+            c.join_within(tail, &what)?;
+        }
     }
     drop(side_time);
     let before = {
@@ -982,8 +994,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let mut responses = None;
     // The server driver had to SIGKILL the side (still running 30 s after its signal).
     let mut sigkilled = false;
+    let limit = case_limit(case);
+    let group = case.spec["interrupt_after_ms"].is_u64();
+    let what = format!("{}: the command", case.id);
     let out = match case.spec.get("signal") {
-        Some(sig) => wait_with_signal(child, sig, stdin)?,
+        Some(sig) => wait_with_signal(child, sig, stdin, limit, &what)?,
         None => {
             drop(stdin);
             // `stdout_closed`: the child's stdout is the closed socket pair, nothing to capture.
@@ -997,11 +1012,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 };
                 drive_server(&mut child, &client, server, &stderr.0, &mut sigkilled)
             });
-            let status = child.wait().map_err(|e| e.to_string())?;
+            let status = wait_bounded(&mut child, limit, &what, group)?;
+            let tail = std::time::Duration::from_secs(60);
             std::process::Output {
                 status,
-                stdout: stdout.map(Captured::join).unwrap_or_default(),
-                stderr: stderr.join(),
+                stdout: stdout
+                    .map(|c| c.join_within(tail, &what))
+                    .transpose()?
+                    .unwrap_or_default(),
+                stderr: stderr.join_within(tail, &what)?,
             }
         }
     };
@@ -1503,7 +1522,7 @@ fn interrupt(
                 // The run must end (a `--watch` child waits forever): kill its group.
                 let _ = Command::new("kill")
                     .args(["-KILL", "--", &format!("-{pid}")])
-                    .status();
+                    .status_within(HELPER_LIMIT);
                 return Err(format!("no request matching {on:?} within 600 s"));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -1514,7 +1533,7 @@ fn interrupt(
     }
     Command::new("kill")
         .args(["-INT", &pid.to_string()])
-        .status()
+        .status_within(HELPER_LIMIT)
         .map_err(|e| format!("kill: {e}"))?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
     while alive() {
@@ -1524,7 +1543,7 @@ fn interrupt(
             // window; fine for the harness.
             Command::new("kill")
                 .args(["-KILL", "--", &format!("-{pid}")])
-                .status()
+                .status_within(HELPER_LIMIT)
                 .map_err(|e| format!("kill: {e}"))?;
             break;
         }
@@ -1558,6 +1577,8 @@ fn wait_with_signal(
     mut child: std::process::Child,
     spec: &Value,
     stdin: std::process::ChildStdin,
+    limit: std::time::Duration,
+    what: &str,
 ) -> Result<std::process::Output, String> {
     use std::io::Read;
     use std::sync::{Arc, Mutex};
@@ -1586,7 +1607,7 @@ fn wait_with_signal(
                         std::thread::sleep(delay);
                         let _ = Command::new("kill")
                             .args([format!("-{sig}"), pid.clone()])
-                            .status();
+                            .status_within(HELPER_LIMIT);
                     }
                 }
             }
@@ -1603,12 +1624,15 @@ fn wait_with_signal(
                     return;
                 }
             }
-            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+            let _ = Command::new("kill")
+                .args(["-KILL", &pid])
+                .status_within(HELPER_LIMIT);
         });
     }
     let out_t = reader(Box::new(child.stdout.take().expect("piped stdout")));
     let err_t = reader(Box::new(child.stderr.take().expect("piped stderr")));
-    let status = child.wait().map_err(|e| e.to_string())?;
+    // A child that ignores the signal it was sent must not hang the run either.
+    let status = wait_bounded(&mut child, limit, what, false)?;
     drop(stdin);
     let stdout = out_t.join().unwrap_or_default();
     let stderr = err_t.join().unwrap_or_default();
@@ -1711,7 +1735,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
             };
             out.push(line);
         }
-        let _ = child.wait();
+        wait_bounded(&mut child, HELPER_LIMIT, "docker export", false)?;
         Ok(out)
     })();
     let _ = docker_cli(&["rm", "-f", &id]);
@@ -2074,7 +2098,7 @@ fn docker_cli(args: &[&str]) -> Result<String, String> {
     let out = docker_cmd()
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .output_within(HELPER_LIMIT)
         .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
     if !out.status.success() {
         return Err(format!(
@@ -2266,7 +2290,12 @@ impl Drop for HostLock {
     fn drop(&mut self) {
         // EOF on its stdin ends `cat`, which closes the locked fd.
         drop(self.0.stdin.take());
-        let _ = self.0.wait();
+        let _ = wait_bounded(
+            &mut self.0,
+            std::time::Duration::from_secs(30),
+            "flock",
+            false,
+        );
     }
 }
 
@@ -2553,6 +2582,124 @@ impl Captured {
         let _ = self.1.join();
         std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
+
+    /// [`Captured::join`], or an error once `limit` passes with the pipe still open (a
+    /// process the child started holds it); the reader thread is then left to end on its own.
+    fn join_within(self, limit: std::time::Duration, what: &str) -> Result<Vec<u8>, String> {
+        let end = std::time::Instant::now() + limit;
+        while !self.1.is_finished() {
+            if std::time::Instant::now() >= end {
+                return Err(format!(
+                    "{what}: output still open {} s after the process exited",
+                    limit.as_secs()
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        Ok(self.join())
+    }
+}
+
+/// r16 fix pass (fin2 wedge): how long a case's own command may run, `timeout_s` in
+/// case.json. The slowest case on record takes 75 s (Rust side) and the longest scripted
+/// delays (`sync --watch` cases) add up to about 330 s.
+const CASE_LIMIT_DEFAULT_S: u64 = 900;
+
+/// How long a helper child (the docker CLI, `kill`, `flock`) may run.
+const HELPER_LIMIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+fn case_limit(case: &Case) -> std::time::Duration {
+    std::time::Duration::from_secs(
+        case.spec["timeout_s"]
+            .as_u64()
+            .unwrap_or(CASE_LIMIT_DEFAULT_S),
+    )
+}
+
+/// r16 fix pass (fin2 wedge): wait for `child` at most `limit`. Past it the child is killed
+/// (SIGKILL; its whole process group when `group`, i.e. it was spawned as a group leader),
+/// reaped, and the result is an error naming `what`: a stuck child fails one case instead
+/// of wedging the run.
+pub fn wait_bounded(
+    child: &mut std::process::Child,
+    limit: std::time::Duration,
+    what: &str,
+    group: bool,
+) -> Result<std::process::ExitStatus, String> {
+    let end = std::time::Instant::now() + limit;
+    loop {
+        if let Some(s) = child.try_wait().map_err(|e| format!("{what}: wait: {e}"))? {
+            return Ok(s);
+        }
+        let now = std::time::Instant::now();
+        if now >= end {
+            if group {
+                // `kill(1)` with a negative pid: the group. The child itself is killed below
+                // either way, so a failed spawn here still ends it.
+                let _ = Command::new("kill")
+                    .args(["-KILL", "--", &format!("-{}", child.id())])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "{what}: still running after {} s, killed (SIGKILL)",
+                limit.as_secs()
+            ));
+        }
+        std::thread::sleep((end - now).min(std::time::Duration::from_millis(20)));
+    }
+}
+
+/// `Command::output` / `Command::status` with [`wait_bounded`]: a helper child that hangs
+/// (a docker CLI call on a stuck daemon) is killed after `limit` and reported as
+/// `ErrorKind::TimedOut`.
+trait Bounded {
+    fn output_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::Output>;
+    fn status_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::ExitStatus>;
+}
+
+impl Bounded for Command {
+    fn output_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::Output> {
+        let what = format!("{:?}", self.get_program());
+        let mut child = self
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let out = capture(child.stdout.take().expect("piped stdout"));
+        let err = capture(child.stderr.take().expect("piped stderr"));
+        let timed_out = |e: String| std::io::Error::new(std::io::ErrorKind::TimedOut, e);
+        let status = wait_bounded(&mut child, limit, &what, false).map_err(timed_out)?;
+        let tail = std::time::Duration::from_secs(60);
+        Ok(std::process::Output {
+            status,
+            stdout: out.join_within(tail, &what).map_err(timed_out)?,
+            stderr: err.join_within(tail, &what).map_err(timed_out)?,
+        })
+    }
+
+    fn status_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::ExitStatus> {
+        let what = format!("{:?}", self.get_program());
+        let mut child = self.spawn()?;
+        wait_bounded(&mut child, limit, &what, false)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::TimedOut, e))
+    }
 }
 
 fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
@@ -2676,7 +2823,7 @@ fn remove_failed_build_containers(
 fn remove_case_containers(root: &Path) -> usize {
     let ids = docker_cmd()
         .args(["ps", "-aq", "--no-trunc"])
-        .output()
+        .output_within(HELPER_LIMIT)
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let root = root.to_string_lossy().into_owned();
@@ -2689,7 +2836,7 @@ fn remove_case_containers(root: &Path) -> usize {
                 "{{range .Mounts}}{{.Source}}\n{{end}}",
                 id,
             ])
-            .output()
+            .output_within(HELPER_LIMIT)
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .unwrap_or_default();
         if mounts.lines().any(|m| m.starts_with(&root)) {
@@ -2701,7 +2848,7 @@ fn remove_case_containers(root: &Path) -> usize {
             .args(["rm", "-f", id])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
+            .status_within(HELPER_LIMIT);
     }
     left.len()
 }
@@ -2772,7 +2919,7 @@ impl CaseEmulator {
                 let out = Command::new("docker")
                     .args(args)
                     .stdin(Stdio::null())
-                    .output()
+                    .output_within(HELPER_LIMIT)
                     .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
                 if out.status.success() {
                     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -2853,7 +3000,7 @@ fn own_leaked_emulators() -> Result<Vec<String>, String> {
         ])
         .args(["--format", "{{.Names}} ({{.State}})"])
         .stdin(Stdio::null())
-        .output()
+        .output_within(HELPER_LIMIT)
         .map_err(|e| format!("docker ps: {e}"))?;
     if !names.status.success() {
         return Err(format!(
@@ -2963,7 +3110,7 @@ pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
         .args(["ps", "-a", "--filter", &format!("name={prefix}")])
         .args(["--format", "{{.Names}}"])
         .stderr(Stdio::null())
-        .output()
+        .output_within(HELPER_LIMIT)
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let mut removed = Vec::new();
@@ -2978,7 +3125,7 @@ pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
             .args(["rm", "-f", "-v", name])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status()
+            .status_within(HELPER_LIMIT)
             .is_ok_and(|s| s.success());
         if ok {
             removed.push(name.to_owned());
@@ -3087,6 +3234,9 @@ fn drive_server(
     let signal_after = server["signal_after_ms"].as_u64();
     let request_timeout = server["request_timeout"].as_u64().unwrap_or(120);
     let mut background = None;
+    // r16 fix pass (fin2 wedge): a request that fails still stops the server below. It used
+    // to return at once with the server running, and the caller's wait never ended.
+    let mut failed: Option<String> = None;
     if up {
         // Let the server finish its startup banner before the first request.
         std::thread::sleep(Duration::from_millis(500));
@@ -3113,16 +3263,23 @@ fn drive_server(
                         r["body"] = json!(b.replace("<DURABLE_ARN>", a));
                     }
                 }
-                if let Some(resp) = client.step(&r, request_timeout, &ignore)? {
-                    if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
-                        arn = Some(a.to_owned());
+                match client.step(&r, request_timeout, &ignore) {
+                    Ok(Some(resp)) => {
+                        if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                            arn = Some(a.to_owned());
+                        }
+                        out.push(resp);
                     }
-                    out.push(resp);
+                    Ok(None) => {}
+                    Err(e) => {
+                        failed = Some(e);
+                        break;
+                    }
                 }
             }
         }
     }
-    if let Some(text) = on_stderr {
+    if let (Some(text), None) = (on_stderr, &failed) {
         while start.elapsed() < timeout {
             if child.try_wait().map_err(|e| e.to_string())?.is_some() {
                 return Ok(out);
@@ -3135,12 +3292,16 @@ fn drive_server(
             std::thread::sleep(Duration::from_millis(10));
         }
     }
-    if let Some(ms) = signal_after.filter(|_| on_stderr.is_some() || up) {
+    if let Some(ms) = signal_after.filter(|_| (on_stderr.is_some() || up) && failed.is_none()) {
         std::thread::sleep(Duration::from_millis(ms));
     }
-    let _ = Command::new("kill")
+    if let Err(e) = Command::new("kill")
         .args([sig.as_str(), &child.id().to_string()])
-        .status();
+        .status_within(HELPER_LIMIT)
+    {
+        // The SIGKILL below still ends the server; say why it got no signal first.
+        failed.get_or_insert(format!("kill {sig}: {e}"));
+    }
     let stop = Instant::now();
     let mut exited = false;
     while stop.elapsed() < Duration::from_secs(30) {
@@ -3157,7 +3318,10 @@ fn drive_server(
     if let Some(h) = background {
         let _ = h.join();
     }
-    Ok(out)
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(out),
+    }
 }
 
 /// Every byte but RFC 3986 unreserved ones as `%XX` (a path segment).
