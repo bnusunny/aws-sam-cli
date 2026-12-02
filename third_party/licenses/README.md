@@ -21,9 +21,11 @@ by hand.
 `SOURCES` or does not match its sha256, if a linked crate or Go module has no licence text, or
 if a licence file points at a file that is neither shipped nor here.
 
-## MSVC C runtime (Windows builds, `+crt-static`)
+## MSVC C runtime (open item for the Windows port)
 
-The Windows release jobs link the MSVC C runtime statically (libcmt, libvcruntime, libucrt).
+Windows is not released yet. When the Windows port lands, its builds are planned to link the MSVC
+C runtime statically (`+crt-static`: libcmt, libvcruntime, libucrt). This question must be
+answered before then. Nothing here applies to the Linux and macOS releases.
 
 - Microsoft documents static linking as a supported way to deploy the CRT. Sources: "C runtime
   (CRT) and C++ standard library (STL) .lib files"
