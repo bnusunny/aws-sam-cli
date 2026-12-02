@@ -258,18 +258,56 @@ main() {
     fi
     say "installed sam-rs ${_version:-(unknown version)} to $_dir/sam"
 
-    case ":${PATH:-}:" in
-        *":$_dir:"*)
-            _found="$(command -v sam 2>/dev/null || true)"
-            if [ -n "$_found" ] && [ "$_found" != "$_dir/sam" ]; then
-                say "note: '$_found' comes before $_dir on PATH, so 'sam' runs that one"
+    path_report "$_dir"
+}
+
+# Warns about any other `sam` on PATH (such as the Python AWS SAM CLI), naming both paths and
+# which one `sam` runs; prints the PATH hint when the install dir is not on PATH.
+path_report() {
+    _d="$1"
+    while :; do
+        case "$_d" in
+            ?*/) _d="${_d%/}" ;;
+            *) break ;;
+        esac
+    done
+    _on_path=0
+    _before=""
+    _after=""
+    _rest="${PATH:-}:"
+    while [ -n "$_rest" ]; do
+        _entry="${_rest%%:*}"
+        _rest="${_rest#*:}"
+        _entry="${_entry:-.}"
+        while :; do
+            case "$_entry" in
+                ?*/) _entry="${_entry%/}" ;;
+                *) break ;;
+            esac
+        done
+        if [ "$_entry" = "$_d" ]; then
+            _on_path=1
+        elif [ -f "$_entry/sam" ] && [ -x "$_entry/sam" ]; then
+            if [ "$_on_path" = 0 ] && [ -z "$_before" ]; then
+                _before="$_entry/sam"
+            elif [ "$_on_path" = 1 ] && [ -z "$_after" ]; then
+                _after="$_entry/sam"
             fi
-            ;;
-        *)
-            say "$_dir is not on PATH; add it, e.g. in your shell profile:"
-            say "    export PATH=\"$_dir:\$PATH\""
-            ;;
-    esac
+        fi
+    done
+    if [ "$_on_path" = 1 ]; then
+        if [ -n "$_before" ]; then
+            say "warning: $_before comes before $_d/sam on PATH, so 'sam' still runs $_before"
+        elif [ -n "$_after" ]; then
+            say "warning: 'sam' now runs $_d/sam instead of $_after (later on PATH)"
+        fi
+    else
+        if [ -n "$_before" ]; then
+            say "warning: 'sam' runs $_before; $_d/sam replaces it only if $_d comes first on PATH"
+        fi
+        say "$_d is not on PATH; add it, e.g. in your shell profile:"
+        say "    export PATH=\"$_d:\$PATH\""
+    fi
 }
 
 main "$@" || exit 1

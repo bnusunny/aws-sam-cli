@@ -1,5 +1,5 @@
 # sam-rs installer for Windows (Windows PowerShell 5.1 and PowerShell 7): downloads a prebuilt
-# sam-rs.exe from a sam-rs release, checks its SHA-256 and installs it to
+# sam.exe from a sam-rs release, checks its SHA-256 and installs it to
 # $env:SAM_RS_INSTALL_DIR or $env:LOCALAPPDATA\sam-rs\bin. No admin rights, no PATH edits (it
 # prints the command to add the directory), no telemetry, no network calls other than the two
 # downloads below.
@@ -15,7 +15,7 @@
 #
 # Asset URLs, as for install.sh: <base>/latest/download/<asset> or
 # <base>/download/sam-rs-v<version>/<asset>; assets SHA256SUMS and sam-rs-<target>.zip
-# (holding sam-rs-<target>\sam-rs.exe). Downloads are HTTPS only, every redirect included.
+# (holding sam-rs-<target>\sam.exe). Downloads are HTTPS only, every redirect included.
 #
 # Everything runs from Install-SamRsCli on the last line, so a truncated download runs nothing.
 
@@ -176,8 +176,8 @@ function Install-SamRsCli {
 
         $unpacked = Join-Path $tmp 'x'
         [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $unpacked)
-        $exe = Join-Path (Join-Path $unpacked $name) 'sam-rs.exe'
-        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "$zip does not contain $name\sam-rs.exe" }
+        $exe = Join-Path (Join-Path $unpacked $name) 'sam.exe'
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "$zip does not contain $name\sam.exe" }
         $versionFile = Join-Path (Join-Path $unpacked $name) 'VERSION'
         $got = ''
         if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
@@ -186,9 +186,9 @@ function Install-SamRsCli {
         if ($version -and $got -ne $version) { Fail "$zip is version '$got', not $version; refusing to install" }
 
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        $dest = Join-Path $dir 'sam-rs.exe'
-        $new = Join-Path $dir '.sam-rs.exe.new'
-        $old = Join-Path $dir '.sam-rs.exe.old'
+        $dest = Join-Path $dir 'sam.exe'
+        $new = Join-Path $dir '.sam.exe.new'
+        $old = Join-Path $dir '.sam.exe.old'
         Copy-Item -LiteralPath $exe -Destination $new -Force
         # A running .exe cannot be overwritten but can be renamed: move it aside first.
         if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
@@ -198,8 +198,39 @@ function Install-SamRsCli {
         if (-not $got) { $got = '(unknown version)' }
         Say "installed sam-rs $got to $dest"
 
+        # Any other `sam` on PATH (such as the Python AWS SAM CLI's sam.cmd): PATH order, and the
+        # PATHEXT order within one directory, decide which one `sam` runs. Warn, naming both.
         $sep = [System.IO.Path]::PathSeparator
-        $onPath = @($env:PATH -split [regex]::Escape("$sep") | Where-Object { $_.TrimEnd('\', '/') -eq $dir.TrimEnd('\', '/') }).Count -gt 0
+        $pathExt = $env:PATHEXT
+        if (-not $pathExt) { $pathExt = '.COM;.EXE;.BAT;.CMD' }
+        $exts = @($pathExt -split ';' | Where-Object { $_ })
+        $dirKey = $dir.TrimEnd('\', '/')
+        $onPath = $false
+        $before = $null
+        $after = $null
+        foreach ($entry in ("$env:PATH" -split [regex]::Escape("$sep"))) {
+            $e = $entry.Trim('"').TrimEnd('\', '/')
+            if (-not $e) { continue }
+            if ($e -eq $dirKey) {
+                $onPath = $true
+                continue
+            }
+            foreach ($ext in $exts) {
+                $cand = Join-Path $e ('sam' + $ext.ToLowerInvariant())
+                if (Test-Path -LiteralPath $cand -PathType Leaf) {
+                    if (-not $onPath -and -not $before) { $before = $cand }
+                    elseif ($onPath -and -not $after) { $after = $cand }
+                    break
+                }
+            }
+        }
+        if ($onPath -and $before) {
+            Say "warning: $before comes before $dest on PATH, so 'sam' still runs $before"
+        } elseif ($onPath -and $after) {
+            Say "warning: 'sam' now runs $dest instead of $after (later on PATH)"
+        } elseif ($before) {
+            Say "warning: 'sam' runs $before; $dest replaces it only if $dir comes first on PATH"
+        }
         if (-not $onPath) {
             Say "$dir is not on PATH. To add it for your user account, run:"
             Say "    [Environment]::SetEnvironmentVariable('Path', '$dir;' + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')"

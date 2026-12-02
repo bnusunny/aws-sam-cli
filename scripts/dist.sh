@@ -7,7 +7,7 @@
 #   scripts/dist.sh finish             copy install.sh and install.ps1, write SHA256SUMS over
 #                                      every archive in <version>/, and the layout links
 #
-# Each archive holds sam-rs-<target>/{sam (sam-rs.exe on Windows), VERSION, LICENSE, NOTICE,
+# Each archive holds sam-rs-<target>/{sam (sam.exe on Windows), VERSION, LICENSE, NOTICE,
 # THIRD-PARTY-LICENSES, aws-lambda-rie/{LICENSE,NOTICE,...}, toolchain/}. Asset names carry no version (GitHub's
 # releases/latest/download URLs need fixed names); the release tag is sam-rs-v<version>.
 # `finish` also links $DIST_DIR/latest/download and $DIST_DIR/download/sam-rs-v<version> to
@@ -58,8 +58,8 @@ sha256() {
 pack() {
     target="$1"
     case "$target" in
-        *-windows-*) exe=sam.exe packed=sam-rs.exe ;;
-        *) exe=sam packed=sam ;;
+        *-windows-*) exe=sam.exe ;;
+        *) exe=sam ;;
     esac
     bin="$TARGET_DIR/$target/release/$exe"
     [ -f "$bin" ] || die "$bin not found; build it first"
@@ -69,7 +69,7 @@ pack() {
     mkdir -p "$stage/$name/aws-lambda-rie" "$stage/$name/toolchain"
     d="$stage/$name"
 
-    cp "$bin" "$d/$packed"
+    cp "$bin" "$d/$exe"
     printf '%s\n' "$VERSION" >"$d/VERSION"
     cp LICENSE NOTICE "$d/"
     cp third_party/aws-lambda-rie/LICENSE third_party/aws-lambda-rie/NOTICE \
@@ -109,7 +109,7 @@ pack() {
 
     find "$d" -type d -exec chmod 755 {} +
     find "$d" -type f -exec chmod 644 {} +
-    chmod 755 "$d/$packed"
+    chmod 755 "$d/$exe"
     epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
     case "$target" in
         *-windows-*)
