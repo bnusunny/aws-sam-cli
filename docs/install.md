@@ -114,4 +114,6 @@ only. The future `install.ps1` is tested too when `pwsh` is on `PATH` or `PWSH` 
 
 Publishing is manual. Pushing a `sam-rs-v<version>` tag runs the release workflow, which
 builds the 4 targets and creates the release. A manual run (`workflow_dispatch`) defaults to
-`dry_run: true`, which builds and uploads workflow artifacts only.
+`dry_run: true`, which builds and uploads workflow artifacts only. Every job of the workflow
+runs only when the repository owner is `bnusunny`, so a fork of this repository never builds
+or publishes a release.

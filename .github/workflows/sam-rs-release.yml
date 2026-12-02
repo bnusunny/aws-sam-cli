@@ -7,6 +7,8 @@
 # does not compile for Windows yet (docs/install.md, analysis r17).
 # Third-party actions are pinned to full commit SHAs. The only credential is the workflow's own
 # GITHUB_TOKEN; contents: write is granted to the release job alone.
+# Every job runs only in bnusunny's repositories, so forks of the fork never build or publish
+# (as upstream aws-sam-cli's workflows guard on repository_owner == 'aws').
 name: sam-rs release
 
 on:
@@ -29,6 +31,7 @@ env:
 jobs:
   build:
     name: ${{ matrix.target }}
+    if: github.repository_owner == 'bnusunny'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -151,6 +154,7 @@ jobs:
   assemble:
     name: Assemble the release assets
     needs: build
+    if: github.repository_owner == 'bnusunny'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -191,10 +195,12 @@ jobs:
   release:
     name: GitHub release
     needs: assemble
-    # A tag push, or a manual run with dry_run=false on the default branch only.
+    # In bnusunny's repositories only: a tag push, or a manual run with dry_run=false on the
+    # default branch only.
     if: >-
-      github.event_name == 'push' ||
-      (inputs.dry_run == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+      github.repository_owner == 'bnusunny' &&
+      (github.event_name == 'push' ||
+      (inputs.dry_run == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
     permissions:
       contents: write
