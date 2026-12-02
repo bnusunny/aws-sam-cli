@@ -29,8 +29,8 @@ place.
 | Linux aarch64 / arm64 | `aarch64-unknown-linux-musl` (static) | `sam-rs-aarch64-unknown-linux-musl.tar.gz` | `~/.local/bin/sam` |
 | macOS x86_64 | `x86_64-apple-darwin` | `sam-rs-x86_64-apple-darwin.tar.gz` | `~/.local/bin/sam` |
 | macOS arm64 (also an x86_64 shell under Rosetta) | `aarch64-apple-darwin` | `sam-rs-aarch64-apple-darwin.tar.gz` | `~/.local/bin/sam` |
-| Windows x64 (AMD64) | `x86_64-pc-windows-msvc` | `sam-rs-x86_64-pc-windows-msvc.zip` | `%LOCALAPPDATA%\sam-rs\bin\sam-rs.exe` |
-| Windows ARM64 | `aarch64-pc-windows-msvc` | `sam-rs-aarch64-pc-windows-msvc.zip` | `%LOCALAPPDATA%\sam-rs\bin\sam-rs.exe` |
+| Windows x64 (AMD64) | `x86_64-pc-windows-msvc` | `sam-rs-x86_64-pc-windows-msvc.zip` | `%LOCALAPPDATA%\sam-rs\bin\sam.exe` |
+| Windows ARM64 | `aarch64-pc-windows-msvc` | `sam-rs-aarch64-pc-windows-msvc.zip` | `%LOCALAPPDATA%\sam-rs\bin\sam.exe` |
 
 `install.sh` reads `uname -s` / `uname -m` (and `sysctl -n sysctl.proc_translated` on macOS);
 `install.ps1` reads `PROCESSOR_ARCHITEW6432`, then `PROCESSOR_ARCHITECTURE`. Anything else
@@ -58,15 +58,19 @@ curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/inst
 $env:SAM_RS_VERSION = '0.1.0'; irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex
 ```
 
-On Linux and macOS the binary is called `sam`; if another `sam` (such as the Python AWS SAM
-CLI) comes earlier on `PATH`, the installer says so. On Windows it is `sam-rs.exe`.
+The binary is `sam` on every OS (`sam.exe` on Windows): sam-rs is a drop-in replacement for
+the Python AWS SAM CLI. When another `sam` is on `PATH` (on Windows also `sam.cmd`, `sam.bat`
+and the rest of `PATHEXT`, as the AWS SAM CLI installer creates `sam.cmd`), the installer warns
+and names both paths: whether that one still runs because it comes first, whether sam-rs now
+takes over from it, or, when the install directory is not on `PATH` yet, that sam-rs takes
+over only once its directory comes first. It installs either way.
 
 ## Uninstall
 
 The installers create no other files.
 
 - Linux and macOS: `rm ~/.local/bin/sam` (or `$SAM_RS_INSTALL_DIR/sam`).
-- Windows: `Remove-Item "$env:LOCALAPPDATA\sam-rs" -Recurse` (or delete `sam-rs.exe` from
+- Windows: `Remove-Item "$env:LOCALAPPDATA\sam-rs" -Recurse` (or delete `sam.exe` from
   `$env:SAM_RS_INSTALL_DIR`), then remove that directory from your user `Path` if you added it.
 
 ## Release assets
@@ -76,11 +80,16 @@ rustup target is installed) and writes the assets to `dist/<version>/`. The macO
 archives are built only by `.github/workflows/sam-rs-release.yml` on native runners.
 
 - `sam-rs-<target>.tar.gz` / `.zip`: `sam-rs-<target>/` with the binary (`sam`, or
-  `sam-rs.exe` on Windows), `VERSION`, `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` (the Rust
-  crates), `aws-lambda-rie/` (the embedded Lambda Runtime Interface Emulator's licence and its
-  Go modules) and `toolchain/` (Rust standard library; for musl also musl, LLVM libunwind and
+  `sam.exe` on Windows), `VERSION`, `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` (the Rust
+  crates and the code sam-rs ports), `aws-lambda-rie/` (the embedded Lambda Runtime Interface
+  Emulator's LICENSE, NOTICE and its Go standard library and modules' licences) and `toolchain/` (Rust standard library; for musl also musl, LLVM libunwind and
   zig's compiler_rt).
 - `install.sh`, `install.ps1` and one `SHA256SUMS` covering every asset.
+
+`make dist` stops when a licence text is missing: `scripts/third-party-licenses.py` fails for a
+crate or Go module without its text, or a licence file pointing at one that is not shipped.
+Texts the dependencies do not ship are fetched by `third_party/licenses/fetch.py`, which records
+each URL and sha256 in `third_party/licenses/SOURCES` (`fetch.py --check` re-verifies them).
 
 It also links `dist/latest/download` and `dist/download/sam-rs-v<version>` to `dist/<version>`,
 so `dist/` served over HTTP has the layout `SAM_RS_DIST_URL` expects. `make installer-test` runs
