@@ -1,8 +1,10 @@
-# Builds the sam-rs release assets for 6 targets on native GitHub-hosted runners and, for a
-# pushed sam-rs-v<version> tag (or a manual run with dry_run=false), publishes them as one GitHub
-# release: sam-rs-<target>.tar.gz (Linux, macOS), sam-rs-<target>.zip (Windows), install.sh,
-# install.ps1 and a single SHA256SUMS. A manual run defaults to dry_run=true: it builds and keeps
-# the assets as workflow artifacts and creates no release.
+# Builds the sam-rs release assets for Linux and macOS (4 targets) on native GitHub-hosted
+# runners and, for a pushed sam-rs-v<version> tag (or a manual run with dry_run=false), publishes
+# them as one GitHub release: sam-rs-<target>.tar.gz for each target, install.sh and a single
+# SHA256SUMS. A manual run defaults to dry_run=true: it builds and keeps the assets as workflow
+# artifacts and creates no release.
+# Windows (x86_64/aarch64-pc-windows-msvc, install.ps1) returns with the Windows port: sam-rs
+# does not compile for Windows yet (docs/install.md, analysis r17).
 # Third-party actions are pinned to full commit SHAs. The only credential is the workflow's own
 # GITHUB_TOKEN; contents: write is granted to the release job alone.
 name: sam-rs release
@@ -39,11 +41,6 @@ jobs:
           - { target: aarch64-apple-darwin, os: macos-14 }
           # Intel macOS runners are being retired: cross-compile on the arm64 runner.
           - { target: x86_64-apple-darwin, os: macos-14 }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest }
-          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
-    defaults:
-      run:
-        shell: bash
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -53,23 +50,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: rustup (Linux, macOS)
-        if: runner.os != 'Windows'
+      - name: rustup
         run: |
           if ! command -v rustup >/dev/null; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
             echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
           fi
-      - name: rustup (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
-            $host_triple = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
-            Invoke-WebRequest "https://static.rust-lang.org/rustup/dist/$host_triple/rustup-init.exe" -OutFile rustup-init.exe
-            ./rustup-init.exe -y --profile minimal --default-toolchain none
-            Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
-          }
       - name: Toolchain
         run: |
           rustup show active-toolchain || rustup toolchain install stable --profile minimal
@@ -93,7 +79,7 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match crate version $v (expected sam-rs-v$v)" >&2
             exit 1
           }
-      # The test suite has only ever run on Linux; macOS and Windows build without it.
+      # The test suite has only ever run on Linux; macOS builds without it.
       - name: Test
         if: runner.os == 'Linux'
         run: cargo test -p sam-cli --locked
@@ -107,26 +93,12 @@ jobs:
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: CARGO_BUILD_TARGET="$TARGET" make release
-      - name: Build (Windows, static CRT)
-        if: runner.os == 'Windows'
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: |
-          # aws-lc-sys needs clang-cl for aarch64-pc-windows-msvc.
-          if [ "$TARGET" = aarch64-pc-windows-msvc ]; then
-            export CC=clang-cl CXX=clang-cl
-          fi
-          cargo build --release --locked -p sam-cli --bin sam --target "$TARGET"
       - name: Pack
-        env:
-          PYTHON: python
         run: scripts/dist.sh pack "$TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sam-rs-${{ matrix.target }}
-          path: |
-            dist/*/sam-rs-${{ matrix.target }}.tar.gz
-            dist/*/sam-rs-${{ matrix.target }}.zip
+          path: dist/*/sam-rs-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
   assemble:
@@ -149,14 +121,19 @@ jobs:
           pattern: sam-rs-*
           path: dist/${{ steps.version.outputs.version }}
           merge-multiple: true
-      - name: SHA256SUMS, install.sh, install.ps1
+      - name: SHA256SUMS and install.sh
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           # In case upload-artifact kept a dist/<version>/ prefix: flatten it.
           find "dist/$VERSION" -mindepth 2 -type f -name 'sam-rs-*' -exec mv {} "dist/$VERSION/" \;
-          n="$(find "dist/$VERSION" -maxdepth 1 -type f \( -name 'sam-rs-*.tar.gz' -o -name 'sam-rs-*.zip' \) | wc -l)"
-          test "$n" -eq 6 || { echo "expected 6 archives, found $n" >&2; exit 1; }
+          got="$(cd "dist/$VERSION" && find . -maxdepth 1 -type f -name 'sam-rs-*' | sed 's|^\./||' | sort)"
+          want="$(printf '%s\n' sam-rs-aarch64-apple-darwin.tar.gz sam-rs-aarch64-unknown-linux-musl.tar.gz \
+            sam-rs-x86_64-apple-darwin.tar.gz sam-rs-x86_64-unknown-linux-musl.tar.gz)"
+          test "$got" = "$want" || {
+            printf 'expected exactly these archives:\n%s\nfound:\n%s\n' "$want" "$got" >&2
+            exit 1
+          }
           scripts/dist.sh finish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -190,5 +167,5 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${where[@]}" --latest \
             --title "sam-rs $VERSION" \
-            --notes "sam-rs $VERSION. Linux and macOS: curl -sSfL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh -- Windows: irm https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 | iex" \
+            --notes "sam-rs $VERSION for Linux and macOS. Install: curl -sSfL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh" \
             assets/*
