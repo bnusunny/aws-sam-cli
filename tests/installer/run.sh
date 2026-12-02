@@ -160,15 +160,21 @@ farm "$WORK/nocurl-busybox"
 ln -s "$WORK/fake-busybox-wget/wget" "$WORK/nocurl-busybox/wget"
 
 # --- server -----------------------------------------------------------------------------
-PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$www" >"$WORK/server.log" 2>&1 &
+# Port 0: the server binds a free port itself and prints it ("Serving HTTP on 127.0.0.1 port
+# <n> ..."), so no other process can take the port between choosing and binding it.
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$www" >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 i=0
-until curl -fsS -o /dev/null "http://127.0.0.1:$PORT/good/latest/download/SHA256SUMS" 2>/dev/null; do
+until PORT="$(sed -n 's/^Serving HTTP on 127\.0\.0\.1 port \([0-9][0-9]*\) .*/\1/p' "$WORK/server.log")" &&
+    [ -n "$PORT" ]; do
     i=$((i + 1))
     [ "$i" -lt 50 ] || { echo "installer-test: http server did not start" >&2; cat "$WORK/server.log" >&2; exit 1; }
     sleep 0.2
 done
+curl -q -fsS -o /dev/null "http://127.0.0.1:$PORT/good/latest/download/SHA256SUMS" || {
+    echo "installer-test: http server on port $PORT does not serve the test site" >&2
+    exit 1
+}
 listen="$(ss -ltnH "sport = :$PORT" | awk '{ print $4 }')"
 if [ "$listen" = "127.0.0.1:$PORT" ]; then ok "server listens on 127.0.0.1:$PORT only"; else bad "server listens on '$listen'"; fi
 BASE="http://127.0.0.1:$PORT"
