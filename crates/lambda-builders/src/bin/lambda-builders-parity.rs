@@ -2636,8 +2636,20 @@ mod tests {
                 .spawn()
                 .unwrap()
         };
+        // The sweep returns once the process's `/proc/<pid>/cwd` is gone, which the kernel
+        // drops (exit_fs) before the process becomes waitable (exit_notify): poll for the exit
+        // instead of one `try_wait` (r16 fix pass: a single try_wait lost that race in a
+        // per-commit gate on a loaded host).
         let stopped = |c: &mut std::process::Child| {
-            let st = c.try_wait().unwrap().expect("stopped by the sweep");
+            let mut st = None;
+            for _ in 0..100 {
+                st = c.try_wait().unwrap();
+                if st.is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            let st = st.expect("stopped by the sweep");
             assert_eq!(st.signal(), Some(15), "{st:?}");
         };
         let mut other = sleep_in(&outside);
