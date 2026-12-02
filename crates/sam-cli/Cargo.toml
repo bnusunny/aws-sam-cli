@@ -55,7 +55,6 @@ chrono.workspace = true
 # rustls and http-body-util below).
 bytes.workspace = true
 zip.workspace = true
-serde.workspace = true
 bollard.workspace = true
 futures-util.workspace = true
 md-5.workspace = true
