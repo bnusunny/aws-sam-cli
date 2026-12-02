@@ -87,13 +87,23 @@ jobs:
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$TARGET"
           rustc -vV
           rustc -V | grep -q "^rustc $RUSTUP_TOOLCHAIN "
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      # Zig 0.14.1 from ziglang.org, checked against its pinned SHA-256 (download/index.json,
+      # 2026-12-02). Not mlugg/setup-zig: it restores its Zig tarball from the Actions cache
+      # unverified. ZIG_GLOBAL_CACHE_DIR stays unset, so zig's cache (the musl libc and
+      # compiler_rt objects linked into the release binaries) starts empty on every runner.
+      - name: zig
         if: runner.os == 'Linux'
-        with:
-          version: 0.14.1
-          # zig's cache holds the musl libc and compiler_rt objects linked into the release
-          # binaries: build them fresh instead of restoring a cache another job could write.
-          use-cache: false
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) a=x86_64 sum=24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c ;;
+            ARM64) a=aarch64 sum=f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b ;;
+            *) echo "no pinned zig for $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          f="zig-$a-linux-0.14.1.tar.xz"
+          curl -q --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/$f" "https://ziglang.org/download/0.14.1/$f"
+          echo "$sum  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-$a-linux-0.14.1" >>"$GITHUB_PATH"
       - name: cargo-zigbuild
         if: runner.os == 'Linux'
         run: cargo install --locked cargo-zigbuild --version 0.23.4
