@@ -65,6 +65,9 @@ jobs:
         if: runner.os == 'Linux'
         with:
           version: 0.14.1
+          # zig's cache holds the musl libc and compiler_rt objects linked into the release
+          # binaries: build them fresh instead of restoring a cache another job could write.
+          use-cache: false
       - name: cargo-zigbuild
         if: runner.os == 'Linux'
         run: cargo install --locked cargo-zigbuild --version 0.23.4
