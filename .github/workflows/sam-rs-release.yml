@@ -93,6 +93,27 @@ jobs:
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: CARGO_BUILD_TARGET="$TARGET" make release
+      # Runs the binary that ships, on its own OS and CPU: --version only, which needs no
+      # credentials, under env -i with an empty HOME. The x86_64 macOS build runs under Rosetta
+      # when the arm64 runner has it.
+      - name: Run the built binary
+        run: |
+          bin="target/$TARGET/release/sam"
+          run=()
+          if [ "$TARGET" = x86_64-apple-darwin ]; then
+            if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+              echo "no Rosetta on this runner: $bin not run"
+              exit 0
+            fi
+            run=(arch -x86_64)
+          fi
+          home="$(mktemp -d)"
+          out="$(env -i HOME="$home" PATH=/usr/bin:/bin "${run[@]}" "$bin" --version)"
+          echo "$out"
+          case "$out" in
+            "SAM CLI, version "*) ;;
+            *) echo "unexpected --version output" >&2; exit 1 ;;
+          esac
       - name: Pack
         run: scripts/dist.sh pack "$TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
