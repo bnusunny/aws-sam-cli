@@ -404,7 +404,36 @@ for round in 1 2; do
 done
 
 # --- install.ps1 (PowerShell 7 on this host; Windows is faked with PROCESSOR_ARCHITECTURE) --
-# Windows binaries are not built here, so the zips hold a stand-in sam-rs.exe; what is tested is
+# --- another `sam` on PATH (e.g. Python AWS SAM CLI): warn, naming both paths ------------
+mkdir -p "$WORK/other-sam" "$WORK/sam-dir"
+printf '#!/bin/sh\necho python sam\n' >"$WORK/other-sam/sam"
+chmod 755 "$WORK/other-sam/sam"
+SD="$WORK/sam-dir"
+# sam_case <name> <PATH> <pattern>: install into $SD with PATH, expect the warning, rc 0.
+sam_case() {
+    loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$SD/" PATH="$2"
+    if [ "$RC" -eq 0 ] && cmp -s "$REF_BIN" "$SD/sam" && grep -qF -e "$3" "$OUT" &&
+        [ "$(grep -c 'warning:' "$OUT")" -eq 1 ]; then
+        ok "other sam on PATH, $1: warning names both paths"
+    else
+        bad "other sam on PATH, $1 (rc=$RC)" "$OUT"
+    fi
+}
+sam_case "before the install dir" "$WORK/other-sam:$SD:$SYS_PATH" \
+    "warning: $WORK/other-sam/sam comes before $SD/sam on PATH, so 'sam' still runs $WORK/other-sam/sam"
+sam_case "after the install dir" "$SD/:$SYS_PATH:$WORK/other-sam" \
+    "warning: 'sam' now runs $SD/sam instead of $WORK/other-sam/sam (later on PATH)"
+sam_case "install dir not on PATH" "$SYS_PATH:$WORK/other-sam" \
+    "warning: 'sam' runs $WORK/other-sam/sam; $SD/sam replaces it only if $SD comes first on PATH"
+if has "$SD is not on PATH"; then ok "install dir not on PATH: PATH hint too"; else bad "PATH hint with other sam" "$OUT"; fi
+loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$SD" PATH="$SD:$SYS_PATH"
+if [ "$RC" -eq 0 ] && ! has "warning:" && ! has "is not on PATH"; then
+    ok "no other sam on PATH: no warning"
+else
+    bad "no other sam: unexpected warning" "$OUT"
+fi
+
+# Windows binaries are not built here, so the zips hold a stand-in sam.exe; what is tested is
 # install.ps1's download, checksum, unpack and install. Set PWSH to a pwsh binary or wrapper.
 PWSH="${PWSH:-$(command -v pwsh || true)}"
 if [ -n "$PWSH" ]; then
@@ -412,7 +441,7 @@ if [ -n "$PWSH" ]; then
     site win
     for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
         mkdir -p "$WORK/winstage/sam-rs-$t"
-        printf 'stand-in sam-rs.exe for %s\n' "$t" >"$WORK/winstage/sam-rs-$t/sam-rs.exe"
+        printf 'stand-in sam.exe for %s\n' "$t" >"$WORK/winstage/sam-rs-$t/sam.exe"
         printf '%s\n' "$VERSION" >"$WORK/winstage/sam-rs-$t/VERSION"
         python3 "$ROOT/scripts/dist-zip.py" "$WORK/winstage" "sam-rs-$t" "$WORK/sam-rs-$t.zip" 0
         for d in latest/download "download/sam-rs-v$VERSION"; do
@@ -435,7 +464,7 @@ if [ -n "$PWSH" ]; then
         T="$WORK/tmp$N"
         OUT="$WORK/out$N"
         mkdir -p "$H" "$T"
-        DEST="$H/AppData/Local/sam-rs/bin/sam-rs.exe"
+        DEST="$H/AppData/Local/sam-rs/bin/sam.exe"
         RC=0
         env -i HOME="$H" TMPDIR="$T" PATH="$SYS_PATH" LOCALAPPDATA="$H/AppData/Local" "$@" \
             "$PWSH" -NoProfile -NonInteractive -Command \
@@ -452,7 +481,7 @@ if [ -n "$PWSH" ]; then
         # shellcheck disable=SC2086 # split "<arch> <target>" on purpose
         set -- $p
         run_ps PROCESSOR_ARCHITECTURE="$1" SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
-        if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-$2/sam-rs.exe" "$DEST" &&
+        if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-$2/sam.exe" "$DEST" &&
             has "installing the latest sam-rs ($2)" && has "installed sam-rs $VERSION to $DEST" &&
             has "SetEnvironmentVariable('Path', '$H/AppData/Local/sam-rs/bin;'" && tmp_clean; then
             ok "install.ps1: irm | iex installs sam-rs-$2.zip for PROCESSOR_ARCHITECTURE=$1, PATH command printed"
@@ -461,28 +490,55 @@ if [ -n "$PWSH" ]; then
         fi
     done
     run_ps PROCESSOR_ARCHITECTURE=x86 PROCESSOR_ARCHITEW6432=ARM64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win"
-    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-aarch64-pc-windows-msvc/sam-rs.exe" "$DEST"; then
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-aarch64-pc-windows-msvc/sam.exe" "$DEST"; then
         ok "install.ps1: PROCESSOR_ARCHITEW6432 wins over PROCESSOR_ARCHITECTURE"
     else
         bad "install.ps1: PROCESSOR_ARCHITEW6432 (rc=$RC)" "$OUT"
     fi
     run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
         SAM_RS_VERSION="$VERSION" SAM_RS_INSTALL_DIR="$WORK/ps-custom" PATH="$WORK/ps-custom:$SYS_PATH"
-    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam-rs.exe" "$WORK/ps-custom/sam-rs.exe" &&
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam.exe" "$WORK/ps-custom/sam.exe" &&
         has "from $BASE/win/download/sam-rs-v$VERSION" && ! has "is not on PATH" && [ ! -e "$DEST" ]; then
         ok "install.ps1: SAM_RS_VERSION and SAM_RS_INSTALL_DIR (on PATH: no hint)"
     else
         bad "install.ps1: pinned + install dir (rc=$RC)" "$OUT"
     fi
-    printf 'old\n' >"$WORK/ps-custom/sam-rs.exe"
+    printf 'old\n' >"$WORK/ps-custom/sam.exe"
     run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
         SAM_RS_INSTALL_DIR="$WORK/ps-custom"
-    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam-rs.exe" "$WORK/ps-custom/sam-rs.exe" &&
-        [ "$(ls -A "$WORK/ps-custom")" = sam-rs.exe ]; then
-        ok "install.ps1: re-install replaces sam-rs.exe, no leftovers"
+    if [ "$RC" -eq 0 ] && cmp -s "$WORK/winstage/sam-rs-x86_64-pc-windows-msvc/sam.exe" "$WORK/ps-custom/sam.exe" &&
+        [ "$(ls -A "$WORK/ps-custom")" = sam.exe ]; then
+        ok "install.ps1: re-install replaces sam.exe, no leftovers"
     else
         bad "install.ps1: re-install (rc=$RC)" "$OUT"
         ls -A "$WORK/ps-custom"
+    fi
+    # Another `sam` on PATH: sam.cmd (as the Python AWS SAM CLI installs) found through PATHEXT.
+    mkdir -p "$WORK/ps-other" "$WORK/ps-dir"
+    printf '@echo python sam\r\n' >"$WORK/ps-other/sam.cmd"
+    PD="$WORK/ps-dir"
+    ps_sam_case() {
+        run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
+            SAM_RS_INSTALL_DIR="$PD" PATHEXT='.COM;.EXE;.BAT;.CMD' PATH="$2"
+        if [ "$RC" -eq 0 ] && [ -f "$PD/sam.exe" ] && grep -qF -e "$3" "$OUT" &&
+            [ "$(grep -c 'warning:' "$OUT")" -eq 1 ]; then
+            ok "install.ps1: other sam on PATH, $1: warning names both paths"
+        else
+            bad "install.ps1: other sam on PATH, $1 (rc=$RC)" "$OUT"
+        fi
+    }
+    ps_sam_case "before the install dir" "$WORK/ps-other:$PD:$SYS_PATH" \
+        "warning: $WORK/ps-other/sam.cmd comes before $PD/sam.exe on PATH, so 'sam' still runs $WORK/ps-other/sam.cmd"
+    ps_sam_case "after the install dir" "$PD:$SYS_PATH:$WORK/ps-other" \
+        "warning: 'sam' now runs $PD/sam.exe instead of $WORK/ps-other/sam.cmd (later on PATH)"
+    ps_sam_case "install dir not on PATH" "$SYS_PATH:$WORK/ps-other" \
+        "warning: 'sam' runs $WORK/ps-other/sam.cmd; $PD/sam.exe replaces it only if $PD comes first on PATH"
+    run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/win" \
+        SAM_RS_INSTALL_DIR="$PD" PATH="$PD:$SYS_PATH"
+    if [ "$RC" -eq 0 ] && ! has "warning:" && ! has "is not on PATH"; then
+        ok "install.ps1: no other sam on PATH: no warning"
+    else
+        bad "install.ps1: no other sam: unexpected warning" "$OUT"
     fi
     run_ps PROCESSOR_ARCHITECTURE=AMD64 SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 SAM_RS_DIST_URL="$BASE/winbad"
     ps_refused "checksum mismatch refused" "checksum mismatch for sam-rs-x86_64-pc-windows-msvc.zip"
