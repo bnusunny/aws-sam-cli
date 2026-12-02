@@ -452,7 +452,11 @@ mkdir -p "$WORK/not-sam-rs"
 printf '#!/usr/bin/python3\n# -*- coding: utf-8 -*-\nimport sys\nfrom samcli.cli.main import cli\nif __name__ == "__main__":\n    sys.exit(cli())\n' >"$WORK/not-sam-rs/pip-sam"
 cp /bin/true "$WORK/not-sam-rs/binary-sam"
 ln -s "$WORK/not-sam-rs/pip-sam" "$WORK/not-sam-rs/link-sam"
-for p in "pip-sam a script (#!/usr/bin/python3)" "binary-sam a file without the sam-rs marker" "link-sam a symlink"; do
+# Both of these hold the marker, so only check_replace's `#!` and `! -L` tests refuse them.
+printf '#!/bin/sh\n# sam-rs:install-marker:1\nexit 0\n' >"$WORK/not-sam-rs/marker-script-sam"
+ln -s "$REF_BIN" "$WORK/not-sam-rs/samrs-link-sam"
+for p in "pip-sam a script (#!/usr/bin/python3)" "binary-sam a file without the sam-rs marker" "link-sam a symlink" \
+    "marker-script-sam a script (#!/bin/sh)" "samrs-link-sam a symlink"; do
     # shellcheck disable=SC2086 # split "<fixture> <description>" on purpose
     set -- $p
     f="$1"
@@ -466,17 +470,17 @@ for p in "pip-sam a script (#!/usr/bin/python3)" "binary-sam a file without the 
         has "SAM_RS_INSTALL_FORCE=1" && ! has "installing the latest" && [ "$(ls -A "$d")" = sam ] &&
         if [ -L "$WORK/not-sam-rs/$f" ]; then [ -L "$d/sam" ]; else cmp -s "$WORK/not-sam-rs/$f" "$d/sam"; fi &&
         tmp_clean; then
-        ok "other program's sam ($*) refused before any download, left as it was"
+        ok "other program's sam ($f: $*) refused before any download, left as it was"
     else
-        bad "other program's sam ($*) (rc=$RC)" "$OUT"
+        bad "other program's sam ($f: $*) (rc=$RC)" "$OUT"
     fi
     loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$d" SAM_RS_INSTALL_FORCE=1
     if [ "$RC" -eq 0 ] && [ ! -L "$d/sam" ] && cmp -s "$REF_BIN" "$d/sam" &&
         grep -qF -e "warning: replacing $d/sam, $* that is not sam-rs (SAM_RS_INSTALL_FORCE=1)" "$OUT" &&
         [ "$(ls -A "$d")" = sam ] && tmp_clean; then
-        ok "SAM_RS_INSTALL_FORCE=1 replaces the other sam ($*) with a warning"
+        ok "SAM_RS_INSTALL_FORCE=1 replaces the other sam ($f: $*) with a warning"
     else
-        bad "SAM_RS_INSTALL_FORCE=1 over $* (rc=$RC)" "$OUT"
+        bad "SAM_RS_INSTALL_FORCE=1 over $f: $* (rc=$RC)" "$OUT"
     fi
 done
 
