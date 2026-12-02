@@ -37,13 +37,19 @@ tar -C "$W/evil" -czf "$W/evil/sam-rs-$HOST_TARGET.tar.gz" "sam-rs-$HOST_TARGET"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/key.pem" -out "$W/cert.pem" -days 1 \
     -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 >/dev/null 2>&1
 cp "$W/cert.pem" "$W/anchors/sam-rs-test.pem"
+# A second self-signed certificate that no trust store, wgetrc or curlrc names: the "no CA" cases.
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/untrusted-key.pem" -out "$W/untrusted.pem" \
+    -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 >/dev/null 2>&1
 
 # Configuration that would loosen wget or curl if they read it. install.sh must ignore it all.
+# check_certificate = off is the line that lets an untrusted certificate through when wget reads
+# a wgetrc; the other settings are overridden by install.sh's own options anyway.
 cat >"$W/wgetrc" <<EOF
 verbose = off
 quiet = on
 max_redirect = 20
 https_only = off
+check_certificate = off
 ca_certificate = $W/cert.pem
 EOF
 cat >"$W/curlrc" <<EOF
@@ -62,15 +68,23 @@ rm -f "$W/ports"
 python3 "$(dirname "$0")/servers.py" "$W/www" "$W/evil" "$W/cert.pem" "$W/key.pem" "$W/ports" \
     2>"$W/server.log" &
 spid=$!
-trap 'kill "$spid" 2>/dev/null || true' EXIT
+# The same servers again, with the untrusted certificate.
+rm -f "$W/ports-untrusted"
+python3 "$(dirname "$0")/servers.py" "$W/www" "$W/evil" "$W/untrusted.pem" "$W/untrusted-key.pem" \
+    "$W/ports-untrusted" 2>"$W/server-untrusted.log" &
+upid=$!
+trap 'kill "$spid" "$upid" 2>/dev/null || true' EXIT
 i=0
-while [ ! -s "$W/ports" ]; do
+while [ ! -s "$W/ports" ] || [ ! -s "$W/ports-untrusted" ]; do
     i=$((i + 1))
     [ "$i" -lt 100 ] || { bad "https servers did not start" "$W/server.log"; exit 1; }
     sleep 0.1
 done
 read -r P1 _P2 _P3 <"$W/ports"
+read -r PU _PU2 _PU3 <"$W/ports-untrusted"
 B="https://127.0.0.1:$P1"
+B_GOOD="$B"
+B_UNTRUSTED="https://127.0.0.1:$PU"
 
 mkdir -p "$W/nocurl"
 for c in sh uname mktemp tar gzip awk grep tr head cut mkdir cp chmod mv rm sha256sum cat sed wget; do
@@ -136,6 +150,16 @@ if wget --no-config -q -O /dev/null "$B/real/good/latest/download/SHA256SUMS" 2>
     refused "wget: redirect to ftp:// refused, nothing fetched over plaintext" "redirected to 'ftp://127.0.0.1:"
     run "$W/nocurl" loop/good
     refused "wget: redirect loop refused after 10 hops" "more than 10 redirects"
+    # No CA this time: a server whose certificate nothing trusts. The wgetrcs' check_certificate
+    # = off would let it through if wget read them; with --no-config, verification fails.
+    if wget --no-config -q -O /dev/null "$B_UNTRUSTED/real/good/latest/download/SHA256SUMS" 2>/dev/null; then
+        bad "wget: no-CA control: wget trusts the untrusted test certificate"
+    else
+        B="$B_UNTRUSTED"
+        run "$W/nocurl" two/good
+        B="$B_GOOD"
+        refused "wget: wgetrc in ~, \$WGETRC and /etc/wgetrc (check_certificate = off) ignored, untrusted certificate refused" "could not download"
+    fi
 else
     printf 'skip wget HTTPS cases: this wget does not trust the test CA in the namespace\n'
 fi
