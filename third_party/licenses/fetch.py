@@ -72,6 +72,11 @@ RAW = [
      "third_party/jitterentropy/jitterentropy-library/LICENSE"),
     (f"{LC}/jitterentropy/jitterentropy-library/LICENSE.bsd", "aws/aws-lc", AWS_LC,
      "third_party/jitterentropy/jitterentropy-library/LICENSE.bsd"),
+    # Test-only code of aws-lc (not linked), named by its LICENSE: shipped so every "See ..."
+    # pointer in a shipped licence resolves.
+    (f"{LC}/googletest/LICENSE", "aws/aws-lc", AWS_LC, "third_party/googletest/LICENSE"),
+    (f"{LC}/wycheproof_testvectors/LICENSE", "aws/aws-lc", AWS_LC,
+     "third_party/wycheproof_testvectors/LICENSE"),
     # Code sam-rs ports (NOTICE): py27hash (via samtranslator), CPython 3.7 (shutil.which via
     # aws-lambda-builders, and the 2.7 hashing py27hash reimplements), PyYAML, tomlkit.
     ("third_party/licenses/ported/py27hash-1.0.2/LICENSE", "NeuML/py27hash", "v1.0.2", "LICENSE"),

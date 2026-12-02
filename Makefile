@@ -164,4 +164,5 @@ installer-test: dist
 	else \
 		echo "installer-test: shellcheck not found, not run"; \
 	fi
+	python3 scripts/test_third_party_licenses.py
 	tests/installer/run.sh

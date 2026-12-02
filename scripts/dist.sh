@@ -8,7 +8,7 @@
 #                                      every archive in <version>/, and the layout links
 #
 # Each archive holds sam-rs-<target>/{sam (sam-rs.exe on Windows), VERSION, LICENSE, NOTICE,
-# THIRD-PARTY-LICENSES, aws-lambda-rie/, toolchain/}. Asset names carry no version (GitHub's
+# THIRD-PARTY-LICENSES, aws-lambda-rie/{LICENSE,NOTICE,...}, toolchain/}. Asset names carry no version (GitHub's
 # releases/latest/download URLs need fixed names); the release tag is sam-rs-v<version>.
 # `finish` also links $DIST_DIR/latest/download and $DIST_DIR/download/sam-rs-v<version> to
 # <version>/, so serving $DIST_DIR gives the GitHub Releases URL layout the installers expect.
@@ -72,15 +72,18 @@ pack() {
     cp "$bin" "$d/$packed"
     printf '%s\n' "$VERSION" >"$d/VERSION"
     cp LICENSE NOTICE "$d/"
-    cp third_party/aws-lambda-rie/LICENSE third_party/aws-lambda-rie/THIRD-PARTY-LICENSES \
-        third_party/aws-lambda-rie/README.md "$d/aws-lambda-rie/"
+    cp third_party/aws-lambda-rie/LICENSE third_party/aws-lambda-rie/NOTICE \
+        third_party/aws-lambda-rie/THIRD-PARTY-LICENSES third_party/aws-lambda-rie/README.md \
+        "$d/aws-lambda-rie/"
 
     features=""
     case "$target" in
         *-musl) features="${MUSL_FEATURES-mimalloc}" ;;
     esac
+    # Fails on any licence gap (a crate or Go module without its text), so nothing ships one.
     "$PYTHON" scripts/third-party-licenses.py --target "$target" \
-        ${features:+--features "sam-cli/$features"} --out "$d/THIRD-PARTY-LICENSES"
+        ${features:+--features "sam-cli/$features"} \
+        --rie third_party/aws-lambda-rie/THIRD-PARTY-LICENSES --out "$d/THIRD-PARTY-LICENSES"
 
     # The toolchain parts linked into the binary, with the licence texts the toolchains ship.
     sysroot="$(rustc --print sysroot)"
