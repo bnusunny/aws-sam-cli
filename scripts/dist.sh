@@ -83,6 +83,10 @@ pack() {
     case "$target" in
         *-musl) features="${MUSL_FEATURES-mimalloc}" ;;
     esac
+    # The licence script runs `cargo metadata --offline`, which needs every package in
+    # Cargo.lock (all targets, all workspace members) in the local cache; a build downloads only
+    # what it compiles. Fetch the rest first; with a warm cache this makes no request.
+    cargo fetch --locked
     # Fails on any licence gap (a crate or Go module without its text), so nothing ships one.
     "$PYTHON" scripts/third-party-licenses.py --target "$target" \
         ${features:+--features "sam-cli/$features"} \
