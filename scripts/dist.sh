@@ -36,10 +36,6 @@ die() {
     exit 1
 }
 
-gap() {
-    printf 'dist: licence gap: %s\n' "$1" >&2
-}
-
 gnu_tar() {
     for t in gtar tar; do
         if command -v "$t" >/dev/null 2>&1 && "$t" --version 2>/dev/null | grep -q 'GNU tar'; then
@@ -103,7 +99,7 @@ pack() {
     if [ -f "$sysroot/share/doc/rust/COPYRIGHT-library.html" ]; then
         cp "$sysroot/share/doc/rust/COPYRIGHT-library.html" "$d/toolchain/rust-std-COPYRIGHT-library.html"
     else
-        gap "Rust standard library notices ($sysroot/share/doc/rust/COPYRIGHT-library.html missing)"
+        die "licence gap: Rust standard library notices ($sysroot/share/doc/rust/COPYRIGHT-library.html missing)"
     fi
     case "$target" in
         *-musl)
