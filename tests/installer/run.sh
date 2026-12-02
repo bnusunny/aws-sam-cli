@@ -80,6 +80,19 @@ snapshot_real_home() {
 }
 snapshot_real_home >"$WORK/home.before"
 
+# --- release contents: the Linux/macOS archives built here, install.sh, SHA256SUMS --------
+want="$(cd "$REL" && { find . -maxdepth 1 -name 'sam-rs-*.tar.gz' | sed 's|^\./||' | sort; echo install.sh; })"
+all="$(cd "$REL" && find . -maxdepth 1 -type f | sed 's|^\./||' | sort)"
+if [ "$(awk '{ print $2 }' "$REL/SHA256SUMS")" = "$want" ] &&
+    [ "$all" = "$(printf '%s\nSHA256SUMS\n' "$want" | sort)" ] &&
+    (cd "$REL" && sha256sum -c --quiet SHA256SUMS); then
+    ok "release has only $(printf '%s' "$want" | tr '\n' ' ') and SHA256SUMS (no install.ps1, no zip); sums match"
+else
+    bad "release contents"
+    printf '%s\n' "$all"
+    cat "$REL/SHA256SUMS"
+fi
+
 # --- fixtures ---------------------------------------------------------------------------
 www="$WORK/www"
 mkdir -p "$www" "$WORK/ref"
@@ -332,7 +345,7 @@ for p in "MINGW64_NT-10.0-19045 x86_64" "MSYS_NT-10.0-19045 x86_64" "CYGWIN_NT-1
     set -- $p
     fake_uname "$WORK/uname-$1-$2" "$1" "$2"
     run_installer "$WORK/uname-$1-$2:$WORK/fake-curl:$SYS_PATH"
-    expect_refused "Windows shell $1 points at install.ps1" "irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex"
+    expect_refused "Windows shell $1: Windows is not supported yet" "this is Windows ($1); sam-rs does not support Windows yet"
 done
 # Fake sysctl for the Rosetta check: prints $2 for sysctl.proc_translated.
 fake_sysctl() {
@@ -437,8 +450,12 @@ fi
 # install.ps1's download, checksum, unpack and install. Set PWSH to a pwsh binary or wrapper.
 PWSH="${PWSH:-$(command -v pwsh || true)}"
 if [ -n "$PWSH" ]; then
-    # win site: the release plus a zip per Windows target, packed like scripts/dist.sh does.
+    # win site: the release plus install.ps1 (not a release asset until the Windows port) and a
+    # zip per Windows target, packed like scripts/dist.sh does.
     site win
+    for d in latest/download "download/sam-rs-v$VERSION"; do
+        cp "$ROOT/install.ps1" "$www/win/$d/"
+    done
     for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
         mkdir -p "$WORK/winstage/sam-rs-$t"
         printf 'stand-in sam.exe for %s\n' "$t" >"$WORK/winstage/sam-rs-$t/sam.exe"
