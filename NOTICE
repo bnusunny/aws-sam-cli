@@ -4,6 +4,37 @@ A Rust port of AWS SAM CLI, aws-sam-translator and aws-lambda-builders.
 Derived from AWS SAM CLI, AWS Serverless Application Model and
 AWS Lambda Builders, Copyright Amazon.com, Inc. or its affiliates.
 All Rights Reserved. Licensed under the Apache License, Version 2.0.
+Ported from these upstream versions (third_party/UPSTREAM.lock), whose NOTICE
+files follow:
+
+--- NOTICE of aws-sam-cli v1.174.1 (commit 1c7f80ac1dc0272f399860835c050e47448de17e) ---
+AWS SAM CLI
+Copyright 2018-2022 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+--- end ---
+
+--- NOTICE of serverless-application-model v1.118.0 (commit 961adecb2ac2c07d767da9fd96288fe8c8011cb8) ---
+serverless-application-model
+Copyright 2018 Amazon.com, Inc. or its affiliates. All Rights Reserved. 
+--- end ---
+
+--- NOTICE of aws-lambda-builders v1.71.0 (commit 1b0cb16d14688a372895c39fc6c59f1883b43e6a) ---
+AWS Lambda Builders
+Copyright 2018 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+The function "which" at aws_lambda_builders/utils.py was copied from https://github.com/python/cpython/blob/3.7/Lib/shutil.py
+SPDX-License-Identifier: Python-2.0
+Copyright 2019 by the Python Software Foundation
+--- end ---
+
+crates/lambda-builders/src/utils.rs `which` ports that aws_lambda_builders/utils.py
+`which`, and so derives from CPython 3.7's Lib/shutil.py `which`, Copyright Python
+Software Foundation, licensed under the PSF License Agreement (Python-2.0 / PSF-2.0).
+
+crates/sam-template/src/py27.rs (used by the sam-translator crate's Swagger and API
+state code) ports samtranslator's vendored py27hash 1.0.2
+(samtranslator/third_party/py27hash), Copyright (c) 2020 NeuML LLC, licensed under the
+MIT License; py27hash reimplements CPython 2.7's string, tuple and float hashing and dict
+ordering, Copyright Python Software Foundation, PSF License Agreement.
 
 crates/sam-template/src/pyyaml.rs ports the error behaviour of PyYAML 6.0.3
 (reader, scanner, parser, composer), Copyright (c) 2017-2021 Ingy döt Net,
@@ -12,6 +43,11 @@ Copyright (c) 2006-2016 Kirill Simonov. Licensed under the MIT License.
 crates/sam-common/src/samconfig/tomlkit.rs ports the error behaviour of tomlkit
 0.15.1 (parser, source, exceptions), Copyright (c) 2018 Sébastien Eustace.
 Licensed under the MIT License.
+
+The full licence texts of py27hash 1.0.2, CPython 3.7.17, PyYAML 6.0.3 and tomlkit
+0.15.1 are in third_party/licenses/ported/ and at the end of the release archives'
+THIRD-PARTY-LICENSES (source URLs and sha256 in third_party/licenses/SOURCES).
+
 crates/sam-hook-terraform/py/copy_terraform_built_artifacts.py and
 crates/sam-hook-terraform/py/zip.py are verbatim copies of AWS SAM CLI's
 samcli/hook_packages/terraform/copy_terraform_built_artifacts.py and
@@ -28,10 +64,11 @@ This binary embeds SAM CLI's bundled `sam init` templates
 (samcli/lib/init/templates and samcli/lib/init/local_manifest.json), Copyright Amazon.com,
 Inc. or its affiliates. All Rights Reserved. Licensed under the Apache License, Version 2.0.
 
-This binary embeds the Lambda Runtime Interface Emulator (aws-lambda-runtime-interface-emulator,
-github.com/aws/aws-lambda-runtime-interface-emulator), the prebuilt aws-lambda-rie-x86_64 and
-aws-lambda-rie-arm64 binaries copied unchanged from aws-sam-cli 1.174.1 (samcli/local/rapid) into
-third_party/aws-lambda-rie, Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
-Licensed under the Apache License, Version 2.0 (third_party/aws-lambda-rie/LICENSE). The Go
+This binary embeds the Lambda Runtime Interface Emulator (aws-lambda-runtime-interface-emulator
+v1.38, github.com/aws/aws-lambda-runtime-interface-emulator), the prebuilt aws-lambda-rie-x86_64
+and aws-lambda-rie-arm64 binaries copied unchanged from aws-sam-cli 1.174.1 (samcli/local/rapid)
+into third_party/aws-lambda-rie, Copyright Amazon.com, Inc. or its affiliates. All Rights
+Reserved. Licensed under the Apache License, Version 2.0 (third_party/aws-lambda-rie/LICENSE,
+with its NOTICE in third_party/aws-lambda-rie/NOTICE). The Go standard library and the Go
 modules those binaries statically link, with their licences, are listed in
 third_party/aws-lambda-rie/THIRD-PARTY-LICENSES.

@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight
+.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist installer-test
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -137,3 +137,32 @@ release-musl-arm64: musl-preflight
 	$(RELEASE_ENV) \
 		cargo zigbuild --release --locked -p sam-cli --bin sam --target aarch64-unknown-linux-musl \
 		$(if $(MUSL_FEATURES),--features $(MUSL_FEATURES))
+
+# Release assets for install.sh -> dist/<version>/ (git-ignored): sam-rs-<target>.tar.gz for the
+# static musl builds (aarch64 only when `rustup target add aarch64-unknown-linux-musl` is done;
+# it is skipped otherwise), install.sh and SHA256SUMS, plus links that lay dist/ out like GitHub
+# Releases (latest/download/, download/sam-rs-v<version>/). Publishing is a separate, manual
+# step: see docs/install.md.
+dist: musl-preflight
+	scripts/dist.sh clean
+	$(MAKE) release-musl
+	MUSL_FEATURES="$(MUSL_FEATURES)" scripts/dist.sh pack x86_64-unknown-linux-musl
+	@if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-linux-musl; then \
+		$(MAKE) release-musl-arm64 && \
+		MUSL_FEATURES="$(MUSL_FEATURES)" scripts/dist.sh pack aarch64-unknown-linux-musl; \
+	else \
+		echo "dist: rustup target aarch64-unknown-linux-musl not installed, skipping aarch64"; \
+	fi
+	@echo "dist: the macOS (x86_64/aarch64-apple-darwin) archives are not built here;" \
+		".github/workflows/sam-rs-release.yml builds them on a macOS runner. Windows is not released yet."
+	scripts/dist.sh finish
+
+# install.sh end to end against dist/ on a 127.0.0.1-only http server (tests/installer/run.sh).
+installer-test: dist
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		shellcheck install.sh tests/installer/run.sh tests/installer/https-cases.sh scripts/dist.sh && echo "shellcheck: clean"; \
+	else \
+		echo "installer-test: shellcheck not found, not run"; \
+	fi
+	python3 scripts/test_third_party_licenses.py
+	tests/installer/run.sh

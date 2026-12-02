@@ -1,0 +1,246 @@
+# Builds the sam-rs release assets for Linux and macOS (4 targets) on native GitHub-hosted
+# runners and, for a pushed sam-rs-v<version> tag (or a manual run with dry_run=false), publishes
+# them as one GitHub release: sam-rs-<target>.tar.gz for each target, install.sh and a single
+# SHA256SUMS. A manual run defaults to dry_run=true: it builds and keeps the assets as workflow
+# artifacts and creates no release.
+# Windows (x86_64/aarch64-pc-windows-msvc, install.ps1) returns with the Windows port: sam-rs
+# does not compile for Windows yet (docs/install.md, analysis r17).
+# Third-party actions are pinned to full commit SHAs. The only credential is the workflow's own
+# GITHUB_TOKEN; contents: write is granted to the release job alone.
+name: sam-rs release
+
+on:
+  push:
+    tags:
+      - "sam-rs-v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and upload workflow artifacts only; create no release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-14 }
+          # Intel macOS runners are being retired: cross-compile on the arm64 runner.
+          - { target: x86_64-apple-darwin, os: macos-14 }
+    env:
+      TARGET: ${{ matrix.target }}
+      # The release toolchain, pinned (rust-toolchain.toml says "stable", which moves): the
+      # version this tree's gates ran on. RUSTUP_TOOLCHAIN overrides rust-toolchain.toml.
+      RUSTUP_TOOLCHAIN: "1.97.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Runner images ship rustup; when one does not, install rustup-init at a pinned version
+      # and check it against its pinned SHA-256 (from static.rust-lang.org's .sha256 files for
+      # 1.29.3, 2026-12-02) before running it. rustup then checks every toolchain download
+      # against the channel manifest.
+      - name: rustup
+        env:
+          RUSTUP_VERSION: 1.29.3
+        run: |
+          if ! command -v rustup >/dev/null; then
+            case "$RUNNER_OS-$RUNNER_ARCH" in
+              Linux-X64) t=x86_64-unknown-linux-gnu sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+              Linux-ARM64) t=aarch64-unknown-linux-gnu sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+              macOS-ARM64) t=aarch64-apple-darwin sum=63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f ;;
+              macOS-X64) t=x86_64-apple-darwin sum=bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429 ;;
+              *) echo "no pinned rustup-init for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+            esac
+            curl -q --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/rustup-init" \
+              "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$t/rustup-init"
+            got="$(shasum -a 256 <"$RUNNER_TEMP/rustup-init" | awk '{ print $1 }')"
+            test "$got" = "$sum" || { echo "rustup-init sha256 $got, expected $sum" >&2; exit 1; }
+            chmod 755 "$RUNNER_TEMP/rustup-init"
+            "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none --no-modify-path
+            rm -f "$RUNNER_TEMP/rustup-init"
+            echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          fi
+      - name: Toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$TARGET"
+          rustc -vV
+          rustc -V | grep -q "^rustc $RUSTUP_TOOLCHAIN "
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: runner.os == 'Linux'
+        with:
+          version: 0.14.1
+          # zig's cache holds the musl libc and compiler_rt objects linked into the release
+          # binaries: build them fresh instead of restoring a cache another job could write.
+          use-cache: false
+      - name: cargo-zigbuild
+        if: runner.os == 'Linux'
+        run: cargo install --locked cargo-zigbuild --version 0.23.4
+      - name: GNU tar (macOS)
+        if: runner.os == 'macOS'
+        run: command -v gtar >/dev/null || brew install gnu-tar
+      - name: Tag matches the crate version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v="$(scripts/dist.sh version)"
+          test "$GITHUB_REF_NAME" = "sam-rs-v$v" || {
+            echo "tag $GITHUB_REF_NAME does not match crate version $v (expected sam-rs-v$v)" >&2
+            exit 1
+          }
+      # The test suite has only ever run on Linux; macOS builds without it.
+      - name: Test
+        if: runner.os == 'Linux'
+        run: cargo test -p sam-cli --locked
+      - name: Build (Linux, static musl)
+        if: runner.os == 'Linux'
+        run: |
+          case "$TARGET" in
+            x86_64-*) make release-musl ;;
+            aarch64-*) make release-musl-arm64 ;;
+          esac
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: CARGO_BUILD_TARGET="$TARGET" make release
+      # Runs the binary that ships, on its own OS and CPU: --version only, which needs no
+      # credentials, under env -i with an empty HOME. The x86_64 macOS build runs under Rosetta
+      # when the arm64 runner has it.
+      - name: Run the built binary
+        run: |
+          bin="target/$TARGET/release/sam"
+          run=()
+          if [ "$TARGET" = x86_64-apple-darwin ]; then
+            if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+              echo "no Rosetta on this runner: $bin not run"
+              exit 0
+            fi
+            run=(arch -x86_64)
+          fi
+          home="$(mktemp -d)"
+          out="$(env -i HOME="$home" PATH=/usr/bin:/bin "${run[@]}" "$bin" --version)"
+          echo "$out"
+          case "$out" in
+            "SAM CLI, version "*) ;;
+            *) echo "unexpected --version output" >&2; exit 1 ;;
+          esac
+      - name: Pack
+        run: scripts/dist.sh pack "$TARGET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sam-rs-${{ matrix.target }}
+          path: dist/*/sam-rs-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  assemble:
+    name: Assemble the release assets
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: echo "version=$(scripts/dist.sh version)" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sam-rs-*
+          path: dist/${{ steps.version.outputs.version }}
+          merge-multiple: true
+      - name: SHA256SUMS and install.sh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # In case upload-artifact kept a dist/<version>/ prefix: flatten it.
+          find "dist/$VERSION" -mindepth 2 -type f -name 'sam-rs-*' -exec mv {} "dist/$VERSION/" \;
+          got="$(cd "dist/$VERSION" && find . -maxdepth 1 -type f -name 'sam-rs-*' | sed 's|^\./||' | sort)"
+          want="$(printf '%s\n' sam-rs-aarch64-apple-darwin.tar.gz sam-rs-aarch64-unknown-linux-musl.tar.gz \
+            sam-rs-x86_64-apple-darwin.tar.gz sam-rs-x86_64-unknown-linux-musl.tar.gz)"
+          test "$got" = "$want" || {
+            printf 'expected exactly these archives:\n%s\nfound:\n%s\n' "$want" "$got" >&2
+            exit 1
+          }
+          scripts/dist.sh finish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: dist/${{ steps.version.outputs.version }}/*
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: assemble
+    # A tag push, or a manual run with dry_run=false on the default branch only.
+    if: >-
+      github.event_name == 'push' ||
+      (inputs.dry_run == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.assemble.outputs.version }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.assemble.outputs.version }}
+          path: assets
+      - name: Create the release
+        run: |
+          tag="sam-rs-v$VERSION"
+          # Never add assets to an existing release.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag already exists; not touching it" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            where=(--verify-tag)
+          else
+            test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" || {
+              echo "a manual release runs only on $DEFAULT_BRANCH, not $GITHUB_REF" >&2
+              exit 1
+            }
+            where=(--target "$GITHUB_SHA")
+          fi
+          # The tag, if it exists already (always on a tag push), must name the commit built
+          # here; GitHub ignores --target for an existing tag.
+          if ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' 2>/dev/null)"; then
+            at="${ref#* }"
+            if [ "${ref%% *}" = tag ]; then
+              at="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$at" --jq .object.sha)"
+            fi
+            test "$at" = "$GITHUB_SHA" || {
+              echo "tag $tag points at $at, not the commit built here ($GITHUB_SHA)" >&2
+              exit 1
+            }
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "could not resolve tag $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${where[@]}" --latest \
+            --title "sam-rs $VERSION" \
+            --notes "sam-rs $VERSION for Linux and macOS. Install: curl -sSfL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh" \
+            assets/*
