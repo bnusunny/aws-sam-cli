@@ -361,3 +361,26 @@ time.sleep(600)' "$2""#,
     let e = r.unwrap_err();
     assert!(e.contains("connect:"), "{e}");
 }
+
+/// r16 re-review R1: dropping a fake's accept loop returns even when the wake connect fails
+/// (at the fd limit, `socket()` gives EMFILE) and the accept stays blocked. Here the wake
+/// goes to a closed port, so the connect is refused and nothing wakes the accept.
+#[test]
+fn accept_loop_drop_returns_when_the_wake_connect_fails() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let closed = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let mut accept = harness::fake_aws::serve_until_dropped(listener, |_| {}).unwrap();
+    std::sync::Arc::get_mut(&mut accept)
+        .expect("the only handle")
+        .set_wake_addr(closed);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(accept);
+        let _ = tx.send(());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(30))
+        .expect("AcceptLoop::drop returned within 30 s");
+}

@@ -171,13 +171,48 @@ pub struct AcceptLoop {
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
+/// How long [`AcceptLoop`]'s drop waits for the woken accept thread to return.
+const ACCEPT_JOIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+impl AcceptLoop {
+    /// Test hook: the address drop connects to in order to wake the accept. Pointing it at
+    /// a closed port stands in for a wake connect that fails (EMFILE at the fd limit).
+    pub fn set_wake_addr(&mut self, addr: SocketAddr) {
+        self.addr = addr;
+    }
+}
+
 impl Drop for AcceptLoop {
+    /// r16 re-review R1: bounded. A failed wake connect leaves the accept blocked, so the
+    /// thread is detached instead of joined; a woken thread that has not returned within
+    /// [`ACCEPT_JOIN_LIMIT`] is detached too. Either way the line on stderr says so, and the
+    /// listener stays open until the process ends.
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         // Wake the blocking accept; the loop sees `stop` and returns, closing the listener.
-        let _ = TcpStream::connect_timeout(&self.addr, std::time::Duration::from_secs(5));
-        if let Some(t) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        let woke = TcpStream::connect_timeout(&self.addr, std::time::Duration::from_secs(5));
+        let Some(t) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return;
+        };
+        if let Err(e) = woke {
+            eprintln!(
+                "m2 fake: could not wake the accept loop on {} ({e}); left it running",
+                self.addr
+            );
+            return;
+        }
+        let end = std::time::Instant::now() + ACCEPT_JOIN_LIMIT;
+        while !t.is_finished() && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if t.is_finished() {
             let _ = t.join();
+        } else {
+            eprintln!(
+                "m2 fake: the accept loop on {} did not stop within {} s; left it running",
+                self.addr,
+                ACCEPT_JOIN_LIMIT.as_secs()
+            );
         }
     }
 }
