@@ -171,11 +171,13 @@ wget_fetch() {
     done
 }
 
+# From stdin: with a file name holding a backslash or newline, sha256sum escapes the name and
+# puts a backslash before the hash.
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | awk '{ print $1 }'
+        sha256sum <"$1" | awk '{ print $1 }'
     elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | awk '{ print $1 }'
+        shasum -a 256 <"$1" | awk '{ print $1 }'
     else
         err "need sha256sum or shasum to verify the download"
         return 1

@@ -289,6 +289,21 @@ else
     bad "SAM_RS_INSTALL_DIR (rc=$RC)" "$OUT"
 fi
 
+# --- a TMPDIR whose path holds a backslash: the hash is still read right ------------------
+N=$((N + 1))
+H="$WORK/home$N"
+T="$WORK/tmp$N/back\\slash"
+OUT="$WORK/out$N"
+mkdir -p "$H" "$T"
+RC=0
+env -i HOME="$H" TMPDIR="$T" PATH="$SYS_PATH" SAM_RS_DIST_URL="$BASE/good" \
+    SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 sh "$ROOT/install.sh" >"$OUT" 2>&1 || RC=$?
+if [ "$RC" -eq 0 ] && cmp -s "$REF_BIN" "$H/.local/bin/sam" && tmp_clean; then
+    ok "TMPDIR with a backslash in its path installs (checksum read from stdin)"
+else
+    bad "TMPDIR with a backslash (rc=$RC)" "$OUT"
+fi
+
 # --- checksums --------------------------------------------------------------------------
 loopback SAM_RS_DIST_URL="$BASE/badsum"
 expect_refused "checksum mismatch refused" "checksum mismatch for sam-rs-$HOST_TARGET.tar.gz"
