@@ -16,6 +16,10 @@
 //!   registry or the network are refused; a refusal fails the case, and so does any image
 //!   pull in the daemon's `docker events` during the case (the backstop for pulls the proxy
 //!   cannot see, such as a `/build` whose `FROM` image is absent).
+//! - Every other case (r16 F1) gets `DOCKER_HOST` pointing at its own ping-only endpoint
+//!   ([`docker_proxy::DockerProxy::ping_only`]), never at a real daemon: `/_ping` and
+//!   `/version` are answered there, and any other request fails the case ("mark the case
+//!   docker"). A case's own `env` may still point `DOCKER_HOST` at a dead socket in `<CASE>`.
 //! - `finch` (r11): as `docker`, but on the real Finch daemon ([`FINCH_SOCKET`]): both sides
 //!   get `DOCKER_HOST` pointing at a dead socket in the case dir (runtime selection falls
 //!   through to Finch) and `__SAM_RS_FINCH_SOCKET` at a no-pull proxy to finch-daemon. Its
@@ -346,6 +350,29 @@ impl Case {
     pub fn container(&self) -> bool {
         self.docker() || self.finch()
     }
+    /// r16: runs in `m2 check`'s one serial lane, in case order: a container case, or one
+    /// whose spec drives the daemon through the harness's own `docker` CLI. Every other case
+    /// may run beside others (`M2_JOBS`): it starts no container and shares nothing writable.
+    pub fn daemon_lane(&self) -> bool {
+        // A dotted key is nested (`server.count_containers` is `{"server": {"count_containers"}}`).
+        const DAEMON_KEYS: [&str; 9] = [
+            "check_leftovers",
+            "image_files",
+            "build_images",
+            "load_images",
+            "cleanup_images",
+            "registry",
+            "failed_build_containers",
+            "cold_build_cache",
+            "server.count_containers",
+        ];
+        self.container()
+            || DAEMON_KEYS.iter().any(|k| {
+                k.split('.')
+                    .try_fold(&self.spec, |v, part| v.get(part))
+                    .is_some()
+            })
+    }
     pub fn requires(&self) -> Vec<String> {
         self.spec["requires"]
             .as_array()
@@ -500,6 +527,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // The harness's own `docker` CLI bookkeeping talks to this case's daemon.
     let _daemon = DaemonScope::enter(case.finch());
     if case.container() {
+        let _t = Phase::start(PHASE_PREFLIGHT);
         docker_preflight(case)?;
     }
     let work = tempfile::Builder::new()
@@ -559,6 +587,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    let daemon_setup = Phase::start(PHASE_DAEMON);
     let images = ImageCleanup(
         case.spec["cleanup_images"]
             .as_array()
@@ -597,6 +626,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    drop(daemon_setup);
 
     let fake = if case.flag("aws") || case.container() {
         let f = fake_aws::FakeAws::start().map_err(|e| format!("fake: {e}"))?;
@@ -651,7 +681,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     // The backstop's window: `docker events` pulls from here to the end of the run.
     // r11: a Finch case's proxy forwards to finch-daemon; its backstop is the image listing.
     let docker_t0 = std::time::SystemTime::now();
-    let finch_images_before = case.finch().then(finch_image_refs).transpose()?;
+    let finch_images_before = {
+        let _t = Phase::start(PHASE_PULL_GUARD);
+        case.finch().then(finch_image_refs).transpose()?
+    };
+    let daemon_setup = Phase::start(PHASE_DAEMON);
     let docker_proxy = if case.container() {
         let daemon = if case.finch() {
             PathBuf::from(FINCH_SOCKET)
@@ -662,11 +696,23 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     } else {
         None
     };
+    // r16 F1: a case that is neither a Docker nor a Finch case never gets a real daemon's
+    // socket, whichever thread runs it: its DOCKER_HOST is a ping-only endpoint (a runtime
+    // that is up), and any other request to it fails the case below.
+    let ping_only = if case.container() {
+        None
+    } else {
+        Some(
+            docker_proxy::DockerProxy::ping_only()
+                .map_err(|e| format!("ping-only endpoint: {e}"))?,
+        )
+    };
     let durable = match case.spec.get("durable") {
         Some(d) => Some(fake_durable::FakeDurable::start(d).map_err(|e| format!("fake: {e}"))?),
         None => None,
     };
     let emulator = CaseEmulator::for_case(case)?;
+    drop(daemon_setup);
     let port = if case.spec.get("server").is_some() {
         free_port().map_err(|e| format!("free port: {e}"))?
     } else {
@@ -810,6 +856,9 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 cmd.env("DOCKER_HOST", p.docker_host());
             }
         }
+        if let Some(p) = &ping_only {
+            cmd.env("DOCKER_HOST", p.docker_host());
+        }
         // The case's own environment wins (a case may point TMPDIR into its work dir).
         for (k, v) in case.spec["env"].as_object().into_iter().flatten() {
             // A case may move the app dir, but only into its own work dir.
@@ -861,9 +910,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let spawn =
         |args: &[String]| -> Result<(std::process::Child, std::process::ChildStdin), String> {
             let mut cmd = command(args)?;
-            if case.spec["interrupt_after_ms"].is_u64() {
-                // Its own process group, so the hard kill reaches what it started too
-                // (sync's `sam build` child, Python's pip). SIGINT still goes to it alone.
+            // Its own process group, so every hard kill (the interrupter's, a case timeout's,
+            // the server driver's) reaches what it started too: sync's `sam build` child,
+            // npm or pip, the docker CLI, Python sam's subprocesses (r16 re-review R2).
+            // SIGINT and the `signal` spec's signal still go to it alone.
+            {
                 use std::os::unix::process::CommandExt;
                 cmd.process_group(0);
             }
@@ -881,7 +932,15 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             Ok((child, stdin))
         };
 
-    let real_home = real_home_state();
+    let real_home = {
+        let _t = Phase::start(PHASE_HOME_GUARD);
+        real_home_state()
+    };
+    let side_phase = match side {
+        Side::Rust { .. } => PHASE_RS,
+        Side::Python { .. } => PHASE_PY,
+    };
+    let side_time = Phase::start(side_phase);
     // `setup_args`: command lines run first in the same work dir (output discarded), e.g. a
     // first `build --cached` so the case's own run finds the cache.
     for setup in case.spec["setup_args"].as_array().into_iter().flatten() {
@@ -891,14 +950,25 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .flatten()
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect();
-        let (child, stdin) = spawn(&a)?;
+        let (mut child, stdin) = spawn(&a)?;
         drop(stdin);
-        child.wait_with_output().map_err(|e| e.to_string())?;
+        let what = format!("{}: setup {}", case.id, a.join(" "));
+        let out = child.stdout.take().map(capture);
+        let err = child.stderr.take().map(capture);
+        wait_bounded(&mut child, case_limit(case), &what, true)?;
+        let tail = std::time::Duration::from_secs(60);
+        for c in out.into_iter().chain(err) {
+            c.join_within(tail, &what)?;
+        }
     }
-    let before = case
-        .flag("check_leftovers")
-        .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
-        .transpose()?;
+    drop(side_time);
+    let before = {
+        let _t = Phase::start(PHASE_DAEMON);
+        case.flag("check_leftovers")
+            .then(|| docker_cli(&["ps", "-aq", "--no-trunc"]))
+            .transpose()?
+    };
+    let side_time = Phase::start(side_phase);
     let (mut child, stdin) = spawn(&case.args())?;
     let interrupter = case.spec["interrupt_after_ms"].as_u64().map(|ms| {
         let pid = child.id();
@@ -921,8 +991,10 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
     let mut responses = None;
     // The server driver had to SIGKILL the side (still running 30 s after its signal).
     let mut sigkilled = false;
+    let limit = case_limit(case);
+    let what = format!("{}: the command", case.id);
     let out = match case.spec.get("signal") {
-        Some(sig) => wait_with_signal(child, sig, stdin)?,
+        Some(sig) => wait_with_signal(child, sig, stdin, limit, &what)?,
         None => {
             drop(stdin);
             // `stdout_closed`: the child's stdout is the closed socket pair, nothing to capture.
@@ -936,18 +1008,27 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 };
                 drive_server(&mut child, &client, server, &stderr.0, &mut sigkilled)
             });
-            let status = child.wait().map_err(|e| e.to_string())?;
+            let status = wait_bounded(&mut child, limit, &what, true)?;
+            let tail = std::time::Duration::from_secs(60);
             std::process::Output {
                 status,
-                stdout: stdout.map(Captured::join).unwrap_or_default(),
-                stderr: stderr.join(),
+                stdout: stdout
+                    .map(|c| c.join_within(tail, &what))
+                    .transpose()?
+                    .unwrap_or_default(),
+                stderr: stderr.join_within(tail, &what)?,
             }
         }
     };
+    drop(side_time);
+    let daemon_cleanup = Phase::start(PHASE_DAEMON);
     let leftovers = match &before {
         Some(b) => Some(leftovers(b, &cwd)?),
         None => None,
     };
+    drop(daemon_cleanup);
+    // Review r16 F7: the interrupter's and editor's own time, not daemon work.
+    let signal = Phase::start(PHASE_SIGNAL);
     if let Some(t) = editor {
         t.join()
             .map_err(|_| "edit thread panicked".to_owned())?
@@ -958,6 +1039,8 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             .map_err(|_| "interrupt thread panicked".to_owned())?
             .map_err(|e| format!("interrupt: {e}"))?;
     }
+    drop(signal);
+    let daemon_cleanup = Phase::start(PHASE_DAEMON);
     // r13: the failed `RUN` step's container the legacy builder keeps (both sides). An error
     // is returned only after the rest of the case's container bookkeeping (review r13 n4).
     let failed_build = case.spec.get("failed_build_containers").map(|spec| {
@@ -991,7 +1074,11 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
             );
         }
     }
-    let real_home_after = real_home_state();
+    drop(daemon_cleanup);
+    let real_home_after = {
+        let _t = Phase::start(PHASE_HOME_GUARD);
+        real_home_state()
+    };
     // A stat or listing that failed says nothing about the run (review r14 m2).
     let home_errors = real_home_errors(&real_home, &real_home_after);
     let mut changed = if home_errors.is_empty() {
@@ -1029,6 +1116,7 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         // Backstop: a pull the proxy cannot see (a `/build` whose `FROM` image is absent
         // pulls inside the daemon). Read-only; another session's pull on the shared daemon
         // shows up here too (loudly, by image name).
+        let _t = Phase::start(PHASE_PULL_GUARD);
         match &finch_images_before {
             None => why.extend(
                 image_pulls_between(docker_t0, std::time::SystemTime::now())?
@@ -1052,6 +1140,23 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
                 "{}: registry access in a test (tests never pull or reach a registry): {}",
                 case.id,
                 why.join("; ")
+            ));
+        }
+    }
+    if let Some(p) = &ping_only {
+        let reached = p.intercepted();
+        if !reached.is_empty() {
+            let mut why = reached.join("; ");
+            if !changed.is_empty() {
+                why.push_str(&format!(
+                    "; and the run wrote outside its sandbox: {}",
+                    changed.join(", ")
+                ));
+            }
+            return Err(format!(
+                "{}: not a Docker or Finch case, but the run reached the container daemon \
+                 beyond /_ping (mark the case docker): {why}",
+                case.id
             ));
         }
     }
@@ -1274,16 +1379,22 @@ pub fn run_case(case: &Case, side: &Side) -> Result<Value, String> {
         result["leftovers"] = l;
     }
     if let Some(spec) = case.spec.get("image_files") {
+        let _t = Phase::start(PHASE_DAEMON);
         result["image_files"] = image_files(spec)?;
     }
     if case.flag("unordered") {
         unorder(&mut result);
     }
+    let _t = Phase::start(PHASE_DAEMON);
     drop(registry);
     drop(images);
+    let emulator_removed = emulator.map(CaseEmulator::close).transpose();
+    drop(docker_proxy);
+    drop(ping_only);
     if let Some(Err(e)) = failed_build {
         return Err(format!("{}: failed_build_containers: {e}", case.id));
     }
+    emulator_removed.map_err(|e| format!("{}: durable emulator: {e}", case.id))?;
     Ok(result)
 }
 
@@ -1368,8 +1479,7 @@ fn edit_on(
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    std::thread::sleep(std::time::Duration::from_millis(after_ms));
-    if !alive() {
+    if !sleep_while_alive(after_ms, alive) {
         return Ok(());
     }
     let mut f = std::fs::OpenOptions::new()
@@ -1408,19 +1518,18 @@ fn interrupt(
                 // The run must end (a `--watch` child waits forever): kill its group.
                 let _ = Command::new("kill")
                     .args(["-KILL", "--", &format!("-{pid}")])
-                    .status();
+                    .status_within(HELPER_LIMIT);
                 return Err(format!("no request matching {on:?} within 600 s"));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
-    std::thread::sleep(std::time::Duration::from_millis(ms));
-    if !alive() {
+    if !sleep_while_alive(ms, alive) {
         return Ok(());
     }
     Command::new("kill")
         .args(["-INT", &pid.to_string()])
-        .status()
+        .status_within(HELPER_LIMIT)
         .map_err(|e| format!("kill: {e}"))?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(kill_ms);
     while alive() {
@@ -1430,7 +1539,7 @@ fn interrupt(
             // window; fine for the harness.
             Command::new("kill")
                 .args(["-KILL", "--", &format!("-{pid}")])
-                .status()
+                .status_within(HELPER_LIMIT)
                 .map_err(|e| format!("kill: {e}"))?;
             break;
         }
@@ -1439,12 +1548,33 @@ fn interrupt(
     Ok(())
 }
 
+/// r16: sleeps `ms`, or less once `alive` reads false (polled every 20 ms); whether the
+/// child is still alive at the end. Same effect as sleeping `ms` and then checking `alive`
+/// (nothing is sent to a child that has exited), without waiting out the full delay after
+/// the child is gone: `sync --code` cases sleep 60-300 s before a Ctrl-C that a run which
+/// finished long before never needs.
+fn sleep_while_alive(ms: u64, alive: impl Fn() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    loop {
+        if !alive() {
+            return false;
+        }
+        let now = std::time::Instant::now();
+        if now >= end {
+            return true;
+        }
+        std::thread::sleep((end - now).min(std::time::Duration::from_millis(20)));
+    }
+}
+
 /// Wait for `child`, sending `spec.sig` once its stdout or stderr contains `spec.after`.
 /// `stdin` stays open until the child exits (a prompt waits instead of reading EOF).
 fn wait_with_signal(
     mut child: std::process::Child,
     spec: &Value,
     stdin: std::process::ChildStdin,
+    limit: std::time::Duration,
+    what: &str,
 ) -> Result<std::process::Output, String> {
     use std::io::Read;
     use std::sync::{Arc, Mutex};
@@ -1473,7 +1603,7 @@ fn wait_with_signal(
                         std::thread::sleep(delay);
                         let _ = Command::new("kill")
                             .args([format!("-{sig}"), pid.clone()])
-                            .status();
+                            .status_within(HELPER_LIMIT);
                     }
                 }
             }
@@ -1490,12 +1620,16 @@ fn wait_with_signal(
                     return;
                 }
             }
-            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+            let _ = Command::new("kill")
+                .args(["-KILL", &pid])
+                .status_within(HELPER_LIMIT);
         });
     }
     let out_t = reader(Box::new(child.stdout.take().expect("piped stdout")));
     let err_t = reader(Box::new(child.stderr.take().expect("piped stderr")));
-    let status = child.wait().map_err(|e| e.to_string())?;
+    // A child that ignores the signal it was sent must not hang the run either. It is a
+    // group leader (`run_case`'s spawn), so the kill reaches its children too.
+    let status = wait_bounded(&mut child, limit, what, true)?;
     drop(stdin);
     let stdout = out_t.join().unwrap_or_default();
     let stderr = err_t.join().unwrap_or_default();
@@ -1598,7 +1732,7 @@ fn image_files(spec: &Value) -> Result<Value, String> {
             };
             out.push(line);
         }
-        let _ = child.wait();
+        wait_bounded(&mut child, HELPER_LIMIT, "docker export", false)?;
         Ok(out)
     })();
     let _ = docker_cli(&["rm", "-f", &id]);
@@ -1756,12 +1890,60 @@ thread_local! {
     static FINCH_DAEMON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// r16 timings: the phases of [`run_case`] whose wall time `m2 check` records per case
+/// ([`take_phases`]). The rest of a case's time is the harness's own work (input copy, fakes,
+/// normalization, comparison).
+/// The side under test: sam-rs processes (`setup_args` and the case's own run, server
+/// requests included) and Python sam's, from spawn to exit.
+pub const PHASE_RS: &str = "rs";
+pub const PHASE_PY: &str = "py";
+/// [`docker_preflight`]: registry-name scan of the input and `docker image inspect` per image.
+pub const PHASE_PREFLIGHT: &str = "preflight";
+/// The two real-HOME snapshots ([`real_home_state`]).
+pub const PHASE_HOME_GUARD: &str = "home_guard";
+/// The pull backstop: `docker events` after the run, Finch image listings before and after.
+pub const PHASE_PULL_GUARD: &str = "pull_guard";
+/// Daemon setup and clean-up around the run: images, registry, proxy, emulator, leftover and
+/// failed-build container sweeps, `image_files`.
+pub const PHASE_DAEMON: &str = "daemon";
+/// Review r16 F7: the wait for the `interrupt_after_ms` / `edit_on` threads after the run
+/// (what is left of their delay, and their wait for the child they act on).
+pub const PHASE_SIGNAL: &str = "signal";
+
+thread_local! {
+    /// Time per phase of the case this thread is running (one case per thread at a time).
+    static PHASES: std::cell::RefCell<BTreeMap<&'static str, std::time::Duration>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// Adds the time from [`Phase::start`] to its drop to that phase of this thread's case.
+pub struct Phase(&'static str, std::time::Instant);
+
+impl Phase {
+    pub fn start(name: &'static str) -> Self {
+        Phase(name, std::time::Instant::now())
+    }
+}
+
+impl Drop for Phase {
+    fn drop(&mut self) {
+        let d = self.1.elapsed();
+        PHASES.with(|p| *p.borrow_mut().entry(self.0).or_default() += d);
+    }
+}
+
+/// The phase times this thread recorded since the last call, cleared.
+pub fn take_phases() -> BTreeMap<&'static str, std::time::Duration> {
+    PHASES.with(|p| std::mem::take(&mut *p.borrow_mut()))
+}
+
 /// Pids of every sam-rs process this harness spawned (its containers are `sam-rs-<pid>-*`).
 static RUST_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 
 /// End-of-run leak check: the `sam-rs-<pid>-*` containers still on the daemon (Docker, or
 /// Finch with `finch`) whose pid is one of the sam-rs processes this run spawned and that
-/// were created at or after `since` (so an older container of a reused pid is not counted).
+/// were created at or after `since` (so an older container of a reused pid is not counted),
+/// and on Docker this harness's own `sam-m2-emu-<pid>-<run id>-*` durable emulators.
 /// They are listed, then removed; nothing else is touched. `Err` when the listing fails.
 pub fn own_leaked_containers(
     since: std::time::SystemTime,
@@ -1800,6 +1982,10 @@ pub fn own_leaked_containers(
             leaked.push(format!("{name} ({})", state.trim()));
             let _ = docker_cli(&["rm", "-f", name]);
         }
+    }
+    // Review r16 F3: and this harness's own durable emulators (Docker cases only).
+    if !finch {
+        leaked.extend(own_leaked_emulators()?);
     }
     Ok(leaked)
 }
@@ -1909,7 +2095,7 @@ fn docker_cli(args: &[&str]) -> Result<String, String> {
     let out = docker_cmd()
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .output_within(HELPER_LIMIT)
         .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
     if !out.status.success() {
         return Err(format!(
@@ -2101,7 +2287,12 @@ impl Drop for HostLock {
     fn drop(&mut self) {
         // EOF on its stdin ends `cat`, which closes the locked fd.
         drop(self.0.stdin.take());
-        let _ = self.0.wait();
+        let _ = wait_bounded(
+            &mut self.0,
+            std::time::Duration::from_secs(30),
+            "flock",
+            false,
+        );
     }
 }
 
@@ -2388,6 +2579,124 @@ impl Captured {
         let _ = self.1.join();
         std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
+
+    /// [`Captured::join`], or an error once `limit` passes with the pipe still open (a
+    /// process the child started holds it); the reader thread is then left to end on its own.
+    fn join_within(self, limit: std::time::Duration, what: &str) -> Result<Vec<u8>, String> {
+        let end = std::time::Instant::now() + limit;
+        while !self.1.is_finished() {
+            if std::time::Instant::now() >= end {
+                return Err(format!(
+                    "{what}: output still open {} s after the process exited",
+                    limit.as_secs()
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        Ok(self.join())
+    }
+}
+
+/// r16 fix pass (fin2 wedge): how long a case's own command may run, `timeout_s` in
+/// case.json. The slowest case on record takes 75 s (Rust side) and the longest scripted
+/// delays (`sync --watch` cases) add up to about 330 s.
+const CASE_LIMIT_DEFAULT_S: u64 = 900;
+
+/// How long a helper child (the docker CLI, `kill`, `flock`) may run.
+const HELPER_LIMIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+fn case_limit(case: &Case) -> std::time::Duration {
+    std::time::Duration::from_secs(
+        case.spec["timeout_s"]
+            .as_u64()
+            .unwrap_or(CASE_LIMIT_DEFAULT_S),
+    )
+}
+
+/// r16 fix pass (fin2 wedge): wait for `child` at most `limit`. Past it the child is killed
+/// (SIGKILL; its whole process group when `group`, i.e. it was spawned as a group leader),
+/// reaped, and the result is an error naming `what`: a stuck child fails one case instead
+/// of wedging the run.
+pub fn wait_bounded(
+    child: &mut std::process::Child,
+    limit: std::time::Duration,
+    what: &str,
+    group: bool,
+) -> Result<std::process::ExitStatus, String> {
+    let end = std::time::Instant::now() + limit;
+    loop {
+        if let Some(s) = child.try_wait().map_err(|e| format!("{what}: wait: {e}"))? {
+            return Ok(s);
+        }
+        let now = std::time::Instant::now();
+        if now >= end {
+            if group {
+                // `kill(1)` with a negative pid: the group. The child itself is killed below
+                // either way, so a failed spawn here still ends it.
+                let _ = Command::new("kill")
+                    .args(["-KILL", "--", &format!("-{}", child.id())])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "{what}: still running after {} s, killed (SIGKILL)",
+                limit.as_secs()
+            ));
+        }
+        std::thread::sleep((end - now).min(std::time::Duration::from_millis(20)));
+    }
+}
+
+/// `Command::output` / `Command::status` with [`wait_bounded`]: a helper child that hangs
+/// (a docker CLI call on a stuck daemon) is killed after `limit` and reported as
+/// `ErrorKind::TimedOut`.
+trait Bounded {
+    fn output_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::Output>;
+    fn status_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::ExitStatus>;
+}
+
+impl Bounded for Command {
+    fn output_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::Output> {
+        let what = format!("{:?}", self.get_program());
+        let mut child = self
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let out = capture(child.stdout.take().expect("piped stdout"));
+        let err = capture(child.stderr.take().expect("piped stderr"));
+        let timed_out = |e: String| std::io::Error::new(std::io::ErrorKind::TimedOut, e);
+        let status = wait_bounded(&mut child, limit, &what, false).map_err(timed_out)?;
+        let tail = std::time::Duration::from_secs(60);
+        Ok(std::process::Output {
+            status,
+            stdout: out.join_within(tail, &what).map_err(timed_out)?,
+            stderr: err.join_within(tail, &what).map_err(timed_out)?,
+        })
+    }
+
+    fn status_within(
+        &mut self,
+        limit: std::time::Duration,
+    ) -> std::io::Result<std::process::ExitStatus> {
+        let what = format!("{:?}", self.get_program());
+        let mut child = self.spawn()?;
+        wait_bounded(&mut child, limit, &what, false)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::TimedOut, e))
+    }
 }
 
 fn capture(mut r: impl std::io::Read + Send + 'static) -> Captured {
@@ -2511,7 +2820,7 @@ fn remove_failed_build_containers(
 fn remove_case_containers(root: &Path) -> usize {
     let ids = docker_cmd()
         .args(["ps", "-aq", "--no-trunc"])
-        .output()
+        .output_within(HELPER_LIMIT)
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let root = root.to_string_lossy().into_owned();
@@ -2524,7 +2833,7 @@ fn remove_case_containers(root: &Path) -> usize {
                 "{{range .Mounts}}{{.Source}}\n{{end}}",
                 id,
             ])
-            .output()
+            .output_within(HELPER_LIMIT)
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .unwrap_or_default();
         if mounts.lines().any(|m| m.starts_with(&root)) {
@@ -2536,7 +2845,7 @@ fn remove_case_containers(root: &Path) -> usize {
             .args(["rm", "-f", id])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
+            .status_within(HELPER_LIMIT);
     }
     left.len()
 }
@@ -2578,7 +2887,7 @@ impl CaseEmulator {
             name: emulator_name(pid, &run, h.finish()),
             port: free_port().map_err(|e| format!("free port: {e}"))?,
         };
-        emu.remove();
+        emu.remove()?;
         Ok(Some(emu))
     }
 
@@ -2599,19 +2908,119 @@ impl CaseEmulator {
         s.replace(&self.name, "<EMULATOR_NAME>")
     }
 
-    fn remove(&self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", "-v", &self.name])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+    /// Review r16 F3: removed and confirmed gone, or an error naming why.
+    fn remove(&self) -> Result<(), String> {
+        remove_container_until_gone(
+            &self.name,
+            &|args| {
+                let out = Command::new("docker")
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .output_within(HELPER_LIMIT)
+                    .map_err(|e| format!("docker {}: {e}", args.join(" ")))?;
+                if out.status.success() {
+                    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+                } else {
+                    Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+                }
+            },
+            std::time::Duration::from_secs(1),
+        )
+    }
+
+    /// Remove the emulator at the end of the case; an error fails the case.
+    fn close(self) -> Result<(), String> {
+        let r = self.remove();
+        std::mem::forget(self);
+        r
     }
 }
 
 impl Drop for CaseEmulator {
+    /// An early return out of the case: removed, and a failure printed.
     fn drop(&mut self) {
-        self.remove();
+        if let Err(e) = self.remove() {
+            eprintln!("m2: emulator {}: {e}", self.name);
+        }
     }
+}
+
+/// Review r16 F3: `docker rm -f -v <name>` through `cli` (`Ok(stdout)` or `Err(stderr)`), then
+/// a check that no container of that exact name is left; once more after `pause` when the rm
+/// failed or the container is still there (a create the daemon was still landing). An absent
+/// container is success. `Err` names the last rm error or the container still present.
+pub fn remove_container_until_gone(
+    name: &str,
+    cli: &dyn Fn(&[&str]) -> Result<String, String>,
+    pause: std::time::Duration,
+) -> Result<(), String> {
+    let filter = format!("name=^/{name}$");
+    let mut why = String::new();
+    for attempt in 0..2 {
+        if attempt > 0 {
+            std::thread::sleep(pause);
+        }
+        let rm = match cli(&["rm", "-f", "-v", name]) {
+            Err(e) if !e.contains("No such container") => Some(e),
+            _ => None,
+        };
+        match cli(&["ps", "-aq", "--filter", &filter]) {
+            Ok(ids) if ids.trim().is_empty() && rm.is_none() => return Ok(()),
+            Ok(ids) if ids.trim().is_empty() => {
+                why = format!("docker rm -f -v {name}: {}", rm.unwrap_or_default());
+            }
+            Ok(ids) => {
+                why = format!(
+                    "container {name} ({}) still exists after docker rm -f -v{}",
+                    ids.trim(),
+                    rm.map(|e| format!(": {e}")).unwrap_or_default()
+                );
+            }
+            Err(e) => why = format!("docker ps --filter {filter}: {e}"),
+        }
+    }
+    Err(why)
+}
+
+/// Review r16 F3: the end-of-run leak check for this harness's own durable emulators
+/// (`sam-m2-emu-<pid>-<run id>-*`; every case removes its own on the way out, so any left is
+/// a leak). Each is listed with its state, then removed.
+fn own_leaked_emulators() -> Result<Vec<String>, String> {
+    let pid = std::process::id();
+    let run = proc_start_time(pid).ok_or("no start time in /proc/self/stat")?;
+    let names = Command::new("docker")
+        .args([
+            "ps",
+            "-a",
+            "--filter",
+            &format!("name=^/{EMU_PREFIX}{pid}-{run}-"),
+        ])
+        .args(["--format", "{{.Names}} ({{.State}})"])
+        .stdin(Stdio::null())
+        .output_within(HELPER_LIMIT)
+        .map_err(|e| format!("docker ps: {e}"))?;
+    if !names.status.success() {
+        return Err(format!(
+            "docker ps: {}",
+            String::from_utf8_lossy(&names.stderr).trim()
+        ));
+    }
+    let mut leaked = Vec::new();
+    for line in String::from_utf8_lossy(&names.stdout).lines() {
+        let name = line.split_whitespace().next().unwrap_or("");
+        if emulator_owner(name).is_none() {
+            continue;
+        }
+        let emu = CaseEmulator {
+            name: name.to_owned(),
+            port: 0,
+        };
+        match emu.close() {
+            Ok(()) => leaked.push(format!("{line} [durable emulator]")),
+            Err(e) => leaked.push(format!("{line} [durable emulator; not removed: {e}]")),
+        }
+    }
+    Ok(leaked)
 }
 
 const EMU_PREFIX: &str = "sam-m2-emu-";
@@ -2620,6 +3029,21 @@ const EMU_PREFIX: &str = "sam-m2-emu-";
 /// production sweep (another thread of the same test binary running an M2 case, or another
 /// harness on the shared daemon) cannot remove a test's planted "dead" emulator first.
 pub const EMU_TEST_PREFIX: &str = "sam-m2-emutest-";
+
+/// r16 fix pass: [`EMU_TEST_PREFIX`] narrowed to the test process `pid`
+/// (`sam-m2-emutest-<pid>x-`). The sweep test plants a "dead" emulator (owned by a pid that
+/// has exited) and sweeps its prefix; under the shared prefix, the same test running in
+/// another process at the same time (another worktree's gate on the shared daemon) swept it
+/// first. Neither the `name=` filter nor [`emulator_owner_in`] of one process's prefix matches
+/// another's names.
+pub fn emu_test_prefix_for(pid: u32) -> String {
+    format!("{EMU_TEST_PREFIX}{pid}x-")
+}
+
+/// [`emu_test_prefix_for`] this process.
+pub fn emu_test_prefix() -> String {
+    emu_test_prefix_for(std::process::id())
+}
 
 /// `sam-m2-emu-<pid>-<run id>-<hash>`: the per-case emulator name owned by harness `pid`
 /// started at `run` (its `/proc/<pid>/stat` start time).
@@ -2683,7 +3107,7 @@ pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
         .args(["ps", "-a", "--filter", &format!("name={prefix}")])
         .args(["--format", "{{.Names}}"])
         .stderr(Stdio::null())
-        .output()
+        .output_within(HELPER_LIMIT)
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let mut removed = Vec::new();
@@ -2698,7 +3122,7 @@ pub fn sweep_dead_emulators_in(prefix: &str) -> Vec<String> {
             .args(["rm", "-f", "-v", name])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status()
+            .status_within(HELPER_LIMIT)
             .is_ok_and(|s| s.success());
         if ok {
             removed.push(name.to_owned());
@@ -2721,8 +3145,13 @@ pub fn ephemeral_low() -> u16 {
 /// the kernel or Docker hands out, so a container created meanwhile could take it before the
 /// program binds it. Here only another harness's pick can collide, and the start is per
 /// process. Falls back to `bind(0)` when the range starts too low.
+///
+/// r16: a port is handed out once per harness process ([`HANDED_OUT`]): with cases running
+/// side by side (`M2_JOBS`), two cases' picks would otherwise both find the port free before
+/// either program binds it.
 pub fn free_port() -> std::io::Result<u16> {
     const LOW: u32 = 10_000;
+    let mut handed = HANDED_OUT.lock().unwrap_or_else(|e| e.into_inner());
     let high = u32::from(ephemeral_low());
     if high > LOW + 100 {
         let span = high - LOW;
@@ -2733,15 +3162,25 @@ pub fn free_port() -> std::io::Result<u16> {
         for i in 0..512u32 {
             let p = LOW + (seed.wrapping_add(i.wrapping_mul(7919)) % span);
             let p = p as u16;
-            if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+            if !handed.contains(&p) && std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+                handed.insert(p);
                 return Ok(p);
             }
         }
     }
-    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
-        .local_addr()?
-        .port())
+    loop {
+        let p = std::net::TcpListener::bind(("127.0.0.1", 0))?
+            .local_addr()?
+            .port();
+        if handed.insert(p) {
+            return Ok(p);
+        }
+    }
 }
+
+/// Every port [`free_port`] handed out in this process.
+static HANDED_OUT: std::sync::Mutex<std::collections::BTreeSet<u16>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 /// Wait for the server's port, send the case's requests, then SIGINT the server. A server
 /// that exits before its port opens yields an empty list (its stderr says why).
@@ -2792,6 +3231,9 @@ fn drive_server(
     let signal_after = server["signal_after_ms"].as_u64();
     let request_timeout = server["request_timeout"].as_u64().unwrap_or(120);
     let mut background = None;
+    // r16 fix pass (fin2 wedge): a request that fails still stops the server below. It used
+    // to return at once with the server running, and the caller's wait never ended.
+    let mut failed: Option<String> = None;
     if up {
         // Let the server finish its startup banner before the first request.
         std::thread::sleep(Duration::from_millis(500));
@@ -2818,16 +3260,23 @@ fn drive_server(
                         r["body"] = json!(b.replace("<DURABLE_ARN>", a));
                     }
                 }
-                if let Some(resp) = client.step(&r, request_timeout, &ignore)? {
-                    if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
-                        arn = Some(a.to_owned());
+                match client.step(&r, request_timeout, &ignore) {
+                    Ok(Some(resp)) => {
+                        if let Some(a) = resp["headers"]["x-amz-durable-execution-arn"].as_str() {
+                            arn = Some(a.to_owned());
+                        }
+                        out.push(resp);
                     }
-                    out.push(resp);
+                    Ok(None) => {}
+                    Err(e) => {
+                        failed = Some(e);
+                        break;
+                    }
                 }
             }
         }
     }
-    if let Some(text) = on_stderr {
+    if let (Some(text), None) = (on_stderr, &failed) {
         while start.elapsed() < timeout {
             if child.try_wait().map_err(|e| e.to_string())?.is_some() {
                 return Ok(out);
@@ -2840,12 +3289,16 @@ fn drive_server(
             std::thread::sleep(Duration::from_millis(10));
         }
     }
-    if let Some(ms) = signal_after.filter(|_| on_stderr.is_some() || up) {
+    if let Some(ms) = signal_after.filter(|_| (on_stderr.is_some() || up) && failed.is_none()) {
         std::thread::sleep(Duration::from_millis(ms));
     }
-    let _ = Command::new("kill")
+    if let Err(e) = Command::new("kill")
         .args([sig.as_str(), &child.id().to_string()])
-        .status();
+        .status_within(HELPER_LIMIT)
+    {
+        // The SIGKILL below still ends the server; say why it got no signal first.
+        failed.get_or_insert(format!("kill {sig}: {e}"));
+    }
     let stop = Instant::now();
     let mut exited = false;
     while stop.elapsed() < Duration::from_secs(30) {
@@ -2857,12 +3310,22 @@ fn drive_server(
     }
     if !exited {
         *sigkilled = true;
+        // Its whole process group (`run_case` spawns it as the leader), then the child.
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status_within(HELPER_LIMIT);
         let _ = child.kill();
     }
     if let Some(h) = background {
         let _ = h.join();
     }
-    Ok(out)
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(out),
+    }
 }
 
 /// Every byte but RFC 3986 unreserved ones as `%XX` (a path segment).
@@ -3120,7 +3583,7 @@ fn real_home_state_at(home: &Path) -> BTreeMap<String, String> {
             );
         }
     }
-    for n in &names {
+    for n in names.iter().filter(|n| !foreign_home_entry(n)) {
         out.insert(home.join(n).display().to_string(), String::new());
         if n.starts_with(".aws-sam") || n.starts_with(".cookiecutter") || n.starts_with("samconfig")
         {
@@ -3134,6 +3597,17 @@ fn real_home_state_at(home: &Path) -> BTreeMap<String, String> {
         }
     }
     out
+}
+
+/// r16 fix pass: top-level HOME entries that another program on the host creates and removes
+/// on its own while a case runs (Claude Code's config lock and its temp file before the
+/// rename), so their coming and going says nothing about the case: a per-commit gate failed
+/// on `~/.claude.json.lock went`. Exact names only; every other top-level entry is watched.
+fn foreign_home_entry(name: &str) -> bool {
+    name == ".claude.json.lock"
+        || name
+            .strip_prefix(".claude.json.tmp.")
+            .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
 /// Paths the guard could not stat or list, before or after the case (`<error ...>`
@@ -3350,6 +3824,37 @@ pub fn names_aws_endpoint(text: &str) -> bool {
 
 #[cfg(test)]
 mod real_home_guard_tests {
+    /// r16 fix pass: another program's lock and temp files in the real HOME are not the
+    /// case's writes; any other new top-level entry still is, near-misses included.
+    #[test]
+    fn foreign_lock_files_are_not_a_change_and_others_still_are() {
+        let home = tempfile::tempdir().unwrap();
+        let before = super::real_home_state_at(home.path());
+        for f in [".claude.json.lock", ".claude.json.tmp.12345.1764630000000"] {
+            std::fs::write(home.path().join(f), "").unwrap();
+        }
+        let after = super::real_home_state_at(home.path());
+        assert!(
+            super::real_home_changes(&before, &after).is_empty(),
+            "{after:?}"
+        );
+        for f in [
+            "evil.txt",
+            ".claude.json.lockx",
+            ".claude.json.tmp.x",
+            ".claude.json.tmp.",
+        ] {
+            std::fs::write(home.path().join(f), "").unwrap();
+        }
+        let after = super::real_home_state_at(home.path());
+        let changes = super::real_home_changes(&before, &after);
+        assert_eq!(changes.len(), 4, "{changes:?}");
+        assert!(
+            changes.iter().all(|c| c.ends_with(" appeared")),
+            "{changes:?}"
+        );
+    }
+
     /// review r14 m2: a dir under a watched tree that cannot be listed is recorded as an
     /// error and reported as an environment error, not as its whole subtree having gone.
     #[cfg(unix)]
@@ -3428,6 +3933,52 @@ mod real_home_guard_tests {
             changes.contains(&format!("{} went", f.display())),
             "{changes:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod interrupt_tests {
+    use super::interrupt;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// r16: `interrupt_after_ms` on a child that already exited returns once it is gone
+    /// instead of sleeping out the delay (the `sync --code` cases' 180 s), and sends nothing.
+    #[test]
+    fn returns_early_once_the_child_has_exited() {
+        let mut child = Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        let start = Instant::now();
+        interrupt(pid, 60_000, 30_000, None, None).unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    /// A child still running at `interrupt_after_ms` gets its SIGINT then, not earlier. A
+    /// test run started in the background by a non-interactive shell inherits SIGINT ignored
+    /// (and passes that on to `sleep`); the child then ends by the group SIGKILL `kill_ms`
+    /// later, which still shows the delay was honoured on a live child.
+    #[test]
+    fn interrupts_a_live_child_after_the_delay() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let start = Instant::now();
+        let t = std::thread::spawn(move || interrupt(pid, 400, 1_000, None, None));
+        let status = child.wait().unwrap();
+        let waited = start.elapsed();
+        t.join().unwrap().unwrap();
+        assert!(matches!(status.signal(), Some(2 | 9)), "{status:?}");
+        assert!(waited >= Duration::from_millis(400), "{waited:?}");
+        assert!(waited < Duration::from_secs(10), "{waited:?}");
     }
 }
 
@@ -4281,6 +4832,59 @@ pub fn check_with(case: &Case, bin: &Path, docker: bool, finch: bool) -> Outcome
     }
 }
 
+/// Review r16 F4: a failure line from a guard whose window is daemon- or host-wide, so a
+/// case running at the same time can trip it: a real-HOME change, or a pull (Docker events)
+/// or new image (Finch) the backstop saw.
+pub fn shared_guard_failure(line: &str) -> bool {
+    line.contains("the real HOME must stay untouched")
+        || line.contains("docker events: the daemon pulled")
+        || line.contains("Finch: image ")
+}
+
+/// Review r16 F4: the cases (indices) whose `[start, end)` window overlaps case `i`'s.
+pub fn overlapping(windows: &[(std::time::Duration, std::time::Duration)], i: usize) -> Vec<usize> {
+    let (s, e) = windows[i];
+    (0..windows.len())
+        .filter(|&j| j != i && windows[j].0 < e && s < windows[j].1)
+        .collect()
+}
+
+/// Review r16 F4: with `jobs > 1`, every case that failed on a [`shared_guard_failure`] gets
+/// one more failure line naming every case whose window overlapped its own, so the blame is
+/// not put on the failing case alone. Detection is unchanged; `jobs == 1` adds nothing.
+pub fn note_overlaps(
+    ids: &[String],
+    outcomes: &mut [Outcome],
+    windows: &[(std::time::Duration, std::time::Duration)],
+    jobs: usize,
+) {
+    if jobs <= 1 {
+        return;
+    }
+    for (i, o) in outcomes.iter_mut().enumerate() {
+        let Outcome::Fail(d) = o else {
+            continue;
+        };
+        if !d.iter().any(|l| shared_guard_failure(l)) {
+            continue;
+        }
+        let names: Vec<&str> = overlapping(windows, i)
+            .into_iter()
+            .map(|j| ids[j].as_str())
+            .collect();
+        d.push(format!(
+            "M2_JOBS={jobs}: this guard sees the whole host or daemon, and {} other case(s) ran \
+             during this one: {}; re-run with M2_JOBS=1 to attribute",
+            names.len(),
+            if names.is_empty() {
+                "none".to_owned()
+            } else {
+                names.join(", ")
+            }
+        ));
+    }
+}
+
 /// One leaf command, as the M2 report sees it.
 pub struct Leaf {
     /// `local invoke`.
@@ -4327,6 +4931,10 @@ pub struct Reading {
 pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
     let marked = case.gap().is_some() || case.divergence().is_some();
     match (outcome, marked) {
+        // Review r16 F9: a harness panic is never what a marker expects.
+        (Outcome::Fail(d), _) if d.first().is_some_and(|l| l.starts_with(HARNESS_PANIC)) => {
+            Err(format!("{}: {}", case.id, d[0]))
+        }
         (Outcome::Fail(d), true) if d.first().is_some_and(|l| l.starts_with(DIVERGENCE_BROKEN)) => {
             Err(format!("{}: {}", case.id, d[0]))
         }
@@ -4338,6 +4946,45 @@ pub fn as_expected(case: &Case, outcome: &Outcome) -> Result<(), String> {
         (Outcome::Fail(d), false) => Err(format!("{}:\n  {}", case.id, d.join("\n  "))),
         (Outcome::Skip(why), _) => Err(format!("{}: skipped: {why}", case.id)),
     }
+}
+
+/// Review r16 F9: the first failure line of a case whose harness code panicked ([`caught`]).
+pub const HARNESS_PANIC: &str = "harness panic: ";
+
+/// Review r16 F9: `f`'s outcome, or, when the harness panics in it (an `expect` on a case's
+/// files, say), a failure that [`as_expected`] never accepts, printed at once on stderr, so
+/// a pool worker's panic shows when it happens and fails the run instead of tearing the
+/// scope down only after every other case has run.
+pub fn caught(id: &str, f: impl FnOnce() -> Outcome) -> Outcome {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(o) => o,
+        Err(p) => {
+            let msg = p
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| p.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "(not a string payload)".to_owned());
+            eprintln!("m2: {id}: {HARNESS_PANIC}{msg} (this run fails)");
+            Outcome::Fail(vec![format!("{HARNESS_PANIC}{msg}")])
+        }
+    }
+}
+
+/// The per-case verdict line of `m2 check`'s `-verdicts.txt` (the list two runs must agree
+/// on): the id, the outcome, and whether it is what the case's markers say. A skip is
+/// `skipped` (review r16 F8: the run's exit code ignores skips, so it is not UNEXPECTED).
+pub fn verdict(c: &Case, o: &Outcome) -> String {
+    let outcome = match o {
+        Outcome::Pass => "PASS",
+        Outcome::Fail(_) => "FAIL",
+        Outcome::Skip(_) => "SKIP",
+    };
+    let fits = match (o, as_expected(c, o)) {
+        (Outcome::Skip(_), _) => "skipped",
+        (_, Ok(())) => "expected",
+        (_, Err(_)) => "UNEXPECTED",
+    };
+    format!("{}\t{outcome}\t{fits}", c.id)
 }
 
 /// The M2 report (review r6/cli-wave1 §1.4).

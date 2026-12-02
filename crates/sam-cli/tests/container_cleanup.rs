@@ -132,6 +132,31 @@ fn harness_ports_avoid_the_ephemeral_range() {
     assert!(seen.len() > 1, "always the same port: {seen:?}");
 }
 
+/// r16: with cases running side by side (`M2_JOBS`), a port is handed out once per harness
+/// process, so two cases never get the same `<PORT>` before either binds it. 1200 picks from
+/// 8 threads over the ~22k ports below the ephemeral range would repeat one almost surely
+/// without the record (birthday bound).
+#[test]
+fn harness_ports_are_handed_out_once_across_threads() {
+    let picks: Vec<u16> = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    (0..150)
+                        .map(|_| harness::free_port().expect("free port"))
+                        .collect::<Vec<u16>>()
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().expect("thread"))
+            .collect()
+    });
+    let unique: std::collections::HashSet<u16> = picks.iter().copied().collect();
+    assert_eq!(unique.len(), picks.len(), "a port was handed out twice");
+}
+
 /// The sweep's test fixtures are invisible to the production sweep: a planted name under
 /// [`harness::EMU_TEST_PREFIX`] is neither matched by the production `name=` filter nor owned
 /// under the production prefix, so no concurrent production sweep can remove it (the race
@@ -152,6 +177,33 @@ fn test_emulators_are_outside_the_production_sweep() {
     );
 }
 
+/// r16 fix pass: two test processes' sweep fixtures never match each other's prefix, either
+/// as the `docker ps --filter name=` substring or as an owner parse (the sweep test failed
+/// when another worktree's gate ran it at the same time and swept its planted emulator).
+#[test]
+fn sweep_test_prefixes_are_per_process() {
+    let me = std::process::id();
+    let run = harness::proc_start_time(me).expect("own start time");
+    let (a, b) = (
+        harness::emu_test_prefix(),
+        harness::emu_test_prefix_for(me + 1),
+    );
+    let theirs = harness::emulator_name_in(&b, dead_pid(), &run, 1);
+    assert!(!theirs.contains(a.as_str()), "{a} matches {theirs}");
+    assert_eq!(harness::emulator_owner_in(&a, &theirs), None);
+    let mine = harness::emulator_name_in(&a, dead_pid(), &run, 1);
+    assert!(harness::emulator_owner_in(&a, &mine).is_some());
+    // Still outside the production sweep.
+    assert!(!mine.contains("sam-m2-emu-"), "{mine}");
+    // A pid that is a suffix of another's (1234 in 11234) does not match either.
+    let (p1, p11) = (
+        harness::emu_test_prefix_for(1234),
+        harness::emu_test_prefix_for(11234),
+    );
+    let n11 = harness::emulator_name_in(&p11, 5, &run, 1);
+    assert!(!n11.contains(p1.as_str()));
+}
+
 /// Review r10/w2 F3: the start-of-run sweep removes an emulator whose harness died (SIGKILL
 /// skips `Drop`) and leaves a live harness's emulator and unlabelled names alone. The
 /// containers are only created (never started: no port, no network), from a local image.
@@ -165,7 +217,9 @@ fn sweep_removes_only_dead_owners_emulators() {
     let tag = u64::from(me) << 16;
     // Under the test prefix: a production sweep running concurrently (another test of this
     // binary reaching `CaseEmulator::for_case`, or another harness) must not see these.
-    let p = harness::EMU_TEST_PREFIX;
+    // r16 fix pass: and per process, so the same test in another process (another gate on
+    // the shared daemon) never sweeps this one's planted "dead" emulator.
+    let p = &harness::emu_test_prefix();
     let dead = harness::emulator_name_in(p, dead_pid(), &run, tag | 1);
     let live = harness::emulator_name_in(p, me, &run, tag | 2);
     let unlabelled = format!("{p}{me}-{:016x}", tag | 3);
