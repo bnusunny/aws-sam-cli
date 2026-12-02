@@ -144,13 +144,17 @@ jobs:
   release:
     name: GitHub release
     needs: assemble
-    if: github.event_name == 'push' || inputs.dry_run == false
+    # A tag push, or a manual run with dry_run=false on the default branch only.
+    if: >-
+      github.event_name == 'push' ||
+      (inputs.dry_run == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.assemble.outputs.version }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -159,11 +163,35 @@ jobs:
       - name: Create the release
         run: |
           tag="sam-rs-v$VERSION"
+          # Never add assets to an existing release.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag already exists; not touching it" >&2
+            exit 1
+          fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             test "$GITHUB_REF_NAME" = "$tag"
             where=(--verify-tag)
           else
+            test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" || {
+              echo "a manual release runs only on $DEFAULT_BRANCH, not $GITHUB_REF" >&2
+              exit 1
+            }
             where=(--target "$GITHUB_SHA")
+          fi
+          # The tag, if it exists already (always on a tag push), must name the commit built
+          # here; GitHub ignores --target for an existing tag.
+          if ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' 2>/dev/null)"; then
+            at="${ref#* }"
+            if [ "${ref%% *}" = tag ]; then
+              at="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$at" --jq .object.sha)"
+            fi
+            test "$at" = "$GITHUB_SHA" || {
+              echo "tag $tag points at $at, not the commit built here ($GITHUB_SHA)" >&2
+              exit 1
+            }
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "could not resolve tag $tag" >&2
+            exit 1
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${where[@]}" --latest \
             --title "sam-rs $VERSION" \
