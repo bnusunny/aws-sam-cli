@@ -11,6 +11,9 @@
 #   SAM_RS_VERSION       version to install, e.g. 0.1.0 (default: the latest release)
 #   SAM_RS_INSTALL_DIR   install directory (default: $HOME/.local/bin)
 #   SAM_RS_DIST_URL      base URL laid out like GitHub Releases (default: SAM_RS_DIST_URL_DEFAULT)
+#   SAM_RS_INSTALL_FORCE=1
+#                        replace a `sam` in the install dir that is not sam-rs (by default
+#                        install.sh refuses, e.g. for the Python AWS SAM CLI's `sam`)
 #   SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1
 #                        testing only: also accept a plain http://127.0.0.1:<port> base URL
 #
@@ -22,6 +25,8 @@
 # Everything below runs from `main` on the last line, so a truncated download runs nothing.
 
 SAM_RS_DIST_URL_DEFAULT='https://github.com/bnusunny/aws-sam-cli/releases'
+# Bytes every sam-rs `sam` binary carries (crates/sam-cli/src/main.rs); see check_replace.
+SAM_RS_MARKER='sam-rs:install-marker:1'
 
 say() {
     printf 'sam-rs-install: %s\n' "$1"
@@ -189,6 +194,33 @@ valid_version() {
     return 1
 }
 
+# check_replace <path>: succeeds when nothing is at <path> or it is a sam-rs binary (a regular
+# file holding SAM_RS_MARKER, which every sam-rs `sam` carries). Anything else, such as the
+# Python AWS SAM CLI's `sam` script from pip or pipx (both use ~/.local/bin) or a symlink, is
+# replaced only with SAM_RS_INSTALL_FORCE=1. The file is read, never run.
+check_replace() {
+    if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+        return 0
+    fi
+    if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(head -c 2 "$1" 2>/dev/null)" != '#!' ] &&
+        LC_ALL=C grep -a -q -F -e "$SAM_RS_MARKER" "$1" 2>/dev/null; then
+        return 0
+    fi
+    if [ -L "$1" ]; then
+        _what="a symlink"
+    elif [ -f "$1" ] && [ "$(head -c 2 "$1" 2>/dev/null)" = '#!' ]; then
+        _what="a script ($(head -n 1 "$1" | tr -cd '[:print:]' | cut -c 1-80))"
+    else
+        _what="a file without the sam-rs marker"
+    fi
+    if [ "${SAM_RS_INSTALL_FORCE:-}" = 1 ]; then
+        say "warning: replacing $1, $_what that is not sam-rs (SAM_RS_INSTALL_FORCE=1)"
+        return 0
+    fi
+    err "$1 is $_what, not sam-rs (perhaps the AWS SAM CLI from pip or pipx); refusing to replace it. Install elsewhere with SAM_RS_INSTALL_DIR=<dir>, or replace it with SAM_RS_INSTALL_FORCE=1"
+    return 1
+}
+
 cleanup() {
     if [ -n "${TMP_DIR:-}" ]; then
         rm -rf "$TMP_DIR"
@@ -196,7 +228,7 @@ cleanup() {
 }
 
 main() {
-    for _c in uname mktemp tar gzip awk grep tr mkdir cp chmod mv rm; do
+    for _c in uname mktemp tar gzip awk grep tr head cut mkdir cp chmod mv rm; do
         need_cmd "$_c" || return 1
     done
 
@@ -228,6 +260,7 @@ main() {
         err "$_dir/sam is a directory; remove it, or install elsewhere with SAM_RS_INSTALL_DIR=<dir>"
         return 1
     fi
+    check_replace "$_dir/sam" || return 1
 
     TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sam-rs-install.XXXXXX")" || {
         err "could not create a temporary directory"

@@ -73,7 +73,7 @@ read -r P1 _P2 _P3 <"$W/ports"
 B="https://127.0.0.1:$P1"
 
 mkdir -p "$W/nocurl"
-for c in sh uname mktemp tar gzip awk grep tr mkdir cp chmod mv rm sha256sum cat sed wget; do
+for c in sh uname mktemp tar gzip awk grep tr head cut mkdir cp chmod mv rm sha256sum cat sed wget; do
     ln -s "$(command -v "$c")" "$W/nocurl/$c"
 done
 

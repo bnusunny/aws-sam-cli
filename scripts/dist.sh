@@ -66,6 +66,9 @@ pack() {
     esac
     bin="$TARGET_DIR/$target/release/$exe"
     [ -f "$bin" ] || die "$bin not found; build it first"
+    # install.sh upgrades a `sam` only when it finds this marker (crates/sam-cli/src/main.rs).
+    LC_ALL=C grep -a -q -F -e 'sam-rs:install-marker:1' "$bin" ||
+        die "$bin lacks the sam-rs install marker; install.sh could not upgrade it later"
     stage="$OUT/.stage"
     name="sam-rs-$target"
     rm -rf "${stage:?}/$name"

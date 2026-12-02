@@ -148,7 +148,7 @@ fake_uname() {
 # A PATH without curl (and optionally with a fake wget), for the wget paths.
 farm() {
     mkdir -p "$1"
-    for c in sh uname mktemp tar gzip awk grep tr mkdir cp chmod mv rm sha256sum cat sed; do
+    for c in sh uname mktemp tar gzip awk grep tr head cut mkdir cp chmod mv rm sha256sum cat sed; do
         ln -s "$(command -v "$c")" "$1/$c"
     done
 }
@@ -420,11 +420,50 @@ for p in "Linux x86_64 - x86_64-unknown-linux-musl" "Linux amd64 - x86_64-unknow
     fi
 done
 
-# --- re-install / upgrade in place ------------------------------------------------------
+# --- another program's `sam` in the install dir: refused unless SAM_RS_INSTALL_FORCE=1 -------
+if LC_ALL=C grep -a -q -F -e 'sam-rs:install-marker:1' "$REF_BIN"; then
+    ok "the release binary carries the sam-rs install marker"
+else
+    bad "the release binary lacks the sam-rs install marker"
+fi
+# What pip/pipx install as the AWS SAM CLI's entry point.
+mkdir -p "$WORK/not-sam-rs"
+printf '#!/usr/bin/python3\n# -*- coding: utf-8 -*-\nimport sys\nfrom samcli.cli.main import cli\nif __name__ == "__main__":\n    sys.exit(cli())\n' >"$WORK/not-sam-rs/pip-sam"
+cp /bin/true "$WORK/not-sam-rs/binary-sam"
+ln -s "$WORK/not-sam-rs/pip-sam" "$WORK/not-sam-rs/link-sam"
+for p in "pip-sam a script (#!/usr/bin/python3)" "binary-sam a file without the sam-rs marker" "link-sam a symlink"; do
+    # shellcheck disable=SC2086 # split "<fixture> <description>" on purpose
+    set -- $p
+    f="$1"
+    shift
+    d="$WORK/other-$f"
+    mkdir -p "$d"
+    cp -P "$WORK/not-sam-rs/$f" "$d/sam"
+    : >"$WORK/calls.log"
+    loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$d"
+    if [ "$RC" -ne 0 ] && grep -qF -e "$d/sam is $*, not sam-rs" "$OUT" && has "SAM_RS_INSTALL_DIR=<dir>" &&
+        has "SAM_RS_INSTALL_FORCE=1" && ! has "installing the latest" && [ "$(ls -A "$d")" = sam ] &&
+        if [ -L "$WORK/not-sam-rs/$f" ]; then [ -L "$d/sam" ]; else cmp -s "$WORK/not-sam-rs/$f" "$d/sam"; fi &&
+        tmp_clean; then
+        ok "other program's sam ($*) refused before any download, left as it was"
+    else
+        bad "other program's sam ($*) (rc=$RC)" "$OUT"
+    fi
+    loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$d" SAM_RS_INSTALL_FORCE=1
+    if [ "$RC" -eq 0 ] && [ ! -L "$d/sam" ] && cmp -s "$REF_BIN" "$d/sam" &&
+        grep -qF -e "warning: replacing $d/sam, $* that is not sam-rs (SAM_RS_INSTALL_FORCE=1)" "$OUT" &&
+        [ "$(ls -A "$d")" = sam ] && tmp_clean; then
+        ok "SAM_RS_INSTALL_FORCE=1 replaces the other sam ($*) with a warning"
+    else
+        bad "SAM_RS_INSTALL_FORCE=1 over $* (rc=$RC)" "$OUT"
+    fi
+done
+
+# --- re-install / upgrade in place over sam-rs, without SAM_RS_INSTALL_FORCE ------------------
 N=$((N + 1))
 H="$WORK/home$N"
 mkdir -p "$H/.local/bin"
-printf '#!/bin/sh\necho old\n' >"$H/.local/bin/sam"
+cp "$REF_BIN" "$H/.local/bin/sam"
 chmod 755 "$H/.local/bin/sam"
 inode_before="$(stat -c %i "$H/.local/bin/sam")"
 for round in 1 2; do
@@ -436,8 +475,8 @@ for round in 1 2; do
         SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1 sh "$ROOT/install.sh" >"$OUT" 2>&1 || RC=$?
     inode_after="$(stat -c %i "$H/.local/bin/sam")"
     if [ "$RC" -eq 0 ] && cmp -s "$REF_BIN" "$H/.local/bin/sam" && [ "$inode_after" != "$inode_before" ] &&
-        only_file_in_home "$H" .local/bin/sam && ! has "is not on PATH" && tmp_clean; then
-        ok "re-install $round replaces the existing binary by rename, no leftovers, no PATH hint"
+        only_file_in_home "$H" .local/bin/sam && ! has "is not on PATH" && ! has "warning:" && tmp_clean; then
+        ok "re-install $round over sam-rs replaces it by rename, no flag, no warning, no leftovers"
     else
         bad "re-install $round (rc=$RC)" "$OUT"
     fi

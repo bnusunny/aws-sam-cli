@@ -43,6 +43,7 @@ Anything else stops with an error naming the detected OS and architecture.
 | `SAM_RS_VERSION` | latest release | Install this version, e.g. `0.1.0` (release tag `sam-rs-v0.1.0`). |
 | `SAM_RS_INSTALL_DIR` | `$HOME/.local/bin` | Install directory. |
 | `SAM_RS_DIST_URL` | `https://github.com/bnusunny/aws-sam-cli/releases` | Base URL laid out like GitHub Releases: `<base>/latest/download/<asset>` and `<base>/download/sam-rs-v<version>/<asset>`. Must be `https://`. |
+| `SAM_RS_INSTALL_FORCE` | unset | `1` replaces a `sam` in the install directory that is not sam-rs (see below). |
 | `SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP` | unset | Testing only: `1` also accepts a plain `http://127.0.0.1:<port>` base URL. |
 
 Example:
@@ -51,9 +52,23 @@ Example:
 curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.sh | SAM_RS_VERSION=0.1.0 SAM_RS_INSTALL_DIR="$HOME/bin" sh
 ```
 
-The binary is `sam`, because sam-rs is a drop-in replacement for the Python AWS SAM CLI. If
-another `sam` is on `PATH`, the installer warns and names both paths. The warning says one of
-three things:
+The binary is `sam`, because sam-rs is a drop-in replacement for the Python AWS SAM CLI.
+
+`pip install --user aws-sam-cli` and `pipx install aws-sam-cli` also put a `sam` in
+`~/.local/bin`, the default install directory. The installer never replaces another program's
+`sam` there without being told to. It recognises a sam-rs binary by a marker string built into
+it (it reads the file and never runs it), so upgrading sam-rs needs no flag. Anything else at
+`<install dir>/sam` (a script such as pip's or pipx's entry point, a symlink, or another binary)
+stops the install before any download, with a message naming the file. Then either:
+
+- install sam-rs elsewhere, e.g. `SAM_RS_INSTALL_DIR="$HOME/bin"`, and keep the other `sam`; or
+- replace it with `SAM_RS_INSTALL_FORCE=1`. To get the Python AWS SAM CLI's `sam` back later,
+  run `pip install --user --force-reinstall aws-sam-cli` or `pipx reinstall aws-sam-cli`.
+
+A directory at `<install dir>/sam` always stops the install.
+
+If another `sam` is elsewhere on `PATH`, the installer warns and names both paths. The warning
+says one of three things:
 
 - the other `sam` comes first, so it still runs;
 - sam-rs now takes over from it;
@@ -64,7 +79,9 @@ It installs either way.
 
 ## Uninstall
 
-`rm ~/.local/bin/sam` (or `$SAM_RS_INSTALL_DIR/sam`). The installer creates no other files.
+`rm ~/.local/bin/sam` (or `$SAM_RS_INSTALL_DIR/sam`). The installer creates no other files. If
+you installed with `SAM_RS_INSTALL_FORCE=1` over the Python AWS SAM CLI's `sam`, reinstall
+that as shown above.
 
 ## Release assets
 
