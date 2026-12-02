@@ -1,5 +1,5 @@
-# Builds the sam-rs release assets for Linux and macOS (4 targets) on native GitHub-hosted
-# runners and, for a pushed sam-rs-v<version> tag (or a manual run with dry_run=false), publishes
+# Builds the sam-rs release assets for Linux and macOS (4 targets) on GitHub-hosted runners
+# (native, except aarch64-apple-darwin, cross-compiled on the Intel macOS image) and, for a pushed sam-rs-v<version> tag (or a manual run with dry_run=false), publishes
 # them as one GitHub release: sam-rs-<target>.tar.gz for each target, install.sh and a single
 # SHA256SUMS. A manual run defaults to dry_run=true: it builds and keeps the assets as workflow
 # artifacts and creates no release.
@@ -41,9 +41,12 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
-          - { target: aarch64-apple-darwin, os: macos-15 }
-          # Native x64 build on the Intel image, off the arm64 pool (actions/runner-images#15291),
-          # so the built binary runs natively. When macos-15-intel retires, use macos-26-intel.
+          # Both macOS targets build on the Intel image: the macOS arm64 pool cancelled every
+          # aarch64 job for capacity (six times, macos-15 and macos-26; actions/runner-images#15291).
+          # aarch64 is cross-compiled there and run on arm64 by smoke-macos-arm64 below, which
+          # does not gate the release. x86_64 builds and runs natively. When macos-15-intel
+          # retires, use macos-26-intel.
+          - { target: aarch64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-apple-darwin, os: macos-15-intel }
     env:
       TARGET: ${{ matrix.target }}
@@ -140,9 +143,18 @@ jobs:
       # Runs the binary that ships, on its own OS and CPU: --version only, which needs no
       # credentials, under env -i with an empty HOME. The x86_64 macOS build runs natively on
       # the Intel runner; on an arm64 runner it runs under Rosetta, or is skipped without it.
+      # The aarch64 macOS build, cross-compiled on Intel, is only checked to be a single-arch
+      # arm64 Mach-O here; smoke-macos-arm64 runs it.
       - name: Run the built binary
         run: |
           bin="target/$TARGET/release/sam"
+          if [ "$TARGET" = aarch64-apple-darwin ] && [ "$(uname -m)" != arm64 ]; then
+            archs="$(lipo -archs "$bin")"
+            echo "$bin: $archs"
+            test "$archs" = arm64 || { echo "expected a single-arch arm64 binary" >&2; exit 1; }
+            echo "cross-compiled on $(uname -m): run by smoke-macos-arm64, not here"
+            exit 0
+          fi
           run=()
           if [ "$TARGET" = x86_64-apple-darwin ] && [ "$(uname -m)" != x86_64 ]; then
             if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
@@ -165,6 +177,39 @@ jobs:
           name: sam-rs-${{ matrix.target }}
           path: dist/*/sam-rs-${{ matrix.target }}.tar.gz
           if-no-files-found: error
+
+  # Runs the shipped aarch64-apple-darwin archive's binary on an arm64 Mac. Advisory: nothing
+  # needs it and it may fail, so a run still releases when the arm64 pool has no runner
+  # (it cancels after GitHub's 15-minute queue). Re-run it later to check the binary.
+  smoke-macos-arm64:
+    name: Run aarch64-apple-darwin on arm64 (advisory)
+    needs: build
+    if: github.repository_owner == 'bnusunny'
+    runs-on: macos-15
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sam-rs-aarch64-apple-darwin
+          path: artifact
+      - name: Run the shipped binary
+        run: |
+          test "$(uname -m)" = arm64
+          a="$(find artifact -type f -name sam-rs-aarch64-apple-darwin.tar.gz)"
+          test -n "$a"
+          mkdir x
+          tar -xzf "$a" -C x
+          bin=x/sam-rs-aarch64-apple-darwin/sam
+          home="$(mktemp -d)"
+          out="$(env -i HOME="$home" PATH=/usr/bin:/bin "$bin" --version)"
+          echo "$out"
+          case "$out" in
+            "SAM CLI, version "*) ;;
+            *) echo "unexpected --version output" >&2; exit 1 ;;
+          esac
 
   assemble:
     name: Assemble the release assets
