@@ -444,6 +444,19 @@ for round in 1 2; do
     inode_before="$inode_after"
 done
 
+# --- a directory (or a symlink to one) at <install dir>/sam: refused, nothing moved into it ---
+mkdir -p "$WORK/dir-at-sam/bin/sam/olddir" "$WORK/dir-at-sam/real/olddir" "$WORK/link-at-sam/bin"
+ln -s "$WORK/dir-at-sam/real" "$WORK/link-at-sam/bin/sam"
+for d in "$WORK/dir-at-sam/bin" "$WORK/link-at-sam/bin"; do
+    loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$d"
+    if [ "$RC" -ne 0 ] && has "$d/sam is a directory; remove it, or install elsewhere with SAM_RS_INSTALL_DIR" &&
+        [ "$(ls -A "$d/sam/")" = olddir ] && ! has "installed sam-rs" && tmp_clean; then
+        ok "directory at $(basename "$(dirname "$d")")/bin/sam refused, nothing moved into it"
+    else
+        bad "directory at $d/sam (rc=$RC)" "$OUT"
+    fi
+done
+
 # --- install.ps1 (PowerShell 7 on this host; Windows is faked with PROCESSOR_ARCHITECTURE) --
 # --- another `sam` on PATH (e.g. Python AWS SAM CLI): warn, naming both paths ------------
 mkdir -p "$WORK/other-sam" "$WORK/sam-dir"

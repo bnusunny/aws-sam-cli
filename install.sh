@@ -222,6 +222,13 @@ main() {
         _what="the latest sam-rs"
     fi
 
+    _dir="${SAM_RS_INSTALL_DIR:-${HOME:?HOME is not set; set SAM_RS_INSTALL_DIR}/.local/bin}"
+    # mv onto a directory (or a symlink to one) would move the binary into it.
+    if [ -d "$_dir/sam" ]; then
+        err "$_dir/sam is a directory; remove it, or install elsewhere with SAM_RS_INSTALL_DIR=<dir>"
+        return 1
+    fi
+
     TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sam-rs-install.XXXXXX")" || {
         err "could not create a temporary directory"
         return 1
@@ -281,7 +288,6 @@ main() {
         return 1
     fi
 
-    _dir="${SAM_RS_INSTALL_DIR:-${HOME:?HOME is not set; set SAM_RS_INSTALL_DIR}/.local/bin}"
     mkdir -p "$_dir" || {
         err "could not create $_dir"
         return 1
