@@ -504,6 +504,21 @@ for round in 1 2; do
     inode_before="$inode_after"
 done
 
+# --- TERM between the copy and the rename: the staged .sam.new.* is removed too ------------
+mkdir -p "$WORK/term-chmod" "$WORK/term-dir"
+cat >"$WORK/term-chmod/chmod" <<'EOF'
+#!/bin/sh
+case "$2" in */.sam.new.*) kill -TERM "$PPID" ;; esac
+exec /bin/chmod "$@"
+EOF
+/bin/chmod 755 "$WORK/term-chmod/chmod"
+loopback SAM_RS_DIST_URL="$BASE/good" SAM_RS_INSTALL_DIR="$WORK/term-dir" PATH="$WORK/term-chmod:$SYS_PATH"
+if [ "$RC" -ne 0 ] && [ -z "$(ls -A "$WORK/term-dir")" ] && tmp_clean; then
+    ok "TERM while installing leaves nothing in the install dir (no .sam.new.*) and cleans TMPDIR"
+else
+    bad "TERM while installing (rc=$RC): $(find "$WORK/term-dir" -mindepth 1 | tr "\n" " ")" "$OUT"
+fi
+
 # --- a directory (or a symlink to one) at <install dir>/sam: refused, nothing moved into it ---
 mkdir -p "$WORK/dir-at-sam/bin/sam/olddir" "$WORK/dir-at-sam/real/olddir" "$WORK/link-at-sam/bin"
 ln -s "$WORK/dir-at-sam/real" "$WORK/link-at-sam/bin/sam"

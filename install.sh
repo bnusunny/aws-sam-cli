@@ -227,6 +227,9 @@ cleanup() {
     if [ -n "${TMP_DIR:-}" ]; then
         rm -rf "$TMP_DIR"
     fi
+    if [ -n "${NEW_FILE:-}" ]; then
+        rm -f "$NEW_FILE"
+    fi
 }
 
 main() {
@@ -264,6 +267,7 @@ main() {
     fi
     check_replace "$_dir/sam" || return 1
 
+    NEW_FILE=""
     TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sam-rs-install.XXXXXX")" || {
         err "could not create a temporary directory"
         return 1
@@ -329,12 +333,18 @@ main() {
     }
     # Copy next to the target, then rename over it: an upgrade replaces the old binary in one
     # step, even while it is running.
-    _new="$_dir/.sam.new.$$"
+    # mktemp: a fresh name nobody can have planted; cleanup removes it if a signal comes first.
+    NEW_FILE="$(mktemp "$_dir/.sam.new.XXXXXX")" || {
+        err "could not create a file in $_dir"
+        return 1
+    }
+    _new="$NEW_FILE"
     if ! { cp "$_bin" "$_new" && chmod 755 "$_new" && mv -f "$_new" "$_dir/sam"; }; then
         rm -f "$_new"
         err "could not install $_dir/sam"
         return 1
     fi
+    NEW_FILE=""
     say "installed sam-rs ${_version:-(unknown version)} to $_dir/sam"
 
     path_report "$_dir"
