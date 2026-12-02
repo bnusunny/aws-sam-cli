@@ -95,35 +95,75 @@ check_url() {
 }
 
 # fetch <url> <output file>. HTTPS only (TLS 1.2+), redirects included; the one exception is
-# the opted-in loopback test URL, which follows no redirects.
+# the opted-in loopback test URL, which follows no redirects. curl's -q (first argument) and
+# wget's --no-config skip ~/.curlrc, $CURL_HOME, ~/.wgetrc, /etc/wgetrc and $WGETRC, so no user
+# or system configuration can loosen these flags. Proxies from the environment still apply;
+# an https:// fetch goes through them as a TLS tunnel to the release host.
 fetch() {
     if [ "$LOOPBACK" = 1 ]; then
         if command -v curl >/dev/null 2>&1; then
-            curl --proto '=http' -fsS -o "$2" "$1"
+            curl -q --proto '=http' -fsS -o "$2" "$1"
         elif command -v wget >/dev/null 2>&1; then
-            wget -q --max-redirect=0 -O "$2" "$1"
+            wget --no-config -q --max-redirect=0 -O "$2" "$1"
         else
             err "need curl or wget to download"
             return 1
         fi
     elif command -v curl >/dev/null 2>&1; then
-        curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$2" "$1"
+        curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$2" "$1"
     elif command -v wget >/dev/null 2>&1; then
-        # wget's --https-only governs recursive links only, and wget has no --proto-redir: it
-        # would follow a redirect to http://. Its log names every URL it fetched
-        # ("--<time>--  <url>"), so a plain-http hop fails the download after the fact.
-        wget --https-only --secure-protocol=TLSv1_2 -o "$TMP_DIR/wget.log" -O "$2" "$1" || {
-            err "download failed: $1"
-            return 1
-        }
-        if grep -q -e '--  http://' "$TMP_DIR/wget.log"; then
-            err "download of $1 was redirected to plain http://; refusing it"
-            return 1
-        fi
+        wget_fetch "$1" "$2"
     else
         err "need curl or wget to download"
         return 1
     fi
+}
+
+# wget_fetch <url> <output file>. wget has no --proto-redir (it follows a redirect to http://
+# or ftp:// even with --https-only), so wget follows no redirect here (--max-redirect=0): this
+# function follows each one itself, and checks that every URL is https:// before wget requests
+# it. That check does not depend on what wget logs. The log (-S, server headers) is read only
+# to find the next Location; when it cannot be read, the download fails.
+wget_fetch() {
+    if ! wget --version 2>/dev/null | grep -q '^GNU Wget 1\.'; then
+        err "this wget is not GNU Wget 1.x (BusyBox's, for one, lacks the options needed to keep every download on https://); install curl, e.g. 'apk add curl'"
+        return 1
+    fi
+    _url="$1"
+    _hops=0
+    while :; do
+        case "$_url" in
+            https://?*) ;;
+            *)
+                err "download of $1 was redirected to '$_url': only https:// is allowed; refusing it"
+                return 1
+                ;;
+        esac
+        if wget --no-config --no-hsts --https-only --secure-protocol=TLSv1_2 --max-redirect=0 \
+            -S -o "$TMP_DIR/wget.log" -O "$2" "$_url"; then
+            return 0
+        fi
+        # The last response's status and Location header, from the -S lines ("  HTTP/1.1 302",
+        # "  Location: <url>").
+        _loc="$(awk '/^  HTTP\// { st = $2; loc = "" } /^  / && tolower($1) == "location:" { loc = $2 } END { if (st ~ /^3[0-9][0-9]$/) print loc }' "$TMP_DIR/wget.log")"
+        if [ -z "$_loc" ]; then
+            err "download failed: $_url"
+            return 1
+        fi
+        _hops=$((_hops + 1))
+        if [ "$_hops" -gt 10 ]; then
+            err "download of $1: more than 10 redirects; refusing it"
+            return 1
+        fi
+        case "$_loc" in
+            //*) _url="https:$_loc" ;;
+            /*)
+                _host="${_url#https://}"
+                _url="https://${_host%%/*}$_loc"
+                ;;
+            *) _url="$_loc" ;;
+        esac
+    done
 }
 
 sha256_of() {

@@ -6,7 +6,9 @@
 # A `python3 -m http.server --bind 127.0.0.1` serves copies of the dist tree (good, tampered
 # and incomplete releases). Every installer run gets `env -i` with a temporary HOME and
 # TMPDIR; the only network the installer reaches is that loopback server (or fake curl/wget
-# scripts that record their arguments and fetch nothing). After the good install the
+# scripts that record their arguments and fetch nothing). tests/installer/https-cases.sh runs
+# the real wget and curl over HTTPS with redirects inside `unshare -rmn`, where the only network
+# is that namespace's own loopback. After the good install the
 # installed binary runs `--version` only, under `env -i ... unshare -rn`. The real HOME's
 # ~/.local/bin and shell rc files are compared before and after. The server is stopped at the
 # end and `ss -ltnp` must show nothing on its port.
@@ -112,28 +114,27 @@ site nosum
 grep -v " sam-rs-$HOST_TARGET.tar.gz\$" "$REL/SHA256SUMS" >"$www/nosum/latest/download/SHA256SUMS"
 
 # Fake programs: they record their arguments in $WORK/calls.log and fetch nothing.
-mkdir -p "$WORK/fake-curl" "$WORK/fake-wget-redirect"
+mkdir -p "$WORK/fake-curl" "$WORK/fake-wget" "$WORK/fake-busybox-wget"
 cat >"$WORK/fake-curl/curl" <<EOF
 #!/bin/sh
 printf 'curl %s\n' "\$*" >>"$WORK/calls.log"
 exit 22
 EOF
-cat >"$WORK/fake-wget-redirect/wget" <<EOF
+# A GNU-looking wget that records its arguments, writes an empty log and fails (as on a 404).
+cat >"$WORK/fake-wget/wget" <<EOF
 #!/bin/sh
+[ "\$1" = --version ] && { echo 'GNU Wget 1.21.3 built on linux-gnu.'; exit 0; }
 printf 'wget %s\n' "\$*" >>"$WORK/calls.log"
-log=""; out=""
-while [ \$# -gt 0 ]; do
-    case "\$1" in
-        -o) log="\$2"; shift ;;
-        -O) out="\$2"; shift ;;
-    esac
-    shift
-done
-printf '%s\n' '--2026-01-01 00:00:00--  https://github.com/x' 'Location: http://example.com/x [following]' '--2026-01-01 00:00:01--  http://example.com/x' >"\$log"
-printf 'data\n' >"\$out"
-exit 0
+exit 8
 EOF
-chmod 755 "$WORK/fake-curl/curl" "$WORK/fake-wget-redirect/wget"
+# BusyBox's wget: no --version, a BusyBox banner in its help.
+cat >"$WORK/fake-busybox-wget/wget" <<EOF
+#!/bin/sh
+[ "\$1" = --version ] && { echo 'wget: unrecognized option: version' >&2; echo 'BusyBox v1.36.1 (2024-06-10 07:11:47 UTC) multi-call binary.' >&2; exit 1; }
+printf 'wget %s\n' "\$*" >>"$WORK/calls.log"
+exit 1
+EOF
+chmod 755 "$WORK/fake-curl/curl" "$WORK/fake-wget/wget" "$WORK/fake-busybox-wget/wget"
 
 # fake_uname <dir> <os> <arch>
 fake_uname() {
@@ -154,7 +155,9 @@ farm() {
 farm "$WORK/nocurl"
 ln -s "$(command -v wget)" "$WORK/nocurl/wget"
 farm "$WORK/nocurl-fakewget"
-ln -s "$WORK/fake-wget-redirect/wget" "$WORK/nocurl-fakewget/wget"
+ln -s "$WORK/fake-wget/wget" "$WORK/nocurl-fakewget/wget"
+farm "$WORK/nocurl-busybox"
+ln -s "$WORK/fake-busybox-wget/wget" "$WORK/nocurl-busybox/wget"
 
 # --- server -----------------------------------------------------------------------------
 PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -302,8 +305,8 @@ if [ ! -s "$WORK/calls.log" ]; then ok "no download attempted for refused URLs";
 run_installer "$WORK/fake-curl:$SYS_PATH"
 gh=https://github.com/bnusunny/aws-sam-cli/releases
 if [ "$RC" -ne 0 ] && [ "$(wc -l <"$WORK/calls.log")" -eq 1 ] &&
-    grep -qx "curl --proto =https --proto-redir =https --tlsv1.2 -fsSL -o $T/sam-rs-install\.[A-Za-z0-9]*/SHA256SUMS $gh/latest/download/SHA256SUMS" "$WORK/calls.log"; then
-    ok "default: $gh/latest/download/SHA256SUMS over HTTPS-only curl, redirects HTTPS-only"
+    grep -qx "curl -q --proto =https --proto-redir =https --tlsv1.2 -fsSL -o $T/sam-rs-install\.[A-Za-z0-9]*/SHA256SUMS $gh/latest/download/SHA256SUMS" "$WORK/calls.log"; then
+    ok "default: $gh/latest/download/SHA256SUMS over HTTPS-only curl (-q: no curlrc), redirects HTTPS-only"
 else
     bad "default URL (rc=$RC)" "$WORK/calls.log"
 fi
@@ -325,11 +328,36 @@ else
 fi
 : >"$WORK/calls.log"
 run_installer "$WORK/nocurl-fakewget"
-expect_refused "wget redirect to plain http:// refused" "was redirected to plain http://; refusing it"
-if grep -q -e "^wget --https-only --secure-protocol=TLSv1_2 -o .* $gh/latest/download/SHA256SUMS\$" "$WORK/calls.log"; then
-    ok "wget runs with --https-only --secure-protocol=TLSv1_2"
+expect_refused "wget: a failed request fails the install" "download failed: $gh/latest/download/SHA256SUMS"
+if [ "$(wc -l <"$WORK/calls.log")" -eq 1 ] &&
+    grep -qx -e "wget --no-config --no-hsts --https-only --secure-protocol=TLSv1_2 --max-redirect=0 -S -o $T/sam-rs-install\.[A-Za-z0-9]*/wget\.log -O $T/sam-rs-install\.[A-Za-z0-9]*/SHA256SUMS $gh/latest/download/SHA256SUMS" "$WORK/calls.log"; then
+    ok "wget runs with --no-config --no-hsts --https-only --secure-protocol=TLSv1_2 --max-redirect=0 -S"
 else
     bad "wget arguments" "$WORK/calls.log"
+fi
+: >"$WORK/calls.log"
+run_installer "$WORK/nocurl-busybox"
+if [ "$RC" -ne 0 ] && has "this wget is not GNU Wget 1.x" && has "install curl" && [ ! -s "$WORK/calls.log" ] && tmp_clean; then
+    ok "BusyBox wget: refused before any download, says to install curl"
+else
+    bad "BusyBox wget (rc=$RC)" "$OUT"
+fi
+
+# --- real wget and real curl over HTTPS with redirects, in a private namespace -----------
+if unshare -rmn true 2>/dev/null; then
+    RC=0
+    unshare -rmn "$ROOT/tests/installer/https-cases.sh" "$ROOT/install.sh" "$REL" "$HOST_TARGET" \
+        "$WORK/https" "$REF_BIN" >"$WORK/https.out" 2>&1 || RC=$?
+    cat "$WORK/https.out"
+    _ok="$(grep -c '^ok ' "$WORK/https.out" || true)"
+    _bad="$(grep -c '^FAIL ' "$WORK/https.out" || true)"
+    PASS=$((PASS + _ok))
+    FAIL=$((FAIL + _bad))
+    if [ "$RC" -ne 0 ] || [ "$_ok" -eq 0 ]; then
+        bad "https-cases.sh exited $RC with $_ok passed"
+    fi
+else
+    printf 'skip real wget/curl HTTPS cases (unshare -rmn not permitted here)\n'
 fi
 
 # --- platforms (fake uname) -------------------------------------------------------------

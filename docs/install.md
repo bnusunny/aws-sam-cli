@@ -16,9 +16,15 @@ GitHub release, checks the archive's SHA-256 before unpacking it, and installs t
 binary to `~/.local/bin`. It needs no sudo, edits no shell rc file (it prints a PATH hint when
 the directory is not on `PATH`), sends no telemetry and makes no other network calls. Its own
 downloads are HTTPS only, redirects included:
-`curl --proto '=https' --proto-redir '=https' --tlsv1.2` (with wget, a redirect to `http://`
-fails the download). The script runs from a function called on its last line, so a truncated
-download runs nothing. Running it again upgrades in place.
+`curl -q --proto '=https' --proto-redir '=https' --tlsv1.2`. Without curl it uses GNU Wget 1.x,
+which follows no redirect by itself: `install.sh` follows each one and refuses any URL that is
+not `https://` before wget requests it. `curl -q` and `wget --no-config` ignore `~/.curlrc`,
+`$CURL_HOME`, `~/.wgetrc`, `/etc/wgetrc` and `$WGETRC`, so no configuration file can loosen
+these checks. Proxies set in the environment (`https_proxy` and the like) are used; the
+download goes through them as a TLS tunnel to the release host. The `curl ... | sh` line above
+fetches `install.sh` itself with your curl defaults; everything `install.sh` downloads after
+that is held to HTTPS as described. The script runs from a function called on its last line,
+so a truncated download runs nothing. Running it again upgrades in place.
 
 | Platform | Release target | Asset |
 |---|---|---|
