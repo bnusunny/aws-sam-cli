@@ -108,10 +108,14 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match crate version $v (expected sam-rs-v$v)" >&2
             exit 1
           }
-      # The test suite has only ever run on Linux; macOS builds without it.
+      # Unit tests and tests/binary.rs only, on Linux (macOS builds without tests). The other
+      # integration tests need Docker images, Python sam oracles and unshare, which a hosted
+      # runner lacks; they treat CI=true as strict (container_cleanup.rs:25), and building all
+      # 28 debug test binaries probably exhausted the arm64 runner (r17 dry run: exit 143 while
+      # linking). make check-strict gates the full suite before a tag.
       - name: Test
         if: runner.os == 'Linux'
-        run: cargo test -p sam-cli --locked
+        run: cargo test -p sam-cli --locked --lib --bins --test binary
       - name: Build (Linux, static musl)
         if: runner.os == 'Linux'
         run: |
