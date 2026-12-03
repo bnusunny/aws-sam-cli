@@ -14,12 +14,12 @@ use sam_common::aws::cloudformation::{
 use sam_common::aws::AwsError;
 
 use crate::archive;
-use crate::console::Console;
 use crate::deploy::py_json;
 use crate::error::{client_error, error_code, DeployError, Result};
 use crate::paths::parse_s3_url;
 use crate::table::{pad, Layout, WrapOptions, MIN_OFFSET};
 use crate::uploaders::{object_name, S3Uploader};
+use sam_common::console::Console;
 
 /// Wall clock (UTC microseconds) and the local UTC offset, injectable for tests.
 pub trait Clock: Send + Sync {

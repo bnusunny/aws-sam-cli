@@ -22,7 +22,8 @@ use crate::deployer::{Deployer, FailureMode};
 use crate::error::{client_error, DeployError, Result};
 use crate::paths::parse_s3_url;
 use crate::uploaders::{object_name, S3Uploader};
-use crate::{archive, package, Console};
+use crate::{archive, package};
+use sam_common::console::Console;
 
 /// `SYNC_INFO_TEXT`.
 pub const SYNC_INFO_TEXT: &str = "\nThe SAM CLI will use the AWS Lambda, Amazon API Gateway, and AWS StepFunctions APIs to upload your code without \nperforming a CloudFormation deployment. This will cause drift in your CloudFormation stack. \n**The sync command should only be used against a development stack**.\n";

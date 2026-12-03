@@ -17,8 +17,8 @@ use std::path::Path;
 
 use md5::{Digest, Md5};
 
-use crate::error::py_oserror;
 use crate::paths;
+use sam_common::error::py_oserror;
 
 /// `file_checksum`: MD5 hex of the file's bytes.
 pub fn file_checksum(path: &Path) -> std::io::Result<String> {

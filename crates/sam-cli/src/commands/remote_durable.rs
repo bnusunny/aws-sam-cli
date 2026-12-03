@@ -125,7 +125,7 @@ async fn callback(
             format::format_callback_heartbeat_message(callback_id)
         }
     };
-    sam_deploy::console::stdout_write(&format!("{msg}\n"));
+    sam_common::console::stdout_write(&format!("{msg}\n"));
     Ok(())
 }
 
@@ -161,7 +161,7 @@ async fn execution(inv: &Invocation, client: &DurableClient, leaf: &str, arn: &s
             )
         }
     };
-    sam_deploy::console::stdout_write(&format!("{msg}\n"));
+    sam_common::console::stdout_write(&format!("{msg}\n"));
     Ok(())
 }
 

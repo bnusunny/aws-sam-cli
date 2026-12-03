@@ -7,9 +7,9 @@ use sam_common::aws::cloudformation::{
     CloudFormationApi, CreateChangeSetInput, ExecuteChangeSetInput, Stack, Tag,
 };
 
-use crate::console::Console;
 use crate::deployer::{wait, Waiter};
 use crate::error::{client_error, DeployError, Result};
+use sam_common::console::Console;
 
 pub const SAM_CLI_STACK_NAME: &str = "aws-sam-cli-managed-default";
 

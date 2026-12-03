@@ -14,8 +14,8 @@ use cfn_language_extensions::LanguageExtensionResult;
 
 pub use cfn_language_extensions::packaging::package_parameter_values;
 
-use crate::console::Console;
 use crate::error::{DeployError, Result};
+use sam_common::console::Console;
 
 /// Merge the exported URIs into `r.original_template` and, for dynamic artifact
 /// properties, print upstream's warnings and point them at generated mappings.

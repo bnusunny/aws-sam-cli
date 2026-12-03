@@ -1,7 +1,7 @@
 //! `samcli/commands/_utils/table_print.py` (the change-set, event and output tables)
 //! and the part of Python's `textwrap.TextWrapper` it relies on.
 
-use crate::console::Console;
+use sam_common::console::Console;
 
 pub const MIN_OFFSET: usize = 20;
 const MIN_WIDTH: usize = 100;

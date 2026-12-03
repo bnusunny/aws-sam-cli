@@ -29,11 +29,11 @@ use md5::{Digest, Md5};
 
 use sam_common::aws::ecr::InMemoryEcr;
 use sam_common::aws::s3::{InMemoryS3, S3Call};
+use sam_common::console::Console;
 use sam_deploy::archive::{self, ZipPermissions};
 use sam_deploy::package::{export, Clients, PackageOptions};
 use sam_deploy::paths;
 use sam_deploy::uploaders::FakeImageClient;
-use sam_deploy::Console;
 
 const BUCKET: &str = "sam-rs-bucket";
 const PREFIX: &str = "prefix";

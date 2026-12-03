@@ -7,8 +7,8 @@ use serde_json::json;
 
 use sam_common::aws::cloudformation::CloudFormationApi;
 
-use crate::console::Console;
 use crate::error::{DeployError, Result};
+use sam_common::console::Console;
 
 /// `CODE_BUCKET_OUTPUT_KEY`.
 pub const CODE_BUCKET_OUTPUT_KEY: &str = "WebFunctionCodeBucket";

@@ -12,7 +12,7 @@ const SAM_PACKAGE_DOC: &str = "https://docs.aws.amazon.com/serverless-applicatio
 const CONSOLE_URL: &str = "https://console.aws.amazon.com/serverlessrepo/home?region=";
 
 pub async fn run(inv: &Invocation) -> CmdResult {
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     let path = common::template_file(inv, true);
     let mut template = match read_template(&path) {
         Ok(t) => t,

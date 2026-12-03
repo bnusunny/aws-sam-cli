@@ -1091,7 +1091,7 @@ mod tests {
             std::sync::Arc::new(offline_s3(None)),
             Some("b".into()),
             None,
-            crate::Console::capture([]),
+            sam_common::console::Console::capture([]),
         );
         let e = up.file_exists("k").await.unwrap_err();
         assert_eq!(e.to_string(), "Unable to locate credentials");
@@ -1108,7 +1108,7 @@ mod tests {
             )),
             Some("b".into()),
             None,
-            crate::Console::capture([]),
+            sam_common::console::Console::capture([]),
         );
         assert!(!up.file_exists("k").await.unwrap());
     }

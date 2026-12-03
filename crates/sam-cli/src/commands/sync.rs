@@ -203,7 +203,7 @@ async fn sync(
     stack_name: &str,
     cleanup: &mut Cleanup,
 ) -> CmdResult {
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     let aws = common::aws(inv).await;
     let cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi> = aws.cfn.clone();
 
@@ -338,7 +338,7 @@ pub(crate) async fn infra_round(
     cleanup: &mut Cleanup,
     first_sync: bool,
 ) -> CmdResult<InfraOutcome> {
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     let state_path = Path::new(STATE_PATH);
     let built = build(inv, template).await;
     if built.is_err() {
@@ -386,7 +386,7 @@ async fn infra_sync(
     aws: &common::Aws,
     cfn: Arc<dyn sam_common::aws::cloudformation::CloudFormationApi>,
     state: &mut dsync::SyncState,
-    console: &sam_deploy::Console,
+    console: &sam_common::console::Console,
     first_sync: bool,
 ) -> CmdResult<InfraOutcome> {
     let image_repositories = types::image_repositories(inv.get("image_repositories"))
@@ -598,7 +598,7 @@ pub(crate) async fn flow_context(
             aws.s3.clone(),
             Some(s3_bucket.to_owned()),
             inv.str("s3_prefix").map(str::to_owned),
-            sam_deploy::Console::live(),
+            sam_common::console::Console::live(),
         )
     };
     let clients = flows::Clients::load(

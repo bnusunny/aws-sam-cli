@@ -93,7 +93,7 @@ fn zip_folder(folder: &str) -> Result<Vec<u8>, FlowError> {
 }
 
 fn read_file(p: &str) -> Result<Vec<u8>, FlowError> {
-    std::fs::read(p).map_err(|e| FlowError::Other(crate::error::py_oserror(e, p).to_string()))
+    std::fs::read(p).map_err(|e| FlowError::Other(sam_common::error::py_oserror(e, p).to_string()))
 }
 
 /// `SyncFlowFactory._create_lambda_flow`.
@@ -523,7 +523,7 @@ impl Flow {
                     ctx.clients.docker.clone(),
                     repo,
                     Default::default(),
-                    crate::Console::live(),
+                    sam_common::console::Console::live(),
                 );
                 let uri = uploader
                     .upload(&image, id)

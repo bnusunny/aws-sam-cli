@@ -64,7 +64,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         cloudformation: Some(aws.cfn.clone() as Arc<_>),
         signer: Some(aws.signer.clone() as Arc<_>),
     };
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     sam_deploy::package(&opts, &clients, &console)
         .await
         .map_err(common::deploy_error)?;

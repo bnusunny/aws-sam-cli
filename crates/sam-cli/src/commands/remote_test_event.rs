@@ -56,7 +56,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .list_events(&function, &mut emit)
                 .await
                 .map_err(|e| user(e.0))?;
-            sam_deploy::console::stdout_write(&format!("{names}\n"));
+            sam_common::console::stdout_write(&format!("{names}\n"));
         }
         "get" => {
             emit(Out::Debug(format!(
@@ -68,7 +68,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .map_err(|e| user(e.0))?;
             match inv.str("output_file").unwrap_or("-") {
                 "-" => {
-                    sam_deploy::console::stdout_write(&format!("{json}\n"));
+                    sam_common::console::stdout_write(&format!("{json}\n"));
                 }
                 path => {
                     std::fs::write(path, json.as_bytes()).map_err(|e| {
@@ -78,7 +78,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                             &format!("'{path}': {}", io_reason(&e)),
                         )
                     })?;
-                    sam_deploy::console::stdout_write(&format!(
+                    sam_common::console::stdout_write(&format!(
                         "Remote test event saved in '{path}'\n"
                     ));
                 }
@@ -92,7 +92,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 .delete_event(&name, &function)
                 .await
                 .map_err(|e| user(e.0))?;
-            sam_deploy::console::stdout_write(&format!(
+            sam_common::console::stdout_write(&format!(
                 "Delete remote event '{name}' completed successfully\n"
             ));
         }
@@ -120,7 +120,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
                 )
                 .await
                 .map_err(|e| user(e.0))?;
-            sam_deploy::console::stdout_write(&format!(
+            sam_common::console::stdout_write(&format!(
                 "Put remote event '{name}' completed successfully\n"
             ));
         }

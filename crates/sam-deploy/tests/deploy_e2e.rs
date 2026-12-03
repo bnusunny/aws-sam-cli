@@ -13,11 +13,12 @@ use sam_common::aws::cloudformation::{
 };
 use sam_common::aws::ecr::InMemoryEcr;
 use sam_common::aws::s3::{InMemoryS3, S3Call};
+use sam_common::console::Console;
 use sam_deploy::delete::{DeleteClients, DeleteOptions, DeleteOutcome};
 use sam_deploy::deploy::{DeployClients, DeployOptions, DeployOutcome};
 use sam_deploy::deployer::{FailureMode, FixedClock};
 use sam_deploy::package::{Clients, PackageOptions};
-use sam_deploy::{paths, Console, DeployError};
+use sam_deploy::{paths, DeployError};
 
 const TEMPLATE: &str = r#"AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31

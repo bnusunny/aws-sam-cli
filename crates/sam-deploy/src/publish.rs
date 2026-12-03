@@ -344,7 +344,7 @@ pub async fn publish_application(
     client: &sar::Client,
     template: &Value,
     fail_on_same_version: bool,
-    console: &crate::Console,
+    console: &sam_common::console::Console,
 ) -> Result<PublishOutput, PublishError> {
     let app = get_app_metadata(template)?;
     let stripped = sam_template::pyyaml::dump(&strip_app_metadata(template));

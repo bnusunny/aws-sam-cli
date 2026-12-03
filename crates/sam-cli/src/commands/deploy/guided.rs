@@ -204,7 +204,7 @@ pub async fn run(
 
     println!("\n\tLooking for resources needed for deployment:");
     let aws = common::aws_in(region.clone(), profile.clone()).await;
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     let managed_s3_bucket = sam_deploy::bootstrap::manage_stack(
         aws.cfn.as_ref(),
         &console,
@@ -465,7 +465,7 @@ struct ImageRepoContext<'a> {
     s3_bucket: &'a str,
     s3_prefix: Option<String>,
     clients: sam_deploy::companion_stack::CompanionClients,
-    console: &'a sam_deploy::Console,
+    console: &'a sam_common::console::Console,
 }
 
 /// `GuidedContext.prompt_image_repository`: for the template's Image functions, offer

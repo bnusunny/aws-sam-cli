@@ -15,7 +15,7 @@ use crate::params::Invocation;
 /// What upstream's consumers and `LOG` write, as they write it.
 pub(crate) fn emit(o: Out) {
     match o {
-        Out::Stdout(s) => sam_deploy::console::stdout_write(&s),
+        Out::Stdout(s) => sam_common::console::stdout_write(&s),
         Out::Stderr(s) => {
             let mut w = std::io::stderr();
             let _ = w.write_all(s.as_bytes());

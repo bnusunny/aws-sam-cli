@@ -28,10 +28,10 @@ use sam_common::aws::AwsError;
 
 use crate::archive::md5_hex;
 use crate::bootstrap::SAM_CLI_VERSION;
-use crate::console::Console;
 use crate::deployer::{wait, Waiter};
 use crate::error::{client_error, error_code, DeployError, Result};
 use crate::uploaders::{object_name, S3Uploader};
+use sam_common::console::Console;
 
 /// One `ListStackResources` summary.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -484,7 +484,7 @@ impl CompanionStackManager {
 /// image is already an ECR URI and that has no `Metadata.DockerContext` is not listed.
 pub fn image_function_full_paths(template_file: &str) -> Result<Vec<String>> {
     let text = std::fs::read_to_string(template_file)
-        .map_err(|e| crate::error::py_oserror(e, template_file))?;
+        .map_err(|e| sam_common::error::py_oserror(e, template_file))?;
     let doc = sam_template::yaml::load_template(&text, sam_template::LoadMode::Cli)
         .map_err(|e| DeployError::User(e.to_string()))?;
     let global_pt = doc

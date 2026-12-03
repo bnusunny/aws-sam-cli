@@ -13,8 +13,8 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use sam_common::aws::cloudformation::{Parameter, Recording, ReplayCloudFormation, Tag};
+use sam_common::console::Console;
 use sam_deploy::deployer::{Deployer, FailureMode, FixedClock, OutputMode};
-use sam_deploy::Console;
 
 const STACK: &str = "sam-app";
 const TEMPLATE: &str = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";

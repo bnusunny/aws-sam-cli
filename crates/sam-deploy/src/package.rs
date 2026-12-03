@@ -12,13 +12,13 @@ use sam_common::aws::s3::S3Api;
 use sam_template::pyjson;
 
 use crate::bootstrap;
-use crate::console::Console;
 use crate::error::{DeployError, Result};
 use crate::exporter::{ExportContext, TemplateExport};
 use crate::paths;
 use crate::uploaders::{
     CodeSigner, EcrUploader, ImageClient, S3Uploader, SignerApi, SigningProfiles, Uploaders,
 };
+use sam_common::console::Console;
 use sam_template::pyyaml;
 
 /// `sam package` options (upstream flag in parentheses).

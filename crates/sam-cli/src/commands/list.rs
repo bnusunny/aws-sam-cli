@@ -2,9 +2,9 @@
 //! `samcli/lib/list/**`). The AWS reads are in `sam_deploy::list`; the local template work
 //! (the SAM translation `sam validate` runs) and the table / JSON output are here.
 
+use sam_common::console::Console;
 use sam_deploy::list::{ListClients, ListError};
 use sam_deploy::table::{Layout, WrapOptions};
-use sam_deploy::Console;
 use sam_template::yaml::{self, LoadMode};
 use sam_translator::pyrepr::repr_str;
 use serde_json::{json, Map, Value};
@@ -456,7 +456,7 @@ fn print_table(title: &str, names: &[&str], rows: &[Vec<String>]) {
 
 /// `click.echo(json.dumps(data, indent=2))`.
 fn print_json(v: &Value) {
-    sam_deploy::console::stdout_write(&format!("{}\n", json_text(v)));
+    sam_common::console::stdout_write(&format!("{}\n", json_text(v)));
 }
 
 /// `json.dumps(data, indent=2)` (`ensure_ascii`: non-ASCII as `\uXXXX`).

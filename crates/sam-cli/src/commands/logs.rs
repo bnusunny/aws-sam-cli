@@ -28,9 +28,9 @@ impl Sink for Console {
     /// `main` does on `BrokenPipeError`, instead of polling on.
     fn echo(&mut self, text: &str) {
         if self.tty {
-            sam_deploy::console::stdout_write(text);
+            sam_common::console::stdout_write(text);
         } else {
-            sam_deploy::console::stdout_write(&obs::pyfmt::strip_ansi(text));
+            sam_common::console::stdout_write(&obs::pyfmt::strip_ansi(text));
         }
     }
 
@@ -115,7 +115,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         ));
     }
     if names.len() == 1 {
-        sam_deploy::console::stdout_write(
+        sam_common::console::stdout_write(
             "You can now use 'sam logs' without --name parameter, which will pull the logs from all supported resources in your stack.\n",
         );
     }

@@ -13,11 +13,11 @@ use sam_common::aws::cloudformation::{DeploymentConfig, Parameter, Tag};
 use sam_template::pyjson;
 
 use crate::bootstrap;
-use crate::console::Console;
 use crate::deployer::{Clock, Deployer, FailureMode, OutputMode, SystemClock};
 use crate::error::{DeployError, Result};
 use crate::package::{self, Clients, PackageOptions};
 use crate::uploaders::{S3Uploader, SigningProfiles};
+use sam_common::console::Console;
 
 /// `sam deploy` options (upstream flag in parentheses).
 #[derive(Debug, Clone)]

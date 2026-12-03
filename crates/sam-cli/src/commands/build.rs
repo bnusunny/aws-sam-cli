@@ -609,7 +609,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             let text = std::fs::read_to_string(f).map_err(|e| {
                 user(format!(
                     "Could not read environment variables overrides from file {f}: {}",
-                    sam_deploy::error::py_oserror(e, f)
+                    sam_common::error::py_oserror(e, f)
                 ))
             })?;
             match serde_json::from_str::<Value>(&text) {
@@ -1029,7 +1029,7 @@ fn setup_build_dir(build_dir: &str, project_dirs: &[PathBuf]) -> CmdResult<PathB
     let fail = |e: std::io::Error| {
         user(format!(
             "Unable to use build dir {build_dir}. Reason: {}",
-            sam_deploy::error::py_oserror(e, &abs.display().to_string())
+            sam_common::error::py_oserror(e, &abs.display().to_string())
         ))
     };
     if abs.is_dir() && std::fs::read_dir(&abs).map_err(fail)?.next().is_some() {
@@ -1674,7 +1674,7 @@ fn write_template(
         &mut normalized,
         false,
         &common::cwd().display().to_string(),
-        &sam_deploy::console::Console::capture(Vec::new()),
+        &sam_common::console::Console::capture(Vec::new()),
     );
     if let Some(resources) = doc.get_mut("Resources").and_then(Value::as_object_mut) {
         for (id, r) in resources.iter_mut() {

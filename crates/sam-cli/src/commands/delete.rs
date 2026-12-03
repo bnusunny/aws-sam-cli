@@ -37,7 +37,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         s3: aws.s3.clone(),
         ecr: aws.ecr.clone(),
     };
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     sam_deploy::delete(&opts, &clients, &console)
         .await
         .map_err(common::deploy_error)?;

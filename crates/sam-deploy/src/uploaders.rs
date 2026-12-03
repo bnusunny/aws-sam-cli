@@ -13,9 +13,9 @@ use sam_common::aws::s3::{BoxFuture, PutObjectRequest, S3Api};
 use sam_common::aws::AwsError;
 
 use crate::archive;
-use crate::console::Console;
 use crate::error::{client_error, error_code, DeployError, Result};
 use crate::paths::parse_s3_url;
+use sam_common::console::Console;
 
 /// `S3Uploader`.
 #[derive(Clone)]
@@ -102,7 +102,7 @@ impl S3Uploader {
         // (capped at 5 GB by S3); upstream streams through s3transfer with multipart
         // above 8 MB. Stream from a temp file + multipart when large artifacts matter.
         let body = std::fs::read(file)
-            .map_err(|e| crate::error::py_oserror(e, &crate::paths::path_str(file)))?;
+            .map_err(|e| sam_common::error::py_oserror(e, &crate::paths::path_str(file)))?;
         self.upload_bytes(body, remote_path).await
     }
 

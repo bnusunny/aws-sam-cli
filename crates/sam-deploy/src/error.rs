@@ -137,54 +137,6 @@ impl From<std::io::Error> for DeployError {
 
 pub type Result<T> = std::result::Result<T, DeployError>;
 
-/// Rewrites an OS error on `path` to `str(OSError)` as Python raises it from `open()`
-/// / `os.stat()`: `[Errno 2] No such file or directory: '<path>'`. The strerror text is
-/// libc's in both. Errors without an errno keep Rust's text.
-pub fn py_oserror(e: std::io::Error, path: &str) -> std::io::Error {
-    let Some(errno) = e.raw_os_error() else {
-        return e;
-    };
-    let text = e.to_string();
-    let strerror = text
-        .strip_suffix(&format!(" (os error {errno})"))
-        .unwrap_or(&text);
-    std::io::Error::new(
-        e.kind(),
-        format!("[Errno {errno}] {strerror}: {}", py_str_repr(path)),
-    )
-}
-
-/// Python `repr()` of a str.
-// shortcut: escapes only `\\`, the quote and ASCII control characters; Python also
-// escapes non-printable non-ASCII (e.g. U+200B). Extend if such paths show up.
-fn py_str_repr(s: &str) -> String {
-    let quote = if s.contains('\'') && !s.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push(quote);
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                out.push_str(&format!("\\x{:02x}", c as u32))
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
-    out
-}
-
 /// `str(botocore.exceptions.ClientError)`:
 /// `An error occurred (<Code>) when calling the <Operation> operation: <Message>`.
 pub fn client_error(operation: &str, e: &AwsError) -> String {

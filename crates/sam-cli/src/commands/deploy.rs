@@ -146,7 +146,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
             }),
         });
     }
-    let console = sam_deploy::Console::live();
+    let console = sam_common::console::Console::live();
     sam_deploy::deploy(&opts, &clients, &console)
         .await
         .map_err(common::deploy_error)?;

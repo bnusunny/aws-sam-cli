@@ -14,11 +14,11 @@ use sam_common::aws::ecr::EcrApi;
 use sam_common::aws::s3::S3Api;
 
 use crate::archive;
-use crate::console::Console;
 use crate::deployer::{wait, Waiter};
 use crate::error::{client_error, DeployError, Result};
 use crate::exporter::{self, ExportContext};
 use crate::uploaders::{object_name, CodeSigner, EcrUploader, S3Uploader, Uploaders};
+use sam_common::console::Console;
 
 /// `sam delete` options.
 #[derive(Debug, Clone, Default)]
