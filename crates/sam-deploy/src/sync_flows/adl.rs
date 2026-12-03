@@ -99,7 +99,7 @@ pub fn generate_auto_dependency_layer_stack(
     }
     let location = build_dir.join("adl_nested_template.yaml");
     // Built from plain dicts, which PyYAML dumps with sorted keys.
-    std::fs::write(&location, crate::pyyaml::dump(&sorted(&nested)))
+    std::fs::write(&location, sam_template::pyyaml::dump(&sorted(&nested)))
         .map_err(|e| FlowError::Other(e.to_string()))?;
     if let Some(Value::Object(resources)) = template.get_mut("Resources") {
         // `get_nested_stack_reference_resource` (a plain dict: dumped sorted).

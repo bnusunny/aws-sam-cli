@@ -11,6 +11,13 @@
 //!
 //! The input is the decoded text with universal newlines (`open(path)` in text mode turns
 //! `\r\n` and `\r` into `\n`), named `<unicode string>` as for any `str` stream.
+//!
+//! The other direction, [`dump`] (`samcli.yamlhelper.yaml_dump`, PyYAML's emitter), is in
+//! the `emitter` submodule.
+
+mod emitter;
+
+pub use emitter::dump;
 
 use std::collections::BTreeMap;
 

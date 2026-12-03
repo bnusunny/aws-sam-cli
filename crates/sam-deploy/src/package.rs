@@ -16,10 +16,10 @@ use crate::console::Console;
 use crate::error::{DeployError, Result};
 use crate::exporter::{ExportContext, TemplateExport};
 use crate::paths;
-use crate::pyyaml;
 use crate::uploaders::{
     CodeSigner, EcrUploader, ImageClient, S3Uploader, SignerApi, SigningProfiles, Uploaders,
 };
+use sam_template::pyyaml;
 
 /// `sam package` options (upstream flag in parentheses).
 #[derive(Debug, Clone, Default)]

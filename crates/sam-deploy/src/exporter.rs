@@ -22,8 +22,8 @@ use crate::archive::{self, ZipPermissions};
 use crate::console::Console;
 use crate::error::{DeployError, Result};
 use crate::paths::{self, is_s3_protocol_url, is_s3_url, make_abs_path, parse_s3_url};
-use crate::pyyaml;
 use crate::uploaders::{object_name, CodeSigner, Uploaders};
+use sam_template::pyyaml;
 
 const LAMBDA_LOCAL_RESOURCES: [&str; 5] = [
     "AWS::Lambda::Function",

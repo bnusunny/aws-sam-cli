@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use sam_template::pyjson;
+use crate::pyjson;
 
 const BEST_WIDTH: usize = 80;
 const BEST_INDENT: usize = 2;

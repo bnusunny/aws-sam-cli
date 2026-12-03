@@ -28,7 +28,6 @@ pub mod observability;
 pub mod package;
 pub mod paths;
 pub mod publish;
-pub mod pyyaml;
 pub mod remote;
 pub mod sdk;
 pub mod sync;

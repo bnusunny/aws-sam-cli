@@ -6,7 +6,7 @@
 //! the existing one (its id parsed from the conflict message) and, when a semantic version
 //! is given, creates that version. The template sent is the input with the
 //! `AWS::ServerlessRepo::Application` metadata stripped, dumped with
-//! [`crate::pyyaml::dump`] (upstream `yaml_dump`).
+//! [`sam_template::pyyaml::dump`] (upstream `yaml_dump`).
 
 use aws_sdk_serverlessapplicationrepository as sar;
 use sar::error::ProvideErrorMetadata;
@@ -347,7 +347,7 @@ pub async fn publish_application(
     console: &crate::Console,
 ) -> Result<PublishOutput, PublishError> {
     let app = get_app_metadata(template)?;
-    let stripped = crate::pyyaml::dump(&strip_app_metadata(template));
+    let stripped = sam_template::pyyaml::dump(&strip_app_metadata(template));
 
     app.validate(&[
         ("author", "Author"),

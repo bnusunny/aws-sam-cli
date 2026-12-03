@@ -1805,7 +1805,7 @@ fn write_template(
         .canonicalize()
         .unwrap_or_else(|_| out_dir.to_path_buf());
     update_relative_paths(&mut doc, &original_dir, &new_root);
-    std::fs::write(out, sam_deploy::pyyaml::dump(&doc))?;
+    std::fs::write(out, sam_template::pyyaml::dump(&doc))?;
     Ok(())
 }
 
