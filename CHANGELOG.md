@@ -2,7 +2,69 @@
 
 Release tags are `sam-rs-v<version>`; assets are on the repository's GitHub Releases page.
 
-## Unreleased
+## 0.1.2
+
+Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and
+aws-lambda-builders 1.71.0. This release has the fixes from a security review of 0.1.1
+(finding ids F01-F25 below) and an internal crate refactor. On the release code (`651c71b`)
+M1 is 2064 / 2064 and byte-identical to 0.1.1 (sha256 `36bc1189…`), M2 37 / 37 with help
+text 70 / 70 and every case verdict unchanged (1388 cases), M3 11 / 11 (138 / 138 projects),
+M4 6 / 6 against Python sam 1.174.1, and `make check-strict` 1476 passed, 0 failed, 6 ignored.
+`cargo audit` reports 0 vulnerabilities and 0 yanked crates.
+
+### Security fixes
+
+- **F01** `sam build --use-container`: copying the artifacts out of the build container now
+  refuses symlinks with an absolute target or a target outside the artifact directory, and
+  special files, and drops setuid/setgid bits, as Python sam does (`tarfile` with
+  `filter="data"`). The error text is Python's, e.g. `'artifacts/creds' is a link to an
+  absolute path`. `--mount-symlinks` keeps the unfiltered copy, as upstream.
+- **F02** Builders that unpack tar archives (npm pack, pip sdists) apply the same filter,
+  checked against what is already on disk, so a chain of links can no longer point outside
+  the unpack directory.
+- **F03** `SAM_LOG` can no longer raise bollard, hyper, hyper_util, reqwest, h2,
+  aws_smithy_*, aws_sigv4, aws_config or aws_runtime above INFO, module-level directives
+  included. In 0.1.1, `SAM_LOG=warn,bollard::docker=debug` turned on bollard's debug log of
+  the container environment, which holds the credentials passed to the function.
+- **F04** The log redactor also masks STS/SSO XML credential elements (`<AccessKeyId>`,
+  `<SecretAccessKey>`, `<SessionToken>`), JSON `accessToken`, `refreshToken` and
+  `clientSecret`, `Authorization: Bearer` values, `secret` and `session_token` in Debug output,
+  and environment-style `*PASSWORD*`, `*SECRET*`, `*TOKEN*` and `*KEY*` values. The rest of
+  the line is kept.
+- **F05** Types that hold credentials or container environments print `*****` for key ids,
+  secrets and tokens, and environment variable names only, when Debug-formatted. Nothing
+  printed them in 0.1.1; this keeps a future log line from doing so.
+- **F07** Layer downloads time out after 100 s (connect and TLS handshake, response head, each
+  body chunk) instead of hanging, with requests-style messages (`Connection to <host> timed
+  out. (connect timeout=100)`, `Read timed out. (read timeout=100)`). 100 s is the timeout
+  `sam init` downloads use; Python sam sets none for layers.
+- **F15** `zip` 2.6.1 -> 9.9.0, which clears its 6 RustSec advisories (RUSTSEC-2026-0367,
+  -0368, -0369, -0429, -0545, -0548; sam-rs did not call the affected APIs). The yanked
+  `sha2` 0.11.2 and `pin-project-lite` 0.2.18 are now 0.11.3 and 0.2.19. Zip entry names are
+  still decoded as Python `zipfile` does (cp437 unless the UTF-8 flag is set), and
+  `sam package` zips are unchanged. The remaining advisory, `chrono` 0.4.45 unmaintained
+  (RUSTSEC-2026-0543), has no fixed release; it is an exception with its reason in
+  `deny.toml`.
+- **F16** Dependency gate: `deny.toml` and `make audit` (cargo-deny advisories, bans,
+  licenses and sources, then `cargo audit --deny warnings`), run by the new
+  `sam-rs-audit.yml` workflow on pushes to `sam-rs-main`, pull requests, weekly and on
+  demand. Release assets are still checksummed but not signed.
+- **F17** `sam package` and `sam deploy`: the directory walk (a port of Python's
+  `os.walk(followlinks=True)`) no longer goes back into a directory it is already inside
+  through a symlink, so a self-referencing link cannot blow up the walk. Trees without such a
+  loop zip as before. Python sam differs here only for such links: it zips duplicate copies
+  until the OS refuses the path.
+- **F18** UUIDs, including `sam sync`'s `installationId` and the Kinesis `PartitionKey` of
+  `sam remote invoke`, come from one OS-random generator with no time or pid fallback, like
+  Python's `uuid.uuid4()`. In 0.1.1 some were derived from the clock and the process id.
+- **F20** `sam init` (app templates), `sam pipeline init` and cookiecutter's git clone pass
+  `--` before the URL, so a URL starting with `-` cannot be read as a git option.
+- **F25** `.gitleaks.toml` allowlists the one fake AKIA-shaped key id in the M2 test fixtures,
+  so secret scanners do not flag it. No code change.
+
+Not changed in this release: F06, F08-F14, F19 and F21-F24.
+
+### Crate refactor
 
 Internal refactor of the crate layout. No behaviour change: on `b2a944d` M1 is 2064 / 2064
 and byte-identical to 0.1.1 (sha256 `36bc1189…` on both builds), M2 37 / 37 with help text
@@ -27,7 +89,7 @@ same 12 known differences as before) and 124 / 124.
   (one run each, `--timings`); the fat-LTO link of `sam` is about 355 s of it either way.
 - `make check-strict` counts 1454 passed instead of 1465: the Makefile runs `sam-local`'s
   unit tests twice (default and no-default features), and 11 of them moved to
-  `sam-providers`, where they run once.
+  `sam-providers`, where they run once. The security fixes' 18 new tests bring it to 1476.
 
 ## 0.1.1
 

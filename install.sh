@@ -8,7 +8,7 @@
 # Linux and macOS (x86_64, aarch64/arm64). Windows is not supported yet.
 #
 # Environment:
-#   SAM_RS_VERSION       version to install, e.g. 0.1.1 (default: the latest release)
+#   SAM_RS_VERSION       version to install, e.g. 0.1.2 (default: the latest release)
 #   SAM_RS_INSTALL_DIR   install directory (default: $HOME/.local/bin)
 #   SAM_RS_DIST_URL      base URL laid out like GitHub Releases (default: SAM_RS_DIST_URL_DEFAULT)
 #   SAM_RS_INSTALL_FORCE=1
