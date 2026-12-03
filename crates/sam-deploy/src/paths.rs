@@ -99,16 +99,30 @@ pub type WalkEntry = (String, Vec<String>, Vec<String>);
 /// `os.walk(top, followlinks=True)`, top-down, entries in directory-read order (Python's
 /// `scandir` order is `readdir` order, the same order `std::fs::read_dir` yields).
 /// Unreadable directories are skipped like `os.walk`'s default `onerror=None`.
+///
+/// One guard os.walk lacks (r24 F17): a directory that is one of its own ancestors (reached
+/// through a symlink such as `l -> .` or `l -> ..`) is not walked again. os.walk loops on
+/// it until paths grow too long, and two such links make that 2^depth directory visits. A
+/// loop-free tree, including several links to the same directory, walks exactly as before.
 pub fn walk(top: &str) -> Vec<WalkEntry> {
     let mut out = Vec::new();
-    walk_into(top, &mut out, 0);
+    walk_into(top, &mut out, 0, &mut Vec::new());
     out
 }
 
-fn walk_into(top: &str, out: &mut Vec<WalkEntry>, depth: usize) {
-    // shortcut: os.walk has no loop protection either; cap depth so a symlink loop
-    // ends instead of recursing until the OS refuses.
+/// `(st_dev, st_ino)` of a directory, following symlinks.
+fn dir_id(path: &str) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+}
+
+fn walk_into(top: &str, out: &mut Vec<WalkEntry>, depth: usize, ancestors: &mut Vec<(u64, u64)>) {
+    // shortcut: a depth cap as well, for a tree deeper than 64 levels without loops.
     if depth > 64 {
+        return;
+    }
+    let id = dir_id(top);
+    if id.is_some_and(|id| ancestors.contains(&id)) {
         return;
     }
     let Ok(rd) = std::fs::read_dir(top) else {
@@ -129,8 +143,12 @@ fn walk_into(top: &str, out: &mut Vec<WalkEntry>, depth: usize) {
         }
     }
     out.push((top.to_string(), dirs.clone(), files));
+    ancestors.extend(id);
     for d in dirs {
-        walk_into(&join(top, &d), out, depth + 1);
+        walk_into(&join(top, &d), out, depth + 1, ancestors);
+    }
+    if id.is_some() {
+        ancestors.pop();
     }
 }
 
@@ -264,6 +282,51 @@ pub fn is_ecr_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r24 F17: two links to `.` (and one to `..`) no longer explode the walk; a loop-free tree
+    /// with two links to one directory walks both, in read order, as os.walk does.
+    #[test]
+    fn walk_stops_at_self_referencing_links() {
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("code");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("app.py"), "x").unwrap();
+        std::fs::write(root.join("sub/m.py"), "y").unwrap();
+        symlink(".", root.join("l1")).unwrap();
+        symlink(".", root.join("l2")).unwrap();
+        symlink("..", root.join("sub/up")).unwrap();
+        let top = path_str(&root);
+        let started = std::time::Instant::now();
+        let w = walk(&top);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let roots: Vec<&str> = w.iter().map(|e| e.0.as_str()).collect();
+        assert_eq!(roots, [top.clone(), join(&top, "sub")]);
+        let mut top_dirs = w[0].1.clone();
+        top_dirs.sort();
+        assert_eq!(top_dirs, ["l1", "l2", "sub"]);
+        assert_eq!(w[1].1, ["up"]);
+
+        // Loop-free: `a` and `b -> a` are both walked, with the same files.
+        let t2 = tempfile::tempdir().unwrap();
+        let r2 = t2.path().join("code");
+        std::fs::create_dir_all(r2.join("a")).unwrap();
+        std::fs::write(r2.join("a/f.txt"), "z").unwrap();
+        symlink("a", r2.join("b")).unwrap();
+        let top2 = path_str(&r2);
+        let w2 = walk(&top2);
+        let mut got: Vec<(String, Vec<String>)> =
+            w2.iter().map(|e| (e.0.clone(), e.2.clone())).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                (top2.clone(), vec![]),
+                (join(&top2, "a"), vec!["f.txt".to_owned()]),
+                (join(&top2, "b"), vec!["f.txt".to_owned()]),
+            ]
+        );
+    }
 
     #[test]
     fn normpath_matches_python() {
