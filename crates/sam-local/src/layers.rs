@@ -196,16 +196,26 @@ async fn fetch(uri: &str, max: u64) -> Result<Vec<u8>, LocalError> {
         uri,
         std::env::var_os("AWS_CA_BUNDLE").filter(|b| !b.is_empty()),
         max,
+        DOWNLOAD_TIMEOUT,
     )
     .await
 }
 
-/// [`fetch`] with an explicit CA bundle; a body over `max` bytes is refused (checked against
-/// `Content-Length` first, then while reading).
+/// Connect and read timeout of a layer download (r24 F07): the 100 s `sam init` uses for its
+/// downloads (`requests.get(url, timeout=100)`). The connect timeout covers the TCP connect
+/// and the TLS handshake; the read timeout is the longest wait for the response head or for
+/// the next piece of the body, as `requests`' read timeout, so a large layer on a slow but
+/// moving link still downloads. Upstream sets none (`remote_files.py`, `requests.get(uri,
+/// stream=True)`), so a stalled server hung `sam local` forever.
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(100);
+
+/// [`fetch`] with an explicit CA bundle and timeout; a body over `max` bytes is refused
+/// (checked against `Content-Length` first, then while reading).
 async fn fetch_with(
     uri: &str,
     ca_bundle: Option<std::ffi::OsString>,
     max: u64,
+    timeout: std::time::Duration,
 ) -> Result<Vec<u8>, LocalError> {
     let err = |e: &dyn std::fmt::Display| {
         LocalError::User(format!("Could not download the layer from {uri}: {e}"))
@@ -233,19 +243,32 @@ async fn fetch_with(
         .header(hyper::header::HOST, authority)
         .body(http_body_util::Empty::<hyper::body::Bytes>::new())
         .map_err(|e| err(&e))?;
-    let tcp = tokio::net::TcpStream::connect((host.trim_matches(['[', ']']), port))
-        .await
-        .map_err(|e| err(&e))?;
+    let secs = timeout.as_secs();
+    let connect_timed_out = || {
+        err(&format!(
+            "Connection to {host} timed out. (connect timeout={secs})"
+        ))
+    };
+    let tcp = tokio::time::timeout(
+        timeout,
+        tokio::net::TcpStream::connect((host.trim_matches(['[', ']']), port)),
+    )
+    .await
+    .map_err(|_| connect_timed_out())?
+    .map_err(|e| err(&e))?;
     let (status, body) = if https {
         let name = rustls_pki_types::ServerName::try_from(host.trim_matches(['[', ']']).to_owned())
             .map_err(|e| err(&e))?;
-        let tls = tokio_rustls::TlsConnector::from(tls_client_config(ca_bundle)?)
-            .connect(name, tcp)
-            .await
-            .map_err(|e| err(&e))?;
-        get_over(tls, req, max).await
+        let tls = tokio::time::timeout(
+            timeout,
+            tokio_rustls::TlsConnector::from(tls_client_config(ca_bundle)?).connect(name, tcp),
+        )
+        .await
+        .map_err(|_| connect_timed_out())?
+        .map_err(|e| err(&e))?;
+        get_over(tls, req, max, timeout).await
     } else {
-        get_over(tcp, req, max).await
+        get_over(tcp, req, max, timeout).await
     }
     .map_err(|e| err(&e))?;
     if !status.is_success() {
@@ -258,16 +281,22 @@ async fn get_over<S>(
     io: S,
     req: hyper::Request<http_body_util::Empty<hyper::body::Bytes>>,
     max: u64,
+    timeout: std::time::Duration,
 ) -> Result<(hyper::StatusCode, Vec<u8>), Box<dyn std::error::Error + Send + Sync>>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     use http_body_util::BodyExt;
     let too_big = || format!("the layer is larger than {max} bytes");
+    let read_timed_out = || format!("Read timed out. (read timeout={})", timeout.as_secs());
     let (mut send, conn) =
         hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io)).await?;
     let task = tokio::spawn(conn);
-    let resp = send.send_request(req).await?;
+    let Ok(resp) = tokio::time::timeout(timeout, send.send_request(req)).await else {
+        task.abort();
+        return Err(read_timed_out().into());
+    };
+    let resp = resp?;
     let status = resp.status();
     let declared = resp
         .headers()
@@ -278,18 +307,33 @@ where
         task.abort();
         return Err(too_big().into());
     }
-    let limited = http_body_util::Limited::new(resp.into_body(), max as usize);
-    let body = match limited.collect().await {
-        Ok(b) => b.to_bytes().to_vec(),
-        Err(e) if e.is::<http_body_util::LengthLimitError>() => {
-            task.abort();
-            return Err(too_big().into());
+    let mut limited = http_body_util::Limited::new(resp.into_body(), max as usize);
+    let mut body = Vec::new();
+    loop {
+        let frame = match tokio::time::timeout(timeout, limited.frame()).await {
+            Err(_) => {
+                task.abort();
+                return Err(read_timed_out().into());
+            }
+            Ok(None) => break,
+            Ok(Some(f)) => f,
+        };
+        match frame {
+            Ok(f) => {
+                if let Some(d) = f.data_ref() {
+                    body.extend_from_slice(d);
+                }
+            }
+            Err(e) if e.is::<http_body_util::LengthLimitError>() => {
+                task.abort();
+                return Err(too_big().into());
+            }
+            Err(e) => {
+                task.abort();
+                return Err(e);
+            }
         }
-        Err(e) => {
-            task.abort();
-            return Err(e);
-        }
-    };
+    }
     task.abort();
     Ok((status, body))
 }
@@ -445,24 +489,83 @@ mod tests {
             },
         ));
         let uri = format!("https://127.0.0.1:{port}/layer.zip?X-Amz-Signature=1");
-        let got = fetch_with(&uri, Some(cert.clone().into_os_string()), 1024)
-            .await
-            .unwrap();
+        let got = fetch_with(
+            &uri,
+            Some(cert.clone().into_os_string()),
+            1024,
+            DOWNLOAD_TIMEOUT,
+        )
+        .await
+        .unwrap();
         assert_eq!(got, b"zipX-Amz-Signature=1");
         // Over the cap: refused (Content-Length says 20 bytes).
-        let e = fetch_with(&uri, Some(cert.clone().into_os_string()), 10)
-            .await
-            .unwrap_err()
-            .to_string();
+        let e = fetch_with(
+            &uri,
+            Some(cert.clone().into_os_string()),
+            10,
+            DOWNLOAD_TIMEOUT,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
         assert!(e.contains("larger than 10 bytes"), "{e}");
         let other = dir.path().join("other.pem");
         let ck2 = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         std::fs::write(&other, ck2.cert.pem()).unwrap();
-        assert!(fetch_with(&uri, Some(other.into_os_string()), 1024)
-            .await
-            .is_err());
+        assert!(
+            fetch_with(&uri, Some(other.into_os_string()), 1024, DOWNLOAD_TIMEOUT)
+                .await
+                .is_err()
+        );
         tx.send(()).unwrap();
         srv.await.unwrap().unwrap();
+    }
+
+    /// r24 F07: a server that accepts and then stalls (before the TLS handshake, before the
+    /// response head, or in the middle of the body) fails the download with requests' timeout
+    /// texts instead of hanging.
+    #[tokio::test]
+    async fn stalled_layer_download_times_out() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let t = std::time::Duration::from_millis(300);
+        for (scheme, reply) in [
+            ("https", None),
+            ("http", None),
+            (
+                "http",
+                Some(&b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nzip"[..]),
+            ),
+        ] {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = l.local_addr().unwrap().port();
+            let srv = tokio::spawn(async move {
+                let (mut s, _) = l.accept().await.unwrap();
+                if let Some(r) = reply {
+                    let mut buf = [0u8; 1024];
+                    let _ = s.read(&mut buf).await;
+                    s.write_all(r).await.unwrap();
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                drop(s);
+            });
+            let uri = format!("{scheme}://127.0.0.1:{port}/layer.zip");
+            let started = std::time::Instant::now();
+            let e = fetch_with(&uri, None, 1024, t)
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(10),
+                "{e}"
+            );
+            let want = if scheme == "https" {
+                "Connection to 127.0.0.1 timed out. (connect timeout=0)"
+            } else {
+                "Read timed out. (read timeout=0)"
+            };
+            assert!(e.contains(want), "{scheme} {reply:?}: {e}");
+            srv.abort();
+        }
     }
 
     #[test]
