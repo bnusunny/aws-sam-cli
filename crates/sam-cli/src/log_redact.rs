@@ -10,7 +10,9 @@
 //!
 //! 1. [`filter`]: `--debug` is DEBUG for the sam-rs crates only; dependencies stay at WARN.
 //!    `SAM_LOG` may widen it, but bollard, hyper, reqwest and the AWS SDK's HTTP layers are
-//!    always capped at INFO.
+//!    always capped at INFO: [`Cap`] drops their DEBUG/TRACE events after the filter, so a
+//!    module-level directive (`SAM_LOG=bollard::docker=debug`, more specific than the
+//!    crate-level cap) cannot re-enable them (r24 F03).
 //! 2. [`Redacting`]: every formatted log line goes through [`redact`] before it reaches stderr,
 //!    so a secret that still reaches a log line (any crate, any level) is masked.
 
@@ -18,8 +20,11 @@ use std::io::{self, Write};
 use std::sync::OnceLock;
 
 use regex::Regex;
+use tracing::subscriber::Interest;
+use tracing::{Level, Metadata, Subscriber};
 use tracing_subscriber::fmt::MakeWriter;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::Context;
+use tracing_subscriber::{EnvFilter, Layer};
 
 const MASK: &str = "*****";
 
@@ -76,6 +81,36 @@ pub fn filter(debug: bool, sam_log: Option<&str>) -> EnvFilter {
         }
     }
     f
+}
+
+/// The INFO cap on the [`CAPPED`] crates, applied after the user's filter: an `EnvFilter`
+/// picks the most specific directive, so `bollard=info` loses to `bollard::docker=debug`.
+/// This layer disables every span and event above INFO whose target is a capped crate or one
+/// of its modules, whatever the filter enabled.
+pub struct Cap;
+
+fn capped(meta: &Metadata<'_>) -> bool {
+    let target = meta.target();
+    *meta.level() > Level::INFO
+        && CAPPED.iter().any(|c| {
+            target
+                .strip_prefix(c)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+        })
+}
+
+impl<S: Subscriber> Layer<S> for Cap {
+    fn register_callsite(&self, meta: &'static Metadata<'static>) -> Interest {
+        if capped(meta) {
+            Interest::never()
+        } else {
+            Interest::always()
+        }
+    }
+
+    fn enabled(&self, meta: &Metadata<'_>, _: Context<'_, S>) -> bool {
+        !capped(meta)
+    }
 }
 
 fn patterns() -> &'static [(Regex, &'static str)] {
@@ -158,6 +193,39 @@ impl<W: Write> Drop for RedactingWriter<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r24 F03 PoC (`sam_log_cap::module_level_directive_bypasses_cap`): with
+    /// `SAM_LOG=warn,bollard::docker=debug` bollard's DEBUG was enabled. The cap holds for
+    /// module paths, leaves INFO and the uncapped crates alone, and does not catch a crate
+    /// whose name only starts with a capped one (`hyper_util` is capped on its own,
+    /// `hyperx` is not).
+    #[test]
+    fn cap_holds_for_module_level_directives() {
+        let enabled = |sam_log: &str, target: &str| {
+            let buf = Buf::default();
+            tracing::subscriber::with_default(subscriber(Some(sam_log), &buf), || match target {
+                "bollard::docker" => tracing::enabled!(target: "bollard::docker", Level::DEBUG),
+                "bollard::docker/info" => tracing::enabled!(target: "bollard::docker", Level::INFO),
+                "aws_smithy_runtime::client" => {
+                    tracing::enabled!(target: "aws_smithy_runtime::client", Level::TRACE)
+                }
+                "hyperx::y" => tracing::enabled!(target: "hyperx::y", Level::DEBUG),
+                _ => tracing::enabled!(target: "sam_local::docker", Level::DEBUG),
+            })
+        };
+        assert!(!enabled("warn,bollard::docker=debug", "bollard::docker"));
+        assert!(!enabled("bollard=trace", "bollard::docker"));
+        assert!(!enabled(
+            "aws_smithy_runtime::client=trace",
+            "aws_smithy_runtime::client"
+        ));
+        assert!(enabled(
+            "warn,bollard::docker=debug",
+            "bollard::docker/info"
+        ));
+        assert!(enabled("hyperx=debug", "hyperx::y"));
+        assert!(enabled("warn,sam_local=debug", "sam_local::docker"));
+    }
     use std::sync::{Arc, Mutex};
 
     // Fabricated, well-formed-looking values: never real credentials.
@@ -211,19 +279,34 @@ mod tests {
         }
     }
 
+    /// The subscriber `init_logging` installs: the filter, then [`Cap`].
+    fn subscriber(sam_log: Option<&str>, buf: &Buf) -> impl Subscriber + Send + Sync {
+        use tracing_subscriber::layer::SubscriberExt;
+        tracing_subscriber::fmt()
+            .with_env_filter(filter(true, sam_log))
+            .with_writer(Redacting(buf.clone()))
+            .with_ansi(false)
+            .finish()
+            .with(Cap)
+    }
+
     /// `--debug` and `SAM_LOG=debug`: bollard's DEBUG payload line is not emitted, and a secret
-    /// logged by sam-rs itself is masked.
+    /// logged by sam-rs itself is masked. r24 F03: module-level directives
+    /// (`bollard::docker=debug`, `aws_smithy_runtime::client=trace`) are capped too.
     #[test]
     fn debug_logging_never_prints_secrets() {
-        for sam_log in [None, Some("debug"), Some("trace,bollard=trace")] {
+        for sam_log in [
+            None,
+            Some("debug"),
+            Some("trace,bollard=trace"),
+            Some("warn,sam_local=debug,bollard::docker=debug"),
+            Some("trace,bollard::docker=trace,aws_smithy_runtime::client=trace"),
+        ] {
             let buf = Buf::default();
-            let sub = tracing_subscriber::fmt()
-                .with_env_filter(filter(true, sam_log))
-                .with_writer(Redacting(buf.clone()))
-                .with_ansi(false)
-                .finish();
+            let sub = subscriber(sam_log, &buf);
             tracing::subscriber::with_default(sub, || {
                 tracing::debug!(target: "bollard::docker", "{{\"Env\":[\"AWS_SECRET_ACCESS_KEY={SECRET}\"]}}");
+                tracing::trace!(target: "aws_smithy_runtime::client::orchestrator", "\"Env\" body");
                 tracing::debug!(target: "sam_local::docker", "env AWS_SESSION_TOKEN={TOKEN} key {KEY}");
                 tracing::debug!(target: "sam_local::docker", "visible marker");
             });
@@ -231,7 +314,7 @@ mod tests {
             assert!(out.contains("visible marker"), "{sam_log:?}: {out}");
             assert!(
                 !out.contains("\"Env\""),
-                "{sam_log:?}: bollard debug emitted: {out}"
+                "{sam_log:?}: capped debug emitted: {out}"
             );
             for v in [KEY, SECRET, TOKEN] {
                 assert!(!out.contains(v), "{sam_log:?}: {v} leaked: {out}");

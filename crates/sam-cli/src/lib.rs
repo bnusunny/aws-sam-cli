@@ -271,10 +271,16 @@ fn init_logging(debug: bool) {
         .with_target(false)
         .with_level(false)
         .with_ansi(false);
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
     let _ = if debug {
-        builder.try_init()
+        builder.finish().with(log_redact::Cap).try_init()
     } else {
-        builder.without_time().try_init()
+        builder
+            .without_time()
+            .finish()
+            .with(log_redact::Cap)
+            .try_init()
     };
 }
 
