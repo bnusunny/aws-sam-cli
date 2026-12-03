@@ -8,6 +8,7 @@ check: fmt-check clippy build test
 # merge to main. Fixtures come from SAM_UPSTREAM_DIR or an ancestor `upstream/` directory.
 check-strict:
 	SAM_RS_STRICT=1 $(MAKE) check
+	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
 fmt:
 	cargo fmt --all

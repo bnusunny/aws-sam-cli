@@ -18,7 +18,7 @@
 //! `before_transform_resource` plugins and `validate_properties`, `DependsOn`, resource
 //! attributes) and the mutable [`Ctx`] (intrinsics/mappings resolvers, partition,
 //! the input and output templates, deployment preferences). It returns the generated
-//! [`CfnResource`]s or an [`Error`](crate::error::Error): `Error::Cause` is collected
+//! [`CfnResource`]s or an [`Error`]: `Error::Cause` is collected
 //! like upstream's `InvalidResourceException`s, `Error::Document` aborts the transform.
 //! A type that changes its logical id (LayerVersion) assigns `parsed.logical_id`.
 

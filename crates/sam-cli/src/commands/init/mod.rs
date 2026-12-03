@@ -4,7 +4,7 @@
 //!
 //! The non-interactive flow is ported: `--location` (dir, zip, git), `--app-template` from the
 //! pinned `aws-sam-cli-app-templates` clone (Zip and Image), `--extra-context`, `--output json`
-//! and the default samconfig; the interactive flow is in [`interactive`]; the template toggles
+//! and the default samconfig; the interactive flow is in `interactive`; the template toggles
 //! (`--tracing`, `--application-insights`, `--structured-logging`) are in [`modifiers`] over the
 //! ruamel.yaml emulation in [`ruamel`]. The EventBridge schema template, and toggles on a
 //! template outside the emulated YAML subset, are refused loudly (see `commands::REFUSED_MODES`).

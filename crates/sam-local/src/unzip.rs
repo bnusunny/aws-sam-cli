@@ -9,7 +9,7 @@
 //! the extraction dir; review r10/w4 F1):
 //! - every entry is placed by walking its parent from the canonical extraction dir: a
 //!   component that is a symlink must resolve to a directory inside it, or the archive is
-//!   refused ("The '<name>' is invalid: it goes through a symlink");
+//!   refused (`The '<name>' is invalid: it goes through a symlink`);
 //! - a file entry replaces a symlink at its own path instead of writing through it;
 //! - without `mount_symlinks`, after each symlink entry every link whose target may have
 //!   changed (the new one, those that do not resolve yet, all of them when one was replaced)
@@ -60,7 +60,7 @@ impl Default for UnzipOptions {
     }
 }
 
-/// `_unzip_file`: `mkdtemp()` (mode 0755), "Decompressing <path>", `unzip`, the real path.
+/// `_unzip_file`: `mkdtemp()` (mode 0755), `Decompressing <path>`, `unzip`, the real path.
 pub fn unzip_to_temp(path: &Path, mount_symlinks: bool) -> Result<tempfile::TempDir, LocalError> {
     let dir = tempfile::Builder::new()
         .prefix("tmp")

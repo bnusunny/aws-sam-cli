@@ -1,6 +1,6 @@
 //! `sam remote callback` / `sam remote execution` over the Lambda durable-execution API (r7):
 //! upstream `samcli/lib/clients/lambda_client.py` (`DurableFunctionsClient`) and
-//! `samcli/lib/utils/durable_formatters.py` ([`format`]).
+//! `samcli/lib/utils/durable_formatters.py` ([`format`](mod@format)).
 //!
 //! Responses are turned into the dict botocore would parse ([`Value`] objects whose keys
 //! follow the botocore `lambda/2015-03-31` model's member order, timestamps as Python's

@@ -16,7 +16,7 @@
 //! (fnmatch), dir/file name and content rendering (binary files copied), newline style
 //! kept, file modes copied, "directory already exists", the replay file
 //! `~/.cookiecutter_replay/<name>.json`, interactive prompts in rich's plain-text form,
-//! template hooks ([`hooks`]), nested templates (`templates` / `template`), the default Jinja2
+//! template hooks (`hooks`), nested templates (`templates` / `template`), the default Jinja2
 //! extensions and `_extensions` checks ([`ext`]), `_jinja2_env_vars`, Mercurial (`hg`
 //! executable), http(s) zip URLs, and Python's `json` decode error text ([`pyjson_err`]).
 //!
@@ -137,7 +137,7 @@ fn owned_tempdir(parent: Option<&Path>) -> Result<PathBuf, CcError> {
 }
 
 /// Deletes `path` only if it is a real directory (not a symlink) that this process created
-/// with [`owned_tempdir`]: its canonical path is on the owned list and its name has
+/// with `owned_tempdir`: its canonical path is on the owned list and its name has
 /// [`OWNED_TEMP_PREFIX`]. Anything else is refused, so a crafted template location can never
 /// steer clean-up at `$TMPDIR`, `$HOME` or any other directory sam-rs did not create.
 pub fn remove_owned_tempdir(path: &Path) -> Result<(), CcError> {

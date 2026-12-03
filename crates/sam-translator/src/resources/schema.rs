@@ -3,7 +3,7 @@
 //! coercions, error kinds and messages, and `_format_all_errors`.
 //!
 //! shortcut: covers the field types those schema models use (str/int/float/bool,
-//! dict[str, Any], list[T], Literal, Union, nested models with `extra = forbid`);
+//! `dict[str, Any]`, `list[T]`, Literal, Union, nested models with `extra = forbid`);
 //! constrained types (`min_items`, regex, ...) are not ported. Extend when another
 //! schema-validated SAM type needs them.
 

@@ -2,14 +2,14 @@
 //! formatters, for `sam local callback {succeed,fail,heartbeat}` and
 //! `sam local execution {get,history,stop}`.
 //!
-//! - [`client`][client]: `DurableFunctionsClient` (`samcli/lib/clients/lambda_client.py`).
-//! - [`emulator`][emulator]: `DurableFunctionsEmulatorContainer` and `DurableContext`
+//! - [`client`]: `DurableFunctionsClient` (`samcli/lib/clients/lambda_client.py`).
+//! - [`emulator`]: `DurableFunctionsEmulatorContainer` and `DurableContext`
 //!   (`samcli/local/docker/durable_functions_emulator_container.py`,
 //!   `samcli/commands/local/cli_common/durable_context.py`).
-//! - [`format`][format]: `samcli/lib/utils/durable_formatters.py`.
-//! - [`invoke`][invoke]: `DurableLambdaContainer` and `DurableCallbackHandler` (durable
+//! - [`format`](mod@format): `samcli/lib/utils/durable_formatters.py`.
+//! - [`invoke`]: `DurableLambdaContainer` and `DurableCallbackHandler` (durable
 //!   `sam local invoke`, start-api and start-lambda).
-//! - [`shapes`][shapes], [`pytime`][pytime]: botocore's response parse and Python datetime text.
+//! - [`shapes`], [`pytime`]: botocore's response parse and Python datetime text.
 
 pub mod client;
 pub mod emulator;

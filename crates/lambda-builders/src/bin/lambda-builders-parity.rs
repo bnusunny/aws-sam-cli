@@ -23,7 +23,7 @@
 //! names (plus, in an ELF file that embeds one, its build-id, and its hash in a wheel `RECORD`). The Python process's exit code is compared
 //! with the one the Rust binary would exit with. Scratch is not compared (downloads, tarballs).
 //! The dependencies dir is not pre-created.
-//! Also normalised: Gradle's "BUILD FAILED in <time>". Zip/jar files are compared with their
+//! Also normalised: Gradle's `BUILD FAILED in <time>`. Zip/jar files are compared with their
 //! timestamps zeroed (DOS times, timestamp extra fields), all other bytes as is; a case line says
 //! when an archive was equal only that way. Java and .NET cases build both sides at the same path,
 //! one after the other (see [`java_dotnet_cases`]). The work dir is canonicalised. Gradle runs on

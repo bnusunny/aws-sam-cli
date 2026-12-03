@@ -17,7 +17,7 @@
 //!
 //! TOML documents are kept as a `toml_edit` document, so comments, ordering and formatting
 //! survive a `put` + `flush` (upstream uses `tomlkit`). YAML files are read and written by
-//! [`yaml`] on `saphyr-parser` with ruamel's YAML 1.2 resolution; shortcut: YAML writes do
+//! `yaml` on `saphyr-parser` with ruamel's YAML 1.2 resolution; shortcut: YAML writes do
 //! not keep comments (upstream's `ruamel.yaml` does), upgrade once a comment-preserving YAML
 //! emitter is chosen for the workspace.
 
