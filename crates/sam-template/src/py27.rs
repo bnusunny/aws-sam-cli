@@ -12,7 +12,7 @@
 //! `Py27Dict::clone` is `copy.deepcopy` (which re-inserts keys in iteration order and so
 //! can reorder them), `Py27Dict::copy` is `dict.copy()`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
@@ -150,24 +150,31 @@ const LARGE_DICT_SIZE_THRESHOLD: usize = 50_000;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Slot<K> {
+    Empty,
     Key(K),
     Dummy,
 }
 
 /// `Py27Keys`: tracks the slot each key would occupy in a CPython 2.7 dict
-/// (`dictobject.c` open addressing), which is the iteration order.
-#[derive(Debug, Clone)]
+/// (`dictobject.c` open addressing), which is the iteration order. Two equal `Py27Keys`
+/// (same slots, dummies, fill and mask) behave the same under every later operation.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Py27Keys<K> {
-    keyorder: BTreeMap<u64, Slot<K>>,
+    /// `mask + 1` slots, as CPython's table (upstream keeps only the used ones in a dict).
+    table: Vec<Slot<K>>,
     size: usize,
     fill: usize,
     mask: u64,
 }
 
+fn empty_table<K>(len: u64) -> Vec<Slot<K>> {
+    (0..len).map(|_| Slot::Empty).collect()
+}
+
 impl<K> Default for Py27Keys<K> {
     fn default() -> Self {
         Py27Keys {
-            keyorder: BTreeMap::new(),
+            table: empty_table(MINSIZE),
             size: 0,
             fill: 0,
             mask: MINSIZE - 1,
@@ -180,29 +187,37 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
         Self::default()
     }
 
+    fn slot(&self, i: u64) -> &Slot<K> {
+        &self.table[i as usize]
+    }
+
     fn slot_is(&self, i: u64, k: &K) -> bool {
-        matches!(self.keyorder.get(&i), Some(Slot::Key(x)) if x == k)
+        matches!(self.slot(i), Slot::Key(x) if x == k)
+    }
+
+    fn used(&self, i: u64) -> bool {
+        !matches!(self.slot(i), Slot::Empty)
     }
 
     fn get_key_idx(&self, k: &K) -> u64 {
         let h = k.py27_hash() as u64; // ctypes.c_size_t
         let mut i = h & self.mask;
-        if !self.keyorder.contains_key(&i) || self.slot_is(i, k) {
+        if !self.used(i) || self.slot_is(i, k) {
             return i;
         }
-        let mut freeslot = matches!(self.keyorder.get(&i), Some(Slot::Dummy)).then_some(i);
+        let mut freeslot = matches!(self.slot(i), Slot::Dummy).then_some(i);
         let mut walker = i;
         let mut perturb = h;
-        while self.keyorder.contains_key(&i) && !self.slot_is(i, k) {
+        while self.used(i) && !self.slot_is(i, k) {
             walker = (walker << 2)
                 .wrapping_add(walker)
                 .wrapping_add(perturb)
                 .wrapping_add(1);
             i = walker & self.mask;
-            match self.keyorder.get(&i) {
-                None => return freeslot.unwrap_or(i),
-                Some(Slot::Key(x)) if x == k => return i,
-                Some(Slot::Dummy) if freeslot.is_none() => freeslot = Some(i),
+            match self.slot(i) {
+                Slot::Empty => return freeslot.unwrap_or(i),
+                Slot::Key(x) if x == k => return i,
+                Slot::Dummy if freeslot.is_none() => freeslot = Some(i),
                 _ => {}
             }
             perturb >>= PERTURB_SHIFT;
@@ -216,10 +231,10 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
             newsize <<= 1;
         }
         self.mask = newsize - 1;
-        let old = std::mem::take(&mut self.keyorder);
+        let old = std::mem::replace(&mut self.table, empty_table(newsize));
         self.fill = 0;
         self.size = 0;
-        for slot in old.into_values() {
+        for slot in old {
             if let Slot::Key(k) = slot {
                 self.add(k);
             }
@@ -229,7 +244,8 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
     /// `remove(key)`.
     pub fn remove(&mut self, key: &K) {
         let i = self.get_key_idx(key);
-        if let Some(slot @ Slot::Key(_)) = self.keyorder.get_mut(&i) {
+        let slot = &mut self.table[i as usize];
+        if matches!(slot, Slot::Key(_)) {
             *slot = Slot::Dummy;
             self.size -= 1;
         }
@@ -239,13 +255,14 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
     pub fn add(&mut self, key: K) {
         let start_size = self.size;
         let i = self.get_key_idx(&key);
-        match self.keyorder.get_mut(&i) {
-            None => {
+        let slot = &mut self.table[i as usize];
+        match slot {
+            Slot::Empty => {
                 self.size += 1;
                 self.fill += 1;
-                self.keyorder.insert(i, Slot::Key(key));
+                *slot = Slot::Key(key);
             }
-            Some(slot) => {
+            _ => {
                 if matches!(slot, Slot::Dummy) {
                     self.size += 1;
                 }
@@ -266,11 +283,11 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
 
     /// Keys in Python 2.7 iteration order.
     pub fn keys(&self) -> Vec<K> {
-        self.keyorder
-            .values()
+        self.table
+            .iter()
             .filter_map(|s| match s {
                 Slot::Key(k) => Some(k.clone()),
-                Slot::Dummy => None,
+                _ => None,
             })
             .collect()
     }
@@ -306,8 +323,10 @@ impl<K: Py27Hash + PartialEq + Clone> Py27Keys<K> {
     /// `__deepcopy__`: keys re-added one by one in iteration order.
     pub fn deep_copy(&self) -> Self {
         let mut new = Self::new();
-        for k in self.keys() {
-            new.add(k);
+        for slot in &self.table {
+            if let Slot::Key(k) = slot {
+                new.add(k.clone());
+            }
         }
         new
     }
