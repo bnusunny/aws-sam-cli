@@ -9,12 +9,11 @@
 
 use std::collections::HashSet;
 use std::io::{BufRead, IsTerminal, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use sha2::Digest;
 
 use super::client::DurableFunctionsClient;
 use super::format;
@@ -26,20 +25,7 @@ pub const EXECUTION_ARN_HEADER: &str = "X-Amz-Durable-Execution-Arn";
 /// `sam-durable-function-<12 hex>`: the name (and hostname) a durable function's container
 /// gets on the emulator's network (upstream uses `uuid4().hex[:12]`).
 pub fn network_host() -> String {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let seed = format!(
-        "{}-{}-{nanos}",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    );
-    let hex: String = sha2::Sha256::digest(seed.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hex = sam_common::random::uuid4().replace('-', "");
     format!("sam-durable-function-{}", &hex[..12])
 }
 

@@ -34,7 +34,7 @@ sam-template   -> (none)
 sam-translator -> sam-common, sam-template
 cfn-language-extensions -> sam-template
 lambda-builders -> (none)
-sam-hook-terraform -> sam-template
+sam-hook-terraform -> sam-common, sam-template
 sam-providers  -> cfn-language-extensions, sam-common, sam-template, sam-translator
 sam-local      -> sam-common, sam-providers, sam-template
 sam-deploy     -> cfn-language-extensions, sam-common, sam-providers, sam-template
@@ -61,8 +61,9 @@ sam-cli        -> cfn-language-extensions, lambda-builders, sam-common, sam-depl
 shows them.
 
 - `sam-common` and `sam-template` depend on no other sam-rs crate; `lambda-builders` neither.
-- `cfn-language-extensions` and `sam-hook-terraform` depend on `sam-template` only, never on
-  the translator or a command crate.
+- `cfn-language-extensions` depends on `sam-template` only, and `sam-hook-terraform` on
+  `sam-common` (its OS-random `uuid4`, r25) and `sam-template`; neither on the translator or a
+  command crate.
 - `sam-translator` depends on `sam-common` and `sam-template` only (not on
   `cfn-language-extensions`: the transform never expands language extensions).
 - `sam-providers` sits above the translator and the language extensions and below every

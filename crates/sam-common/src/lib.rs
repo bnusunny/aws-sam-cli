@@ -7,6 +7,7 @@ pub mod aws;
 pub mod config;
 pub mod console;
 pub mod error;
+pub mod random;
 pub mod samconfig;
 pub mod telemetry;
 pub mod zip_name;

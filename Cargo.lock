@@ -3164,6 +3164,7 @@ dependencies = [
 name = "sam-common"
 version = "0.1.1"
 dependencies = [
+ "getrandom 0.4.3",
  "regex",
  "saphyr-parser",
  "serde",
@@ -3228,6 +3229,7 @@ dependencies = [
  "indexmap 2.14.2",
  "md-5 0.10.6",
  "regex",
+ "sam-common",
  "sam-template",
  "serde_json",
  "tempfile",

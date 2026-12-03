@@ -17,6 +17,7 @@ tracing.workspace = true
 toml_edit.workspace = true
 saphyr-parser.workspace = true
 regex.workspace = true
+getrandom.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

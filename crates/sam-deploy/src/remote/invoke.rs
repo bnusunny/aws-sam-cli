@@ -1345,32 +1345,9 @@ async fn put_kinesis(
     Ok(())
 }
 
-/// `str(uuid.uuid4())`, from the clock and process id (no RNG crate here).
+/// `str(uuid.uuid4())`.
 pub(crate) fn uuid4() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    let mut x =
-        nanos ^ ((std::process::id() as u128) << 64) ^ 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c834;
-    let mut bytes = [0u8; 16];
-    for b in bytes.iter_mut() {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        *b = (x & 0xff) as u8;
-    }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let h: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &h[0..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..32]
-    )
+    sam_common::random::uuid4()
 }
 
 /// `datetime.strftime("%Y-%m-%d %H:%M:%S.%f%z")` of an awsJson epoch timestamp (botocore

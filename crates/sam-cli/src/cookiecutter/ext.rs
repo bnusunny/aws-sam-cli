@@ -144,18 +144,7 @@ fn random_ascii_string(
 }
 
 fn uuid4() -> Result<String, Error> {
-    let mut b = random_bytes(16)?;
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h = hex::encode(b);
-    Ok(format!(
-        "{}-{}-{}-{}-{}",
-        &h[..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..]
-    ))
+    Ok(sam_common::random::uuid4())
 }
 
 // ---- {% now %} ----------------------------------------------------------------------------
