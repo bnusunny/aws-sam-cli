@@ -332,7 +332,7 @@ pub struct LambdaService {
 
 /// What the invoke handler decided beyond the response: an `Event` invoke to start once
 /// the request is logged.
-type Deferred = Option<(crate::providers::Function, String, Option<String>)>;
+type Deferred = Option<(sam_providers::Function, String, Option<String>)>;
 
 impl LambdaService {
     /// Wrap `runner`; it stops aborting invokes on SIGINT (the server owns the signals).

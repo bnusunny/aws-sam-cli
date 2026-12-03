@@ -4,12 +4,84 @@
 //! sam_function_provider.py, sam_base_provider.py}` for what `sam local invoke` reads.
 //! Each stack's template goes through `Globals` merge, then the CLI intrinsic resolver with the
 //! pseudo parameters, template defaults and overrides (`SamBaseProvider.get_template`).
+//!
+//! Modules (upstream in parentheses):
+//! - [`intrinsics`]: CLI-side intrinsic resolver (`samcli/lib/intrinsic_resolver`).
+//! - [`globals`]: the `Globals` merge for functions (`GlobalsPlugin`).
+//! - [`auth`]: functions exposed without authentication (`samcli/commands/deploy/auth_utils.py`).
+//!
+//! Shared by `sam local` (sam-local), `sam deploy` / `sam sync` (sam-deploy) and sam-cli.
+
+pub mod auth;
+pub mod globals;
+pub mod intrinsics;
 
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::{globals, intrinsics, LocalError};
+/// A template or provider error (upstream `UserException`, exit 1). sam-local turns it into
+/// `ProviderError::User`, sam-common into `Error::User`, with the same text.
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    #[error("{0}")]
+    User(String),
+}
+
+impl From<ProviderError> for sam_common::Error {
+    fn from(e: ProviderError) -> Self {
+        match e {
+            ProviderError::User(m) => sam_common::Error::User(m),
+        }
+    }
+}
+
+/// Python `repr()` of a JSON value, for messages upstream builds with `str(obj)`.
+pub fn py_repr(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::Number(n) => sam_template::pyjson::number_repr(n),
+        Value::String(s) => {
+            // `repr(str)`: single quotes unless the text has a single quote and no double
+            // quote; backslash, the quote and control characters escaped.
+            let q = if s.contains('\'') && !s.contains('"') {
+                '"'
+            } else {
+                '\''
+            };
+            let mut out = String::with_capacity(s.len() + 2);
+            out.push(q);
+            for c in s.chars() {
+                match c {
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if c == q => {
+                        out.push('\\');
+                        out.push(c);
+                    }
+                    c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                        out.push_str(&format!("\\x{:02x}", c as u32))
+                    }
+                    c => out.push(c),
+                }
+            }
+            out.push(q);
+            out
+        }
+        Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Object(m) => format!(
+            "{{{}}}",
+            m.iter()
+                .map(|(k, v)| format!("{}: {}", py_repr(&Value::String(k.clone())), py_repr(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
 
 pub const AWS_SERVERLESS_FUNCTION: &str = "AWS::Serverless::Function";
 pub const AWS_LAMBDA_FUNCTION: &str = "AWS::Lambda::Function";
@@ -126,7 +198,7 @@ pub struct Function {
     pub capacity_provider_config: Option<Value>,
     pub tenancy_config: Option<Value>,
     /// `DurableConfig` (a durable function): invoked through the durable emulator
-    /// ([`crate::durable::invoke`]).
+    /// (`sam_local::durable::invoke`).
     pub durable_config: Option<Value>,
     /// `CodeSigningConfigArn` (`codesign_config_arn`; `sam deploy --guided` asks for
     /// signing profiles of functions that have one).
@@ -139,11 +211,11 @@ impl Function {
     }
 
     /// `Function.architecture`: the single entry of `Architectures`, default `x86_64`.
-    pub fn architecture(&self) -> Result<String, LocalError> {
+    pub fn architecture(&self) -> Result<String, ProviderError> {
         match self.architectures.as_deref() {
-            None | Some([]) => Ok(crate::runtime::X86_64.into()),
+            None | Some([]) => Ok("x86_64".into()),
             Some([a]) if a == "x86_64" || a == "arm64" => Ok(a.clone()),
-            Some(_) => Err(LocalError::User(format!(
+            Some(_) => Err(ProviderError::User(format!(
                 "Function {} property Architectures should be a list of length 1",
                 self.name
             ))),
@@ -174,19 +246,19 @@ pub fn processed_template(template: &Value, overrides: &Map<String, Value>) -> V
 }
 
 /// Load a template file (JSON or YAML, CLI loader semantics).
-pub fn load_template(path: &Path) -> Result<Value, LocalError> {
+pub fn load_template(path: &Path) -> Result<Value, ProviderError> {
     // `get_template_data`: `TemplateNotFoundException` when the path does not exist,
     // `TemplateFailedParsingException` on a parse error.
     if !path.exists() {
-        return Err(LocalError::User(format!(
+        return Err(ProviderError::User(format!(
             "Template file not found at {}",
             path.display()
         )));
     }
     let text = std::fs::read_to_string(path)
-        .map_err(|e| LocalError::User(format!("{}: {e}", path.display())))?;
+        .map_err(|e| ProviderError::User(format!("{}: {e}", path.display())))?;
     sam_template::yaml::load_template(&text, sam_template::yaml::LoadMode::Cli)
-        .map_err(|e| LocalError::User(format!("Failed to parse template: {e}")))
+        .map_err(|e| ProviderError::User(format!("Failed to parse template: {e}")))
 }
 
 fn is_remote_url(url: &str) -> bool {
@@ -196,7 +268,7 @@ fn is_remote_url(url: &str) -> bool {
 }
 
 /// `os.path.normpath` on a relative or absolute path, lexically.
-pub(crate) fn normpath(p: &Path) -> PathBuf {
+pub fn normpath(p: &Path) -> PathBuf {
     let mut out: Vec<Component> = Vec::new();
     for c in p.components() {
         match c {
@@ -284,7 +356,7 @@ fn merge_params(a: &Map<String, Value>, b: &Map<String, Value>) -> Map<String, V
 pub fn get_stacks(
     template_file: &Path,
     opts: &StackOptions,
-) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
+) -> Result<(Vec<Stack>, Vec<String>), ProviderError> {
     get_stacks_with_language_extensions(template_file, opts, false)
 }
 
@@ -298,7 +370,7 @@ pub fn get_stacks_with_language_extensions(
     template_file: &Path,
     opts: &StackOptions,
     language_extensions: bool,
-) -> Result<(Vec<Stack>, Vec<String>), LocalError> {
+) -> Result<(Vec<Stack>, Vec<String>), ProviderError> {
     let template = load_template(template_file)?;
     let mut stacks = Vec::new();
     let mut remote = Vec::new();
@@ -331,10 +403,10 @@ fn collect_stacks(
     remote: &mut Vec<String>,
     depth: usize,
     language_extensions: bool,
-) -> Result<(), LocalError> {
+) -> Result<(), ProviderError> {
     // shortcut: a fixed depth cap instead of cycle detection; upstream recurses unbounded.
     if depth > 32 {
-        return Err(LocalError::User(format!(
+        return Err(ProviderError::User(format!(
             "Nested stack depth exceeds 32 at {location}; is there a cycle?"
         )));
     }
@@ -342,7 +414,7 @@ fn collect_stacks(
     let (template, original_template) = match template {
         Value::Object(t) if language_extensions => {
             let r = cfn_language_extensions::sam_integration::expand_for_sam_cli(&t, &merged, true)
-                .map_err(|e| LocalError::User(e.to_string()))?;
+                .map_err(|e| ProviderError::User(e.to_string()))?;
             // `sam_stack_provider.py:288`: the original is kept only when expanded.
             let original = r
                 .had_language_extensions
@@ -413,16 +485,16 @@ fn str_prop(p: &Map<String, Value>, k: &str) -> Option<String> {
     }
 }
 
-fn int_prop(p: &Map<String, Value>, k: &str, fname: &str) -> Result<Option<i64>, LocalError> {
+fn int_prop(p: &Map<String, Value>, k: &str, fname: &str) -> Result<Option<i64>, ProviderError> {
     match p.get(k) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(n.as_i64().or_else(|| n.as_f64().map(|f| f as i64))),
         Some(Value::String(s)) => s.trim().parse::<i64>().map(Some).map_err(|_| {
-            LocalError::User(format!("Invalid Number for {k}: {s} (function {fname})"))
+            ProviderError::User(format!("Invalid Number for {k}: {s} (function {fname})"))
         }),
-        Some(other) => Err(LocalError::User(format!(
+        Some(other) => Err(ProviderError::User(format!(
             "Invalid Number for {k}: {} (function {fname})",
-            crate::py_repr(other)
+            py_repr(other)
         ))),
     }
 }
@@ -471,7 +543,7 @@ pub struct FunctionProvider {
 }
 
 impl FunctionProvider {
-    pub fn new(stacks: Vec<Stack>) -> Result<Self, LocalError> {
+    pub fn new(stacks: Vec<Stack>) -> Result<Self, ProviderError> {
         Self::with_raw_codeuri(stacks, false)
     }
 
@@ -479,7 +551,10 @@ impl FunctionProvider {
     /// when `sam build --base-dir` is given) `CodeUri`, layer `ContentUri` and
     /// `Metadata.DockerContext` stay as written, so the caller resolves them against its base
     /// dir instead of the template's directory.
-    pub fn with_raw_codeuri(stacks: Vec<Stack>, use_raw_codeuri: bool) -> Result<Self, LocalError> {
+    pub fn with_raw_codeuri(
+        stacks: Vec<Stack>,
+        use_raw_codeuri: bool,
+    ) -> Result<Self, ProviderError> {
         let mut functions: Vec<Function> = Vec::new();
         for stack in &stacks {
             let resources = stack.resources();
@@ -536,7 +611,7 @@ fn extract_function(
     name: &str,
     res: &Value,
     use_raw_codeuri: bool,
-) -> Result<Option<Function>, LocalError> {
+) -> Result<Option<Function>, ProviderError> {
     let ty = res.get("Type").and_then(Value::as_str).unwrap_or("");
     if ty != AWS_SERVERLESS_FUNCTION && ty != AWS_LAMBDA_FUNCTION {
         return Ok(None);
@@ -624,7 +699,7 @@ fn extract_function(
         }
     }
     if packagetype == ZIP && str_prop(&props, "Handler").is_none() {
-        return Err(LocalError::User(format!(
+        return Err(ProviderError::User(format!(
             "Could not find handler for function: {name}"
         )));
     }
@@ -673,7 +748,7 @@ fn parse_layers(
     resources: &Map<String, Value>,
     layers: Option<&Value>,
     use_raw_codeuri: bool,
-) -> Result<Vec<LayerVersion>, LocalError> {
+) -> Result<Vec<LayerVersion>, ProviderError> {
     let Some(Value::Array(list)) = layers else {
         return Ok(Vec::new());
     };
@@ -682,7 +757,7 @@ fn parse_layers(
         match layer {
             Value::String(s) if s == "arn:aws:lambda:::awslayer:AmazonLinux1803" => continue,
             Value::String(s) if s == "arn:aws:lambda:::awslayer:AmazonLinux1703" => {
-                return Err(LocalError::User(
+                return Err(ProviderError::User(
                     "Building and invoking locally only supports AmazonLinux1803. See https://aws.amazon.com/blogs/compute/upcoming-updates-to-the-aws-lambda-execution-environment/ for more detials.".into(),
                 ))
             }
@@ -701,7 +776,7 @@ fn parse_layers(
                     .and_then(Value::as_str)
                     .unwrap_or("");
                 if ty != AWS_SERVERLESS_LAYERVERSION && ty != AWS_LAMBDA_LAYERVERSION {
-                    return Err(LocalError::User(
+                    return Err(ProviderError::User(
                         "Layer References need to be of type 'AWS::Serverless::LayerVersion' or 'AWS::Lambda::LayerVersion'".into(),
                     ));
                 }
@@ -733,7 +808,7 @@ fn parse_layers(
             }
             other => tracing::debug!(
                 "layer \"{}\" is not recognizable, it might be using intrinsic functions that we don't support yet. Skipping.",
-                crate::py_repr(other)
+                py_repr(other)
             ),
         }
     }
@@ -744,6 +819,16 @@ fn parse_layers(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn py_repr_escapes_like_python() {
+        let r = |s: &str| py_repr(&Value::String(s.into()));
+        assert_eq!(r("a\nb"), "'a\\nb'");
+        assert_eq!(r("it's"), "\"it's\"");
+        assert_eq!(r("it's \"x\""), "'it\\'s \"x\"'");
+        assert_eq!(r("t\tb\\"), "'t\\tb\\\\'");
+        assert_eq!(r("\u{1}"), "'\\x01'");
+    }
 
     fn write(dir: &Path, rel: &str, text: &str) -> PathBuf {
         let p = dir.join(rel);

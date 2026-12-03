@@ -6,6 +6,7 @@ members = [
     "crates/sam-template",
     "crates/sam-translator",
     "crates/lambda-builders",
+    "crates/sam-providers",
     "crates/sam-local",
     "crates/sam-deploy",
     "crates/cfn-language-extensions",
@@ -24,6 +25,7 @@ sam-common = { path = "crates/sam-common" }
 sam-template = { path = "crates/sam-template" }
 sam-translator = { path = "crates/sam-translator" }
 lambda-builders = { path = "crates/lambda-builders" }
+sam-providers = { path = "crates/sam-providers" }
 sam-local = { path = "crates/sam-local" }
 sam-deploy = { path = "crates/sam-deploy" }
 cfn-language-extensions = { path = "crates/cfn-language-extensions" }

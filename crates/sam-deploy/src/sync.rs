@@ -244,14 +244,14 @@ pub async fn deploy_infra(
     let shown = hide_noecho_parameter_overrides(&template, &opts.parameter_overrides);
     print_sync_deploy_args(console, opts, &shown);
     // shortcut: the template's own resources (no Globals, nested stacks or intrinsics, unlike
-    // deploy's `sam_local::auth::auth_per_resource` over the resolved stacks); upgrade by
+    // deploy's `sam_providers::auth::auth_per_resource` over the resolved stacks); upgrade by
     // building the stacks as deploy does.
     let resources = template
         .get("Resources")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    for (resource, has_auth) in sam_local::auth::auth_per_resources(&resources) {
+    for (resource, has_auth) in sam_providers::auth::auth_per_resources(&resources) {
         if !has_auth {
             console.echo(&format!("{resource} has no authentication."));
         }

@@ -167,9 +167,9 @@ pub struct CodeSignTargets {
 /// over `SamFunctionProvider(stacks).get_all()`, every function whose
 /// `CodeSigningConfigArn` is truthy, and the layers those functions reference.
 pub fn signer_config_per_function(
-    stacks: Vec<sam_local::providers::Stack>,
+    stacks: Vec<sam_providers::Stack>,
 ) -> Result<CodeSignTargets, sam_local::LocalError> {
-    let provider = sam_local::providers::FunctionProvider::new(stacks)?;
+    let provider = sam_providers::FunctionProvider::new(stacks)?;
     let mut out = CodeSignTargets::default();
     for f in provider.get_all() {
         let truthy = match &f.codesign_config_arn {
@@ -194,7 +194,7 @@ pub fn signer_config_per_function(
 }
 
 /// `LayerVersion.name` (`_compute_layer_name`).
-fn layer_name(layer: &sam_local::providers::LayerVersion) -> String {
+fn layer_name(layer: &sam_providers::LayerVersion) -> String {
     use sha2::Digest;
     if layer.is_defined_within_template() {
         return layer.arn.clone();
@@ -259,7 +259,7 @@ mod tests {
                 "Shared": {"Type": "AWS::Serverless::LayerVersion", "Properties": {"ContentUri": "l/"}}
             }
         });
-        let stack = sam_local::providers::Stack {
+        let stack = sam_providers::Stack {
             parent_stack_path: String::new(),
             name: String::new(),
             location: "template.yaml".into(),

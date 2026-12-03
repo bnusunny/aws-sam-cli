@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use cfn_language_extensions::build as le_build;
 use lambda_builders::{BuildParams, LambdaBuilder};
-use sam_local::providers::{self, Function, FunctionProvider, Stack, StackOptions};
+use sam_providers::{self as providers, Function, FunctionProvider, Stack, StackOptions};
 use serde_json::{json, Map, Value};
 
 use super::build_image::BuildImageError;

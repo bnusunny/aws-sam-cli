@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use crate::providers::LayerVersion;
 use crate::LocalError;
+use sam_providers::LayerVersion;
 
 /// Largest layer zip downloaded, and largest total it may unpack to: Lambda's 250 MB
 /// unzipped layer quota (a zip is never larger than its content). sam-rs limit; upstream

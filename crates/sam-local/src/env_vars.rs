@@ -7,8 +7,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::providers::Function;
 use crate::LocalError;
+use sam_providers::Function;
 
 /// Credentials handed to the container. sam-local never reads credentials itself: the
 /// caller resolves `--profile` and passes them here; `None` means upstream's dummy values.

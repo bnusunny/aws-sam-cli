@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use sam_local::intrinsics::{IntrinsicError, IntrinsicResolver, SymbolTable};
+use sam_providers::intrinsics::{IntrinsicError, IntrinsicResolver, SymbolTable};
 use serde_json::{json, Map, Value};
 
 fn obj(v: Value) -> Map<String, Value> {
@@ -1763,7 +1763,7 @@ mod test_resolve_template {
 
 mod test_intrinsic_resolver_initialization {
     use super::*;
-    use sam_local::intrinsics::IntrinsicHandler;
+    use sam_providers::intrinsics::IntrinsicHandler;
     use std::collections::HashMap;
 
     fn lambda_func() -> IntrinsicHandler {
@@ -1880,7 +1880,7 @@ mod test_intrinsics_symbol_table_pseudo_properties {
 
 mod test_symbol_resolution {
     use super::*;
-    use sam_local::intrinsics::SymbolResolver;
+    use sam_providers::intrinsics::SymbolResolver;
     use std::collections::HashMap;
 
     const REF: &str = IntrinsicResolver::REF;
@@ -2164,7 +2164,7 @@ mod error_messages {
 
 mod convenience {
     use super::*;
-    use sam_local::intrinsics::resolve_template;
+    use sam_providers::intrinsics::resolve_template;
 
     #[test]
     fn resolve_template_uses_parameter_values_as_translator() {
@@ -2192,7 +2192,7 @@ mod convenience {
 // Not upstream: outputs checked against the Python implementation.
 mod python_semantics {
     use super::*;
-    use sam_local::intrinsics::pystr::py_str;
+    use sam_providers::intrinsics::pystr::py_str;
 
     #[test]
     fn fn_sub_unknown_attributes_and_no_value() {

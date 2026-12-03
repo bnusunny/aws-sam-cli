@@ -141,7 +141,7 @@ pub async fn run(
         }
     }
 
-    let stack_opts = sam_local::providers::StackOptions {
+    let stack_opts = sam_providers::StackOptions {
         parameter_overrides: prompted
             .iter()
             .map(|(k, v)| (k.clone(), Value::String(v.value.clone())))
@@ -150,7 +150,7 @@ pub async fn run(
             .into_iter()
             .collect(),
     };
-    let (stacks, _) = sam_local::providers::get_stacks_with_language_extensions(
+    let (stacks, _) = sam_providers::get_stacks_with_language_extensions(
         template,
         &stack_opts,
         crate::commands::language_extensions_enabled(inv),
@@ -375,8 +375,8 @@ fn read_config_showcase(config_dir: &Path, config_file: &str) -> CmdResult {
 }
 
 /// `GuidedContext.prompt_authorization`.
-fn prompt_authorization(stacks: &[sam_local::providers::Stack]) -> CmdResult {
-    let auth = sam_local::auth::auth_per_resource(stacks).map_err(|e| failed(e.to_string()))?;
+fn prompt_authorization(stacks: &[sam_providers::Stack]) -> CmdResult {
+    let auth = sam_providers::auth::auth_per_resource(stacks).map_err(|e| failed(e.to_string()))?;
     for (resource, has_auth) in auth {
         if !has_auth {
             let ok = confirm(
@@ -395,7 +395,7 @@ fn prompt_authorization(stacks: &[sam_local::providers::Stack]) -> CmdResult {
 /// stacks (`SamLocalStackProvider.get_stacks` with the prompted parameters and region).
 /// Functions come sorted (upstream iterates a set, in hash order).
 fn prompt_code_signing_settings(
-    stacks: Vec<sam_local::providers::Stack>,
+    stacks: Vec<sam_providers::Stack>,
     cli_signing: &SigningProfiles,
 ) -> CmdResult<(Option<SigningProfiles>, bool)> {
     let mut existing = Some(cli_signing.clone()).filter(|s| !s.is_empty());

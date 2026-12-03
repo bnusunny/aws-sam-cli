@@ -463,7 +463,7 @@ pub async fn deploy(
         .collect();
 
     // DeployContext.deploy
-    let stack_opts = sam_local::providers::StackOptions {
+    let stack_opts = sam_providers::StackOptions {
         parameter_overrides: opts
             .parameter_overrides
             .iter()
@@ -475,13 +475,13 @@ pub async fn deploy(
             .map(|r| ("AWS::Region".to_owned(), Value::String(r.clone())))
             .collect(),
     };
-    let (stacks, _) = sam_local::providers::get_stacks_with_language_extensions(
+    let (stacks, _) = sam_providers::get_stacks_with_language_extensions(
         Path::new(&tmp_path),
         &stack_opts,
         opts.language_extensions,
     )
     .map_err(|e| DeployError::User(e.to_string()))?;
-    let auth = sam_local::auth::auth_per_resource(&stacks)
+    let auth = sam_providers::auth::auth_per_resource(&stacks)
         .map_err(|e| DeployError::User(e.to_string()))?;
     for (resource, has_auth) in auth {
         if !has_auth {

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use sam_deploy::sync_flows::{self as flows, Flow, FlowError, Handled};
-use sam_local::providers::FunctionProvider;
+use sam_providers::FunctionProvider;
 
 use super::{common, flow_context, infra_round, Cleanup, CmdResult, InfraOutcome, Invocation};
 
@@ -216,7 +216,7 @@ impl Manager<'_> {
         self.add_template_triggers_for(&stacks);
     }
 
-    fn add_template_triggers_for(&mut self, stacks: &[sam_local::providers::Stack]) {
+    fn add_template_triggers_for(&mut self, stacks: &[sam_providers::Stack]) {
         for s in stacks {
             let path = common::abspath(Path::new(&s.location));
             let w = Watch {
@@ -464,9 +464,9 @@ impl Manager<'_> {
                     super::CmdError::Exit(_) => {}
                 }
                 self.watches.clear();
-                match sam_local::providers::get_stacks_with_language_extensions(
+                match sam_providers::get_stacks_with_language_extensions(
                     self.template,
-                    &sam_local::providers::StackOptions::default(),
+                    &sam_providers::StackOptions::default(),
                     super::super::language_extensions_enabled(self.inv),
                 ) {
                     Ok((stacks, _)) => self.add_template_triggers_for(&stacks),

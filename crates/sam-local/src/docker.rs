@@ -20,9 +20,9 @@ use bollard::Docker;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 
-use crate::providers::LayerVersion;
 use crate::runtime;
 use crate::LocalError;
+use sam_providers::LayerVersion;
 
 /// Refuse `--docker-network` values that leave the loopback-only publishing: `host` (the
 /// emulator on every host interface) and `container:<id>` (another container's network
@@ -254,7 +254,7 @@ pub struct ImageRequest<'a> {
 /// ARN need a download from AWS and are refused (out of scope: no real AWS calls).
 pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<String, LocalError> {
     let arch = req.architecture;
-    let (base, mut rapid, runtime_tag) = if req.packagetype == crate::providers::IMAGE {
+    let (base, mut rapid, runtime_tag) = if req.packagetype == sam_providers::IMAGE {
         let base = req
             .invoke_image
             .or(req.imageuri)
@@ -278,7 +278,7 @@ pub async fn ensure_image(docker: &Docker, req: &ImageRequest<'_>) -> Result<Str
         (base, rapid, tag)
     };
     let mut layers: Vec<LayerVersion> = Vec::new();
-    if !req.layers.is_empty() && req.packagetype == crate::providers::ZIP {
+    if !req.layers.is_empty() && req.packagetype == sam_providers::ZIP {
         layers = crate::layers::download_all(
             req.layers,
             req.layer_cache,

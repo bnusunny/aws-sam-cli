@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use sam_local::apigw::{self, ApiService};
 use sam_local::invoke::{LocalLambdaRunner, WarmContainers};
-use sam_local::providers::{self, StackOptions};
 use sam_local::LocalError;
+use sam_providers::{self as providers, StackOptions};
 use serde_json::{Map, Value};
 
 use super::local_invoke::invoke_options;
@@ -97,7 +97,7 @@ pub async fn run(inv: &Invocation) -> CmdResult {
         },
         opts.language_extensions,
     )
-    .map_err(local_error)?;
+    .map_err(|e| CmdError::Sam(e.into()))?;
     // `InvokeContext.get_cwd`.
     let cwd: PathBuf = match &opts.docker_volume_basedir {
         Some(b) => b.clone(),

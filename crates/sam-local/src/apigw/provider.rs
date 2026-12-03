@@ -14,8 +14,8 @@ use serde_json::{json, Map, Value};
 
 use super::authorizer::{self, LambdaAuthorizer, PAYLOAD_V1, PAYLOAD_V2, REQUEST, TOKEN};
 use super::{Api, Cors, Route, ANY_HTTP_METHODS, API, HTTP};
-use crate::providers::{self, Stack};
 use crate::LocalError;
+use sam_providers::{self as providers, Stack};
 
 const SERVERLESS_FUNCTION: &str = "AWS::Serverless::Function";
 const SERVERLESS_API: &str = "AWS::Serverless::Api";
@@ -237,7 +237,7 @@ pub fn apply_api_plugins(template: &mut Value) {
             let props = obj
                 .entry("Properties")
                 .or_insert_with(|| Value::Object(Map::new()));
-            let merged = crate::globals::merge(&Value::Object(g.clone()), props, "");
+            let merged = sam_providers::globals::merge(&Value::Object(g.clone()), props, "");
             *props = merged;
         }
     }

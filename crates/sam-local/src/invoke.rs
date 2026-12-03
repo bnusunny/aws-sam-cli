@@ -16,9 +16,9 @@ use serde_json::{Map, Value};
 use crate::docker::{self, ContainerSpec, ImageRequest, LambdaContainer, LogSink};
 use crate::durable::DurableEmulator;
 use crate::env_vars::{self, AwsCreds};
-use crate::providers::{self, Function, FunctionProvider, StackOptions, IMAGE, ZIP};
 use crate::runtime::{self, DebugOptions};
 use crate::LocalError;
+use sam_providers::{self as providers, Function, FunctionProvider, StackOptions, IMAGE, ZIP};
 
 /// `samcli.lib.utils.invocation_type.REQUEST_RESPONSE`.
 pub const REQUEST_RESPONSE: &str = "RequestResponse";
@@ -283,7 +283,7 @@ fn load_provider(opts: &LocalInvokeOptions) -> Result<FunctionProvider, LocalErr
         },
         opts.language_extensions,
     )?;
-    FunctionProvider::new(stacks)
+    Ok(FunctionProvider::new(stacks)?)
 }
 
 /// `_require_container_reloading`: the fields of the function config whose change needs a new
@@ -1390,7 +1390,7 @@ mod tests {
 
     #[test]
     fn durable_config_marks_durable_functions() {
-        let stack = crate::providers::Stack {
+        let stack = sam_providers::Stack {
             parent_stack_path: String::new(),
             name: String::new(),
             location: "template.yaml".into(),

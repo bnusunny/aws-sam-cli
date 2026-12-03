@@ -104,22 +104,22 @@ pub fn image_function_full_paths(
     template: &Path,
     overrides: &serde_json::Map<String, Value>,
 ) -> BTreeSet<String> {
-    let Ok((stacks, _)) = sam_local::providers::get_stacks(
+    let Ok((stacks, _)) = sam_providers::get_stacks(
         template,
-        &sam_local::providers::StackOptions {
+        &sam_providers::StackOptions {
             parameter_overrides: overrides.clone(),
             global_parameter_overrides: Default::default(),
         },
     ) else {
         return BTreeSet::new();
     };
-    let Ok(provider) = sam_local::providers::FunctionProvider::new(stacks) else {
+    let Ok(provider) = sam_providers::FunctionProvider::new(stacks) else {
         return BTreeSet::new();
     };
     provider
         .functions
         .iter()
-        .filter(|f| f.packagetype == sam_local::providers::IMAGE)
+        .filter(|f| f.packagetype == sam_providers::IMAGE)
         .map(|f| f.full_path())
         .collect()
 }

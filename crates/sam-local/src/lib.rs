@@ -2,10 +2,11 @@
 //! Gateway emulation behind `sam local start-api` ([`apigw`]), `sam local generate-event`'s
 //! sample events ([`events`]) and the durable-functions client ([`durable`]).
 //!
+//! Stacks, functions and layers from raw templates, the `Globals` merge and the CLI-side
+//! intrinsic resolver (`samcli/lib/providers`, `samcli/lib/intrinsic_resolver`) are in the
+//! `sam-providers` crate.
+//!
 //! Modules (upstream in parentheses):
-//! - [`intrinsics`]: CLI-side intrinsic resolver (`samcli/lib/intrinsic_resolver`).
-//! - [`providers`], [`globals`]: stacks, functions, layers from raw templates
-//!   (`samcli/lib/providers`).
 //! - [`env_vars`]: container environment (`samcli/local/lambdafn/env_vars.py`).
 //! - [`runtime`]: runtimes, base images, debug entrypoints (`samcli/local/docker/lambda_image.py`,
 //!   `lambda_debug_settings.py`).
@@ -20,19 +21,15 @@
 //! credentials or calls AWS (containers get dummy credentials unless the caller passes some).
 
 pub mod apigw;
-pub mod auth;
 pub mod docker;
 pub mod durable;
 pub mod engine;
 pub mod env_vars;
 pub mod events;
-pub mod globals;
 pub mod http_server;
-pub mod intrinsics;
 pub mod invoke;
 pub mod lambda_service;
 pub mod layers;
-pub mod providers;
 mod pyjson_redump;
 pub mod runtime;
 pub mod unzip;
@@ -44,7 +41,7 @@ pub use invoke::{
 };
 pub use runtime::DebugOptions;
 
-use serde_json::Value;
+pub(crate) use sam_providers::py_repr;
 
 /// Default local API port, as upstream `sam local start-api`.
 pub const DEFAULT_API_PORT: u16 = 3000;
@@ -96,64 +93,10 @@ impl From<LocalError> for sam_common::Error {
     }
 }
 
-/// Python `repr()` of a JSON value, for messages upstream builds with `str(obj)`.
-pub(crate) fn py_repr(v: &Value) -> String {
-    match v {
-        Value::Null => "None".into(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Number(n) => sam_template::pyjson::number_repr(n),
-        Value::String(s) => {
-            // `repr(str)`: single quotes unless the text has a single quote and no double
-            // quote; backslash, the quote and control characters escaped.
-            let q = if s.contains('\'') && !s.contains('"') {
-                '"'
-            } else {
-                '\''
-            };
-            let mut out = String::with_capacity(s.len() + 2);
-            out.push(q);
-            for c in s.chars() {
-                match c {
-                    '\\' => out.push_str("\\\\"),
-                    '\n' => out.push_str("\\n"),
-                    '\r' => out.push_str("\\r"),
-                    '\t' => out.push_str("\\t"),
-                    c if c == q => {
-                        out.push('\\');
-                        out.push(c);
-                    }
-                    c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                        out.push_str(&format!("\\x{:02x}", c as u32))
-                    }
-                    c => out.push(c),
-                }
-            }
-            out.push(q);
-            out
+impl From<sam_providers::ProviderError> for LocalError {
+    fn from(e: sam_providers::ProviderError) -> Self {
+        match e {
+            sam_providers::ProviderError::User(m) => LocalError::User(m),
         }
-        Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(m) => format!(
-            "{{{}}}",
-            m.iter()
-                .map(|(k, v)| format!("{}: {}", py_repr(&Value::String(k.clone())), py_repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn py_repr_escapes_like_python() {
-        let r = |s: &str| py_repr(&Value::String(s.into()));
-        assert_eq!(r("a\nb"), "'a\\nb'");
-        assert_eq!(r("it's"), "\"it's\"");
-        assert_eq!(r("it's \"x\""), "'it\\'s \"x\"'");
-        assert_eq!(r("t\tb\\"), "'t\\tb\\\\'");
-        assert_eq!(r("\u{1}"), "'\\x01'");
     }
 }

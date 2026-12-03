@@ -24,7 +24,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use sam_deploy::sync::{self as dsync, SYNC_CONFIRMATION_TEXT, SYNC_INFO_TEXT};
-use sam_local::providers::{self, StackOptions};
+use sam_providers::{self as providers, StackOptions};
 
 use super::{common, types, user, CmdError, CmdResult};
 
@@ -618,7 +618,7 @@ pub(crate) async fn flow_context(
     // `ImageFunctionSyncFlow._build_resources_from_scratch` builds with `cached=False`
     // (the Zip function and layer flows with `cached=True`).
     let image_functions: std::collections::HashSet<String> =
-        sam_local::providers::FunctionProvider::new(stacks.clone())
+        sam_providers::FunctionProvider::new(stacks.clone())
             .map(|p| {
                 p.get_all()
                     .iter()

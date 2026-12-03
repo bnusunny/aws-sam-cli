@@ -45,6 +45,7 @@ const OWN: &[&str] = &[
     "sam_template",
     "sam_translator",
     "lambda_builders",
+    "sam_providers",
     "sam_local",
     "sam_deploy",
     "sam_hook_terraform",
@@ -59,7 +60,7 @@ pub fn filter(debug: bool, sam_log: Option<&str>) -> EnvFilter {
             let own: Vec<String> = OWN.iter().map(|c| format!("{c}=debug")).collect();
             format!("warn,{}", own.join(","))
         }
-        None => "warn,sam_cli=info,sam_local=info,lambda_builders=info,sam_hook_terraform=info"
+        None => "warn,sam_cli=info,sam_providers=info,sam_local=info,lambda_builders=info,sam_hook_terraform=info"
             .to_owned(),
     };
     let mut f = EnvFilter::try_new(&base).unwrap_or_else(|_| EnvFilter::new("warn"));

@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use sam_local::providers::{full_path, FunctionProvider, Stack};
+use sam_providers::{full_path, FunctionProvider, Stack};
 
 use crate::sync::SyncState;
 

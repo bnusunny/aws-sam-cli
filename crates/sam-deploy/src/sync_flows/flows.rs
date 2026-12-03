@@ -772,7 +772,7 @@ impl Flow {
                     .filter(|f| {
                         f.layers
                             .iter()
-                            .any(|l| sam_local::providers::full_path(&l.stack_path, &l.arn) == *id)
+                            .any(|l| sam_providers::full_path(&l.stack_path, &l.arn) == *id)
                     })
                     .map(|f| Flow::LayerRef {
                         function: f.full_path(),

@@ -785,9 +785,9 @@ mod tests {
             template_file: d.path().join("template.yaml"),
             ..Default::default()
         };
-        let (stacks, _) = crate::providers::get_stacks(
+        let (stacks, _) = sam_providers::get_stacks(
             &opts.template_file,
-            &crate::providers::StackOptions {
+            &sam_providers::StackOptions {
                 parameter_overrides: Default::default(),
                 global_parameter_overrides: Default::default(),
             },

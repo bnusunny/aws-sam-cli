@@ -9,12 +9,11 @@
 
 use serde_json::{Map, Value};
 
-use crate::providers::{parameter_values, Stack};
-use crate::{intrinsics, LocalError};
+use crate::{intrinsics, parameter_values, ProviderError, Stack};
 
 /// `auth_per_resource(stacks)`: `(name, has_auth)` per Api/HttpApi event and per
 /// Function URL, stack by stack, functions in template order.
-pub fn auth_per_resource(stacks: &[Stack]) -> Result<Vec<(String, bool)>, LocalError> {
+pub fn auth_per_resource(stacks: &[Stack]) -> Result<Vec<(String, bool)>, ProviderError> {
     let mut out = Vec::new();
     for stack in stacks {
         let resolved = resolved_template(stack)?;
@@ -26,14 +25,14 @@ pub fn auth_per_resource(stacks: &[Stack]) -> Result<Vec<(String, bool)>, LocalE
 }
 
 /// `SamBaseProvider.get_resolved_template_dict` for one stack.
-fn resolved_template(stack: &Stack) -> Result<Value, LocalError> {
+fn resolved_template(stack: &Stack) -> Result<Value, ProviderError> {
     let params = parameter_values(&stack.template, &stack.parameters);
     let mut t = stack.template.clone();
     let mut api = sam_translator::resources::api_state::State::default();
     sam_translator::plugins::before_transform_template(&mut t, &params, &mut api).map_err(|e| {
         use sam_translator::error::{Error, InvalidDocument};
         // `InvalidSamDocumentException`: the document message, then each cause.
-        LocalError::User(match e {
+        ProviderError::User(match e {
             Error::Document(d) => d.joined_message(),
             Error::Cause(c) => InvalidDocument::new(vec![c]).joined_message(),
             Error::NotImplemented(m) => m,

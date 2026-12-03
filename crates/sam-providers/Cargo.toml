@@ -1,0 +1,24 @@
+[package]
+name = "sam-providers"
+description = "Stack, function and layer providers over SAM templates for sam-rs (Globals, CLI intrinsic resolver)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sam-common.workspace = true
+sam-template.workspace = true
+sam-translator.workspace = true
+cfn-language-extensions.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+base64.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

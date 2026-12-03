@@ -9,7 +9,7 @@ rust-version.workspace = true
 [dependencies]
 sam-common.workspace = true
 sam-template.workspace = true
-sam-local.workspace = true
+sam-providers.workspace = true
 cfn-language-extensions.workspace = true
 serde.workspace = true
 serde_json.workspace = true

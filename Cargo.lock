@@ -3155,6 +3155,7 @@ dependencies = [
  "sam-deploy",
  "sam-hook-terraform",
  "sam-local",
+ "sam-providers",
  "sam-template",
  "sam-translator",
  "serde_json",
@@ -3217,7 +3218,7 @@ dependencies = [
  "md-5 0.10.6",
  "regex",
  "sam-common",
- "sam-local",
+ "sam-providers",
  "sam-template",
  "serde",
  "serde_json",
@@ -3248,7 +3249,6 @@ version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "bollard",
- "cfn-language-extensions",
  "futures-util",
  "hex",
  "http-body-util",
@@ -3262,8 +3262,8 @@ dependencies = [
  "rustls-native-certs",
  "rustls-pki-types",
  "sam-common",
+ "sam-providers",
  "sam-template",
- "sam-translator",
  "serde_json",
  "sha2 0.10.9",
  "tar",
@@ -3273,6 +3273,22 @@ dependencies = [
  "tokio-rustls",
  "tracing",
  "zip",
+]
+
+[[package]]
+name = "sam-providers"
+version = "0.1.1"
+dependencies = [
+ "base64 0.22.1",
+ "cfn-language-extensions",
+ "regex",
+ "sam-common",
+ "sam-template",
+ "sam-translator",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]
