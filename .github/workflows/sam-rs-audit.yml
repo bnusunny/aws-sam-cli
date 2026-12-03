@@ -1,6 +1,6 @@
 # Dependency gate (r24 F16): `make audit` (cargo-deny with deny.toml, then cargo audit) on every
-# push to main, every pull request, weekly (new advisories land without a code change) and on
-# demand. It builds nothing and publishes nothing, so it needs only read access; it is separate
+# push to sam-rs-main (the fork's default branch; local `main` is pushed there), every pull
+# request, weekly (new advisories land without a code change) and on demand. It builds nothing and publishes nothing, so it needs only read access; it is separate
 # from sam-rs-release.yml and does not gate a release.
 # As there: third-party actions are pinned to full commit SHAs, the checkout keeps no
 # credentials, tools are installed with `cargo install --locked` at pinned versions, and the job
@@ -10,7 +10,7 @@ name: sam-rs audit
 on:
   push:
     branches:
-      - main
+      - sam-rs-main
   pull_request:
   schedule:
     - cron: "17 6 * * 1"
