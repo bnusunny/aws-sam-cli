@@ -449,47 +449,280 @@ pub fn extract_tarfile(tarfile_path: &Path, unpack_dir: &Path) -> io::Result<()>
         };
         Ok(tar::Archive::new(reader))
     };
-    // First pass: the traversal check over every member, as upstream does before extracting,
-    // plus the link checks of tarfile's "data" filter (Python >= 3.12), so nothing is written.
+    extract_tar_data(open, unpack_dir)
+}
+
+/// The body upstream's `extract_tarfile`s share (aws-lambda-builders `utils.py`, aws-sam-cli
+/// `samcli/lib/utils/tar.py`): the path-traversal check over every member, then
+/// `tar.extractall(unpack_dir, filter="data")`. `open` is called once per pass.
+///
+/// The "data" filter (`tarfile._get_filtered_attrs`, Python 3.12.14) runs on each member as
+/// it is extracted, against what earlier members already put on disk, so a link through an
+/// earlier link (`x -> .`, then `x/y -> ..`) is refused. A refused member stops the
+/// extraction; earlier members stay written, as with `extractall`. Errors read as Python's
+/// `str(tarfile.FilterError)`.
+pub fn extract_tar_data<R: io::Read>(
+    open: impl Fn() -> io::Result<tar::Archive<R>>,
+    unpack_dir: &Path,
+) -> io::Result<()> {
     for entry in open()?.entries()? {
-        let entry = entry?;
-        let member = entry.path()?.into_owned();
+        let member = entry?.path()?.into_owned();
         if !is_within_directory(unpack_dir, &unpack_dir.join(&member)) {
             return Err(io::Error::other("Attempted Path Traversal in Tar File"));
         }
-        let kind = entry.header().entry_type();
-        if !(kind.is_symlink() || kind.is_hard_link()) {
-            continue;
-        }
-        let Some(link) = entry.link_name()? else {
-            continue;
-        };
-        let name = member.display();
-        if link.is_absolute() {
-            return Err(io::Error::other(format!(
-                "'{name}' is a link to an absolute path"
-            )));
-        }
-        // A symlink resolves from its own directory, a hard link from the archive root.
-        let base = if kind.is_symlink() {
-            unpack_dir.join(member.parent().unwrap_or(Path::new("")))
-        } else {
-            unpack_dir.to_path_buf()
-        };
-        let resolved = base.join(&link);
-        if !is_within_directory(unpack_dir, &resolved) {
-            return Err(io::Error::other(format!(
-                "'{name}' would link to '{}', which is outside the destination",
-                abspath(&resolved).display()
-            )));
-        }
     }
     fs::create_dir_all(unpack_dir)?;
+    let dest = realpath_allow_missing(&std::path::absolute(unpack_dir)?)?;
     let mut archive = open()?;
     archive.set_preserve_mtime(true);
-    // `unpack_in` also refuses entries escaping `unpack_dir` (the "data" filter's job upstream).
+    archive.set_preserve_permissions(false);
+    let mut dirs = Vec::new();
     for entry in archive.entries()? {
-        entry?.unpack_in(unpack_dir)?;
+        let mut entry = entry?;
+        let kind = entry.header().entry_type();
+        // tarfile consumes these headers itself; they are never members.
+        if kind.is_pax_global_extensions()
+            || kind.is_pax_local_extensions()
+            || kind.is_gnu_longname()
+            || kind.is_gnu_longlink()
+        {
+            continue;
+        }
+        let f = data_filter(&entry, &dest)?;
+        if kind.is_dir() {
+            if f.target != dest {
+                fs::create_dir_all(&f.target)?;
+                dirs.push((f.target, entry.header().mtime().ok()));
+            }
+        } else if kind.is_symlink() || kind.is_hard_link() {
+            let link = f.linkname.unwrap_or_default();
+            let parent = realpath_allow_missing(&dest.join(f.name.parent().unwrap_or(&f.name)))?;
+            let at = match f.name.file_name() {
+                Some(n) => parent.join(n),
+                None => continue,
+            };
+            fs::create_dir_all(&parent)?;
+            if fs::symlink_metadata(&at).is_ok() {
+                fs::remove_file(&at)?;
+            }
+            if kind.is_symlink() {
+                symlink(&link, &at)?;
+                if let Some(t) = entry.header().mtime().ok().map(tar_mtime) {
+                    filetime::set_symlink_file_times(&at, t, t)?;
+                }
+            } else {
+                fs::hard_link(dest.join(&link), &at)?;
+                set_mode(&at, f.mode)?;
+            }
+        } else {
+            if let Some(p) = f.target.parent() {
+                fs::create_dir_all(p)?;
+            }
+            entry.unpack(&f.target)?;
+            set_mode(&f.target, f.mode)?;
+        }
+    }
+    // `extractall` sets directory attributes last, deepest first; "data" keeps the default
+    // mode, so only the mtime is set.
+    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    for (dir, mtime) in dirs {
+        if let Some(t) = mtime.map(tar_mtime) {
+            filetime::set_file_mtime(&dir, t)?;
+        }
+    }
+    Ok(())
+}
+
+/// The `tar` crate's mtime rule (0 becomes 1), kept for the members sam-rs writes itself.
+fn tar_mtime(m: u64) -> filetime::FileTime {
+    filetime::FileTime::from_unix_time(m.max(1) as i64, 0)
+}
+
+#[cfg(unix)]
+fn set_mode(p: &Path, mode: Option<u32>) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    match mode {
+        Some(m) => fs::set_permissions(p, fs::Permissions::from_mode(m)),
+        None => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+fn set_mode(_: &Path, _: Option<u32>) -> io::Result<()> {
+    Ok(())
+}
+
+/// One member after tarfile's `data_filter`.
+struct Filtered {
+    /// The member name with leading `/` stripped.
+    name: PathBuf,
+    /// `realpath(join(dest, name), strict=ALLOW_MISSING)`.
+    target: PathBuf,
+    /// The mode to set (`None`: leave the default).
+    mode: Option<u32>,
+    /// `normpath(linkname)` for links.
+    linkname: Option<PathBuf>,
+}
+
+/// `tarfile._get_filtered_attrs(member, dest, for_data=True)` (Python 3.12.14): the same
+/// checks in the same order, worded as the `FilterError` subclasses' messages.
+fn data_filter<R: io::Read>(entry: &tar::Entry<R>, dest: &Path) -> io::Result<Filtered> {
+    let raw = entry.path()?;
+    let shown = raw.to_string_lossy();
+    // tarfile strips trailing slashes from member names.
+    let shown = shown.trim_end_matches('/');
+    let rel: PathBuf = raw
+        .components()
+        .filter(|c| !matches!(c, Component::RootDir | Component::Prefix(_)))
+        .collect();
+    let repr = || py_str_repr(shown);
+    let target = realpath_allow_missing(&dest.join(&rel))?;
+    if !target.starts_with(dest) {
+        return Err(io::Error::other(format!(
+            "{} would be extracted to {}, which is outside the destination",
+            repr(),
+            py_str_repr(&target.to_string_lossy())
+        )));
+    }
+    let kind = entry.header().entry_type();
+    let is_reg = matches!(
+        kind,
+        tar::EntryType::Regular | tar::EntryType::Continuous | tar::EntryType::GNUSparse
+    );
+    let mode = match entry.header().mode() {
+        Ok(m) => {
+            let mut m = m & 0o755;
+            if is_reg || kind.is_hard_link() {
+                if m & 0o100 == 0 {
+                    m &= !0o111;
+                }
+                Some(m | 0o600)
+            } else if kind.is_dir() || kind.is_symlink() {
+                None
+            } else {
+                return Err(io::Error::other(format!("{} is a special file", repr())));
+            }
+        }
+        Err(_) => None,
+    };
+    let mut linkname = None;
+    if kind.is_symlink() || kind.is_hard_link() {
+        let link = entry.link_name()?.unwrap_or_default().into_owned();
+        if link.is_absolute() {
+            return Err(io::Error::other(format!(
+                "{} is a link to an absolute path",
+                repr()
+            )));
+        }
+        if target == dest {
+            return Err(io::Error::other(format!(
+                "{} would be extracted to {}, which is outside the destination",
+                repr(),
+                py_str_repr(&target.to_string_lossy())
+            )));
+        }
+        let normalized = normpath_relative(&link);
+        // A symlink resolves from its own directory, a hard link from the archive root.
+        let base = if kind.is_symlink() {
+            dest.join(rel.parent().unwrap_or(Path::new("")))
+        } else {
+            dest.to_path_buf()
+        };
+        let resolved = realpath_allow_missing(&base.join(&normalized))?;
+        if !resolved.starts_with(dest) {
+            return Err(io::Error::other(format!(
+                "{} would link to {}, which is outside the destination",
+                repr(),
+                py_str_repr(&resolved.to_string_lossy())
+            )));
+        }
+        linkname = Some(normalized);
+    }
+    Ok(Filtered {
+        name: rel,
+        target,
+        mode,
+        linkname,
+    })
+}
+
+/// POSIX `os.path.normpath` of a relative path: leading `..` are kept (`../../x` stays
+/// `../../x`, which [`normpath`] would shorten).
+fn normpath_relative(p: &Path) -> PathBuf {
+    let mut parts: Vec<&std::ffi::OsStr> = Vec::new();
+    for c in p.components() {
+        match c {
+            Component::Normal(n) => parts.push(n),
+            Component::ParentDir if parts.last().is_some_and(|l| *l != "..") => {
+                parts.pop();
+            }
+            Component::ParentDir => parts.push("..".as_ref()),
+            _ => {}
+        }
+    }
+    if parts.is_empty() {
+        PathBuf::from(".")
+    } else {
+        parts.iter().collect()
+    }
+}
+
+/// `os.path.realpath(p, strict=os.path.ALLOW_MISSING)` (Python 3.12.14 `posixpath`) for an
+/// absolute `p`: links are resolved component by component against the disk, `..` applies
+/// to the resolved prefix, missing components are kept as they are, and a link loop is an
+/// error (ELOOP).
+pub fn realpath_allow_missing(p: &Path) -> io::Result<PathBuf> {
+    let mut out = PathBuf::from("/");
+    let mut seen = std::collections::HashMap::new();
+    join_realpath(&mut out, p, &mut seen)?;
+    Ok(out)
+}
+
+fn join_realpath(
+    path: &mut PathBuf,
+    rest: &Path,
+    seen: &mut std::collections::HashMap<PathBuf, Option<PathBuf>>,
+) -> io::Result<()> {
+    if rest.is_absolute() {
+        *path = PathBuf::from("/");
+    }
+    for c in rest.components() {
+        let name = match c {
+            Component::Normal(n) => n,
+            Component::ParentDir => {
+                path.pop();
+                continue;
+            }
+            _ => continue,
+        };
+        let new = path.join(name);
+        let is_link = match fs::symlink_metadata(&new) {
+            Ok(m) => m.file_type().is_symlink(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            Err(e) => return Err(py_os_error(e, &new)),
+        };
+        if !is_link {
+            *path = new;
+            continue;
+        }
+        match seen.get(&new) {
+            Some(Some(resolved)) => {
+                *path = resolved.clone();
+                continue;
+            }
+            // A loop: upstream raises `os.stat(newpath)`'s ELOOP.
+            Some(None) => {
+                let e = fs::metadata(&new)
+                    .err()
+                    .unwrap_or_else(|| io::Error::other("symbolic link loop"));
+                return Err(py_os_error(e, &new));
+            }
+            None => {}
+        }
+        seen.insert(new.clone(), None);
+        let target = fs::read_link(&new).map_err(|e| py_os_error(e, &new))?;
+        join_realpath(path, &target, seen)?;
+        seen.insert(new, Some(path.clone()));
     }
     Ok(())
 }
@@ -712,7 +945,11 @@ mod tests {
             let out = t.path().join("out");
             let err = extract_tarfile(&tgz, &out).unwrap_err().to_string();
             assert!(err.contains(msg), "{name}: {err}");
-            assert!(!out.exists(), "{name}: nothing extracted");
+            // As `extractall`, the members before the refused one are written; the link is not.
+            assert!(
+                fs::symlink_metadata(out.join(name)).is_err(),
+                "{name}: link written"
+            );
         }
         // Links that stay inside are extracted.
         let (t, tgz) = tar_with_link(Symlink, "package/ok", "sub/f");
@@ -723,6 +960,179 @@ mod tests {
         let out = t.path().join("out");
         extract_tarfile(&tgz, &out).unwrap();
         assert_eq!(fs::read(out.join("package/hard")).unwrap(), b"x");
+    }
+
+    /// A plain tar of `(name, kind, link target or mode)` members, GNU headers.
+    fn plain_tar(members: &[(&str, tar::EntryType, &str, u32)]) -> Vec<u8> {
+        let mut b = tar::Builder::new(Vec::new());
+        for (name, kind, link, mode) in members {
+            let mut h = tar::Header::new_gnu();
+            h.set_entry_type(*kind);
+            h.set_mode(*mode);
+            if kind.is_symlink() || kind.is_hard_link() {
+                h.set_size(0);
+                b.append_link(&mut h, name, link).unwrap();
+            } else if *kind == tar::EntryType::Regular {
+                h.set_size(2);
+                b.append_data(&mut h, name, &b"#!"[..]).unwrap();
+            } else {
+                h.set_size(0);
+                b.append_data(&mut h, name, &[][..]).unwrap();
+            }
+        }
+        b.into_inner().unwrap()
+    }
+
+    fn extract_bytes(bytes: &[u8], out: &Path) -> io::Result<()> {
+        extract_tar_data(|| Ok(tar::Archive::new(io::Cursor::new(bytes))), out)
+    }
+
+    /// r24 F02 PoC (`tar_link_escape::chained_symlink_escapes_unpack_dir`): `x -> .` then
+    /// `x/y -> ..` passed the old lexical check and left `out/y` pointing at the unpack dir's
+    /// parent. The link is now resolved against the disk, as `filter="data"` does, and
+    /// refused with Python 3.12's `LinkOutsideDestinationError` text.
+    #[cfg(unix)]
+    #[test]
+    fn tar_chained_symlink_escape_is_refused() {
+        use tar::EntryType::Symlink;
+        let t = tempfile::tempdir().unwrap();
+        let tarball = t.path().join("evil.tar");
+        fs::write(
+            &tarball,
+            plain_tar(&[("x", Symlink, ".", 0o777), ("x/y", Symlink, "..", 0o777)]),
+        )
+        .unwrap();
+        let out = t.path().join("out");
+        let err = extract_tarfile(&tarball, &out).unwrap_err().to_string();
+        let parent = fs::canonicalize(t.path()).unwrap();
+        assert_eq!(
+            err,
+            format!(
+                "'x/y' would link to '{}', which is outside the destination",
+                parent.display()
+            )
+        );
+        assert!(fs::symlink_metadata(out.join("y")).is_err());
+        assert!(fs::symlink_metadata(out.join("x")).unwrap().is_symlink());
+    }
+
+    /// r24 F01 PoC (`container_copy_out::absolute_symlink_and_setuid_survive`): an absolute
+    /// symlink is refused and file modes go through the "data" filter (`& 0o755`, no
+    /// setuid/setgid/sticky, group/other write cleared, user rw kept), as Python 3.12.14 does
+    /// (`suid` 0o4755 -> 0o755, `noexec` 0o4646 -> 0o644, `gw` 0o777 -> 0o755, `ro` 0o444 ->
+    /// 0o644, `gx` 0o614 -> 0o604, checked with `tarfile.extractall(filter="data")`).
+    #[cfg(unix)]
+    #[test]
+    fn tar_data_filter_refuses_absolute_links_and_strips_mode_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        use tar::EntryType::{Fifo, Regular, Symlink};
+        let t = tempfile::tempdir().unwrap();
+        let out = t.path().join("build");
+        let abs = plain_tar(&[("artifacts/creds", Symlink, "/etc/hostname", 0o777)]);
+        let err = extract_bytes(&abs, &out).unwrap_err().to_string();
+        assert_eq!(err, "'artifacts/creds' is a link to an absolute path");
+        assert!(fs::symlink_metadata(out.join("artifacts/creds")).is_err());
+
+        let modes = [
+            ("suid", 0o4755, 0o755),
+            ("noexec", 0o4646, 0o644),
+            ("gw", 0o777, 0o755),
+            ("ro", 0o444, 0o644),
+            ("gx", 0o614, 0o604),
+        ];
+        let members: Vec<(String, u32)> = modes
+            .iter()
+            .map(|(n, m, _)| (format!("artifacts/{n}"), *m))
+            .collect();
+        let refs: Vec<(&str, tar::EntryType, &str, u32)> = members
+            .iter()
+            .map(|(n, m)| (n.as_str(), Regular, "", *m))
+            .collect();
+        extract_bytes(&plain_tar(&refs), &out).unwrap();
+        for (n, _, want) in modes {
+            let got = fs::metadata(out.join("artifacts").join(n))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(got & 0o7777, want, "{n}");
+        }
+
+        let fifo = plain_tar(&[("p", Fifo, "", 0o644)]);
+        let err = extract_bytes(&fifo, &out).unwrap_err().to_string();
+        assert_eq!(err, "'p' is a special file");
+        // A link member named `.` would replace the destination itself.
+        let dot = plain_tar(&[(".", Symlink, "artifacts", 0o777)]);
+        let err = extract_bytes(&dot, &out).unwrap_err().to_string();
+        let dest = fs::canonicalize(&out).unwrap();
+        assert_eq!(
+            err,
+            format!(
+                "'.' would be extracted to '{}', which is outside the destination",
+                dest.display()
+            )
+        );
+    }
+
+    /// Valid archives come out as before: in-tree symlinks (normalised as the filter does),
+    /// hard links, nested dirs, executable bits and mtimes.
+    #[cfg(unix)]
+    #[test]
+    fn tar_data_filter_keeps_valid_archives() {
+        use std::os::unix::fs::PermissionsExt;
+        use tar::EntryType::{Directory, Link, Regular, Symlink};
+        let t = tempfile::tempdir().unwrap();
+        let out = t.path().join("o");
+        let bytes = plain_tar(&[
+            ("./", Directory, "", 0o755),
+            ("./node_modules/", Directory, "", 0o755),
+            ("./node_modules/a/", Directory, "", 0o700),
+            ("./node_modules/a/cli.js", Regular, "", 0o755),
+            ("./node_modules/.bin/", Directory, "", 0o755),
+            ("./node_modules/.bin/a", Symlink, "../a/./cli.js", 0o777),
+            (
+                "./node_modules/a/copy.js",
+                Link,
+                "node_modules/a/cli.js",
+                0o755,
+            ),
+        ]);
+        extract_bytes(&bytes, &out).unwrap();
+        assert_eq!(
+            fs::read_link(out.join("node_modules/.bin/a")).unwrap(),
+            Path::new("../a/cli.js")
+        );
+        assert_eq!(fs::read(out.join("node_modules/.bin/a")).unwrap(), b"#!");
+        assert_eq!(fs::read(out.join("node_modules/a/copy.js")).unwrap(), b"#!");
+        let mode = |p: &str| fs::metadata(out.join(p)).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode("node_modules/a/cli.js"), 0o755);
+        let mtime = fs::metadata(out.join("node_modules/a/cli.js"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(
+            mtime,
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn realpath_allow_missing_resolves_against_the_disk() {
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        fs::create_dir_all(root.join("d/e")).unwrap();
+        std::os::unix::fs::symlink("d/e", root.join("l")).unwrap();
+        std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+        let r = |p: &str| realpath_allow_missing(&root.join(p)).unwrap();
+        assert_eq!(r("l/.."), root.join("d"));
+        assert_eq!(r("l/missing/../x"), root.join("d/e/x"));
+        assert_eq!(r("missing/../l"), root.join("d/e"));
+        let err = realpath_allow_missing(&root.join("loop/x")).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("Too many levels of symbolic links"),
+            "{err}"
+        );
     }
 
     #[test]
