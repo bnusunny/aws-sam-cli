@@ -1,6 +1,7 @@
 //! M3 parity harness: build upstream's integration-test projects with the Python reference
-//! (`lambda-builders` JSON-RPC console script from aws-lambda-builders, the same entry point
-//! `sam build --use-container` uses) and with this crate (the same JSON request through
+//! (aws-lambda-builders 1.71.0's JSON-RPC entry point from the `--upstream` checkout through
+//! `tests/oracle/lambda_builders_oracle.py`, the entry point `sam build --use-container` uses;
+//! `--python-builder` replaces it, unchecked) and with this crate (the same JSON request through
 //! [`lambda_builders::rpc::handle_request`], in process), then compare the resulting trees.
 //!
 //! ```text
@@ -1726,8 +1727,9 @@ fn ruby_has_headers() -> bool {
     })
 }
 
-fn run_python(py: &Path, req: &str, env: &[(&str, &str)]) -> (String, i32) {
-    let mut child = Command::new(py)
+fn run_python(py: &[PathBuf], req: &str, env: &[(&str, &str)]) -> (String, i32) {
+    let mut child = Command::new(&py[0])
+        .args(&py[1..])
         .envs(env.iter().copied())
         .env("LAMBDA_BUILDERS_LOG_LEVEL", "40")
         .stdin(Stdio::piped())
@@ -1984,7 +1986,7 @@ fn run_case(
     case: &Case,
     dir: &Path,
     upstream: &Path,
-    py: &Path,
+    py: &[PathBuf],
 ) -> (Outcome, Outcome, Snapshot, Snapshot) {
     let python = |r: &str| run_python(py, r, &case.env);
     let rust = |r: &str| {
@@ -2138,37 +2140,25 @@ fn stop_daemons(home: &Path) {
     }
 }
 
-fn find_python_builder(explicit: Option<PathBuf>, scratch: &Path) -> PathBuf {
+/// The Python reference's command line: `--python-builder <path>` as given, else the
+/// `python3` on PATH (resolved now, before any case changes PATH) running
+/// `tests/oracle/lambda_builders_oracle.py`, which imports aws-lambda-builders from the
+/// `--upstream` checkout and exits unless it is 1.71.0 from there. The `lambda-builders`
+/// console script on PATH imported whatever site-packages held.
+fn find_python_builder(explicit: Option<PathBuf>, upstream: &Path) -> Vec<PathBuf> {
     if let Some(p) = explicit {
-        return p;
+        return vec![p];
     }
-    if let Some(p) = which("lambda-builders", &[]).into_iter().next() {
-        return p;
-    }
-    // Not installed: install the reference into a scratch venv.
-    let venv = scratch.join("venv");
-    eprintln!(
-        "lambda-builders not on PATH; installing aws-lambda-builders==1.71.0 into {}",
-        venv.display()
-    );
-    assert!(Command::new("python3")
-        .args(["-m", "venv"])
-        .arg(&venv)
-        .status()
-        .expect("venv")
-        .success());
-    assert!(Command::new(venv.join("bin/pip"))
-        .args([
-            "install",
-            "-q",
-            "aws-lambda-builders==1.71.0",
-            "setuptools",
-            "wheel"
-        ])
-        .status()
-        .expect("pip install")
-        .success());
-    venv.join("bin/lambda-builders")
+    let python = which("python3", &[])
+        .into_iter()
+        .next()
+        .expect("python3 on PATH (runs the Python reference)");
+    let checkout = fs::canonicalize(upstream).expect("--upstream checkout");
+    vec![
+        python,
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/lambda_builders_oracle.py"),
+        checkout.parent().expect("upstream dir").to_path_buf(),
+    ]
 }
 
 /// Cases whose expected outcome is an error, with the JSON-RPC code: upstream's tests assert the
@@ -2302,8 +2292,9 @@ fn main() {
     // it: a C compiler's DWARF (ruby gems), upstream gradle's build-dir lookup (`/home` ->
     // `/local/home` would leave both sides with empty artifacts), and `go`'s module root check.
     let work = fs::canonicalize(&work).expect("canonical work dir");
-    let py = find_python_builder(python, &work);
-    println!("reference: {}", py.display());
+    let py = find_python_builder(python, &upstream);
+    let shown: Vec<_> = py.iter().map(|p| p.display().to_string()).collect();
+    println!("reference: {}", shown.join(" "));
     // Bundler, for both sides alike: `bundle install` (before `deployment true`) installs into
     // GEM_HOME, root-owned for a system Ruby; and with no Gemfile, `bundle config set --local`
     // falls back to the nearest ancestor `.bundle` dir (`~/.bundle` once bundler made its cache

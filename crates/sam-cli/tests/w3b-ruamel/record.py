@@ -30,7 +30,11 @@ import warnings  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPSTREAM, SCRATCH_DIR = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-sys.path.insert(0, os.path.join(UPSTREAM, "aws-sam-cli"))
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin(UPSTREAM)
 
 import ruamel.yaml  # noqa: E402
 import samcli  # noqa: E402

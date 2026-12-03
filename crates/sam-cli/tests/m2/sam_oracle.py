@@ -1,6 +1,9 @@
 """Runs upstream aws-sam-cli 1.174.1's `sam` in-process, isolated from the caller's AWS setup.
 
-    PYTHONPATH=<upstream>/aws-sam-cli unshare -rn python3 sam_oracle.py [--endpoint URL] -- <sam args>
+    SAM_UPSTREAM_DIR=<upstream> unshare -rn python3 sam_oracle.py [--endpoint URL] -- <sam args>
+
+`scripts/upstream_pins.py` puts the aws-sam-cli, serverless-application-model and
+aws-lambda-builders checkouts first on sys.path and refuses any other version.
 
 The M2 oracle (`crates/sam-cli/tests/m2/oracle.sh`) records each case's stdout, stderr and
 exit code with it. Dummy credentials and region are set here, before botocore is imported,
@@ -42,6 +45,14 @@ if args[:1] == ["--"]:
     args = args[1:]
 # As the real `sam` entry point sees it (`sam docs` reads its sub-commands from sys.argv[2:]).
 sys.argv = ["sam"] + args
+
+# samcli 1.174.1, samtranslator 1.118.0 and aws_lambda_builders 1.71.0 from the upstream
+# checkouts (SAM_UPSTREAM_DIR, which the harness sets), or exit: PYTHONPATH alone let
+# samtranslator resolve to site-packages 1.113.0.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin()
 
 import samcli  # noqa: E402
 

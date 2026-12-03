@@ -26,7 +26,11 @@ import sys  # noqa: E402
 UPSTREAM = sys.argv[1]
 SCRATCH_DIR = sys.argv[2]
 MODE = sys.argv[3]
-sys.path.insert(0, os.path.join(UPSTREAM, "aws-sam-cli"))
+# The pinned upstream checkouts first on sys.path, or exit (scripts/upstream_pins.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "scripts"))
+import upstream_pins  # noqa: E402
+
+upstream_pins.pin(UPSTREAM)
 
 import samcli  # noqa: E402
 
