@@ -1,0 +1,23 @@
+# Secret-scanner configuration (gitleaks; other scanners can read the same facts from here).
+#
+# r24 F25: one AKIA-shaped access key id in this repository is a fake test fixture, not a
+# credential. It is the access key the M2 harness's fake AWS server answers
+# `CreateAccessKey` with (crates/sam-cli/tests/m2/fake_aws.rs, next to an obviously fake
+# secret), and the recorded `sam pipeline bootstrap` outputs print it
+# (tests/m2/cases/pipeline-bootstrap/*/expected.json; tests/m2/review-cases-r7init/... in
+# history). The fixtures stay as they are: they are the recorded oracle output. This allowlist
+# covers that one key id in those paths only; the default rules apply everywhere else.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "fake access key id of the M2 fake AWS server (test fixture, not a credential)"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''AKIAM2PIPELINEUSER01''']
+paths = [
+    '''^crates/sam-cli/tests/m2/fake_aws\.rs$''',
+    '''^crates/sam-cli/tests/m2/cases/pipeline-bootstrap/[^/]+/expected\.json$''',
+    '''^crates/sam-cli/tests/m2/review-cases-r7init/pipeline-bootstrap/[^/]+/expected\.json$''',
+]
