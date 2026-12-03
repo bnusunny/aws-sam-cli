@@ -127,14 +127,14 @@ impl State {
 
     /// The API's `Properties` as [`Py`], reconciled with the serde template value.
     pub fn load(&self, resources: &Map<String, Value>, id: &str) -> Py {
+        let empty = Value::Object(Map::new());
         let serde = resources
             .get(id)
             .and_then(|r| r.get("Properties"))
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Map::new()));
+            .unwrap_or(&empty);
         match self.props.get(id) {
-            Some(p) => p.reconcile(&serde),
-            None => Py::from_template(&serde),
+            Some(p) => p.reconcile(serde),
+            None => Py::from_template(serde),
         }
     }
 

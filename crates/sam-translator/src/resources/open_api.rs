@@ -756,11 +756,12 @@ impl OpenApiEditor {
         );
     }
 
-    /// The `openapi` property: a copy of the edited document.
-    pub fn openapi(&self) -> Value {
-        let mut doc = self.doc.clone();
+    /// The `openapi` property: the edited document. Upstream returns a deep copy and drops
+    /// the editor; every caller here does the same, so the document is moved out instead.
+    pub fn openapi(self) -> Value {
+        let mut doc = self.doc;
         if truthy(&self.tags) {
-            doc.insert("tags".into(), self.tags.clone());
+            doc.insert("tags".into(), self.tags);
         }
         if !self.security_schemes.is_empty() {
             let comps = doc
@@ -772,12 +773,12 @@ impl OpenApiEditor {
             if let Value::Object(c) = comps {
                 c.insert(
                     "securitySchemes".into(),
-                    Value::Object(self.security_schemes.clone()),
+                    Value::Object(self.security_schemes),
                 );
             }
         }
         if truthy(&self.info) {
-            doc.insert("info".into(), self.info.clone());
+            doc.insert("info".into(), self.info);
         }
         Value::Object(doc)
     }
