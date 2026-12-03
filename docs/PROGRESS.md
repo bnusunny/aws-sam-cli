@@ -4,9 +4,14 @@ Legend: `[x]` done · `[~]` partial (stub/skeleton) · `[ ]` not started.
 "Parsed" means the clap command exists and its shared options parse; "ported" means behaviour
 matches upstream. Phase numbers refer to `docs/ARCHITECTURE.md` §7.
 
+**Current status (r23, `b2a944d`).** M1 translator 2064 / 2064 (byte-identical to 0.1.1), M2
+commands 37 / 37 strict with help text 70 / 70, M3 build workflows 11 / 11, M4 runtimes 6 / 6
+against Python sam 1.174.1; `make check-strict` 1454 passed, 0 failed. The checklist below
+was written at phase 0 and is not kept current; the gate logs under `analysis/` are.
+
 ## Foundation
 
-- [x] Cargo workspace, 7 crates, `make check` (fmt, clippy `-D warnings`, build, test)
+- [x] Cargo workspace, 10 crates (graph and layering rules: `docs/ARCHITECTURE.md` §1), `make check` (fmt, clippy `-D warnings`, build, test); `make check-strict` also runs `cargo doc` with `-D warnings`
 - [x] `sam --help` lists the upstream command tree (15 top-level commands, 37 leaf commands)
 - [~] `sam-common::Error` + exit codes (1 user, 2 not implemented, 255 unexpected)
 - [~] `samconfig.toml` read + `<env>.<command>.parameters` / `global` precedence (phase 1: wire into every command; phase 5: `toml_edit` write)
@@ -26,8 +31,8 @@ matches upstream. Phase numbers refer to `docs/ARCHITECTURE.md` §7.
 - [x] `sam-common::aws`: AwsContext, partition/ARN, IAM managed policies, SAR (traits + fakes)
 - [ ] `resolve::passthrough` (translator)
 - [ ] `resolve::evaluate` (local/build)
-- [ ] Providers: functions, layers, APIs, nested stacks
-- [ ] CFN Language Extensions (`Fn::ForEach`, `Fn::Length`, `Fn::ToJsonString`)
+- [x] Providers: functions, layers, stacks: the `sam-providers` crate (moved out of `sam-local` in r23); APIs in `sam-local::apigw::provider`
+- [x] CFN Language Extensions (`Fn::ForEach`, `Fn::Length`, `Fn::ToJsonString`): the `cfn-language-extensions` crate
 
 ## sam-translator (phase 2)
 

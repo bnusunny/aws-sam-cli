@@ -25,51 +25,64 @@ decision, it says which risk from those reports it answers.
 
 ## 1. Crate map
 
+Ten crates. The internal dependency graph (normal dependencies, `cargo tree -p <crate>
+--depth 1 -e normal`, workspace crates only; r23):
+
 ```
-                         ┌──────────────┐
-                         │   sam-cli    │  bin `sam`: clap tree, samconfig merge, dispatch
-                         └──────┬───────┘
-          ┌───────────────┬─────┴──────┬───────────────┬────────────────┐
-          ▼               ▼            ▼               ▼                ▼
-   ┌─────────────┐ ┌─────────────┐ ┌──────────┐ ┌──────────────┐ ┌───────────────┐
-   │ sam-deploy  │ │  sam-local  │ │ (build)* │ │sam-translator│ │lambda-builders│
-   └──────┬──────┘ └──────┬──────┘ └────┬─────┘ └──────┬───────┘ └───────────────┘
-          │               │             │              │          (standalone, no
-          └───────┬───────┴─────────────┴──────────────┘           internal deps)
-                  ▼
-           ┌──────────────┐
-           │ sam-template │  Value model, CFN YAML 1.1, canonical JSON, intrinsics
-           └──────┬───────┘
-                  ▼
-           ┌──────────────┐
-           │  sam-common  │  errors, samconfig.toml, AWS context traits, telemetry no-op
-           └──────────────┘
+sam-common     -> (none)
+sam-template   -> (none)
+sam-translator -> sam-common, sam-template
+cfn-language-extensions -> sam-template
+lambda-builders -> (none)
+sam-hook-terraform -> sam-template
+sam-providers  -> cfn-language-extensions, sam-common, sam-template, sam-translator
+sam-local      -> sam-common, sam-providers, sam-template
+sam-deploy     -> cfn-language-extensions, sam-common, sam-providers, sam-template
+sam-cli        -> cfn-language-extensions, lambda-builders, sam-common, sam-deploy,
+                  sam-hook-terraform, sam-local, sam-providers, sam-template, sam-translator
 ```
-\* `sam build` orchestration (build graph, `build.toml` cache) lives in `sam-cli` at first
-and moves to its own crate (`sam-build`) once it passes ~2k lines; see §7.
+
+`sam build` orchestration (build graph, `build.toml` cache) lives in `sam-cli`.
 
 | Crate | Kind | Responsibility |
 |---|---|---|
-| `sam-cli` | bin `sam` | clap command tree, option/`samconfig.toml` precedence, logging, exit codes, dispatch to the libraries. Thin: no business logic beyond argument plumbing. |
-| `sam-common` | lib | User-facing `Error` + exit codes; `samconfig.toml` read (and later `toml_edit` write); the `AwsContext` trait (region, partition, account, credentials provider); telemetry no-op. |
-| `sam-template` | lib | Template document model (`serde_json::Value` with `preserve_order`, typed views for `Resources`/`Parameters`/`Globals`), CFN YAML loader/emitter, **Python-compatible canonical JSON + SHA-1** helper, intrinsic AST, two resolvers (§5.3), resource providers (template → functions/layers/APIs). |
-| `sam-translator` | lib | Port of `samtranslator`: parser, plugins, `AWS::Serverless::*` → CFN resource generation, OpenAPI/Swagger editors, policy templates, connectors, logical-ID generation. Pure: AWS lookups (managed policies, SAR) come in through traits. |
-| `lambda-builders` | lib (+ later bin) | Port of `aws_lambda_builders`: `Capability` registry, `Workflow`/`Action` traits, 11 workflows, and the protocol-0.3 JSON-RPC types. No dependency on other sam-rs crates, matching upstream's standalone shape. |
-| `sam-local` | lib | `sam local *`: container lifecycle (bollard), RIE overlay images, local API Gateway and Lambda endpoints (axum), layer cache, `generate-event` templates, durable-execution emulation. |
-| `cfn-language-extensions` | lib | Port of `samcli/lib/cfn_language_extensions`: local `AWS::LanguageExtensions` expansion (`Fn::ForEach`, `Fn::Length`, `Fn::ToJsonString`, `Fn::FindInMap` `DefaultValue`, intrinsic `DeletionPolicy`/`UpdateReplacePolicy`) and the condition/intrinsic resolvers it uses for partial resolution. Depends on `sam-template` only; see §8 #10. |
-| `sam-deploy` | lib | Everything that calls AWS for the user: `package` (S3/ECR upload, artifact rewriting), `deploy` (change sets, event stream, guided flow), `delete`, `sync`, `publish`, `list`, `logs`, `traces`, `remote *`, `pipeline bootstrap`, managed bootstrap stack. |
+| `sam-cli` | bin `sam` | clap command tree, option/`samconfig.toml` precedence, logging, exit codes, the `sam build` and `sam init` flows, dispatch to the libraries. No AWS SDK crate: every AWS call goes through `sam-deploy` (`sam_deploy::sdk`). |
+| `sam-common` | lib | User-facing `Error` + exit codes, `py_oserror` (Python's `OSError` text); `samconfig.toml` / YAML samconfig read and write; the `AwsContext` and service traits with fakes; the terminal `Console` (click's `echo` / `confirm`); telemetry no-op. |
+| `sam-template` | lib | Template document model (`serde_json::Value` with `preserve_order`), CFN YAML loader, PyYAML's syntax checks and its dumper (`sam_template::pyyaml::dump`, `samcli.yamlhelper.yaml_dump`), **Python-compatible canonical JSON + SHA-1**, intrinsic AST, py27hash. |
+| `sam-translator` | lib | Port of `samtranslator`: parser, plugins, `AWS::Serverless::*` → CFN resource generation, OpenAPI/Swagger editors, policy templates, connectors, logical-ID generation. Pure: AWS lookups (managed policies, SAR) come in through traits. Does not expand language extensions. |
+| `cfn-language-extensions` | lib | Port of `samcli/lib/cfn_language_extensions`: local `AWS::LanguageExtensions` expansion and the prelude `sam validate` runs before the transform (`sam_integration::expand_before_transform`). Depends on `sam-template` only; see §8 #10. |
+| `lambda-builders` | lib + bins | Port of `aws_lambda_builders`: `Capability` registry, `Workflow`/`Action` traits, 11 workflows, the protocol-0.3 JSON-RPC types, the `lambda-builders` and `lambda-builders-parity` binaries. No dependency on other sam-rs crates, matching upstream's standalone shape. |
+| `sam-hook-terraform` | lib | `hook_packages/terraform`: the Terraform hook's prepare step. |
+| `sam-providers` | lib | `samcli/lib/providers` and `samcli/lib/intrinsic_resolver`: stacks, functions and layers from raw templates (`Globals` merge, CLI-side intrinsic resolver, language-extension expansion for build/local), and `auth_utils` (functions exposed without authentication). Shared by `sam-local`, `sam-deploy` and `sam-cli`. |
+| `sam-local` | lib | `sam local *`: container lifecycle (bollard), RIE overlay images, local API Gateway and Lambda endpoints, layer cache, `generate-event` templates, durable-execution emulation. Never calls AWS itself; the layer download URL comes from the caller (`LayerFetcher`). |
+| `sam-deploy` | lib | Everything that calls AWS for the user: `package`, `deploy`, `delete`, `sync`, `publish`, `list`, `logs`, `traces`, `remote *`, the managed bootstrap stack, and the SDK calls of the other commands (`sdk`: STS, Lambda layers, the pipeline bootstrap stage stack, EventBridge Schemas). The only crate with AWS SDK dependencies. |
 
-**Why this split (and not finer or coarser).** It is the split the task proposed; two
-adjustments were considered and rejected for now:
+**Layering rules.** These hold for normal dependencies; `cargo tree -p <crate> -e normal`
+shows them.
 
-- *One crate per command:* rejected; commands share almost everything (providers, AWS clients,
-  packaging) and would just re-export each other.
-- *Separate `sam-aws` crate for SDK clients:* deferred. `sam-deploy` is the only crate that
-  talks to AWS in phase 1–3; the translator only sees traits. Split once `sam-local` also needs
-  SDK clients (layer download, `start-lambda` with remote resources).
+- `sam-common` and `sam-template` depend on no other sam-rs crate; `lambda-builders` neither.
+- `cfn-language-extensions` and `sam-hook-terraform` depend on `sam-template` only, never on
+  the translator or a command crate.
+- `sam-translator` depends on `sam-common` and `sam-template` only (not on
+  `cfn-language-extensions`: the transform never expands language extensions).
+- `sam-providers` sits above the translator and the language extensions and below every
+  command crate. Template readers that both `sam local` and `sam deploy` / `sam sync` need
+  live here, not in either of them.
+- `sam-local` and `sam-deploy` do not depend on each other.
+- AWS SDK crates (`aws-config`, `aws-credential-types`, `aws-sdk-*`) are dependencies of
+  `sam-deploy` only. `sam-cli` reaches AWS through `sam_deploy::sdk`; `sam-local` takes what
+  it needs (credentials, layer URLs) from the caller.
+
+**Why this split.**
+
+- *One crate per command:* rejected; commands share almost everything (providers, AWS
+  clients, packaging) and would just re-export each other.
+- *Separate `sam-aws` crate for SDK clients:* not needed so far. `sam-deploy` already owns
+  the SDK clients and the CLI's config loading (`sam_deploy::sdk::load_config`), and the
+  translator, providers and local emulation only see traits or plain values.
 - `sam-template` is deliberately *below* the translator, not inside it: the CLI, local
-  emulation and deploy all parse templates and resolve intrinsics, and the analysis flagged
-  "every consumer invents its own Value type" as the main collision risk.
+  emulation and deploy all parse templates, and the analysis flagged "every consumer invents
+  its own Value type" as the main collision risk.
 
 **Ownership rule.** `[workspace.dependencies]` in the root `Cargo.toml` is owned by the
 integrator. Crate authors request a dependency; they do not edit that table on a branch
@@ -91,10 +104,10 @@ integrator. Crate authors request a dependency; they do not edit that table on a
 | `commands/validate`, `lib/translate` | `sam-cli::cmd::validate` → `sam-translator` |
 | `commands/build`, `lib/build/*` (app_builder, build_graph, build_strategy, dependency_hash_generator) | `sam-cli::cmd::build` → later `sam-build`; calls `lambda-builders` in-process |
 | `local/docker/lambda_build_container.py` | `sam-local::docker::build_container` (JSON-RPC client to the Python builders inside `public.ecr.aws/sam/build-*`) |
-| `lib/providers/*` (SamFunctionProvider, layers, APIs, stacks) | `sam-template::provider` |
-| `lib/intrinsic_resolver/*` | `sam-template::resolve::evaluate` |
-| `lib/cfn_language_extensions/*` | `sam-template::language_extensions` |
-| `yamlhelper.py` | `sam-template::yaml` (CLI mode: timestamps stay strings) |
+| `lib/providers/*` (SamFunctionProvider, layers, APIs, stacks) | `sam-providers` (`sam-local::apigw::provider` for APIs) |
+| `lib/intrinsic_resolver/*` | `sam-providers::intrinsics` |
+| `lib/cfn_language_extensions/*` | `cfn-language-extensions` |
+| `yamlhelper.py` | `sam-template::yaml` (load; CLI mode: timestamps stay strings), `sam-template::pyyaml::dump` (`yaml_dump`) |
 | `lib/samlib/*` (wrapper around the translator) | `sam-cli` glue → `sam-translator` |
 | `commands/local/*`, `local/lambdafn`, `local/docker`, `local/rapid`, `local/layers` | `sam-local::{runtime,docker,rapid,layers}` |
 | `local/apigw/*` (Flask) | `sam-local::apigw` (axum) |
@@ -217,7 +230,8 @@ so it is built and tested first.
   selected `Fn::Sub`/`Fn::If` sites, leave everything else verbatim.
 - `resolve::evaluate` — what SAM CLI does for `local`/`build`: evaluate `Fn::Join`, `Split`,
   `Sub`, `Select`, `FindInMap`, `GetAZs`, `GetAtt`, `ImportValue`, `If`, `Base64`, … against
-  parameters and pseudo-parameters.
+  parameters and pseudo-parameters. Implemented as `sam-providers::intrinsics`
+  (`samcli/lib/intrinsic_resolver`), next to the providers that call it.
 They have different contracts and separate test suites; they share only the `Intrinsic` AST.
 
 ### 5.4 Error handling
@@ -330,4 +344,4 @@ Recorded 2026-11-25 by the contracts phase; each was an open question in `plan-r
 | 7 | Deploy conformance | **Recorded SDK responses** (`aws-smithy-mocks` / replayed fixtures). Tests never use a real AWS account or credentials; LocalStack is not used either. |
 | 8 | Lambda RIE | **Keep upstream's prebuilt RIE binaries** (`aws-lambda-rie-x86_64`, `-arm64` from `samcli/local/rapid/`), unchanged, for the `rapid` overlay image. No rewrite, no rebuild. |
 | 9 | Rust `lambda-builders` RPC server | Library first; add the bin for Python-vs-Rust parity tests after phase 3 (unchanged). |
-| 10 | Language Extensions placement | **Its own crate, `cfn-language-extensions`**, depending on `sam-template` only (never on `sam-translator`, `sam-deploy`, `sam-local` or `sam-cli`). Callers depend on it and keep their hooks thin and behind `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, as upstream: `sam-translator::language_extensions` (validate's prelude), `sam-local::providers::get_stacks_with_language_extensions` (build/local), `sam-deploy::lang_ext` (package: expand, export, merge URIs back into `Fn::ForEach`, generated `SAM<Prop><Loop>` mappings), `cfn_language_extensions::build` (build: built artifact paths merged back into `Fn::ForEach`, the same mappings; `analysis/r9-langext-build.md`). Upstream keeps it a separate package too (`samcli/lib/cfn_language_extensions`, internal CFNLanguageExtensions), and the SAM transform never expands it. Parity: `analysis/r6-language-extensions.md`. |
+| 10 | Language Extensions placement | **Its own crate, `cfn-language-extensions`**, depending on `sam-template` only (never on `sam-translator`, `sam-deploy`, `sam-local` or `sam-cli`). Callers depend on it and keep their hooks thin and behind `--language-extensions` / `SAM_CLI_ENABLE_LANGUAGE_EXTENSIONS`, as upstream: `cfn_language_extensions::sam_integration::expand_before_transform` (validate's prelude, moved out of `sam-translator` in r23), `sam-providers::get_stacks_with_language_extensions` (build/local/deploy), `sam-deploy::lang_ext` (package: expand, export, merge URIs back into `Fn::ForEach`, generated `SAM<Prop><Loop>` mappings), `cfn_language_extensions::build` (build: built artifact paths merged back into `Fn::ForEach`, the same mappings; `analysis/r9-langext-build.md`). Upstream keeps it a separate package too (`samcli/lib/cfn_language_extensions`, internal CFNLanguageExtensions), and the SAM transform never expands it. Parity: `analysis/r6-language-extensions.md`. |

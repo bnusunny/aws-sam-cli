@@ -2,12 +2,13 @@
 
 `sam package`, `sam deploy` (non-guided) and `sam delete` as async functions. The CLI
 parses flags/samconfig into an options struct, builds clients, and calls one function.
-All output goes through a `Console`; errors are `DeployError` whose `Display` is
+All output goes through a `sam_common::console::Console`; errors are `DeployError` whose `Display` is
 upstream's user message.
 
 ```rust
 use std::sync::Arc;
-use sam_deploy::{package, deploy, delete, Console};
+use sam_common::console::Console;
+use sam_deploy::{package, deploy, delete};
 use sam_deploy::sdk::{load_config, SdkS3, SdkCloudFormation, SdkEcr};
 
 let cfg = load_config(region.clone(), profile.clone()).await;   // the only real-AWS path
@@ -65,8 +66,11 @@ is the CLI's job (an empty name is `DeployError::Usage`).
 
 - `deployer::Deployer` (change sets, event table, waiters), `bootstrap::manage_stack`
   (managed `aws-sam-cli-managed-default` bucket), `exporter::TemplateExport` (template
-  walk), `archive` (dir checksum, deterministic zip), `pyyaml::dump` (byte-exact
-  `yaml_dump`), `table` (upstream's column tables + `textwrap`).
+  walk), `archive` (dir checksum, deterministic zip), `table` (upstream's column tables +
+  `textwrap`). The byte-exact `yaml_dump` is `sam_template::pyyaml::dump`.
+- `sdk` also holds the SDK calls the other commands make (`caller_account`,
+  `session_credentials`, `layer_version_location`, `PipelineStage`, `pipeline_user_secret`,
+  `SdkSchemas`); sam-cli has no AWS SDK dependency of its own.
 - Test doubles: `sam_common::aws::{s3::InMemoryS3, cloudformation::{InMemoryCloudFormation,
   ReplayCloudFormation}, ecr::InMemoryEcr}`, `uploaders::FakeImageClient`,
   `deployer::FixedClock`, `Console::capture(answers)`.

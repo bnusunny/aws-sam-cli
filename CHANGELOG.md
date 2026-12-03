@@ -2,6 +2,33 @@
 
 Release tags are `sam-rs-v<version>`; assets are on the repository's GitHub Releases page.
 
+## Unreleased
+
+Internal refactor of the crate layout. No behaviour change: on `b2a944d` M1 is 2064 / 2064
+and byte-identical to 0.1.1 (sha256 `36bc1189…` on both builds), M2 37 / 37 with help text
+70 / 70 and every case verdict unchanged (1388 cases), M3 11 / 11 (138 / 138 projects), M4
+6 / 6 against Python sam 1.174.1, and the sam-deploy oracles 9 / 9, 101 / 101, 112 / 124 (the
+same 12 known differences as before) and 124 / 124.
+
+- **New crate `sam-providers`**: the stack, function and layer providers, the `Globals` merge,
+  the CLI-side intrinsic resolver and `auth_utils`, moved out of `sam-local`. `sam-deploy` no
+  longer depends on `sam-local`.
+- `sam validate`'s language-extensions prelude moved from `sam-translator` to
+  `cfn-language-extensions`; the translator no longer depends on it.
+- The PyYAML dumper moved from `sam-deploy` to `sam-template` (`sam_template::pyyaml::dump`),
+  and `Console` and `py_oserror` from `sam-deploy` to `sam-common`.
+- `sam-cli` has no AWS SDK dependency: its STS, Lambda, CloudFormation, IAM, Secrets Manager
+  and EventBridge Schemas calls moved to `sam_deploy::sdk` (8 AWS crates in `sam-cli`'s
+  `Cargo.toml` before, 0 after).
+- `cargo doc` warnings: 17 before, 0 after; `make check-strict` now runs `cargo doc` with
+  `-D warnings`. `cargo build`, `cargo test --no-run` and `cargo clippy --all-features`
+  printed no warnings before or after.
+- A clean `cargo build --release -p sam-cli --bin sam` took 480.0 s before and 481.4 s after
+  (one run each, `--timings`); the fat-LTO link of `sam` is about 355 s of it either way.
+- `make check-strict` counts 1454 passed instead of 1465: the Makefile runs `sam-local`'s
+  unit tests twice (default and no-default features), and 11 of them moved to
+  `sam-providers`, where they run once.
+
 ## 0.1.1
 
 Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and
