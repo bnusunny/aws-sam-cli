@@ -931,13 +931,27 @@ pub async fn caller_account(
 }
 
 /// The session's credentials and region, as boto3 `Session.get_credentials()` hands them
-/// to `sam local`'s containers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// to `sam local`'s containers. `Debug` masks the key id, secret and token (r24 F05).
+#[derive(Clone, PartialEq, Eq)]
 pub struct SessionCredentials {
     pub region: Option<String>,
     pub access_key_id: String,
     pub secret_access_key: String,
     pub session_token: Option<String>,
+}
+
+impl std::fmt::Debug for SessionCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionCredentials")
+            .field("region", &self.region)
+            .field("access_key_id", &"*****")
+            .field("secret_access_key", &"*****")
+            .field(
+                "session_token",
+                &self.session_token.as_ref().map(|_| "*****"),
+            )
+            .finish()
+    }
 }
 
 /// The credential chain's credentials for `--region` / `--profile`; `None` when the chain
@@ -1547,6 +1561,21 @@ impl SdkSchemas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r24 F05: `Debug` of the session credentials prints none of them.
+    #[test]
+    fn session_credentials_debug_is_masked() {
+        let c = SessionCredentials {
+            region: Some("us-east-1".into()),
+            access_key_id: "ASIAFAKEFAKEFAKE0000".into(),
+            secret_access_key: "fake-secret-value".into(),
+            session_token: Some("fake-token-value".into()),
+        };
+        assert_eq!(
+            format!("{c:?}"),
+            r#"SessionCredentials { region: Some("us-east-1"), access_key_id: "*****", secret_access_key: "*****", session_token: Some("*****") }"#
+        );
+    }
     use aws_smithy_mocks::{mock, mock_client};
 
     /// Review r10/w5 F8: only a credentials failure reads "Layers require credentials";

@@ -390,7 +390,9 @@ fn build_context(
 }
 
 /// Everything needed to create one Lambda container (`LambdaContainer.__init__` result).
-#[derive(Debug, Clone, Default)]
+/// `Debug` prints the keys of `env` only: its values carry the invoke's AWS credentials and
+/// the function's environment (r24 F05).
+#[derive(Clone, Default)]
 pub struct ContainerSpec {
     pub image: String,
     pub entrypoint: Vec<String>,
@@ -417,6 +419,32 @@ pub struct ContainerSpec {
     pub durable_network: Option<String>,
     /// The name the emulator calls the container by (set with [`Self::durable_network`]).
     pub network_host: Option<String>,
+}
+
+impl std::fmt::Debug for ContainerSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContainerSpec")
+            .field("image", &self.image)
+            .field("entrypoint", &self.entrypoint)
+            .field("cmd", &self.cmd)
+            .field("working_dir", &self.working_dir)
+            .field("code_dir", &self.code_dir)
+            .field("env", &crate::env_vars::keys(self.env.keys()))
+            .field("memory_mb", &self.memory_mb)
+            .field("exposed_ports", &self.exposed_ports)
+            .field("extra_volumes", &self.extra_volumes)
+            .field("security_opt", &self.security_opt)
+            .field("cap_add", &self.cap_add)
+            .field("extra_hosts", &self.extra_hosts)
+            .field("dns", &self.dns)
+            .field("labels", &self.labels)
+            .field("network", &self.network)
+            .field("container_host", &self.container_host)
+            .field("container_host_interface", &self.container_host_interface)
+            .field("durable_network", &self.durable_network)
+            .field("network_host", &self.network_host)
+            .finish()
+    }
 }
 
 /// A created (and maybe running) Lambda container.
@@ -844,6 +872,26 @@ pub async fn image_config(docker: &Docker, image: &str) -> Option<bollard::model
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r24 F05: `Debug` of a container spec lists the env keys, never their values.
+    #[test]
+    fn container_spec_debug_hides_env_values() {
+        let mut spec = ContainerSpec {
+            image: "public.ecr.aws/lambda/python:3.12".into(),
+            ..Default::default()
+        };
+        spec.env
+            .insert("AWS_SECRET_ACCESS_KEY".into(), "fake-secret-value".into());
+        spec.env
+            .insert("DB_PASSWORD".into(), "fake-db-value".into());
+        let out = format!("{spec:?}");
+        assert!(!out.contains("fake-"), "{out}");
+        assert!(
+            out.contains(r#"env: ["AWS_SECRET_ACCESS_KEY", "DB_PASSWORD"]"#),
+            "{out}"
+        );
+        assert!(out.contains("public.ecr.aws/lambda/python:3.12"), "{out}");
+    }
 
     #[test]
     fn host_and_container_networks_are_refused() {

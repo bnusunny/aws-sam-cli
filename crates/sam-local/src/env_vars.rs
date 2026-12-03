@@ -12,12 +12,34 @@ use sam_providers::Function;
 
 /// Credentials handed to the container. sam-local never reads credentials itself: the
 /// caller resolves `--profile` and passes them here; `None` means upstream's dummy values.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// `Debug` masks `key`, `secret` and `session_token` (r24 F05).
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct AwsCreds {
     pub region: Option<String>,
     pub key: Option<String>,
     pub secret: Option<String>,
     pub session_token: Option<String>,
+}
+
+/// `Some("*****")` for a set secret, `None` for an unset one, in a `Debug` struct.
+pub(crate) fn masked(v: &Option<String>) -> Option<&'static str> {
+    v.as_ref().map(|_| "*****")
+}
+
+/// The keys of an environment map, for a `Debug` that must not print its values.
+pub(crate) fn keys<'a>(k: impl Iterator<Item = &'a String>) -> Vec<&'a str> {
+    k.map(String::as_str).collect()
+}
+
+impl std::fmt::Debug for AwsCreds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AwsCreds")
+            .field("region", &self.region)
+            .field("key", &masked(&self.key))
+            .field("secret", &masked(&self.secret))
+            .field("session_token", &masked(&self.session_token))
+            .finish()
+    }
 }
 
 /// `boto3.session.Session(profile_name=profile, region_name=explicit).region_name`: the
@@ -91,8 +113,9 @@ const DEFAULT_REGION: &str = "us-east-1";
 const DEFAULT_KEY: &str = "defaultkey";
 const DEFAULT_SECRET: &str = "defaultsecret";
 
-/// `EnvironmentVariables`.
-#[derive(Debug, Clone, Default)]
+/// `EnvironmentVariables`. `Debug` prints the keys of `variables`, `shell_env` and
+/// `overrides` only, and masks the credentials (r24 F05).
+#[derive(Clone, Default)]
 pub struct EnvironmentVariables {
     pub name: String,
     pub memory: Option<i64>,
@@ -107,6 +130,24 @@ pub struct EnvironmentVariables {
     /// `CapacityProviderConfig.ExecutionEnvironmentMaxConcurrency` (default 4) when set.
     pub max_concurrency: Option<i64>,
     pub is_debugging: bool,
+}
+
+impl std::fmt::Debug for EnvironmentVariables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnvironmentVariables")
+            .field("name", &self.name)
+            .field("memory", &self.memory)
+            .field("timeout", &self.timeout)
+            .field("handler", &self.handler)
+            .field("logging_config", &self.logging_config)
+            .field("variables", &keys(self.variables.keys()))
+            .field("shell_env", &keys(self.shell_env.keys()))
+            .field("overrides", &keys(self.overrides.keys()))
+            .field("aws_creds", &self.aws_creds)
+            .field("max_concurrency", &self.max_concurrency)
+            .field("is_debugging", &self.is_debugging)
+            .finish()
+    }
 }
 
 /// `str()` of a Python value as the Lambda runtime expects (`_stringify_value`).
@@ -339,6 +380,48 @@ pub fn parse_dotenv(text: &str) -> Map<String, Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// r24 F05: `Debug` of the credential and environment structs never prints a value.
+    #[test]
+    fn debug_masks_credentials_and_env_values() {
+        let creds = AwsCreds {
+            region: Some("us-east-1".into()),
+            key: Some("ASIAFAKEFAKEFAKE0000".into()),
+            secret: Some("fake-secret-value".into()),
+            session_token: Some("fake-token-value".into()),
+        };
+        assert_eq!(
+            format!("{creds:?}"),
+            r#"AwsCreds { region: Some("us-east-1"), key: Some("*****"), secret: Some("*****"), session_token: Some("*****") }"#
+        );
+        assert_eq!(
+            format!("{:?}", AwsCreds::default()),
+            "AwsCreds { region: None, key: None, secret: None, session_token: None }"
+        );
+        let mut ev = EnvironmentVariables {
+            name: "Fn".into(),
+            aws_creds: creds,
+            ..Default::default()
+        };
+        ev.variables
+            .insert("DB_PASSWORD".into(), json!("fake-db-value"));
+        ev.shell_env
+            .insert("API_TOKEN".into(), "fake-shell-value".into());
+        ev.overrides
+            .insert("STAGE".into(), json!("fake-override-value"));
+        let out = format!("{ev:?}");
+        for v in ["fake-", "ASIAFAKE"] {
+            assert!(!out.contains(v), "{v} leaked: {out}");
+        }
+        for k in [
+            r#"["DB_PASSWORD"]"#,
+            r#"["API_TOKEN"]"#,
+            r#"["STAGE"]"#,
+            "name: \"Fn\"",
+        ] {
+            assert!(out.contains(k), "{k} missing: {out}");
+        }
+    }
 
     fn base() -> EnvironmentVariables {
         EnvironmentVariables {

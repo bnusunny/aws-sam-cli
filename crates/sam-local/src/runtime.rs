@@ -141,8 +141,9 @@ pub fn default_entrypoint() -> Vec<String> {
     ]
 }
 
-/// Debugging options for one invoke (`DebugContext`).
-#[derive(Debug, Clone, Default)]
+/// Debugging options for one invoke (`DebugContext`). `Debug` prints the keys of
+/// `container_env_vars` only (r24 F05).
+#[derive(Clone, Default)]
 pub struct DebugOptions {
     /// `--debug-port`; each one is published `127.0.0.1:<p>` -> `<p>`.
     pub debug_ports: Vec<u16>,
@@ -152,6 +153,20 @@ pub struct DebugOptions {
     pub debugger_path: Option<String>,
     /// `--container-env-vars`.
     pub container_env_vars: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for DebugOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DebugOptions")
+            .field("debug_ports", &self.debug_ports)
+            .field("debug_args", &self.debug_args)
+            .field("debugger_path", &self.debugger_path)
+            .field(
+                "container_env_vars",
+                &crate::env_vars::keys(self.container_env_vars.keys()),
+            )
+            .finish()
+    }
 }
 
 impl DebugOptions {
@@ -302,6 +317,21 @@ fn delve_api_version(args: &[String]) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r24 F05: `Debug` of the debug options lists `--container-env-vars` keys only.
+    #[test]
+    fn debug_options_debug_hides_env_values() {
+        let mut d = DebugOptions {
+            debug_ports: vec![5858],
+            ..Default::default()
+        };
+        d.container_env_vars
+            .insert("API_KEY".into(), "fake-api-value".into());
+        let out = format!("{d:?}");
+        assert!(!out.contains("fake-"), "{out}");
+        assert!(out.contains(r#"container_env_vars: ["API_KEY"]"#), "{out}");
+        assert!(out.contains("debug_ports: [5858]"), "{out}");
+    }
 
     // tests/unit/local/docker/test_lambda_image.py::test_get_image_name_tag (subset)
     #[test]
