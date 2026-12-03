@@ -491,13 +491,29 @@ impl ContainerBuild<'_> {
                 Err(e) => return Err(e.to_string()),
             }
         }
-        std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
-        let mut archive = tar::Archive::new(std::io::Cursor::new(tar_bytes));
-        archive.set_preserve_permissions(true);
-        archive.set_overwrite(true);
-        archive.unpack(to).map_err(|e| e.to_string())
+        extract_copied(&tar_bytes, to, self.mount_symlinks)
     }
+}
 
+/// `Container.copy`'s `extract_tarfile(file_obj=fp, unpack_dir=to, mount_symlinks)`:
+/// `filter="data"` unless `--mount-symlinks`, so a symlink the container planted (absolute,
+/// or resolving outside `to`), a device file or a setuid bit does not reach the host.
+fn extract_copied(tar_bytes: &[u8], to: &Path, mount_symlinks: bool) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    if !mount_symlinks {
+        return lambda_builders::utils::extract_tar_data(
+            || Ok(tar::Archive::new(std::io::Cursor::new(tar_bytes))),
+            to,
+        )
+        .map_err(|e| e.to_string());
+    }
+    let mut archive = tar::Archive::new(std::io::Cursor::new(tar_bytes));
+    archive.set_preserve_permissions(true);
+    archive.set_overwrite(true);
+    archive.unpack(to).map_err(|e| e.to_string())
+}
+
+impl ContainerBuild<'_> {
     /// `_get_archive_from_mount`: a tar of the host path behind the container's /tmp/samcli
     /// bind mount that holds `path`.
     async fn archive_from_mount(
@@ -701,6 +717,63 @@ pub fn make_env_vars(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The r24 F01 archive: what a container's `get_archive` could hand back.
+    fn planted(link: (&str, &str), suid: &str) -> Vec<u8> {
+        let mut b = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Regular);
+        h.set_size(2);
+        h.set_mode(0o4755);
+        b.append_data(&mut h, suid, &b"#!"[..]).unwrap();
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Symlink);
+        h.set_size(0);
+        h.set_mode(0o777);
+        b.append_link(&mut h, link.0, link.1).unwrap();
+        b.into_inner().unwrap()
+    }
+
+    /// r24 F01 PoC (`container_copy_out::absolute_symlink_and_setuid_survive`): without
+    /// `--mount-symlinks` the copy-out goes through the "data" filter, as upstream's
+    /// `extract_tarfile(..., mount_symlinks=False)`: the absolute symlink is refused with
+    /// Python 3.12's `AbsoluteLinkError` text and the setuid bit is stripped.
+    #[test]
+    fn copy_out_refuses_planted_links_and_strips_setuid() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("build");
+        let bytes = planted(("artifacts/creds", "/etc/hostname"), "artifacts/suid");
+        let err = extract_copied(&bytes, &to, false).unwrap_err();
+        assert_eq!(err, "'artifacts/creds' is a link to an absolute path");
+        assert!(std::fs::symlink_metadata(to.join("artifacts/creds")).is_err());
+        let mode = std::fs::metadata(to.join("artifacts/suid"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o7777, 0o755);
+        // A relative link resolving outside `to` is refused as well.
+        let up = planted(("artifacts/up", "../../outside"), "artifacts/x");
+        let err = extract_copied(&up, &dir.path().join("b2"), false).unwrap_err();
+        assert!(
+            err.starts_with("'artifacts/up' would link to '")
+                && err.ends_with("which is outside the destination"),
+            "{err}"
+        );
+    }
+
+    /// `--mount-symlinks` keeps upstream's unfiltered `extractall`.
+    #[test]
+    fn copy_out_with_mount_symlinks_is_unfiltered() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("build");
+        let bytes = planted(("artifacts/creds", "/etc/hostname"), "artifacts/suid");
+        extract_copied(&bytes, &to, true).unwrap();
+        assert_eq!(
+            std::fs::read_link(to.join("artifacts/creds")).unwrap(),
+            Path::new("/etc/hostname")
+        );
+    }
 
     /// Review r11 m5: the Finch archive fallback keeps a symlink a symlink.
     #[test]
