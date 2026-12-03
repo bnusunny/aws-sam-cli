@@ -1,0 +1,48 @@
+# Dependency gate (r24 F16): `make audit` (cargo-deny with deny.toml, then cargo audit) on every
+# push to main, every pull request, weekly (new advisories land without a code change) and on
+# demand. It builds nothing and publishes nothing, so it needs only read access; it is separate
+# from sam-rs-release.yml and does not gate a release.
+# As there: third-party actions are pinned to full commit SHAs, the checkout keeps no
+# credentials, tools are installed with `cargo install --locked` at pinned versions, and the job
+# runs only in bnusunny's repositories.
+name: sam-rs audit
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  audit:
+    name: cargo deny + cargo audit
+    if: github.repository_owner == 'bnusunny'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # The toolchain the release builds with (sam-rs-release.yml).
+      RUSTUP_TOOLCHAIN: "1.97.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc -V | grep -q "^rustc $RUSTUP_TOOLCHAIN "
+      - name: cargo-deny and cargo-audit
+        run: |
+          cargo install --locked cargo-deny --version 0.22.2
+          cargo install --locked cargo-audit --version 0.23.0
+      - name: make audit
+        run: make audit
