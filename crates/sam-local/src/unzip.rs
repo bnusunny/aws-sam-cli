@@ -258,7 +258,7 @@ pub fn extract<R: Read + Seek>(
                 continue;
             }
         };
-        let name = entry.name().to_owned();
+        let name = sam_common::zip_name::decode(entry.name_raw(), entry.flags().as_u16());
         let mode = entry.unix_mode();
         if mode.is_some_and(|m| m & 0o170000 == 0o120000) {
             let mut source = String::new();

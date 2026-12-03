@@ -90,7 +90,8 @@ pub(crate) fn zip_digest(b64: &str) -> String {
             .unix_mode()
             .map_or("-".to_owned(), |m| format!("{:o}", m & 0o777));
         let h = hex::encode(sha2::Sha256::digest(&data));
-        entries.push(format!("{}:{mode}:{}", f.name(), &h[..8]));
+        let name = sam_common::zip_name::decode(f.name_raw(), f.flags().as_u16());
+        entries.push(format!("{name}:{mode}:{}", &h[..8]));
     }
     entries.sort();
     format!("<zip {}>", entries.join(","))

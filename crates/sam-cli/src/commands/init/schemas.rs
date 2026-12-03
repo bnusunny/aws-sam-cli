@@ -539,16 +539,17 @@ fn unzip(body: &[u8], dest: &Path) -> CmdResult<()> {
     std::fs::create_dir_all(dest)?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| user(e.to_string()))?;
+        let name = sam_common::zip_name::decode(entry.name_raw(), entry.flags().as_u16());
         // `ZipFile.extract`: empty, `.` and `..` pieces dropped (`../x` is `x`), as for
         // cookiecutter zips.
-        let Some(rel) = crate::cookiecutter::sanitize_zip_name(entry.name()) else {
+        let Some(rel) = crate::cookiecutter::sanitize_zip_name(&name) else {
             continue;
         };
         let target = dest.join(rel);
         if entry.is_symlink() {
             return Err(user(format!(
                 "Failed to extract file from the zip file. The '{}' is a symlink, which sam-rs does not extract from a code binding",
-                entry.name()
+                name
             )));
         }
         if entry.is_dir() {

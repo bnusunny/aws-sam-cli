@@ -387,7 +387,7 @@ fn extract_all<R: std::io::Read + std::io::Seek>(
         let mut entry = archive
             .by_index(i)
             .map_err(|e| CcError::Other(e.to_string()))?;
-        let raw = entry.name().to_owned();
+        let raw = sam_common::zip_name::decode(entry.name_raw(), entry.flags().as_u16());
         let Some(rel) = sanitize_zip_name(&raw) else {
             continue;
         };
@@ -549,7 +549,10 @@ pub fn unzip_from(zip_uri: &str, clone_to: &Path, no_input: bool) -> Result<Fetc
     if archive.is_empty() {
         return Err(CcError::Other(format!("Zip repository {zip_uri} is empty")));
     }
-    let first = archive.name_for_index(0).unwrap_or_default().to_owned();
+    let first = archive
+        .by_index_data(0)
+        .map(|e| sam_common::zip_name::decode(e.name_raw(), e.flags().as_u16()))
+        .unwrap_or_default();
     if !first.ends_with('/') {
         return Err(CcError::Other(format!(
             "Zip repository {zip_uri} does not include a top-level directory"

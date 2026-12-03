@@ -586,7 +586,8 @@ pub fn extract_zipfile(zip_path: &Path, unpack_dir: &Path) -> Result<(), Package
         let mut entry = archive
             .by_index(i)
             .map_err(|e| PackagerError::Io(e.to_string()))?;
-        let out = unpack_dir.join(zip_member_path(entry.name()));
+        let name = crate::zipinfo::decode_name(entry.name_raw(), entry.flags().as_u16());
+        let out = unpack_dir.join(zip_member_path(&name));
         if entry.is_dir() {
             fs::create_dir_all(&out)?;
         } else {

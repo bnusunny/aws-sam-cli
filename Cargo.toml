@@ -102,7 +102,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # Dev and test builds (`cargo build`, `cargo test`, `make check*`, `make m2`): the workspace
 # crates keep full debuginfo; dependencies get line tables only, so backtraces still show

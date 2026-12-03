@@ -9,5 +9,6 @@ pub mod console;
 pub mod error;
 pub mod samconfig;
 pub mod telemetry;
+pub mod zip_name;
 
 pub use error::{Error, Result};

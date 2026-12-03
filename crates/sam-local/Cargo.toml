@@ -22,6 +22,9 @@ sha2.workspace = true
 md-5.workspace = true
 tar.workspace = true
 zip.workspace = true
+# zip's `deflate-flate2` feature selects no flate2 backend (zip 2's `deflate` turned on
+# flate2's default `rust_backend`); flate2's defaults do, here as in lambda-builders.
+flate2.workspace = true
 # Archive CodeUri extraction (`unzip.rs`).
 tempfile.workspace = true
 hex.workspace = true

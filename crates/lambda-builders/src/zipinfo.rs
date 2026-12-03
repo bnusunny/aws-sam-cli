@@ -25,21 +25,27 @@ const CP437_HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ
 impl CdEntry {
     /// `ZipInfo.filename`: UTF-8 when flag bit 11 is set, else cp437.
     pub fn name(&self) -> String {
-        if self.flags & 0x800 != 0 {
-            return String::from_utf8_lossy(&self.name_raw).into_owned();
-        }
-        let high: Vec<char> = CP437_HIGH.chars().collect();
-        self.name_raw
-            .iter()
-            .map(|&c| {
-                if c < 0x80 {
-                    c as char
-                } else {
-                    high[c as usize - 0x80]
-                }
-            })
-            .collect()
+        decode_name(&self.name_raw, self.flags)
     }
+}
+
+/// `ZipInfo.filename` of a raw member name with general-purpose `flags`: UTF-8 when flag bit 11
+/// is set, else cp437, as Python's `zipfile` (and the `zip` crate before 9, whose `name()` now
+/// takes any valid UTF-8 as UTF-8).
+pub fn decode_name(raw: &[u8], flags: u16) -> String {
+    if flags & 0x800 != 0 {
+        return String::from_utf8_lossy(raw).into_owned();
+    }
+    let high: Vec<char> = CP437_HIGH.chars().collect();
+    raw.iter()
+        .map(|&c| {
+            if c < 0x80 {
+                c as char
+            } else {
+                high[c as usize - 0x80]
+            }
+        })
+        .collect()
 }
 
 fn bad_zip(m: &str) -> std::io::Error {
