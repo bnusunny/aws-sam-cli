@@ -7,6 +7,9 @@
 //! (`_convert_to_py27_type`), values built by upstream code are mostly plain. [`Py`]
 //! carries exactly that, so editing code can mirror upstream line by line.
 
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use sam_template::py27::Py27Keys;
 use serde_json::{Map, Number, Value};
@@ -28,20 +31,45 @@ pub enum Py {
 
 /// A `dict` (`py27: None`) or a `Py27Dict` (`py27: Some(keys)`). Each key remembers
 /// whether it is a `Py27UniStr`.
-#[derive(Debug, Clone)]
+///
+/// The contents are shared copy-on-write: `clone` is O(1) and the first edit of a shared
+/// dict copies its own level only. `stable` caches whether [`PyDict::deepcopy`] would give
+/// back an exact copy (see there); every `&mut` access resets it.
+#[derive(Debug)]
 pub struct PyDict {
+    inner: Arc<Inner>,
+    stable: AtomicU8,
+}
+
+#[derive(Debug, Clone)]
+struct Inner {
     map: IndexMap<String, (bool, Py)>,
     py27: Option<Py27Keys<String>>,
+}
+
+/// [`PyDict::stable`] values.
+const UNKNOWN: u8 = 0;
+const STABLE: u8 = 1;
+const UNSTABLE: u8 = 2;
+
+impl Clone for PyDict {
+    fn clone(&self) -> Self {
+        PyDict {
+            inner: Arc::clone(&self.inner),
+            stable: AtomicU8::new(self.stable.load(Relaxed)),
+        }
+    }
 }
 
 impl PartialEq for PyDict {
     /// Python `==`: same items, order ignored.
     fn eq(&self, other: &Self) -> bool {
-        self.map.len() == other.map.len()
+        self.inner.map.len() == other.inner.map.len()
             && self
+                .inner
                 .map
                 .iter()
-                .all(|(k, (_, v))| other.map.get(k).is_some_and(|(_, w)| v == w))
+                .all(|(k, (_, v))| other.inner.map.get(k).is_some_and(|(_, w)| v == w))
     }
 }
 
@@ -148,12 +176,41 @@ impl Py {
         }
     }
 
+    /// Whether [`Py::deepcopy`] would give back exactly `self` (see [`PyDict::deepcopy`]).
+    fn deepcopy_is_identity(&self) -> bool {
+        match self {
+            Py::List(l) => l.iter().all(Py::deepcopy_is_identity),
+            Py::Dict(d) => d.deepcopy_is_identity(),
+            _ => true,
+        }
+    }
+
     /// `copy.deepcopy(value)`: a `Py27Dict` re-adds its keys in iteration order.
     pub fn deepcopy(&self) -> Py {
         match self {
             Py::List(l) => Py::List(l.iter().map(Py::deepcopy).collect()),
             Py::Dict(d) => Py::Dict(d.deepcopy()),
             other => other.clone(),
+        }
+    }
+
+    /// Whether `new` is exactly `self.to_value()`, key order included.
+    fn is_value(&self, new: &Value) -> bool {
+        match (self, new) {
+            (Py::None, Value::Null) => true,
+            (Py::Bool(a), Value::Bool(b)) => a == b,
+            (Py::Num(a), Value::Number(b)) => a == b,
+            (Py::Str { s, .. }, Value::String(t)) => s == t,
+            (Py::List(l), Value::Array(a)) => {
+                l.len() == a.len() && l.iter().zip(a).all(|(x, v)| x.is_value(v))
+            }
+            (Py::Dict(d), Value::Object(m)) => {
+                d.len() == m.len()
+                    && d.iter()
+                        .zip(m)
+                        .all(|((k, x), (k2, v))| k == *k2 && x.is_value(v))
+            }
+            _ => false,
         }
     }
 
@@ -254,6 +311,11 @@ impl Py {
     }
 
     fn reconcile_as(&self, new: &Value, template: bool) -> Py {
+        // Nothing changed on the serde side (the common case: the REST code stores an API
+        // and loads it back for the next event): every branch below would rebuild `self`.
+        if self.is_value(new) {
+            return self.clone();
+        }
         let fresh = |v: &Value| Self::convert(v, true, template);
         match (self, new) {
             (Py::Dict(d), Value::Object(m)) => {
@@ -321,54 +383,66 @@ pub fn str_repr(s: &str, uni: bool) -> String {
 }
 
 impl PyDict {
-    pub fn plain() -> Self {
+    fn from_parts(map: IndexMap<String, (bool, Py)>, py27: Option<Py27Keys<String>>) -> Self {
         PyDict {
-            map: IndexMap::new(),
-            py27: None,
+            inner: Arc::new(Inner { map, py27 }),
+            stable: AtomicU8::new(UNKNOWN),
         }
+    }
+    /// The contents, for an edit: unshared first, and the deepcopy cache reset.
+    fn inner_mut(&mut self) -> &mut Inner {
+        *self.stable.get_mut() = UNKNOWN;
+        Arc::make_mut(&mut self.inner)
+    }
+    pub fn plain() -> Self {
+        Self::from_parts(IndexMap::new(), None)
     }
     pub fn py27() -> Self {
-        PyDict {
-            map: IndexMap::new(),
-            py27: Some(Py27Keys::new()),
-        }
+        Self::from_parts(IndexMap::new(), Some(Py27Keys::new()))
     }
     pub fn is_py27(&self) -> bool {
-        self.py27.is_some()
+        self.inner.py27.is_some()
     }
     pub fn len(&self) -> usize {
-        self.map.len()
+        self.inner.map.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
+        self.inner.map.is_empty()
     }
     pub fn contains_key(&self, k: &str) -> bool {
-        self.map.contains_key(k)
+        self.inner.map.contains_key(k)
     }
     pub fn get(&self, k: &str) -> Option<&Py> {
-        self.map.get(k).map(|(_, v)| v)
+        self.inner.map.get(k).map(|(_, v)| v)
     }
     pub fn get_mut(&mut self, k: &str) -> Option<&mut Py> {
-        self.map.get_mut(k).map(|(_, v)| v)
+        if !self.inner.map.contains_key(k) {
+            return None;
+        }
+        self.inner_mut().map.get_mut(k).map(|(_, v)| v)
     }
     pub fn key_is_uni(&self, k: &str) -> bool {
-        self.map.get(k).is_some_and(|(u, _)| *u)
+        self.inner.map.get(k).is_some_and(|(u, _)| *u)
     }
 
     /// `d[k] = v` with a key of the given kind (an existing key keeps its kind).
     pub fn insert_key(&mut self, k: &str, uni: bool, v: Py) {
-        if let Some(slot) = self.map.get_mut(k) {
+        let inner = self.inner_mut();
+        if let Some(slot) = inner.map.get_mut(k) {
             slot.1 = v;
         } else {
-            self.map.insert(k.to_owned(), (uni, v));
+            inner.map.insert(k.to_owned(), (uni, v));
         }
-        if let Some(keys) = &mut self.py27 {
+        if let Some(keys) = &mut inner.py27 {
             keys.add(k.to_owned());
         }
     }
     /// Mark an existing key as a `Py27UniStr` (or not).
     pub fn set_key_uni(&mut self, k: &str, uni: bool) {
-        if let Some(slot) = self.map.get_mut(k) {
+        if !self.inner.map.contains_key(k) {
+            return;
+        }
+        if let Some(slot) = self.inner_mut().map.get_mut(k) {
             slot.0 = uni;
         }
     }
@@ -388,15 +462,19 @@ impl PyDict {
         }
     }
     pub fn remove(&mut self, k: &str) -> Option<Py> {
-        let v = self.map.shift_remove(k)?;
-        if let Some(keys) = &mut self.py27 {
+        if !self.inner.map.contains_key(k) {
+            return None;
+        }
+        let inner = self.inner_mut();
+        let v = inner.map.shift_remove(k)?;
+        if let Some(keys) = &mut inner.py27 {
             keys.remove(&k.to_owned());
         }
         Some(v.1)
     }
     /// `d.setdefault(k, default)` for a literal key.
     pub fn setdefault(&mut self, k: &str, uni: bool, default: Py) -> &mut Py {
-        if !self.map.contains_key(k) {
+        if !self.inner.map.contains_key(k) {
             self.insert_key(k, uni, default);
         }
         self.get_mut(k).unwrap()
@@ -404,14 +482,14 @@ impl PyDict {
 
     /// Keys in iteration order.
     pub fn keys(&self) -> Vec<String> {
-        match &self.py27 {
+        match &self.inner.py27 {
             Some(keys) => keys.keys(),
-            None => self.map.keys().cloned().collect(),
+            None => self.inner.map.keys().cloned().collect(),
         }
     }
     pub fn iter_flags(&self) -> impl Iterator<Item = (String, bool, &Py)> + '_ {
         self.keys().into_iter().map(move |k| {
-            let (u, v) = &self.map[&k];
+            let (u, v) = &self.inner.map[&k];
             (k, *u, v)
         })
     }
@@ -425,7 +503,7 @@ impl PyDict {
     /// `d.update(other)`: a `Py27Dict` first merges the incoming keys.
     pub fn update(&mut self, other: &PyDict) {
         let ks = other.keys();
-        if let Some(keys) = &mut self.py27 {
+        if let Some(keys) = &mut self.inner_mut().py27 {
             keys.merge(&ks);
         }
         for (k, u, v) in other.iter_flags() {
@@ -435,26 +513,63 @@ impl PyDict {
 
     /// `d.copy()` (shallow).
     pub fn copy(&self) -> PyDict {
-        let mut new = PyDict {
-            map: IndexMap::new(),
-            py27: self.py27.as_ref().map(|k| k.copy()),
-        };
+        let mut map = IndexMap::new();
         for (k, u, v) in self.iter_flags() {
-            new.map.insert(k, (u, v.clone()));
+            map.insert(k, (u, v.clone()));
         }
-        new
+        Self::from_parts(map, self.inner.py27.as_ref().map(|k| k.copy()))
     }
 
+    /// `copy.deepcopy(d)`. A `Py27Dict`'s keys are re-added one by one in iteration order,
+    /// which can change that order (`Py27Keys::__deepcopy__`), so this is not a plain copy.
+    /// Where it would be one, though (every `Py27Keys` in the tree comes back equal, slot
+    /// for slot), the tree is shared instead: O(1) rather than a walk of the whole tree.
+    /// Swagger editing deep-copies the whole document twice per event while touching one
+    /// path, so only the edited levels are re-checked; the answer is cached per dict.
     pub fn deepcopy(&self) -> PyDict {
-        let mut new = PyDict {
-            map: IndexMap::new(),
-            py27: self.py27.as_ref().map(|k| k.deep_copy()),
-        };
-        // A plain dict keeps insertion order; a Py27Dict's backing dict order is unused.
-        for (k, (u, v)) in &self.map {
-            new.map.insert(k.clone(), (*u, v.deepcopy()));
+        if self.stable.load(Relaxed) == STABLE {
+            return self.clone();
         }
-        new
+        let keys = self.inner.py27.as_ref().map(|k| k.deep_copy());
+        let own_same = keys.as_ref() == self.inner.py27.as_ref();
+        let copy = self.deepcopy_with(keys);
+        // Copying the children cached each child's answer, so this check is one level deep.
+        if own_same && self.children_deepcopy_is_identity() {
+            self.stable.store(STABLE, Relaxed);
+            return self.clone();
+        }
+        self.stable.store(UNSTABLE, Relaxed);
+        copy
+    }
+
+    /// Whether [`PyDict::deepcopy`] would give back exactly `self` (cached).
+    fn deepcopy_is_identity(&self) -> bool {
+        match self.stable.load(Relaxed) {
+            STABLE => return true,
+            UNSTABLE => return false,
+            _ => {}
+        }
+        let own = self.inner.py27.as_ref().is_none_or(|k| k.deep_copy() == *k);
+        let s = own && self.children_deepcopy_is_identity();
+        self.stable
+            .store(if s { STABLE } else { UNSTABLE }, Relaxed);
+        s
+    }
+
+    fn children_deepcopy_is_identity(&self) -> bool {
+        self.inner
+            .map
+            .values()
+            .all(|(_, v)| v.deepcopy_is_identity())
+    }
+
+    fn deepcopy_with(&self, keys: Option<Py27Keys<String>>) -> PyDict {
+        // A plain dict keeps insertion order; a Py27Dict's backing dict order is unused.
+        let mut map = IndexMap::with_capacity(self.inner.map.len());
+        for (k, (u, v)) in &self.inner.map {
+            map.insert(k.clone(), (*u, v.deepcopy()));
+        }
+        Self::from_parts(map, keys)
     }
 
     /// Whether `new` looks like `Globals._merge_dict(global, self)`: the serde merge puts
@@ -485,26 +600,22 @@ impl PyDict {
         let global: Vec<String> = new.keys().take(n_global).cloned().collect();
         let mut keys = Py27Keys::new();
         keys.merge(&sam_template::py27::py27_order(&global));
-        let mut out = PyDict {
-            map: IndexMap::new(),
-            py27: None,
-        };
+        let mut out = IndexMap::new();
         for k in &global {
-            let v = match self.map.get(k) {
+            let v = match self.inner.map.get(k) {
                 Some((_, old)) => old.reconcile(&new[k]),
                 None => Py::from_template(&new[k]),
             };
-            let uni = self.map.get(k).is_none_or(|(u, _)| *u);
-            out.map.insert(k.clone(), (uni, v));
+            let uni = self.inner.map.get(k).is_none_or(|(u, _)| *u);
+            out.insert(k.clone(), (uni, v));
         }
-        for (k, (u, old)) in &self.map {
-            if !out.map.contains_key(k) {
-                out.map.insert(k.clone(), (*u, old.reconcile(&new[k])));
+        for (k, (u, old)) in &self.inner.map {
+            if !out.contains_key(k) {
+                out.insert(k.clone(), (*u, old.reconcile(&new[k])));
             }
             keys.add(k.clone());
         }
-        out.py27 = Some(keys);
-        out
+        Self::from_parts(out, Some(keys))
     }
 
     pub fn to_map(&self) -> Map<String, Value> {
@@ -608,6 +719,107 @@ mod tests {
         let r = Py::Dict(body).repr();
         assert!(r.contains("'paths': {u'/x': {u'get': {}}}"), "{r}");
         assert!(r.contains("'info': {'Ref': 'AWS::StackName'}"), "{r}");
+    }
+
+    /// `copy.deepcopy` without the sharing shortcut: every level rebuilt.
+    fn deepcopy_every_level(v: &Py) -> Py {
+        match v {
+            Py::List(l) => Py::List(l.iter().map(deepcopy_every_level).collect()),
+            Py::Dict(d) => {
+                let map = d
+                    .inner
+                    .map
+                    .iter()
+                    .map(|(k, (u, x))| (k.clone(), (*u, deepcopy_every_level(x))))
+                    .collect();
+                Py::Dict(PyDict::from_parts(
+                    map,
+                    d.inner.py27.as_ref().map(|k| k.deep_copy()),
+                ))
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// Same values, same iteration order and the same `Py27Keys` state at every level.
+    fn assert_same(a: &Py, b: &Py) {
+        match (a, b) {
+            (Py::Dict(x), Py::Dict(y)) => {
+                assert_eq!(x.inner.py27, y.inner.py27);
+                assert_eq!(x.keys(), y.keys());
+                for (k, v) in x.iter() {
+                    assert_same(v, y.get(&k).unwrap());
+                }
+            }
+            (Py::List(x), Py::List(y)) => {
+                assert_eq!(x.len(), y.len());
+                x.iter().zip(y).for_each(|(p, q)| assert_same(p, q));
+            }
+            _ => assert_eq!(a, b),
+        }
+    }
+
+    /// The doc's example of a 5-key `Py27Dict` that a deepcopy reorders.
+    fn reordering_dict() -> PyDict {
+        let mut d = PyDict::py27();
+        for k in [
+            "x-amazon-apigateway-authtype",
+            "type",
+            "name",
+            "x-amazon-apigateway-authorizer",
+            "in",
+        ] {
+            d.set(k, Py::s(k));
+        }
+        d
+    }
+
+    #[test]
+    fn deepcopy_shares_only_what_a_deepcopy_would_not_change() {
+        let auth = reordering_dict();
+        let once = deepcopy_every_level(&Py::Dict(auth.clone()));
+        assert_ne!(once.as_dict().unwrap().keys(), auth.keys(), "precondition");
+
+        let mut doc = Py::from_template(&json!({"swagger": "2.0", "paths": {"/a": {"get": {}}}}));
+        assert_same(&doc.deepcopy(), &deepcopy_every_level(&doc));
+        // A doc with no reordering anywhere is shared, not copied.
+        let shared = doc.deepcopy();
+        assert!(Arc::ptr_eq(
+            &shared.as_dict().unwrap().inner,
+            &doc.as_dict().unwrap().inner
+        ));
+        assert_same(&shared, &deepcopy_every_level(&doc));
+
+        // An edit below a cached level resets it: the reordering dict is rebuilt.
+        let paths_mut = doc.as_dict_mut().unwrap().get_mut("paths").unwrap();
+        paths_mut
+            .as_dict_mut()
+            .unwrap()
+            .set("/b", Py::Dict(auth.clone()));
+        for _ in 0..3 {
+            let fast = doc.deepcopy();
+            assert_same(&fast, &deepcopy_every_level(&doc));
+            assert!(!Arc::ptr_eq(
+                &fast.as_dict().unwrap().inner,
+                &doc.as_dict().unwrap().inner
+            ));
+            doc = fast;
+        }
+        // Editing a shared copy leaves the original alone.
+        let mut copy = doc.clone();
+        copy.as_dict_mut().unwrap().set("x", Py::s("y"));
+        assert!(doc.get("x").is_none());
+    }
+
+    #[test]
+    fn reconcile_with_the_same_value_keeps_the_tree() {
+        let old = Py::from_template(&json!({"a": {"b": [1, "x"]}, "c": null}));
+        let same = old.reconcile(&old.to_value());
+        assert!(Arc::ptr_eq(
+            &same.as_dict().unwrap().inner,
+            &old.as_dict().unwrap().inner
+        ));
+        assert_eq!(same.repr(), old.repr());
     }
 
     #[test]
