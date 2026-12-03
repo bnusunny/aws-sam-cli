@@ -10,7 +10,6 @@ pub mod deployment_preference;
 pub mod error;
 pub mod eventsources;
 pub mod intrinsics;
-pub mod language_extensions;
 pub mod model;
 pub mod plugins;
 pub mod policies;

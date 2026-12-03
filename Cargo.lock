@@ -3294,7 +3294,6 @@ dependencies = [
 name = "sam-translator"
 version = "0.1.1"
 dependencies = [
- "cfn-language-extensions",
  "indexmap 2.14.2",
  "regex",
  "sam-common",

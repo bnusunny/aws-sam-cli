@@ -79,7 +79,7 @@ pub fn translate_for_validate(
     language_extensions: bool,
     parameter_values: &Map<String, Value>,
 ) -> Result<Value, ValidateError> {
-    let mut doc = sam_translator::language_extensions::expand_before_transform(
+    let mut doc = cfn_language_extensions::sam_integration::expand_before_transform(
         doc,
         parameter_values,
         language_extensions,
@@ -431,6 +431,47 @@ fn lint_matches_repr(matches: &[Value]) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// `expand_before_transform` then the SAM transform, as `sam validate
+    /// --language-extensions` runs them (moved from sam-translator with the function).
+    fn langext_template() -> Value {
+        json!({
+            "Transform": ["AWS::LanguageExtensions", "AWS::Serverless-2016-10-31"],
+            "Resources": {"Fn::ForEach::Fns": ["Name", ["Alpha", "Beta"], {
+                "${Name}Function": {"Type": "AWS::Serverless::Function", "Properties": {
+                    "Handler": "app.handler", "Runtime": "python3.12", "CodeUri": "s3://b/${Name}.zip",
+                    "MemorySize": {"Fn::Length": [1, 2, 3]}
+                }}
+            }]}
+        })
+    }
+
+    #[test]
+    fn language_extensions_expand_then_transform() {
+        let doc = cfn_language_extensions::sam_integration::expand_before_transform(
+            langext_template(),
+            &Map::new(),
+            true,
+        )
+        .unwrap();
+        let aws = sam_common::aws::StaticAwsContext::new("us-east-1");
+        let policies = sam_common::aws::iam::FixtureManagedPolicies::for_partition("aws");
+        let sar = sam_common::aws::sar::FixtureServerlessRepo::new();
+        let ctx = sam_translator::TransformContext {
+            aws: &aws,
+            managed_policies: &policies,
+            sar: &sar,
+            feature_toggle: &sam_translator::AllFeaturesOff,
+            passthrough_metadata: false,
+            non_string_keys: None,
+        };
+        let out = sam_translator::transform(doc, &Map::new(), &ctx).unwrap();
+        let f = &out["Resources"]["AlphaFunction"];
+        assert_eq!(f["Type"], "AWS::Lambda::Function");
+        assert_eq!(f["Properties"]["MemorySize"], 3);
+        assert_eq!(f["Properties"]["Code"]["S3Key"], "Alpha.zip");
+        assert!(out["Resources"].get("BetaFunctionRole").is_some());
+    }
 
     #[test]
     fn invalid_resource_message_matches_sam_cli_repr() {

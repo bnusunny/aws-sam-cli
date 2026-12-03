@@ -472,6 +472,29 @@ pub fn expand_for_sam_cli(
     expand_language_extensions(template, Some(&pv), enabled)
 }
 
+/// `expand_language_extensions(template, {**DEFAULT_PSEUDO_PARAM_VALUES,
+/// **parameter_overrides}, enabled=enabled)`: the expanded template when the template
+/// declares `AWS::LanguageExtensions` and `enabled`, else `doc` unchanged. The error is
+/// upstream's `InvalidSamDocumentException` text (`str(InvalidTemplateException)`).
+/// `sam validate --language-extensions` runs this, then `sam_translator::transform` on the
+/// result (`SamTemplateValidator.get_translated_template_if_valid`).
+pub fn expand_before_transform(
+    doc: Value,
+    parameter_overrides: &Map<String, Value>,
+    enabled: bool,
+) -> std::result::Result<Value, String> {
+    let Value::Object(template) = doc else {
+        return Ok(doc);
+    };
+    let r =
+        expand_for_sam_cli(&template, parameter_overrides, enabled).map_err(|e| e.to_string())?;
+    Ok(Value::Object(if r.had_language_extensions {
+        r.expanded_template
+    } else {
+        template
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -584,6 +607,47 @@ mod tests {
         assert_eq!(
             Value::Object(p),
             json!({"Command": {"ScriptLocation": "s3://b/k"}})
+        );
+    }
+}
+
+#[cfg(test)]
+mod expand_before_transform_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn template() -> Value {
+        json!({
+            "Transform": ["AWS::LanguageExtensions", "AWS::Serverless-2016-10-31"],
+            "Resources": {"Fn::ForEach::Fns": ["Name", ["Alpha", "Beta"], {
+                "${Name}Function": {"Type": "AWS::Serverless::Function", "Properties": {
+                    "Handler": "app.handler", "Runtime": "python3.12", "CodeUri": "s3://b/${Name}.zip",
+                    "MemorySize": {"Fn::Length": [1, 2, 3]}
+                }}
+            }]}
+        })
+    }
+
+    #[test]
+    fn disabled_or_undeclared_is_unchanged() {
+        assert_eq!(
+            expand_before_transform(template(), &Map::new(), false).unwrap(),
+            template()
+        );
+        let plain = json!({"Resources": {"Fn::ForEach::X": []}});
+        assert_eq!(
+            expand_before_transform(plain.clone(), &Map::new(), true).unwrap(),
+            plain
+        );
+    }
+
+    #[test]
+    fn expansion_errors_carry_upstream_text() {
+        let bad =
+            json!({"Transform": "AWS::LanguageExtensions", "Resources": {"Fn::ForEach::X": ["a"]}});
+        assert_eq!(
+            expand_before_transform(bad, &Map::new(), true).unwrap_err(),
+            "Fn::ForEach::X layout is incorrect"
         );
     }
 }
