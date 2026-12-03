@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+publish.workspace = true
 
 # Deliberately independent of the other sam-rs crates, as upstream aws-lambda-builders
 # is a standalone library with its own JSON-RPC entry point.

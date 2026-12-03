@@ -1,4 +1,4 @@
-.PHONY: check check-strict fmt fmt-check clippy build test run-help m2 m2-banner m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist installer-test
+.PHONY: check check-strict audit fmt fmt-check clippy build test run-help m2 m2-banner m2-oracle m2-oracle-docker m2-oracle-finch parity-builders release release-musl release-musl-arm64 musl-preflight dist installer-test
 
 # The local CI-equivalent: everything must pass before a commit lands on main.
 check: fmt-check clippy build test
@@ -9,6 +9,14 @@ check: fmt-check clippy build test
 check-strict:
 	SAM_RS_STRICT=1 $(MAKE) check
 	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+
+# Dependency gate (r24 F16): RustSec advisories, licenses, sources and bans with cargo-deny
+# (deny.toml), then cargo audit (vulnerabilities, unmaintained, yanked). Both fetch the RustSec
+# database into cargo's home. The --ignore is deny.toml's chrono exception (keep them in step).
+# Needs `cargo install --locked cargo-deny cargo-audit`.
+audit:
+	cargo deny --locked check advisories bans licenses sources
+	cargo audit --deny warnings --ignore RUSTSEC-2026-0543
 
 fmt:
 	cargo fmt --all

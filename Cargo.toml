@@ -18,6 +18,9 @@ version = "0.1.1"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.85"
+# sam-rs ships as release binaries, never to crates.io. Private crates also let cargo-deny
+# accept the version-less internal `path` dependencies (deny.toml, allow-wildcard-paths).
+publish = false
 
 [workspace.dependencies]
 # internal
