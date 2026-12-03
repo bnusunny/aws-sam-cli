@@ -6,6 +6,8 @@ Translator" doc: one implicit API shared by N functions, and its siblings).
     bench/deepcopy/run.sh time    <label> [--families F,...] [--ns 10,50,...] [--runs 5]
     bench/deepcopy/run.sh profile <label> <family> <N>
     bench/deepcopy/run.sh count   <label> [--families ...] [--ns ...]
+    bench/deepcopy/run.sh rss     <label> --base-bench <translate_bench> [--families ...]
+                                  [--ns ...] [--runs 5] [--jobs 8] [--m1]
 
 Never call this file directly: run.sh enters a fresh network namespace (`unshare -rn`).
 Isolation is bench/run.py's (imported): only `lo`, a cleared environment per child, HOME /
@@ -19,6 +21,12 @@ fewer when one takes > 20 s; a series stops once one takes > 120 s). Rust is
 two aws-partition outputs are compared with translator_py.py's `compare` (M1's comparison).
 `profile`: cProfile of one Python translate. `count`: runs `translate_bench one` and keeps
 the `R21COUNT` lines a temporary, uncommitted counter build prints on stderr.
+`rss`: peak RSS (`ru_maxrss` from wait4, what GNU `time -v` reports) of one process per
+template and side, median of --runs processes: `translate_bench one` for the --base-bench
+build (A) and this tree's (B), `scale_py.py time` with one translate for Python (C). Runs are
+independent processes, --jobs at a time (parallelism does not change a process's own peak).
+--m1 adds one whole-suite process per side: `translate_bench loop` / `translator_py.py loop`
+over the 2,064 M1 cases, 1 pass.
 Results go to analysis/r21-deepcopy-data/<label>/.
 """
 
@@ -241,9 +249,77 @@ def section_m1bytes(args, out, env_rs, work, log):
     print(json.dumps(res, indent=2))
 
 
+def section_rss(args, out, env_py, env_rs, work, log):
+    from concurrent.futures import ThreadPoolExecutor
+
+    if not args.base_bench:
+        sys.exit("scale.py rss: --base-bench <translate_bench> is required (side A)")
+    benches = {"A": args.base_bench, "B": str(r19.TRANSLATE_BENCH)}
+    jobs = []  # (key, argv, env, tag dir, tag)
+    for fam in args.families.split(","):
+        for n in [int(x) for x in args.ns.split(",")]:
+            name = f"{fam}_{n}"
+            d = work / name / "input"
+            d.mkdir(parents=True, exist_ok=True)
+            yaml = d / f"{name}.yaml"
+            yaml.write_text(template(fam, n), encoding="utf-8")
+            for i in range(args.runs):
+                for side, exe in benches.items():
+                    jobs.append(((fam, n, side), [exe, "one", str(work / name), name, "aws"], env_rs, work / name, f"{side}-{i}"))
+                py = [r19.PY, str(HERE / "scale_py.py"), "time", str(yaml), name, "1", str(work / name / f"C-{i}.jsonl"), str(work / name / f"C-{i}.csv")]
+                jobs.append(((fam, n, "C"), py, env_py, work / name, f"C-{i}"))
+    if args.m1:
+        m1 = work / "m1"
+        m1.mkdir(exist_ok=True)
+        for side, exe in benches.items():
+            jobs.append((("m1", 2064, side), [exe, "loop", str(r19.TRANSLATOR_DIR), str(m1 / f"{side}.jsonl"), str(m1 / f"{side}.csv"), "0", "1"], env_rs, m1, side))
+        py = [r19.PY, str(r19.HERE / "translator_py.py"), "loop", str(m1 / "C.jsonl"), str(m1 / "C.csv"), "0", "1", str(m1 / "C-import.json")]
+        jobs.append((("m1", 2064, "C"), py, env_py, m1, "C"))
+
+    def one(job):
+        key, argv, env, d, tag = job
+        s = r19.run_once(argv, env, work, d, tag)
+        if s["rc"] != 0:
+            raise SystemExit(f"scale.py rss: {key} {tag} exited {s['rc']}: {s['err'].read_text()[-2000:]}")
+        return key, tag, s
+
+    samples = {}
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool, open(out / "rss-samples.csv", "w", encoding="utf-8") as csv:
+        csv.write("family,n,side,tag,maxrss_kb,wall_ms\n")
+        for key, tag, s in pool.map(one, jobs):
+            samples.setdefault(key, []).append(s)
+            csv.write(f"{key[0]},{key[1]},{key[2]},{tag},{s['maxrss_kb']},{s['wall_ms']:.1f}\n")
+            csv.flush()
+    res = {}
+    for (fam, n, side), ss in sorted(samples.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
+        kb = [s["maxrss_kb"] for s in ss]
+        res.setdefault(fam, {}).setdefault(str(n), {})[side] = {"median_kb": statistics.median(kb), "min_kb": min(kb), "max_kb": max(kb), "runs": len(kb)}
+    # A and B must translate to the same output; per-template records are on stdout.
+    same = {}
+    for fam in args.families.split(","):
+        for n in args.ns.split(","):
+            d = work / f"{fam}_{n}"
+            outs = {(d / f"{side}-{i}.out").read_bytes() for side in benches for i in range(args.runs)}
+            same[f"{fam}_{n}"] = len(outs) == 1
+    if args.m1:
+        same["m1"] = (work / "m1" / "A.jsonl").read_bytes() == (work / "m1" / "B.jsonl").read_bytes()
+    for fam, by_n in res.items():
+        for n, sides in by_n.items():
+            a, b = sides["A"]["median_kb"], sides["B"]["median_kb"]
+            c = sides["C"]["median_kb"]
+            sides["B_over_A"] = b / a
+            sides["B_below_C"] = b < c
+            print(f"{fam} N={n}: A {a / 1024:.1f} MiB, B {b / 1024:.1f} MiB ({(b / a - 1) * 100:+.1f}%), C {c / 1024:.1f} MiB", flush=True)
+    summary = {"base_bench": args.base_bench, "this_bench": str(r19.TRANSLATE_BENCH), "runs": args.runs, "rss": res, "a_b_outputs_identical": same, "work": str(work)}
+    (out / "rss.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(same, indent=2))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("section", choices=["time", "profile", "count", "m1bytes"])
+    ap.add_argument("section", choices=["time", "profile", "count", "m1bytes", "rss"])
+    ap.add_argument("--jobs", type=int, default=8, help="rss: processes at a time")
+    ap.add_argument("--m1", action="store_true", help="rss: add one whole-suite M1 process per side")
     ap.add_argument("--base-bench", help="m1bytes: the translate_bench to compare against")
     ap.add_argument("label")
     ap.add_argument("family", nargs="?")
@@ -267,6 +343,8 @@ def main():
         section_profile(args, out, env_py, work, log)
     elif args.section == "m1bytes":
         section_m1bytes(args, out, env_rs, work, log)
+    elif args.section == "rss":
+        section_rss(args, out, env_py, env_rs, work, log)
     else:
         section_count(args, out, env_rs, work, log)
     after = r19.real_aws_sam_state()
