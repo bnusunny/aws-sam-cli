@@ -1295,7 +1295,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "cfn-language-extensions"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "indexmap 2.14.2",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "lambda-builders"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bzip2",
  "filetime",
@@ -3119,7 +3119,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sam-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-config",
  "aws-credential-types",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "sam-common"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "regex",
  "saphyr-parser",
@@ -3187,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "sam-deploy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-config",
  "aws-credential-types",
@@ -3229,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "sam-hook-terraform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hex",
  "indexmap 2.14.2",
@@ -3244,7 +3244,7 @@ dependencies = [
 
 [[package]]
 name = "sam-local"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "bollard",
@@ -3277,7 +3277,7 @@ dependencies = [
 
 [[package]]
 name = "sam-template"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hex",
  "indexmap 2.14.2",
@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "sam-translator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cfn-language-extensions",
  "indexmap 2.14.2",
