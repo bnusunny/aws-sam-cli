@@ -120,13 +120,34 @@ fn patterns() -> &'static [(Regex, &'static str)] {
             // `AWS_SECRET_ACCESS_KEY=...` (container Env lists, env dumps), `"AWS_SESSION_TOKEN":
             // "..."`, `AWS_ACCESS_KEY_ID: ...`.
             (
-                r#"(?i)((?:AWS_)?(?:SECRET_ACCESS_KEY|SESSION_TOKEN|SECURITY_TOKEN|ACCESS_KEY_ID)["']?\s*[=:]\s*["']?)[^"'\s,}\]\\]+"#,
+                r#"(?i)((?:AWS_)?(?:SECRET_ACCESS_KEY|SESSION_TOKEN|SECURITY_TOKEN|ACCESS_KEY_ID)["']?\s*[=:]\s*(?:Some\()?["']?)[^"'\s,}\]\\]+"#,
                 "${1}*****",
             ),
             // SDK / credential-process shapes (`SecretAccessKey`, `SessionToken`) and Rust `Debug`
-            // of credential structs.
+            // of credential structs (`session_token: Some("...")`).
             (
-                r#"(?i)(["']?(?:secret_?access_?key|session_?token|aws_?secret)["']?\s*[=:]\s*["']?)[^"'\s,}\])\\]+"#,
+                r#"(?i)(["']?(?:secret_?access_?key|session_?token|aws_?secret)["']?\s*[=:]\s*(?:Some\()?["']?)[^"'\s,}\])\\]+"#,
+                "${1}*****",
+            ),
+            // STS / SSO XML bodies: `<SecretAccessKey>...</SecretAccessKey>`, `<SessionToken>`,
+            // `<AccessKeyId>`.
+            (
+                r"(?i)(<(?:SecretAccessKey|SessionToken|SecurityToken|AccessKeyId)>)[^<]+",
+                "${1}*****",
+            ),
+            // SSO cache / OIDC JSON: `"accessToken": "..."`, `"refreshToken"`, `"clientSecret"`,
+            // and the `secret: Some("...")` field of a credential struct's `Debug`.
+            (
+                r#"(?i)(["']?\b(?:access_?token|refresh_?token|client_?secret|secret)["']?\s*[=:]\s*(?:Some\()?["']?)[^"'\s,}\])\\]+"#,
+                "${1}*****",
+            ),
+            // `Authorization: Bearer ...` (and any other scheme's credentials).
+            (r"(?i)(\bauthorization\s*[=:]\s*(?:bearer|basic)?\s*)[^\s,}\]]+", "${1}*****"),
+            // Environment-style names holding secrets (`DB_PASSWORD=...` in a container `Env`
+            // list, `"API_TOKEN": "..."`): an upper-case name containing PASSWORD, SECRET,
+            // TOKEN or KEY.
+            (
+                r#"\b([A-Z0-9_]*(?:PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]*["']?\s*[=:]\s*["']?)[^"'\s,}\]\\]+"#,
                 "${1}*****",
             ),
             // `X-Amz-Security-Token` header values.
@@ -258,6 +279,69 @@ mod tests {
             for v in [KEY, SECRET, TOKEN] {
                 assert!(!out.contains(v), "{v} leaked: {out}");
             }
+        }
+    }
+
+    /// r24 F04 PoC (`redact_gaps::shapes_that_pass_unmasked`) plus the other shapes the review
+    /// listed: each value is masked and the text around it is kept.
+    #[test]
+    fn f04_secret_shapes_are_masked() {
+        for (line, want) in [
+            (
+                format!("AwsCreds {{ region: None, key: Some(\"x\"), secret: Some(\"{SECRET}\"), session_token: Some(\"{TOKEN}\") }}"),
+                "AwsCreds { region: None, key: Some(\"x\"), secret: Some(\"*****\"), session_token: Some(\"*****\") }".to_owned(),
+            ),
+            (
+                format!("<Credentials><AccessKeyId>{KEY}</AccessKeyId><SecretAccessKey>{SECRET}</SecretAccessKey><SessionToken>{TOKEN}</SessionToken></Credentials>"),
+                "<Credentials><AccessKeyId>*****</AccessKeyId><SecretAccessKey>*****</SecretAccessKey><SessionToken>*****</SessionToken></Credentials>".to_owned(),
+            ),
+            (
+                format!(r#"{{"accessToken": "{TOKEN}", "refreshToken": "{SECRET}", "clientSecret": "{SECRET}", "expiresAt": "2026-12-03T00:00:00Z"}}"#),
+                r#"{"accessToken": "*****", "refreshToken": "*****", "clientSecret": "*****", "expiresAt": "2026-12-03T00:00:00Z"}"#.to_owned(),
+            ),
+            (
+                format!(r#""Env":["DB_PASSWORD={SECRET}","API_TOKEN={TOKEN}","STRIPE_SECRET={SECRET}","SIGNING_KEY={SECRET}","TABLE_NAME=orders"]"#),
+                r#""Env":["DB_PASSWORD=*****","API_TOKEN=*****","STRIPE_SECRET=*****","SIGNING_KEY=*****","TABLE_NAME=orders"]"#.to_owned(),
+            ),
+            (
+                format!(r#"{{"DB_PASSWORD": "{SECRET}", "LOG_LEVEL": "debug"}}"#),
+                r#"{"DB_PASSWORD": "*****", "LOG_LEVEL": "debug"}"#.to_owned(),
+            ),
+            (
+                format!("Authorization: Bearer {TOKEN}"),
+                "Authorization: Bearer *****".to_owned(),
+            ),
+        ] {
+            let out = redact(&line);
+            assert_eq!(out, want);
+            for v in [KEY, SECRET, TOKEN] {
+                assert!(!out.contains(v), "{v} leaked: {out}");
+            }
+        }
+    }
+
+    /// Ordinary sam-rs log and status lines pass through the redactor unchanged.
+    #[test]
+    fn f04_ordinary_lines_are_unchanged() {
+        for line in [
+            "Building codeuri: /tmp/app/hello_world runtime: python3.12 architecture: x86_64 functions: HelloWorldFunction",
+            "Running PythonPipBuilder:ResolveDependencies",
+            "Uploading to sam-app/0123456789abcdef0123456789abcdef  1234 / 1234.0  (100.00%)",
+            "Mounting /tmp/app/.aws-sam/build/HelloWorldFunction as /var/task:ro,delegated, inside runtime container",
+            "Invoking app.lambda_handler (python3.12)",
+            "Local image is up-to-date",
+            "Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.",
+            "START RequestId: 5d2c1c7e-6b3a-4f0c-9b59-6f7c2e1a8d10 Version: $LATEST",
+            "Configuration values are: {'stack_name': 'sam-app', 'region': 'us-east-1', 'confirm_changeset': True}",
+            "Environment variables overrides data is standard format",
+            r#"{"Parameters": {"TABLE_NAME": "orders", "Stage": "dev"}}"#,
+            "S3 key: sam-app/template.yaml, KMS key id: alias/aws/s3",
+            "Token bucket refilled; tokens available",
+            "The authorization header is missing",
+            "secret scanning is off for this repo",
+            "2026-12-03 09:46:00,123 | Telemetry endpoint configured to be https://example.invalid",
+        ] {
+            assert_eq!(redact(line), line);
         }
     }
 
