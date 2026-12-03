@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use aws_sdk_schemas::error::{ProvideErrorMetadata, SdkError};
+use sam_deploy::sdk::{SchemasError, SdkSchemas};
 use serde_json::{json, Map, Value};
 
 use crate::commands::prompt::{confirm, echo, Prompt};
@@ -75,14 +75,11 @@ enum ApiError {
     User(CmdError),
 }
 
-impl<E: ProvideErrorMetadata, R> From<SdkError<E, R>> for ApiError {
-    fn from(e: SdkError<E, R>) -> Self {
-        match &e {
-            SdkError::DispatchFailure(_) | SdkError::TimeoutError(_) => ApiError::Connection,
-            _ => ApiError::Client {
-                code: e.code().unwrap_or("Unknown").to_owned(),
-                message: e.message().unwrap_or_default().to_owned(),
-            },
+impl From<SchemasError> for ApiError {
+    fn from(e: SchemasError) -> Self {
+        match e {
+            SchemasError::Connection => ApiError::Connection,
+            SchemasError::Client { code, message } => ApiError::Client { code, message },
         }
     }
 }
@@ -100,7 +97,7 @@ impl ApiError {
 
 /// `SchemasApiCaller`.
 pub struct Caller {
-    client: aws_sdk_schemas::Client,
+    client: SdkSchemas,
 }
 
 /// boto3 `Session().region_name`: `AWS_DEFAULT_REGION`, else the profile's `region`.
@@ -178,9 +175,8 @@ pub fn api_caller() -> CmdResult<Caller> {
     } else {
         (None, region.unwrap_or_default())
     };
-    let cfg = block_on(sam_deploy::sdk::load_config(Some(region), profile));
     Ok(Caller {
-        client: aws_sdk_schemas::Client::new(&cfg),
+        client: block_on(SdkSchemas::new(Some(region), profile)),
     })
 }
 
@@ -195,24 +191,14 @@ impl Caller {
         &self,
         next_token: Option<String>,
     ) -> Result<(Vec<String>, Option<String>), ApiError> {
-        let out = block_on(
-            self.client
-                .list_registries()
-                .limit(PAGE_LIMIT as i32)
-                .set_next_token(next_token)
-                .send(),
-        )?;
-        let names: Vec<String> = out
-            .registries()
-            .iter()
-            .filter_map(|r| r.registry_name().map(str::to_owned))
-            .collect();
+        let (names, next_token) =
+            block_on(self.client.list_registries(PAGE_LIMIT as i32, next_token))?;
         if names.is_empty() {
             return Err(ApiError::User(user(
                 "No Registries found. This should not be possible, please raise an issue.",
             )));
         }
-        Ok((names, out.next_token().map(str::to_owned)))
+        Ok((names, next_token))
     }
 
     fn list_schemas(
@@ -220,45 +206,30 @@ impl Caller {
         registry: &str,
         next_token: Option<String>,
     ) -> Result<(Vec<String>, Option<String>), ApiError> {
-        let out = block_on(
-            self.client
-                .list_schemas()
-                .registry_name(registry)
-                .limit(PAGE_LIMIT as i32)
-                .set_next_token(next_token)
-                .send(),
-        )?;
-        let names: Vec<String> = out
-            .schemas()
-            .iter()
-            .filter_map(|s| s.schema_name().map(str::to_owned))
-            .collect();
+        let (names, next_token) = block_on(self.client.list_schemas(
+            registry,
+            PAGE_LIMIT as i32,
+            next_token,
+        ))?;
         if names.is_empty() {
             return Err(ApiError::User(user(format!(
                 "No Schemas found for registry {registry}"
             ))));
         }
-        Ok((names, out.next_token().map(str::to_owned)))
+        Ok((names, next_token))
     }
 
     fn latest_schema_version(&self, registry: &str, schema: &str) -> Result<String, ApiError> {
         let mut versions: Vec<String> = Vec::new();
         let mut token: Option<String> = None;
         loop {
-            let out = block_on(
-                self.client
-                    .list_schema_versions()
-                    .registry_name(registry)
-                    .schema_name(schema)
-                    .set_next_token(token.clone())
-                    .send(),
-            )?;
-            versions.extend(
-                out.schema_versions()
-                    .iter()
-                    .filter_map(|v| v.schema_version().map(str::to_owned)),
-            );
-            token = out.next_token().map(str::to_owned);
+            let (page, next) = block_on(self.client.list_schema_versions(
+                registry,
+                schema,
+                token.clone(),
+            ))?;
+            versions.extend(page);
+            token = next;
             if token.is_none() {
                 break;
             }
@@ -274,20 +245,13 @@ impl Caller {
         registry: &str,
         schema: &str,
     ) -> Result<Map<String, Value>, ApiError> {
-        let out = block_on(
-            self.client
-                .describe_schema()
-                .registry_name(registry)
-                .schema_name(schema)
-                .send(),
-        )?;
+        let content = block_on(self.client.schema_content(registry, schema))?;
         let parse_err = || {
             ApiError::User(user(
                 "Parse error reading the content from Schemas response. This should not be possible, please raise an issue.",
             ))
         };
-        let content: Value =
-            serde_json::from_str(out.content().unwrap_or_default()).map_err(|_| parse_err())?;
+        let content: Value = serde_json::from_str(&content).map_err(|_| parse_err())?;
         let schemas = content["components"]["schemas"]
             .as_object()
             .ok_or_else(parse_err)?;
@@ -506,31 +470,22 @@ pub fn package_code(
     ));
     echo("Generating code bindings...");
     let download = || -> Result<Vec<u8>, ApiError> {
-        let out = block_on(
-            caller
-                .client
-                .get_code_binding_source()
-                .set_language(lang.map(str::to_owned))
-                .registry_name(&d.registry)
-                .schema_name(&d.schema)
-                .schema_version(&d.version)
-                .send(),
-        )?;
-        Ok(out.body().map(|b| b.as_ref().to_vec()).unwrap_or_default())
+        Ok(block_on(caller.client.code_binding_source(
+            lang,
+            &d.registry,
+            &d.schema,
+            &d.version,
+        ))?)
     };
     let body = match download() {
         Ok(b) => b,
         Err(ApiError::Client { code, .. }) if code == "NotFoundException" => {
-            let put = block_on(
-                caller
-                    .client
-                    .put_code_binding()
-                    .set_language(lang.map(str::to_owned))
-                    .registry_name(&d.registry)
-                    .schema_name(&d.schema)
-                    .schema_version(&d.version)
-                    .send(),
-            );
+            let put = block_on(caller.client.put_code_binding(
+                lang,
+                &d.registry,
+                &d.schema,
+                &d.version,
+            ));
             match put.map_err(ApiError::from) {
                 Ok(_) => {}
                 Err(ApiError::Client { code, .. }) if code == "ConflictException" => {}
@@ -552,17 +507,13 @@ pub fn package_code(
 /// The `code_binding_exists` waiter: every 2 s, up to 30 times, until `CREATE_COMPLETE`.
 fn wait_for_binding(caller: &Caller, lang: Option<&str>, d: &Details) -> Result<(), ApiError> {
     for attempt in 0..30 {
-        let out = block_on(
-            caller
-                .client
-                .describe_code_binding()
-                .set_language(lang.map(str::to_owned))
-                .registry_name(&d.registry)
-                .schema_name(&d.schema)
-                .schema_version(&d.version)
-                .send(),
-        )?;
-        match out.status().map(|s| s.as_str()) {
+        let status = block_on(caller.client.code_binding_status(
+            lang,
+            &d.registry,
+            &d.schema,
+            &d.version,
+        ))?;
+        match status.as_deref() {
             Some("CREATE_COMPLETE") => return Ok(()),
             Some("CREATE_FAILED") => {
                 return Err(ApiError::User(user(

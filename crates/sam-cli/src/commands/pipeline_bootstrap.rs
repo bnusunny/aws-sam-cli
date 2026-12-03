@@ -6,7 +6,6 @@
 
 use std::path::Path;
 
-use aws_sdk_cloudformation::error::ProvideErrorMetadata;
 use sam_common::samconfig::SamConfig;
 
 use super::prompt::{confirm, echo, Prompt};
@@ -398,15 +397,13 @@ pub(crate) fn available_profiles() -> Vec<String> {
 
 /// `get_current_account_id(profile)`.
 pub async fn current_account_id(profile: Option<&str>) -> CmdResult<String> {
-    let cfg = sam_deploy::sdk::load_config(None, profile.map(str::to_owned)).await;
-    let sts = aws_sdk_sts::Client::new(&cfg);
-    match sts.get_caller_identity().send().await {
-        Ok(r) => r
-            .account
-            .ok_or_else(|| user("Cannot identify account based on configured credentials.")),
-        Err(e) if e.code() == Some("InvalidClientTokenId") => Err(user(
-            "Cannot identify account due to invalid configured credentials.",
-        )),
+    match sam_deploy::sdk::caller_account(None, profile.map(str::to_owned)).await {
+        Ok(account) => {
+            account.ok_or_else(|| user("Cannot identify account based on configured credentials."))
+        }
+        Err(e) if sam_deploy::error::error_code(&e.error) == Some("InvalidClientTokenId") => Err(
+            user("Cannot identify account due to invalid configured credentials."),
+        ),
         Err(_) => Err(user(
             "Cannot identify account based on configured credentials.",
         )),
@@ -976,29 +973,6 @@ struct Stage {
     access_key: Option<(String, String)>,
 }
 
-/// `str(ClientError)` of an SDK call.
-fn sdk_error<E, R>(op: &str, e: &aws_sdk_cloudformation::error::SdkError<E, R>) -> String
-where
-    E: ProvideErrorMetadata + std::error::Error + 'static,
-    R: std::fmt::Debug,
-{
-    match (e.code(), e.message()) {
-        (Some(code), msg) => format!(
-            "An error occurred ({code}) when calling the {op} operation: {}",
-            msg.unwrap_or("")
-        ),
-        _ => {
-            let mut s = e.to_string();
-            let mut src = std::error::Error::source(e);
-            while let Some(x) = src {
-                s = x.to_string();
-                src = x.source();
-            }
-            s
-        }
-    }
-}
-
 impl Stage {
     fn resources(&self) -> Vec<&Res> {
         let mut r = vec![
@@ -1051,10 +1025,6 @@ impl Stage {
         )
     }
 
-    async fn sdk_config(&self) -> aws_config::SdkConfig {
-        sam_deploy::sdk::load_config(self.region.clone(), self.profile.clone()).await
-    }
-
     async fn bootstrap(&mut self, confirm_changeset: bool) -> CmdResult<bool> {
         if self.resources().iter().all(|r| r.user_provided) {
             echo(&format!(
@@ -1073,11 +1043,12 @@ impl Stage {
             return Ok(false);
         }
         let stack_name = self.stack_name();
-        let cfg = self.sdk_config().await;
+        let sdk =
+            sam_deploy::sdk::PipelineStage::new(self.region.clone(), self.profile.clone()).await;
         let mut create_new_oidc = false;
         let mut thumbprint = String::new();
         if self.use_oidc {
-            create_new_oidc = self.should_create_new_provider(&cfg, &stack_name).await?;
+            create_new_oidc = self.should_create_new_provider(&sdk, &stack_name).await?;
             if create_new_oidc {
                 thumbprint =
                     thumbprint::generate(self.oidc_provider_url.as_deref().unwrap_or("")).await?;
@@ -1125,8 +1096,10 @@ impl Stage {
             ),
             ("CreateNewOidcProvider", b(create_new_oidc)),
         ];
-        let cfn = aws_sdk_cloudformation::Client::new(&cfg);
-        let outputs = update_stack(&cfn, &stack_name, &params).await?;
+        let outputs = sdk
+            .update_stack(&stack_name, STAGE_TEMPLATE, &params, &echo)
+            .await
+            .map_err(user)?;
         let out = |k: &str| outputs.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
         if !self.use_oidc {
             let secret = out("PipelineUserSecretKey");
@@ -1144,61 +1117,21 @@ impl Stage {
 
     async fn should_create_new_provider(
         &self,
-        cfg: &aws_config::SdkConfig,
+        sdk: &sam_deploy::sdk::PipelineStage,
         stack_name: &str,
     ) -> CmdResult<bool> {
         let Some(url) = some(&self.oidc_provider_url) else {
             return Ok(false);
         };
-        let iam = aws_sdk_iam::Client::new(cfg);
-        let cfn = aws_sdk_cloudformation::Client::new(cfg);
-        let providers = iam
-            .list_open_id_connect_providers()
-            .send()
+        sdk.should_create_new_oidc_provider(url, stack_name)
             .await
-            .map_err(|e| user(sdk_error("ListOpenIDConnectProviders", &e)))?;
-        let url = url.replace("https://", "");
-        for p in providers.open_id_connect_provider_list() {
-            if p.arn().unwrap_or("").contains(&url) {
-                return match cfn
-                    .describe_stack_resource()
-                    .stack_name(stack_name)
-                    .logical_resource_id("OidcProvider")
-                    .send()
-                    .await
-                {
-                    Ok(r) => Ok(r
-                        .stack_resource_detail()
-                        .and_then(|d| d.physical_resource_id())
-                        .unwrap_or("")
-                        .contains(&url)),
-                    Err(e) => {
-                        let msg = sdk_error("DescribeStackResource", &e);
-                        if msg.contains("does not exist") {
-                            Ok(false)
-                        } else {
-                            Err(user(msg))
-                        }
-                    }
-                };
-            }
-        }
-        Ok(true)
+            .map_err(user)
     }
 
     async fn secret_pair(&self, id: &str) -> CmdResult<(String, String)> {
-        let cfg = self.sdk_config().await;
-        let sm = aws_sdk_secretsmanager::Client::new(&cfg);
-        let r = sm
-            .get_secret_value()
-            .secret_id(id)
-            .send()
+        sam_deploy::sdk::pipeline_user_secret(self.region.clone(), self.profile.clone(), id)
             .await
-            .map_err(|e| user(sdk_error("GetSecretValue", &e)))?;
-        let v: serde_json::Value = serde_json::from_str(r.secret_string().unwrap_or(""))
-            .map_err(|e| user(e.to_string()))?;
-        let g = |k: &str| v[k].as_str().unwrap_or("").to_owned();
-        Ok((g("aws_access_key_id"), g("aws_secret_access_key")))
+            .map_err(user)
     }
 
     fn print_resources_summary(&self) {
@@ -1269,232 +1202,6 @@ impl Stage {
         }
         cfg.flush()
     }
-}
-
-/// `managed_cloudformation_stack.update_stack` -> stack outputs.
-async fn update_stack(
-    cfn: &aws_sdk_cloudformation::Client,
-    stack_name: &str,
-    params: &[(&str, String)],
-) -> CmdResult<Vec<(String, String)>> {
-    use aws_sdk_cloudformation::types::{Capability, ChangeSetType, Parameter, Tag};
-    let parameters: Vec<Parameter> = params
-        .iter()
-        .map(|(k, v)| {
-            Parameter::builder()
-                .parameter_key(*k)
-                .parameter_value(v)
-                .build()
-        })
-        .collect();
-    let tag = Tag::builder()
-        .key("ManagedStackSource")
-        .value("AwsSamCli")
-        .build();
-    let managed = |e: String| user(format!("Failed to create managed resources: {e}"));
-
-    if cfn
-        .describe_stacks()
-        .stack_name(stack_name)
-        .send()
-        .await
-        .is_ok()
-    {
-        echo("\tUpdating the required resources...");
-        let updated = cfn
-            .update_stack()
-            .stack_name(stack_name)
-            .template_body(STAGE_TEMPLATE)
-            .tags(tag.clone())
-            .capabilities(Capability::CapabilityIam)
-            .capabilities(Capability::CapabilityAutoExpand)
-            .set_parameters(Some(parameters.clone()))
-            .send()
-            .await;
-        if let Ok(r) = updated {
-            let id = r.stack_id().unwrap_or(stack_name).to_owned();
-            wait_stack(
-                cfn,
-                &id,
-                "StackUpdateComplete",
-                "UPDATE_COMPLETE",
-                &[
-                    "UPDATE_FAILED",
-                    "UPDATE_ROLLBACK_FAILED",
-                    "UPDATE_ROLLBACK_COMPLETE",
-                ],
-            )
-            .await
-            .map_err(user)?;
-            let stack = describe(cfn, stack_name).await.map_err(user)?;
-            echo("\tSuccessfully updated!");
-            return sanity(&stack, stack_name);
-        }
-        // A ClientError (e.g. "No updates are to be performed") falls through to create.
-    }
-    echo("\tCreating the required resources...");
-    let create = async {
-        let r = cfn
-            .create_change_set()
-            .stack_name(stack_name)
-            .template_body(STAGE_TEMPLATE)
-            .tags(tag)
-            .change_set_type(ChangeSetType::Create)
-            .change_set_name("InitialCreation")
-            .capabilities(Capability::CapabilityIam)
-            .set_parameters(Some(parameters))
-            .send()
-            .await
-            .map_err(|e| sdk_error("CreateChangeSet", &e))?;
-        let stack_id = r.stack_id().unwrap_or(stack_name).to_owned();
-        wait_change_set(cfn, stack_name, "InitialCreation").await?;
-        cfn.execute_change_set()
-            .change_set_name("InitialCreation")
-            .stack_name(stack_name)
-            .send()
-            .await
-            .map_err(|e| sdk_error("ExecuteChangeSet", &e))?;
-        wait_stack(
-            cfn,
-            &stack_id,
-            "StackCreateComplete",
-            "CREATE_COMPLETE",
-            &[
-                "CREATE_FAILED",
-                "DELETE_COMPLETE",
-                "DELETE_FAILED",
-                "ROLLBACK_FAILED",
-                "ROLLBACK_COMPLETE",
-            ],
-        )
-        .await?;
-        let stack = describe(cfn, stack_name).await?;
-        echo("\tSuccessfully created!");
-        Ok::<_, String>(stack)
-    };
-    let stack = create.await.map_err(managed)?;
-    sanity(&stack, stack_name)
-}
-
-async fn describe(
-    cfn: &aws_sdk_cloudformation::Client,
-    name: &str,
-) -> Result<aws_sdk_cloudformation::types::Stack, String> {
-    let r = cfn
-        .describe_stacks()
-        .stack_name(name)
-        .send()
-        .await
-        .map_err(|e| sdk_error("DescribeStacks", &e))?;
-    r.stacks()
-        .first()
-        .cloned()
-        .ok_or_else(|| format!("Stack {name} not found"))
-}
-
-/// botocore's stack waiters (delay 15 s, 60 attempts).
-async fn wait_stack(
-    cfn: &aws_sdk_cloudformation::Client,
-    id: &str,
-    waiter: &str,
-    success: &str,
-    failure: &[&str],
-) -> Result<(), String> {
-    for attempt in 0..60 {
-        if attempt > 0 {
-            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-        }
-        match cfn.describe_stacks().stack_name(id).send().await {
-            Ok(r) => {
-                let statuses: Vec<&str> = r
-                    .stacks()
-                    .iter()
-                    .filter_map(|s| s.stack_status().map(|x| x.as_str()))
-                    .collect();
-                if !statuses.is_empty() && statuses.iter().all(|s| *s == success) {
-                    return Ok(());
-                }
-                if let Some(s) = statuses.iter().find(|s| failure.contains(s)) {
-                    return Err(format!("Waiter {waiter} failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"{s}\" at least once"));
-                }
-            }
-            Err(e) if e.code() == Some("ValidationError") => {
-                return Err(format!(
-                    "Waiter {waiter} failed: Waiter encountered a terminal failure state: Matched expected service error code: ValidationError"
-                ))
-            }
-            Err(e) => return Err(sdk_error("DescribeStacks", &e)),
-        }
-    }
-    Err(format!("Waiter {waiter} failed: Max attempts exceeded"))
-}
-
-async fn wait_change_set(
-    cfn: &aws_sdk_cloudformation::Client,
-    stack: &str,
-    name: &str,
-) -> Result<(), String> {
-    for attempt in 0..60 {
-        if attempt > 0 {
-            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-        }
-        match cfn
-            .describe_change_set()
-            .stack_name(stack)
-            .change_set_name(name)
-            .send()
-            .await
-        {
-            Ok(r) => match r.status().map(|s| s.as_str()) {
-                Some("CREATE_COMPLETE") => return Ok(()),
-                Some("FAILED") => return Err("Waiter ChangeSetCreateComplete failed: Waiter encountered a terminal failure state: For expression \"Status\" we matched expected path: \"FAILED\"".into()),
-                _ => {}
-            },
-            Err(e) if e.code() == Some("ValidationError") => {
-                return Err("Waiter ChangeSetCreateComplete failed: Waiter encountered a terminal failure state: Matched expected service error code: ValidationError".into())
-            }
-            Err(e) => return Err(sdk_error("DescribeChangeSet", &e)),
-        }
-    }
-    Err("Waiter ChangeSetCreateComplete failed: Max attempts exceeded".into())
-}
-
-/// `_check_sanity_of_stack`, then the outputs.
-fn sanity(
-    stack: &aws_sdk_cloudformation::types::Stack,
-    name: &str,
-) -> CmdResult<Vec<(String, String)>> {
-    let tags = stack.tags.as_ref();
-    let outputs = stack.outputs.as_ref();
-    let (Some(tags), Some(outputs)) = (tags, outputs) else {
-        return Err(user(format!(
-            "Stack {name} is missing Tags and/or Outputs information and therefore not in a healthy state (Current state:{}). Failing as the stack was likely not created by the AWS SAM CLI",
-            stack.stack_status().map(|s| s.as_str()).unwrap_or("None")
-        )));
-    };
-    match tags.iter().find(|t| t.key() == Some("ManagedStackSource")) {
-        Some(t) if t.value() != Some("AwsSamCli") => {
-            return Err(user(format!(
-                "Stack {name} ManagedStackSource tag shows {} which does not match the AWS SAM CLI generated tag value of AwsSamCli. Failing as the stack was likely not created by the AWS SAM CLI.",
-                t.value().unwrap_or("")
-            )))
-        }
-        Some(_) => {}
-        None => {
-            return Err(user(format!(
-                "Stack  {name} exists, but the ManagedStackSource tag is missing. Failing as the stack was likely not created by the AWS SAM CLI."
-            )))
-        }
-    }
-    Ok(outputs
-        .iter()
-        .map(|o| {
-            (
-                o.output_key().unwrap_or("").to_owned(),
-                o.output_value().unwrap_or("").to_owned(),
-            )
-        })
-        .collect())
 }
 
 #[cfg(test)]

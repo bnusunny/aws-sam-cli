@@ -3,7 +3,6 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-use aws_credential_types::provider::ProvideCredentials;
 use sam_local::env_vars::AwsCreds;
 use sam_local::runtime::DebugOptions;
 use sam_local::{LocalError, LocalInvokeOptions};
@@ -143,67 +142,12 @@ fn layer_fetcher(
         move |layer_arn: String, version: i64| {
             let (region, profile) = (region.clone(), profile.clone());
             Box::pin(async move {
-                use aws_sdk_lambda::error::ProvideErrorMetadata;
-                let cfg = sam_deploy::sdk::load_config(region, profile).await;
-                if cfg.credentials_provider().is_none() {
-                    return Err(LocalError::User(
-                        "Layers require credentials to download the layers locally.".into(),
-                    ));
-                }
-                let out = aws_sdk_lambda::Client::new(&cfg)
-                    .get_layer_version()
-                    .layer_name(&layer_arn)
-                    .version_number(version)
-                    .send()
-                    .await;
-                match out {
-                Ok(o) => Ok(o
-                    .content()
-                    .and_then(|c| c.location())
-                    .unwrap_or_default()
-                    .to_owned()),
-                Err(e) => Err(LocalError::User(match e.code() {
-                    Some("AccessDeniedException") => "Credentials provided are missing lambda:Getlayerversion policy that is needed to download the layer or you do not have permission to download the layer".into(),
-                    Some("ResourceNotFoundException") => format!("{layer_arn}:{version} was not found."),
-                    Some(code) => format!(
-                        "An error occurred ({code}) when calling the GetLayerVersion operation: {}",
-                        e.message().unwrap_or_default()
-                    ),
-                    // Upstream maps only `NoCredentialsError`; the SDK reports a credentials
-                    // failure as a dispatch failure, so look for it in the source chain and
-                    // let a connection error through with its cause.
-                    None if caused_by_credentials(&e) => {
-                        "Layers require credentials to download the layers locally.".into()
-                    }
-                    None => format!("GetLayerVersion failed: {}", error_chain(&e)),
-                })),
-            }
+                sam_deploy::sdk::layer_version_location(region, profile, &layer_arn, version)
+                    .await
+                    .map_err(LocalError::User)
             })
         },
     ))
-}
-
-fn caused_by_credentials(e: &(dyn std::error::Error + 'static)) -> bool {
-    let mut cur = Some(e);
-    while let Some(x) = cur {
-        if x.is::<aws_credential_types::provider::error::CredentialsError>() {
-            return true;
-        }
-        cur = x.source();
-    }
-    false
-}
-
-/// `e: cause: cause …`, as the SDK's `Display` names only the outermost kind.
-fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
-    let mut out = e.to_string();
-    let mut cur = e.source();
-    while let Some(x) = cur {
-        out.push_str(": ");
-        out.push_str(&x.to_string());
-        cur = x.source();
-    }
-    out
 }
 
 fn local_error(e: LocalError) -> CmdError {
@@ -242,16 +186,10 @@ impl OrIo for CmdError {
 /// `_add_account_id_to_global`: STS `GetCallerIdentity` through the session (honouring
 /// `AWS_ENDPOINT_URL`); on any failure upstream's warning and the default account.
 async fn caller_account(region: Option<String>, profile: Option<String>) -> Option<String> {
-    let cfg = sam_deploy::sdk::load_config(region, profile).await;
-    match aws_sdk_sts::Client::new(&cfg)
-        .get_caller_identity()
-        .send()
-        .await
-    {
-        Ok(out) if out.account().is_some() => out.account().map(str::to_owned),
-        Ok(_) => None,
+    match sam_deploy::sdk::caller_account(region, profile).await {
+        Ok(account) => account,
         Err(e) => {
-            tracing::debug!("GetCallerIdentity failed: {e:?}");
+            tracing::debug!("GetCallerIdentity failed: {}", e.debug);
             tracing::warn!("No current session found, using default AWS::AccountId");
             None
         }
@@ -262,50 +200,11 @@ async fn caller_account(region: Option<String>, profile: Option<String>) -> Opti
 /// `InvokeContext` does (`get_credentials`). `None` when the chain has none, so sam-local
 /// uses its dummy keys.
 async fn session_credentials(region: Option<String>, profile: Option<String>) -> Option<AwsCreds> {
-    let cfg = sam_deploy::sdk::load_config(region.clone(), profile).await;
-    let provider = cfg.credentials_provider()?;
-    let creds = provider.provide_credentials().await.ok()?;
+    let c = sam_deploy::sdk::session_credentials(region, profile).await?;
     Some(AwsCreds {
-        region: cfg.region().map(|r| r.to_string()),
-        key: Some(creds.access_key_id().to_owned()),
-        secret: Some(creds.secret_access_key().to_owned()),
-        session_token: creds.session_token().map(str::to_owned),
+        region: c.region,
+        key: Some(c.access_key_id),
+        secret: Some(c.secret_access_key),
+        session_token: c.session_token,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Review r10/w5 F8: only a credentials failure reads "Layers require credentials";
-    /// a connection error keeps its cause.
-    #[derive(Debug)]
-    struct Wrap(Box<dyn std::error::Error + 'static>);
-    impl std::fmt::Display for Wrap {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("dispatch failure")
-        }
-    }
-    impl std::error::Error for Wrap {
-        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-            Some(&*self.0)
-        }
-    }
-
-    #[test]
-    fn layer_errors_tell_credentials_from_connection() {
-        let creds = Wrap(Box::new(
-            aws_credential_types::provider::error::CredentialsError::not_loaded_no_source(),
-        ));
-        assert!(caused_by_credentials(&creds));
-        let refused = Wrap(Box::new(std::io::Error::new(
-            std::io::ErrorKind::ConnectionRefused,
-            "Connection refused",
-        )));
-        assert!(!caused_by_credentials(&refused));
-        assert_eq!(
-            error_chain(&refused),
-            "dispatch failure: Connection refused"
-        );
-    }
 }

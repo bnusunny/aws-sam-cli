@@ -1,9 +1,10 @@
 //! aws-sdk-rust implementations of the `sam_common::aws::{s3, cloudformation, ecr}` traits
 //! and of [`crate::uploaders::SignerApi`] (AWS Signer):
-//! what the CLI wires in for real use. Each method maps the trait's request to one SDK
-//! call and the response (or service error code/message) back. Nothing in sam-rs's tests
-//! builds these against a real endpoint: the unit tests below use `aws-smithy-mocks`
-//! clients, which answer in-process.
+//! what the CLI wires in for real use, and the SDK calls sam-cli makes itself (STS, Lambda
+//! layers, the pipeline bootstrap stack, EventBridge Schemas). Each method maps the trait's
+//! request to one SDK call and the response (or service error code/message) back. Nothing
+//! in sam-rs's tests builds these against a real endpoint: the unit tests below use
+//! `aws-smithy-mocks` clients, which answer in-process.
 
 use std::collections::HashMap;
 
@@ -888,10 +889,695 @@ impl EcrApi for SdkEcr {
     }
 }
 
+// ---------------------------------------------------------------------------------------
+// The CLI's own calls: STS GetCallerIdentity, the session's credentials, Lambda
+// GetLayerVersion (layers referenced by ARN in sam local), the `sam pipeline bootstrap`
+// stage stack (CloudFormation, IAM, Secrets Manager) and EventBridge Schemas (`sam init`).
+// sam-cli reaches the SDK only through these; the messages are the command's own.
+
+/// A failed STS `GetCallerIdentity`: the service error (`Service { code, message }`, or
+/// `Client(<SDK error text>)` when there is no service code) and the SDK error's `Debug`
+/// text for the caller's debug log.
+#[derive(Debug)]
+pub struct CallerIdentityError {
+    pub error: AwsError,
+    pub debug: String,
+}
+
+/// STS `GetCallerIdentity` through the session (honouring `AWS_ENDPOINT_URL`): the
+/// response's `Account`.
+pub async fn caller_account(
+    region: Option<String>,
+    profile: Option<String>,
+) -> Result<Option<String>, CallerIdentityError> {
+    let cfg = load_config(region, profile).await;
+    match aws_sdk_sts::Client::new(&cfg)
+        .get_caller_identity()
+        .send()
+        .await
+    {
+        Ok(out) => Ok(out.account().map(str::to_owned)),
+        Err(e) => Err(CallerIdentityError {
+            debug: format!("{e:?}"),
+            error: match e.code() {
+                Some(code) => AwsError::Service {
+                    code: code.to_owned(),
+                    message: e.message().unwrap_or_default().to_owned(),
+                },
+                None => AwsError::Client(e.to_string()),
+            },
+        }),
+    }
+}
+
+/// The session's credentials and region, as boto3 `Session.get_credentials()` hands them
+/// to `sam local`'s containers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionCredentials {
+    pub region: Option<String>,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub session_token: Option<String>,
+}
+
+/// The credential chain's credentials for `--region` / `--profile`; `None` when the chain
+/// has none or fails.
+pub async fn session_credentials(
+    region: Option<String>,
+    profile: Option<String>,
+) -> Option<SessionCredentials> {
+    use aws_credential_types::provider::ProvideCredentials;
+    let cfg = load_config(region, profile).await;
+    let provider = cfg.credentials_provider()?;
+    let creds = provider.provide_credentials().await.ok()?;
+    Some(SessionCredentials {
+        region: cfg.region().map(|r| r.to_string()),
+        access_key_id: creds.access_key_id().to_owned(),
+        secret_access_key: creds.secret_access_key().to_owned(),
+        session_token: creds.session_token().map(str::to_owned),
+    })
+}
+
+/// `LayerDownloader._fetch_layer_uri`: Lambda `GetLayerVersion` through the session
+/// (honouring `AWS_ENDPOINT_URL`), the layer's `Content.Location`. The error is upstream's
+/// message for the failures it names.
+pub async fn layer_version_location(
+    region: Option<String>,
+    profile: Option<String>,
+    layer_arn: &str,
+    version: i64,
+) -> Result<String, String> {
+    use aws_sdk_lambda::error::ProvideErrorMetadata;
+    let cfg = load_config(region, profile).await;
+    if cfg.credentials_provider().is_none() {
+        return Err("Layers require credentials to download the layers locally.".into());
+    }
+    let out = aws_sdk_lambda::Client::new(&cfg)
+        .get_layer_version()
+        .layer_name(layer_arn)
+        .version_number(version)
+        .send()
+        .await;
+    match out {
+        Ok(o) => Ok(o
+            .content()
+            .and_then(|c| c.location())
+            .unwrap_or_default()
+            .to_owned()),
+        Err(e) => Err(match e.code() {
+            Some("AccessDeniedException") => "Credentials provided are missing lambda:Getlayerversion policy that is needed to download the layer or you do not have permission to download the layer".into(),
+            Some("ResourceNotFoundException") => format!("{layer_arn}:{version} was not found."),
+            Some(code) => format!(
+                "An error occurred ({code}) when calling the GetLayerVersion operation: {}",
+                e.message().unwrap_or_default()
+            ),
+            // Upstream maps only `NoCredentialsError`; the SDK reports a credentials
+            // failure as a dispatch failure, so look for it in the source chain and
+            // let a connection error through with its cause.
+            None if caused_by_credentials(&e) => {
+                "Layers require credentials to download the layers locally.".into()
+            }
+            None => format!("GetLayerVersion failed: {}", error_chain(&e)),
+        }),
+    }
+}
+
+fn caused_by_credentials(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if x.is::<CredentialsError>() {
+            return true;
+        }
+        cur = x.source();
+    }
+    false
+}
+
+/// `e: cause: cause …`, as the SDK's `Display` names only the outermost kind.
+fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut cur = e.source();
+    while let Some(x) = cur {
+        out.push_str(": ");
+        out.push_str(&x.to_string());
+        cur = x.source();
+    }
+    out
+}
+
+/// `sam pipeline bootstrap`'s stage resources: one SDK config (`--region` / `--profile`)
+/// for the OIDC provider check and the stage stack.
+pub struct PipelineStage {
+    cfg: aws_config::SdkConfig,
+}
+
+impl PipelineStage {
+    pub async fn new(region: Option<String>, profile: Option<String>) -> Self {
+        Self {
+            cfg: load_config(region, profile).await,
+        }
+    }
+
+    /// `_should_create_new_provider`: no IAM OIDC provider for `url` yet, or one this
+    /// stage's stack does not own. The error is the command's message.
+    pub async fn should_create_new_oidc_provider(
+        &self,
+        url: &str,
+        stack_name: &str,
+    ) -> Result<bool, String> {
+        let iam = aws_sdk_iam::Client::new(&self.cfg);
+        let cfn = aws_sdk_cloudformation::Client::new(&self.cfg);
+        let providers = iam
+            .list_open_id_connect_providers()
+            .send()
+            .await
+            .map_err(|e| pipeline_sdk_error("ListOpenIDConnectProviders", &e))?;
+        let url = url.replace("https://", "");
+        for p in providers.open_id_connect_provider_list() {
+            if p.arn().unwrap_or("").contains(&url) {
+                return match cfn
+                    .describe_stack_resource()
+                    .stack_name(stack_name)
+                    .logical_resource_id("OidcProvider")
+                    .send()
+                    .await
+                {
+                    Ok(r) => Ok(r
+                        .stack_resource_detail()
+                        .and_then(|d| d.physical_resource_id())
+                        .unwrap_or("")
+                        .contains(&url)),
+                    Err(e) => {
+                        let msg = pipeline_sdk_error("DescribeStackResource", &e);
+                        if msg.contains("does not exist") {
+                            Ok(false)
+                        } else {
+                            Err(msg)
+                        }
+                    }
+                };
+            }
+        }
+        Ok(true)
+    }
+
+    /// Creates or updates the stage stack from `template_body` with `params`, then its
+    /// outputs (`managed_cloudformation_stack.update_stack`). `echo` prints the progress
+    /// lines; the error is the command's message.
+    pub async fn update_stack(
+        &self,
+        stack_name: &str,
+        template_body: &str,
+        params: &[(&str, String)],
+        echo: &(dyn Fn(&str) + Sync),
+    ) -> Result<Vec<(String, String)>, String> {
+        let cfn = aws_sdk_cloudformation::Client::new(&self.cfg);
+        update_pipeline_stack(&cfn, stack_name, template_body, params, echo).await
+    }
+}
+
+/// The pipeline user's access key pair from its Secrets Manager secret (a fresh session
+/// for `--region` / `--profile`). The error is the command's message.
+pub async fn pipeline_user_secret(
+    region: Option<String>,
+    profile: Option<String>,
+    id: &str,
+) -> Result<(String, String), String> {
+    let cfg = load_config(region, profile).await;
+    let sm = aws_sdk_secretsmanager::Client::new(&cfg);
+    let r = sm
+        .get_secret_value()
+        .secret_id(id)
+        .send()
+        .await
+        .map_err(|e| pipeline_sdk_error("GetSecretValue", &e))?;
+    let v: serde_json::Value =
+        serde_json::from_str(r.secret_string().unwrap_or("")).map_err(|e| e.to_string())?;
+    let g = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+    Ok((g("aws_access_key_id"), g("aws_secret_access_key")))
+}
+
+/// `str(ClientError)` of an SDK call, else the innermost cause's text (`sam pipeline
+/// bootstrap`'s wording).
+fn pipeline_sdk_error<E, R>(op: &str, e: &SdkError<E, R>) -> String
+where
+    E: ProvideErrorMetadata + std::error::Error + 'static,
+    R: std::fmt::Debug,
+{
+    match (e.code(), e.message()) {
+        (Some(code), msg) => format!(
+            "An error occurred ({code}) when calling the {op} operation: {}",
+            msg.unwrap_or("")
+        ),
+        _ => {
+            let mut s = e.to_string();
+            let mut src = std::error::Error::source(e);
+            while let Some(x) = src {
+                s = x.to_string();
+                src = x.source();
+            }
+            s
+        }
+    }
+}
+
+/// `managed_cloudformation_stack.update_stack` -> stack outputs. `echo` prints the
+/// progress lines; an error is the command's message.
+async fn update_pipeline_stack(
+    cfn: &aws_sdk_cloudformation::Client,
+    stack_name: &str,
+    template_body: &str,
+    params: &[(&str, String)],
+    echo: &(dyn Fn(&str) + Sync),
+) -> Result<Vec<(String, String)>, String> {
+    use aws_sdk_cloudformation::types::{Capability, ChangeSetType, Parameter, Tag};
+    let parameters: Vec<Parameter> = params
+        .iter()
+        .map(|(k, v)| {
+            Parameter::builder()
+                .parameter_key(*k)
+                .parameter_value(v)
+                .build()
+        })
+        .collect();
+    let tag = Tag::builder()
+        .key("ManagedStackSource")
+        .value("AwsSamCli")
+        .build();
+    let managed = |e: String| format!("Failed to create managed resources: {e}");
+
+    if cfn
+        .describe_stacks()
+        .stack_name(stack_name)
+        .send()
+        .await
+        .is_ok()
+    {
+        echo("\tUpdating the required resources...");
+        let updated = cfn
+            .update_stack()
+            .stack_name(stack_name)
+            .template_body(template_body)
+            .tags(tag.clone())
+            .capabilities(Capability::CapabilityIam)
+            .capabilities(Capability::CapabilityAutoExpand)
+            .set_parameters(Some(parameters.clone()))
+            .send()
+            .await;
+        if let Ok(r) = updated {
+            let id = r.stack_id().unwrap_or(stack_name).to_owned();
+            wait_stack(
+                cfn,
+                &id,
+                "StackUpdateComplete",
+                "UPDATE_COMPLETE",
+                &[
+                    "UPDATE_FAILED",
+                    "UPDATE_ROLLBACK_FAILED",
+                    "UPDATE_ROLLBACK_COMPLETE",
+                ],
+            )
+            .await?;
+            let stack = describe(cfn, stack_name).await?;
+            echo("\tSuccessfully updated!");
+            return sanity(&stack, stack_name);
+        }
+        // A ClientError (e.g. "No updates are to be performed") falls through to create.
+    }
+    echo("\tCreating the required resources...");
+    let create = async {
+        let r = cfn
+            .create_change_set()
+            .stack_name(stack_name)
+            .template_body(template_body)
+            .tags(tag)
+            .change_set_type(ChangeSetType::Create)
+            .change_set_name("InitialCreation")
+            .capabilities(Capability::CapabilityIam)
+            .set_parameters(Some(parameters))
+            .send()
+            .await
+            .map_err(|e| pipeline_sdk_error("CreateChangeSet", &e))?;
+        let stack_id = r.stack_id().unwrap_or(stack_name).to_owned();
+        wait_change_set(cfn, stack_name, "InitialCreation").await?;
+        cfn.execute_change_set()
+            .change_set_name("InitialCreation")
+            .stack_name(stack_name)
+            .send()
+            .await
+            .map_err(|e| pipeline_sdk_error("ExecuteChangeSet", &e))?;
+        wait_stack(
+            cfn,
+            &stack_id,
+            "StackCreateComplete",
+            "CREATE_COMPLETE",
+            &[
+                "CREATE_FAILED",
+                "DELETE_COMPLETE",
+                "DELETE_FAILED",
+                "ROLLBACK_FAILED",
+                "ROLLBACK_COMPLETE",
+            ],
+        )
+        .await?;
+        let stack = describe(cfn, stack_name).await?;
+        echo("\tSuccessfully created!");
+        Ok::<_, String>(stack)
+    };
+    let stack = create.await.map_err(managed)?;
+    sanity(&stack, stack_name)
+}
+
+async fn describe(
+    cfn: &aws_sdk_cloudformation::Client,
+    name: &str,
+) -> Result<aws_sdk_cloudformation::types::Stack, String> {
+    let r = cfn
+        .describe_stacks()
+        .stack_name(name)
+        .send()
+        .await
+        .map_err(|e| pipeline_sdk_error("DescribeStacks", &e))?;
+    r.stacks()
+        .first()
+        .cloned()
+        .ok_or_else(|| format!("Stack {name} not found"))
+}
+
+/// botocore's stack waiters (delay 15 s, 60 attempts).
+async fn wait_stack(
+    cfn: &aws_sdk_cloudformation::Client,
+    id: &str,
+    waiter: &str,
+    success: &str,
+    failure: &[&str],
+) -> Result<(), String> {
+    for attempt in 0..60 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+        match cfn.describe_stacks().stack_name(id).send().await {
+            Ok(r) => {
+                let statuses: Vec<&str> = r
+                    .stacks()
+                    .iter()
+                    .filter_map(|s| s.stack_status().map(|x| x.as_str()))
+                    .collect();
+                if !statuses.is_empty() && statuses.iter().all(|s| *s == success) {
+                    return Ok(());
+                }
+                if let Some(s) = statuses.iter().find(|s| failure.contains(s)) {
+                    return Err(format!("Waiter {waiter} failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"{s}\" at least once"));
+                }
+            }
+            Err(e) if e.code() == Some("ValidationError") => {
+                return Err(format!(
+                    "Waiter {waiter} failed: Waiter encountered a terminal failure state: Matched expected service error code: ValidationError"
+                ))
+            }
+            Err(e) => return Err(pipeline_sdk_error("DescribeStacks", &e)),
+        }
+    }
+    Err(format!("Waiter {waiter} failed: Max attempts exceeded"))
+}
+
+async fn wait_change_set(
+    cfn: &aws_sdk_cloudformation::Client,
+    stack: &str,
+    name: &str,
+) -> Result<(), String> {
+    for attempt in 0..60 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+        match cfn
+            .describe_change_set()
+            .stack_name(stack)
+            .change_set_name(name)
+            .send()
+            .await
+        {
+            Ok(r) => match r.status().map(|s| s.as_str()) {
+                Some("CREATE_COMPLETE") => return Ok(()),
+                Some("FAILED") => return Err("Waiter ChangeSetCreateComplete failed: Waiter encountered a terminal failure state: For expression \"Status\" we matched expected path: \"FAILED\"".into()),
+                _ => {}
+            },
+            Err(e) if e.code() == Some("ValidationError") => {
+                return Err("Waiter ChangeSetCreateComplete failed: Waiter encountered a terminal failure state: Matched expected service error code: ValidationError".into())
+            }
+            Err(e) => return Err(pipeline_sdk_error("DescribeChangeSet", &e)),
+        }
+    }
+    Err("Waiter ChangeSetCreateComplete failed: Max attempts exceeded".into())
+}
+
+/// `_check_sanity_of_stack`, then the outputs.
+fn sanity(
+    stack: &aws_sdk_cloudformation::types::Stack,
+    name: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let tags = stack.tags.as_ref();
+    let outputs = stack.outputs.as_ref();
+    let (Some(tags), Some(outputs)) = (tags, outputs) else {
+        return Err(format!(
+            "Stack {name} is missing Tags and/or Outputs information and therefore not in a healthy state (Current state:{}). Failing as the stack was likely not created by the AWS SAM CLI",
+            stack.stack_status().map(|s| s.as_str()).unwrap_or("None")
+        ));
+    };
+    match tags.iter().find(|t| t.key() == Some("ManagedStackSource")) {
+        Some(t) if t.value() != Some("AwsSamCli") => {
+            return Err(format!(
+                "Stack {name} ManagedStackSource tag shows {} which does not match the AWS SAM CLI generated tag value of AwsSamCli. Failing as the stack was likely not created by the AWS SAM CLI.",
+                t.value().unwrap_or("")
+            ))
+        }
+        Some(_) => {}
+        None => {
+            return Err(format!(
+                "Stack  {name} exists, but the ManagedStackSource tag is missing. Failing as the stack was likely not created by the AWS SAM CLI."
+            ))
+        }
+    }
+    Ok(outputs
+        .iter()
+        .map(|o| {
+            (
+                o.output_key().unwrap_or("").to_owned(),
+                o.output_value().unwrap_or("").to_owned(),
+            )
+        })
+        .collect())
+}
+
+/// A Schemas API failure as `sam init` reports it: botocore's `ClientError` (code `Unknown`
+/// when the service sent none) or a connection failure (dispatch or timeout).
+#[derive(Debug)]
+pub enum SchemasError {
+    Client { code: String, message: String },
+    Connection,
+}
+
+impl<E: ProvideErrorMetadata, R> From<SdkError<E, R>> for SchemasError {
+    fn from(e: SdkError<E, R>) -> Self {
+        match &e {
+            SdkError::DispatchFailure(_) | SdkError::TimeoutError(_) => SchemasError::Connection,
+            _ => SchemasError::Client {
+                code: e.code().unwrap_or("Unknown").to_owned(),
+                message: e.message().unwrap_or_default().to_owned(),
+            },
+        }
+    }
+}
+
+/// The EventBridge Schemas calls of `sam init` (`SchemasApiCaller`).
+pub struct SdkSchemas {
+    client: aws_sdk_schemas::Client,
+}
+
+impl SdkSchemas {
+    pub async fn new(region: Option<String>, profile: Option<String>) -> Self {
+        Self {
+            client: aws_sdk_schemas::Client::new(&load_config(region, profile).await),
+        }
+    }
+
+    /// `ListRegistries`: one page of registry names and the next token.
+    pub async fn list_registries(
+        &self,
+        limit: i32,
+        next_token: Option<String>,
+    ) -> Result<(Vec<String>, Option<String>), SchemasError> {
+        let out = self
+            .client
+            .list_registries()
+            .limit(limit)
+            .set_next_token(next_token)
+            .send()
+            .await?;
+        let names = out
+            .registries()
+            .iter()
+            .filter_map(|r| r.registry_name().map(str::to_owned))
+            .collect();
+        Ok((names, out.next_token().map(str::to_owned)))
+    }
+
+    /// `ListSchemas`: one page of schema names and the next token.
+    pub async fn list_schemas(
+        &self,
+        registry: &str,
+        limit: i32,
+        next_token: Option<String>,
+    ) -> Result<(Vec<String>, Option<String>), SchemasError> {
+        let out = self
+            .client
+            .list_schemas()
+            .registry_name(registry)
+            .limit(limit)
+            .set_next_token(next_token)
+            .send()
+            .await?;
+        let names = out
+            .schemas()
+            .iter()
+            .filter_map(|s| s.schema_name().map(str::to_owned))
+            .collect();
+        Ok((names, out.next_token().map(str::to_owned)))
+    }
+
+    /// `ListSchemaVersions`: one page of versions and the next token.
+    pub async fn list_schema_versions(
+        &self,
+        registry: &str,
+        schema: &str,
+        next_token: Option<String>,
+    ) -> Result<(Vec<String>, Option<String>), SchemasError> {
+        let out = self
+            .client
+            .list_schema_versions()
+            .registry_name(registry)
+            .schema_name(schema)
+            .set_next_token(next_token)
+            .send()
+            .await?;
+        let versions = out
+            .schema_versions()
+            .iter()
+            .filter_map(|v| v.schema_version().map(str::to_owned))
+            .collect();
+        Ok((versions, out.next_token().map(str::to_owned)))
+    }
+
+    /// `DescribeSchema`: the schema's `Content` (empty when absent).
+    pub async fn schema_content(
+        &self,
+        registry: &str,
+        schema: &str,
+    ) -> Result<String, SchemasError> {
+        let out = self
+            .client
+            .describe_schema()
+            .registry_name(registry)
+            .schema_name(schema)
+            .send()
+            .await?;
+        Ok(out.content().unwrap_or_default().to_owned())
+    }
+
+    /// `GetCodeBindingSource`: the code binding zip (empty when absent).
+    pub async fn code_binding_source(
+        &self,
+        language: Option<&str>,
+        registry: &str,
+        schema: &str,
+        version: &str,
+    ) -> Result<Vec<u8>, SchemasError> {
+        let out = self
+            .client
+            .get_code_binding_source()
+            .set_language(language.map(str::to_owned))
+            .registry_name(registry)
+            .schema_name(schema)
+            .schema_version(version)
+            .send()
+            .await?;
+        Ok(out.body().map(|b| b.as_ref().to_vec()).unwrap_or_default())
+    }
+
+    /// `PutCodeBinding`: starts generating the code binding.
+    pub async fn put_code_binding(
+        &self,
+        language: Option<&str>,
+        registry: &str,
+        schema: &str,
+        version: &str,
+    ) -> Result<(), SchemasError> {
+        self.client
+            .put_code_binding()
+            .set_language(language.map(str::to_owned))
+            .registry_name(registry)
+            .schema_name(schema)
+            .schema_version(version)
+            .send()
+            .await?;
+        Ok(())
+    }
+
+    /// `DescribeCodeBinding`: the code binding's `Status`.
+    pub async fn code_binding_status(
+        &self,
+        language: Option<&str>,
+        registry: &str,
+        schema: &str,
+        version: &str,
+    ) -> Result<Option<String>, SchemasError> {
+        let out = self
+            .client
+            .describe_code_binding()
+            .set_language(language.map(str::to_owned))
+            .registry_name(registry)
+            .schema_name(schema)
+            .schema_version(version)
+            .send()
+            .await?;
+        Ok(out.status().map(|s| s.as_str().to_owned()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use aws_smithy_mocks::{mock, mock_client};
+
+    /// Review r10/w5 F8: only a credentials failure reads "Layers require credentials";
+    /// a connection error keeps its cause.
+    #[derive(Debug)]
+    struct Wrap(Box<dyn std::error::Error + 'static>);
+    impl std::fmt::Display for Wrap {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("dispatch failure")
+        }
+    }
+    impl std::error::Error for Wrap {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&*self.0)
+        }
+    }
+
+    #[test]
+    fn layer_errors_tell_credentials_from_connection() {
+        let creds = Wrap(Box::new(CredentialsError::not_loaded_no_source()));
+        assert!(caused_by_credentials(&creds));
+        let refused = Wrap(Box::new(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "Connection refused",
+        )));
+        assert!(!caused_by_credentials(&refused));
+        assert_eq!(
+            error_chain(&refused),
+            "dispatch failure: Connection refused"
+        );
+    }
 
     #[tokio::test]
     async fn s3_put_maps_encryption_and_metadata() {

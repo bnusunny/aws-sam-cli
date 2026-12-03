@@ -45,6 +45,11 @@ aws-sdk-apigatewayv2.workspace = true
 aws-sdk-cloudcontrol.workspace = true
 aws-sdk-kinesis.workspace = true
 aws-sdk-sqs.workspace = true
+# sam-cli's own calls (sdk.rs): GetCallerIdentity, the pipeline bootstrap OIDC provider
+# lookup and pipeline user secret.
+aws-sdk-sts.workspace = true
+aws-sdk-iam.workspace = true
+aws-sdk-secretsmanager.workspace = true
 base64.workspace = true
 # Local time (TZ / /etc/localtime, as glibc `localtime` and dateutil `tzlocal()`).
 chrono.workspace = true
