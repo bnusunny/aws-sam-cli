@@ -313,8 +313,15 @@ pub fn vcs_clone(repo_url: &str, clone_to_dir: &Path, no_input: bool) -> Result<
         clone_to_dir.to_path_buf()
     };
     {
-        let out = std::process::Command::new(repo_type)
-            .args(["clone", &url])
+        // `--` for git, so the URL is never read as an option (r24 F20). Not for hg: Mercurial
+        // takes it too, but upstream runs `hg clone <url>` and the M2 fake hg expects that argv.
+        let mut clone = std::process::Command::new(repo_type);
+        clone.arg("clone");
+        if repo_type == "git" {
+            clone.arg("--");
+        }
+        let out = clone
+            .arg(&url)
             .current_dir(&clone_in)
             .stdin(std::process::Stdio::null())
             .output()?;

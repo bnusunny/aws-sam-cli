@@ -495,7 +495,7 @@ fn git_clone(clone_dir: &Path, clone_name: &str, commit: &str) -> Result<PathBuf
         .or_else(|_| tempfile::tempdir())
         .map_err(|_| CloneError::Failed)?;
     let ok = Command::new("git")
-        .args(["clone", APP_TEMPLATES_REPO_URL, clone_name])
+        .args(["clone", "--", APP_TEMPLATES_REPO_URL, clone_name])
         .current_dir(tmp.path())
         .output()
         .is_ok_and(|o| o.status.success());

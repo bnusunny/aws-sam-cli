@@ -55,8 +55,9 @@ fn git_clone(url: &str, clone_dir: &Path, name: &str) -> Result<PathBuf, String>
     }
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     eprintln!("\nCloning from {url} (process may take a moment)");
+    // `--`: the URL comes from a prompt and is never read as an option (r24 F20).
     let out = Command::new("git")
-        .args(["clone", url, name])
+        .args(["clone", "--", url, name])
         .current_dir(tmp.path())
         .stdin(Stdio::null())
         .output()
