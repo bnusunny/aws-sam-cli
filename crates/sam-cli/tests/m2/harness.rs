@@ -4584,7 +4584,32 @@ mod endpoint_guard_tests {
 
 #[cfg(test)]
 mod time_tests {
-    use super::normalize_times;
+    use super::{diff, normalize_times};
+    use serde_json::json;
+
+    /// r32: `traces/tail-service-graph` failed one M5 run because the window's start had 0
+    /// milliseconds, so the printed time had no fraction (`expected[2]: "  Start time: <TIME
+    /// nnnn-nn-nn nn:nn:nn.nnnnnn+00:00 +0m>"`, `actual: "... nn:nn:nn+00:00 +0m>"`).
+    #[test]
+    fn a_zero_microsecond_fraction_is_the_same_time_shape() {
+        let now = 1_764_115_200; // 2025-11-26 00:00:00 UTC
+        let out =
+            |t: &str| json!({"stdout": normalize_times(&format!("  Start time: {t}\n"), now)});
+        let python = out("2025-11-26 00:00:05.123000+00:00");
+        assert!(diff(&python, &out("2025-11-26 00:00:05+00:00")).is_empty());
+        assert!(diff(&python, &out("2025-11-26 00:00:05.000001+00:00")).is_empty());
+        let files = |t: &str| json!({"files": {"a.txt": normalize_times(t, now)}});
+        assert!(diff(
+            &files("2025-11-26T00:00:05.250000Z"),
+            &files("2025-11-26T00:00:05Z")
+        )
+        .is_empty());
+        // Any other difference in the shape still shows.
+        assert!(!diff(&python, &out("2025-11-26 00:00:05.123+00:00")).is_empty());
+        assert!(!diff(&python, &out("2025-11-26 00:00:05.123000")).is_empty());
+        assert!(!diff(&python, &out("2025-11-26T00:00:05.123000+00:00")).is_empty());
+        assert!(!diff(&python, &out("2025-11-26 09:00:05.123000+09:00")).is_empty());
+    }
 
     #[test]
     fn real_clock_times_keep_shape_offset_and_zone() {
@@ -4645,8 +4670,37 @@ pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Every difference between `expected` and `actual`, one line each.
+/// `v` with the six-digit fraction of every `<TIME ...>` shape ([`normalize_times`])
+/// removed. Python's `str(datetime)` and `isoformat()` print the microseconds only when they
+/// are not 0, so a real-clock time printed with them has none one run in a million, or one
+/// in a thousand when the value has millisecond precision (r32: `traces --tail` prints the
+/// window the X-Ray fake echoes back, and the window's start is milliseconds on both sides).
+/// [`diff`] compares through this: six fraction digits and none are the same shape, and
+/// every other fraction length, the offset and the zone still count.
+fn without_microsecond_shape(v: &Value) -> Value {
+    match v {
+        Value::String(s) => {
+            let re =
+                regex::Regex::new(r"(<TIME [^>]*nn:nn:nn)\.nnnnnn([^n])").expect("static regex");
+            Value::String(re.replace_all(s, "$1$2").into_owned())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(without_microsecond_shape).collect()),
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, v)| (k.clone(), without_microsecond_shape(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Every difference between `expected` and `actual`, one line each (after
+/// [`without_microsecond_shape`]).
 pub fn diff(expected: &Value, actual: &Value) -> Vec<String> {
+    let (expected, actual) = (
+        &without_microsecond_shape(expected),
+        &without_microsecond_shape(actual),
+    );
     let mut out = Vec::new();
     let keys: std::collections::BTreeSet<&String> = expected
         .as_object()
