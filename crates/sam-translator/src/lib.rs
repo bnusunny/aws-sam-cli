@@ -313,4 +313,73 @@ mod tests {
                     "Zed": ev("/c", "post")}}}}})));
         assert!(msg.contains("Event with id [CompleteItem] is invalid. API method \"post\" defined multiple times for path \"/c\"."), "{msg}");
     }
+
+    fn function(events: Value) -> Value {
+        json!({"Type": "AWS::Serverless::Function", "Properties": {"CodeUri": "s3://b/k.zip",
+            "Handler": "index.handler", "Runtime": "python3.12", "Events": events}})
+    }
+
+    fn deployment_ids(out: &Value) -> Vec<&str> {
+        let res = out["Resources"].as_object().unwrap();
+        res.iter()
+            .filter(|(_, r)| r["Type"] == "AWS::ApiGateway::Deployment")
+            .map(|(k, _)| k.as_str())
+            .collect()
+    }
+
+    /// r30 P1 (`repro/p1min/p1_deployment_id.yaml`): ImplicitHttpApiPlugin adds
+    /// `ServerlessHttpApi` to the Resources `Py27Dict` (a resize here) and removes it again.
+    /// The resize puts `Ad` before `Cc`, so `securityDefinitions` (AWS_IAM) enters the swagger
+    /// before `x-amazon-apigateway-policy` (ResourcePolicy), which changes `str(swagger)`.
+    /// Python 1.118.0 gives 30e93f2ebb; sam-rs 0.1.2 gave 6c4750e063.
+    #[test]
+    fn implicit_http_api_insert_reorders_resources_like_upstream() {
+        let ev = |path: &str, auth: Value| json!({"E": {"Type": "Api", "Properties": {"Path": path, "Method": "get", "Auth": auth}}});
+        let out = run(json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "Cc": function(ev("/items", json!({"ResourcePolicy": {"IpRangeBlacklist": ["9.9.9.9"]}}))),
+            "Ad": function(ev("/x", json!({"Authorizer": "AWS_IAM"}))),
+            "Eg": {"Type": "AWS::S3::Bucket"},
+            "Bd": {"Type": "AWS::SNS::Topic"}}}))
+        .unwrap();
+        assert_eq!(
+            deployment_ids(&out),
+            ["ServerlessRestApiDeployment30e93f2ebb"]
+        );
+    }
+
+    /// r30 P1 (`repro/p1min/p1_httpapi_tags.yaml`): after the `ServerlessHttpApi` insert the
+    /// plugin visits FSb before FRh, so FRh's tags are propagated last and win, as in Python
+    /// 1.118.0 (`fn` "1"; sam-rs 0.1.2 gave "2").
+    #[test]
+    fn implicit_http_api_propagated_tags_follow_py27_order() {
+        let f = |n: &str, rest: bool| {
+            let mut events = json!({"H": {"Type": "HttpApi",
+                "Properties": {"Path": format!("/p{n}"), "Method": "get"}}});
+            if rest {
+                events["R"] = json!({"Type": "Api",
+                    "Properties": {"Path": format!("/r{n}"), "Method": "get"}});
+            }
+            let mut r = function(events);
+            r["Properties"]["Tags"] = json!({"fn": n});
+            r["Properties"]["PropagateTags"] = json!(true);
+            r["Properties"]["Handler"] = json!("h");
+            r
+        };
+        let out = run(
+            json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "Bucket": {"Type": "AWS::S3::Bucket"},
+            "FRi": f("0", false), "FRh": f("1", true), "FSb": f("2", false)}}),
+        )
+        .unwrap();
+        let res = &out["Resources"];
+        assert_eq!(
+            res["ServerlessHttpApiApiGatewayDefaultStage"]["Properties"]["Tags"]["fn"],
+            "1"
+        );
+        assert_eq!(
+            res["ServerlessHttpApi"]["Properties"]["Body"]["tags"][0]
+                ["x-amazon-apigateway-tag-value"],
+            "1"
+        );
+    }
 }

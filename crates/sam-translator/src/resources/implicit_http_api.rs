@@ -82,6 +82,11 @@ pub fn on_before_transform_template(
             },
         }),
     );
+    // `template.set` of a new id is an insert into the Resources `Py27Dict`: it may resize
+    // the table and so reorder every resource, including the iteration below.
+    if existing.is_none() {
+        api_state.resource_added(resources_mut(template), IMPLICIT_API_LOGICAL_ID);
+    }
 
     let mut st = State::default();
     let mut errors: Vec<Cause> = Vec::new();
@@ -148,7 +153,7 @@ pub fn on_before_transform_template(
         &["Retain", "Snapshot", "Delete"],
     );
     maybe_add_conditions_to_implicit_api_paths(template, &st)?;
-    maybe_remove_implicit_api(template, existing);
+    maybe_remove_implicit_api(template, existing, api_state);
 
     if errors.is_empty() {
         Ok(())
@@ -513,7 +518,11 @@ fn maybe_add_conditions_to_implicit_api_paths(template: &mut Value, st: &State) 
 }
 
 /// `_maybe_remove_implicit_api`.
-fn maybe_remove_implicit_api(template: &mut Value, existing: Option<Value>) {
+fn maybe_remove_implicit_api(
+    template: &mut Value,
+    existing: Option<Value>,
+    api_state: &mut crate::resources::api_state::State,
+) {
     let resources = resources_mut(template);
     let empty = resources
         .get(IMPLICIT_API_LOGICAL_ID)
@@ -537,7 +546,9 @@ fn maybe_remove_implicit_api(template: &mut Value, existing: Option<Value>) {
             resources.insert(IMPLICIT_API_LOGICAL_ID.into(), e);
         }
         None => {
+            // `template.delete`: the key's slot becomes a dummy in the Py27 table.
             resources.shift_remove(IMPLICIT_API_LOGICAL_ID);
+            api_state.resource_removed(IMPLICIT_API_LOGICAL_ID);
         }
     }
 }
