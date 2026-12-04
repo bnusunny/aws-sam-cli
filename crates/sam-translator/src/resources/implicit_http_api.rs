@@ -87,6 +87,10 @@ pub fn on_before_transform_template(
     if existing.is_none() {
         api_state.resource_added(resources_mut(template), IMPLICIT_API_LOGICAL_ID);
     }
+    // The implicit API's Properties are plain dicts. shortcut: a user-defined
+    // `ServerlessHttpApi` restored below is upstream's `copy.deepcopy` of it, whose dicts
+    // are re-added in iteration order; that order is not modelled (it stays plain here).
+    api_state.http_unconverted(IMPLICIT_API_LOGICAL_ID);
 
     let mut st = State::default();
     let mut errors: Vec<Cause> = Vec::new();

@@ -459,4 +459,66 @@ mod tests {
         let ids: Vec<&String> = t["Resources"].as_object().unwrap().keys().collect();
         assert_eq!(ids, ["TqV", "LYS", "XPH", "ADX", "ServerlessRestApi"]);
     }
+
+    /// An `AWS::Serverless::HttpApi` `H` next to a function with a REST `Api` event, so
+    /// upstream's `to_py27_compatible_template` makes H's Properties `Py27Dict`s.
+    fn converted_http_api(props: Value, globals: Option<Value>) -> Result<Value, TransformError> {
+        let mut rf = function(json!({"R": {"Type": "Api",
+            "Properties": {"Path": "/r", "Method": "get"}}}));
+        rf["Properties"]["Handler"] = json!("h");
+        let mut t = json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "Rf": rf, "H": {"Type": "AWS::Serverless::HttpApi", "Properties": props}}});
+        if let Some(g) = globals {
+            t["Globals"] = g;
+        }
+        run(t)
+    }
+
+    fn body_tag_names(out: &Value) -> Vec<&str> {
+        out["Resources"]["H"]["Properties"]["Body"]["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect()
+    }
+
+    /// r31 (`analysis/r31-resource-order-data/repro/http/`): a converted HttpApi's dicts run
+    /// in Python 2.7 order. `httpapi:createdBy` is added to the Tags `Py27Dict`, so the
+    /// OpenAPI `tags` list follows its table; with a Globals.HttpApi Tags the merged dict is
+    /// plain (global keys, then the local ones in Py27 order). Expected values are Python
+    /// 1.118.0's; sam-rs 0.1.2 kept insertion order everywhere.
+    #[test]
+    fn converted_http_api_dicts_follow_py27_order() {
+        let out = converted_http_api(json!({"Tags": {"tPY7kS": "v0"}}), None).unwrap();
+        assert_eq!(body_tag_names(&out), ["httpapi:createdBy", "tPY7kS"]);
+        let out = converted_http_api(
+            json!({"Tags": {"tW": "v0", "tG": "v1", "a1": "x"}}),
+            Some(json!({"HttpApi": {"Tags": {"g": "1"}}})),
+        )
+        .unwrap();
+        assert_eq!(
+            body_tag_names(&out),
+            ["g", "a1", "tW", "tG", "httpapi:createdBy"]
+        );
+
+        let err = |props: Value| invalid_document(converted_http_api(props, None));
+        let one = |m: &str| {
+            format!("Invalid Serverless Application Specification document. Number of errors found: 1. Resource with id [H] is invalid. {m}")
+        };
+        assert_eq!(
+            err(json!({"CorsConfiguration": {"kd": 1, "j7s8S": 1, "jqcbn": 1}})),
+            one("Invalid key 'jqcbn' for 'Cors' property.")
+        );
+        assert_eq!(
+            err(json!({"XwWDtkw": 1, "XjD": 1, "XaxHK": 1, "Xa1": 1, "XIOq": 1})),
+            one("property XjD not defined for resource of type AWS::Serverless::HttpApi")
+        );
+        let oidc = json!({"OpenIdConnectUrl": "x"});
+        assert_eq!(
+            err(json!({"Auth": {"Authorizers": {"u": oidc, "Q2": oidc, "eM": oidc,
+                "Y": oidc, "XU": oidc}}})),
+            one("'OpenIdConnectUrl' is no longer a supported property for authorizer 'eM'. Please refer to the AWS SAM documentation.")
+        );
+    }
 }

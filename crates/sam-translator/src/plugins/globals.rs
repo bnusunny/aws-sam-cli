@@ -271,7 +271,7 @@ impl GlobalProperties {
             .map(|(_, op)| *op)
     }
 
-    fn do_merge(&self, global: &Value, local: &Value, path: &str) -> Value {
+    fn do_merge(&self, global: &Value, local: &Value, path: &str, cx: &mut MergeCx) -> Value {
         let (tg, tl) = (token(global), token(local));
         if tg != tl || tg == Token::Primitive {
             return local.clone();
@@ -281,24 +281,25 @@ impl GlobalProperties {
                 Some(MergeOp::Replace) => local.clone(),
                 Some(MergeOp::PruneAndMerge) if !l.is_empty() => {
                     let mut out = Map::new();
-                    for (k, lv) in l {
-                        let v = match g.get(k) {
-                            Some(gv) => self.do_merge(gv, lv, child(path, k).as_str()),
-                            None => lv.clone(),
-                        };
-                        out.insert(k.clone(), v);
+                    for k in cx.local_keys(l) {
+                        let v = self.merge_key(g, l, &k, path, cx);
+                        out.insert(k, v);
                     }
+                    cx.plain.merged.push(cx.keys.clone());
                     Value::Object(out)
                 }
                 _ => {
                     let mut out = g.clone();
-                    for (k, lv) in l {
-                        let v = match g.get(k) {
-                            Some(gv) => self.do_merge(gv, lv, child(path, k).as_str()),
-                            None => lv.clone(),
-                        };
-                        out.insert(k.clone(), v);
+                    for k in g.keys().filter(|k| !l.contains_key(*k)) {
+                        cx.keys.push(k.clone());
+                        cx.plain.global.push(cx.keys.clone());
+                        cx.keys.pop();
                     }
+                    for k in cx.local_keys(l) {
+                        let v = self.merge_key(g, l, &k, path, cx);
+                        out.insert(k, v);
+                    }
+                    cx.plain.merged.push(cx.keys.clone());
                     Value::Object(out)
                 }
             },
@@ -311,6 +312,48 @@ impl GlobalProperties {
             _ => local.clone(),
         }
     }
+
+    /// One local key of `_merge_dict` / `_prune_and_merge`: merged with the global value
+    /// when there is one, else the local value itself.
+    fn merge_key(
+        &self,
+        g: &Map<String, Value>,
+        l: &Map<String, Value>,
+        k: &str,
+        path: &str,
+        cx: &mut MergeCx,
+    ) -> Value {
+        match g.get(k) {
+            Some(gv) => {
+                cx.keys.push(k.to_owned());
+                let v = self.do_merge(gv, &l[k], child(path, k).as_str(), cx);
+                cx.keys.pop();
+                v
+            }
+            None => l[k].clone(),
+        }
+    }
+}
+
+/// The merge's view of the local Properties. A converted HttpApi's local dicts are
+/// `Py27Dict`s, so `for key in local_dict` runs in Python 2.7 order; the dicts the merge
+/// builds are plain, and are recorded for [`crate::resources::api_state::State::http_keys`].
+#[derive(Default)]
+struct MergeCx {
+    py27: bool,
+    keys: Vec<String>,
+    plain: crate::resources::api_state::HttpPlain,
+}
+
+impl MergeCx {
+    fn local_keys(&self, l: &Map<String, Value>) -> Vec<String> {
+        let keys: Vec<String> = l.keys().cloned().collect();
+        if self.py27 {
+            sam_template::py27::py27_order(&keys)
+        } else {
+            keys
+        }
+    }
 }
 
 fn child(path: &str, key: &str) -> String {
@@ -318,7 +361,10 @@ fn child(path: &str, key: &str) -> String {
 }
 
 /// `GlobalsPlugin.on_before_transform_template`.
-pub fn on_before_transform_template(template: &mut Value) -> TResult<()> {
+pub fn on_before_transform_template(
+    template: &mut Value,
+    api: &mut crate::resources::api_state::State,
+) -> TResult<()> {
     let globals = match template.get("Globals") {
         Some(g) => parse(g).map_err(Error::document)?,
         None => Vec::new(),
@@ -342,10 +388,18 @@ pub fn on_before_transform_template(template: &mut Value) -> TResult<()> {
             None => props,
             Some((_, gp)) => {
                 let ignore = res.get("IgnoreGlobals").cloned();
-                match template_globals(&id, gp, ignore.as_ref()).map_err(Error::document)? {
-                    Some(gp) => gp.do_merge(&Value::Object(gp.props.clone()), &props, ""),
-                    None => gp.do_merge(&Value::Object(gp.props.clone()), &props, ""),
-                }
+                let mut cx = MergeCx {
+                    py27: api.http_is_converted(&id),
+                    ..MergeCx::default()
+                };
+                let merged = match template_globals(&id, gp, ignore.as_ref())
+                    .map_err(Error::document)?
+                {
+                    Some(gp) => gp.do_merge(&Value::Object(gp.props.clone()), &props, "", &mut cx),
+                    None => gp.do_merge(&Value::Object(gp.props.clone()), &props, "", &mut cx),
+                };
+                api.http_globals_merged(&id, cx.plain);
+                merged
             }
         };
         res.insert("Properties".into(), merged);

@@ -24,6 +24,10 @@ use crate::resources::pyval::Py;
 pub struct State {
     /// `AWS::Serverless::Api` Properties, by logical id.
     props: HashMap<String, Py>,
+    /// `AWS::Serverless::HttpApi` ids whose Properties `to_py27_compatible_template` made
+    /// `Py27Dict`s, with the key paths of the dicts the Globals merge then rebuilt as plain
+    /// dicts ([`HttpPlain`]). See [`State::http_keys`].
+    http: HashMap<String, HttpPlain>,
     /// `Resources` as a `Py27Dict` key list, when the template is py27-converted.
     resource_keys: Option<Py27Keys<String>>,
     /// Each Function / StateMachine `Events` `Py27Dict`'s key list, by logical id, when the
@@ -32,6 +36,16 @@ pub struct State {
     pub usage_plan: SharedUsagePlan,
     /// `route53_record_set_groups`.
     pub record_set_groups: RecordSetGroups,
+}
+
+/// Dicts of a converted HttpApi's Properties that are plain dicts after GlobalsPlugin:
+/// `merged` holds the paths where `_merge_dict` / `_prune_and_merge` built a new dict (its
+/// children may still be the local `Py27Dict`s), `global` the paths of dicts copied from the
+/// Globals section (plain, with everything below them). `[]` is Properties itself.
+#[derive(Default)]
+pub struct HttpPlain {
+    pub merged: Vec<Vec<String>>,
+    pub global: Vec<Vec<String>>,
 }
 
 /// `route53_record_set_groups`: `AWS::Route53::RecordSetGroup`s by logical id, shared by
@@ -123,6 +137,50 @@ impl State {
             }
         }
         resources.extend(old);
+    }
+
+    /// `_convert_to_py27_type(Properties)` of an `AWS::Serverless::HttpApi`.
+    pub fn http_converted(&mut self, id: &str) {
+        self.http.insert(id.to_owned(), HttpPlain::default());
+    }
+
+    /// The HttpApi `id` no longer holds its converted Properties (ImplicitHttpApiPlugin
+    /// replaced a user-defined `ServerlessHttpApi`).
+    pub fn http_unconverted(&mut self, id: &str) {
+        self.http.remove(id);
+    }
+
+    /// Whether `id` is a converted HttpApi (GlobalsPlugin then iterates its local dicts in
+    /// Python 2.7 order).
+    pub fn http_is_converted(&self, id: &str) -> bool {
+        self.http.contains_key(id)
+    }
+
+    /// GlobalsPlugin's merge result for a converted HttpApi.
+    pub fn http_globals_merged(&mut self, id: &str, plain: HttpPlain) {
+        if let Some(p) = self.http.get_mut(id) {
+            *p = plain;
+        }
+    }
+
+    /// The order Python iterates the dict `m` found at `path` under HttpApi `id`'s
+    /// Properties. A converted dict is a `Py27Dict` whose keys were only ever added, in the
+    /// serde map's insertion order, so its order is `py27_order` of the serde keys; a plain
+    /// dict (no conversion, or rebuilt by the Globals merge) keeps insertion order.
+    pub fn http_keys(&self, id: &str, path: &[&str], m: &Map<String, Value>) -> Vec<String> {
+        let keys: Vec<String> = m.keys().cloned().collect();
+        let Some(plain) = self.http.get(id) else {
+            return keys;
+        };
+        let is =
+            |p: &Vec<String>, n: usize| p.len() == n && p.iter().zip(path).all(|(a, b)| a == b);
+        let merged = plain.merged.iter().any(|p| is(p, path.len()));
+        let global = (0..=path.len()).any(|n| plain.global.iter().any(|p| is(p, n)));
+        if merged || global {
+            keys
+        } else {
+            sam_template::py27::py27_order(&keys)
+        }
     }
 
     /// Whether `id`'s Properties have a provenance mirror (py27-converted templates).

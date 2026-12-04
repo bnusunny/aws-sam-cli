@@ -168,6 +168,17 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
     if dict.contains_key("Properties") {
         ctx.sam_resources_mut()[logical_id]["Properties"] = Value::Object(props.clone());
     }
+    // `for name, value in properties.items()` runs in the dict's own order: Python 2.7 order
+    // for a converted HttpApi (it names the first unknown property).
+    if ctx.api.http_is_converted(logical_id) {
+        let order = ctx.api.http_keys(logical_id, &[], &props);
+        let mut old = std::mem::take(&mut props);
+        for k in order {
+            if let Some(v) = old.shift_remove(&k) {
+                props.insert(k, v);
+            }
+        }
+    }
     // `for name in properties: if not isinstance(name, str)` runs before `setattr`'s
     // unknown-property check, key by key.
     if let Some(nsk) = ctx.tctx.non_string_keys {

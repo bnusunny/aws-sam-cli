@@ -493,7 +493,11 @@ impl HttpApiGenerator<'_, '_> {
                 props.insert("AllowOrigins".into(), c.clone());
             }
             Value::Object(m) => {
-                for k in m.keys() {
+                let keys = self
+                    .ctx
+                    .api
+                    .http_keys(&self.logical_id, &["CorsConfiguration"], m);
+                for k in keys {
                     if !FIELDS.contains(&k.as_str()) {
                         return self.err(format!("Invalid key '{k}' for 'Cors' property."));
                     }
@@ -592,7 +596,10 @@ impl HttpApiGenerator<'_, '_> {
         if !self.body_is_valid() {
             return Ok(());
         }
-        if !t(&self.tags) {
+        // `if not self.tags: self.tags = {}`: only a non-empty Tags is still the template's
+        // (for a converted HttpApi, a `Py27Dict`) when `httpapi:createdBy` is added to it.
+        let own = t(&self.tags);
+        if !own {
             self.tags = Some(Value::Object(Map::new()));
         }
         if let Some(Value::Object(m)) = &mut self.tags {
@@ -600,7 +607,16 @@ impl HttpApiGenerator<'_, '_> {
         }
         let mut editor = self.editor()?;
         if let Some(Value::Object(m)) = &self.tags {
-            editor.add_tags(m)?;
+            if own {
+                let order = self.ctx.api.http_keys(&self.logical_id, &["Tags"], m);
+                let ordered: Map<String, Value> = order
+                    .into_iter()
+                    .map(|k| (k.clone(), m[&k].clone()))
+                    .collect();
+                editor.add_tags(&ordered)?;
+            } else {
+                editor.add_tags(m)?;
+            }
         }
         self.definition_body = Some(editor.openapi());
         Ok(())
@@ -709,9 +725,11 @@ impl HttpApiGenerator<'_, '_> {
             Expected::Map,
             None,
         )?;
-        for (name, a) in m.as_object().unwrap() {
+        let m = m.as_object().unwrap();
+        for name in self.ctx.api.http_keys(id, &["Auth", "Authorizers"], m) {
+            let name = &name;
             let a = expect(
-                Some(a),
+                Some(&m[name]),
                 At::Resource(id),
                 &format!("Auth.Authorizers.{name}"),
                 Expected::Map,

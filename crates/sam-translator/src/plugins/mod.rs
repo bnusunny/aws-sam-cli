@@ -20,7 +20,7 @@ pub fn before_transform_template(
     api: &mut crate::resources::api_state::State,
 ) -> TResult<()> {
     crate::resources::api_plugins::before_transform_template(template, api)?;
-    globals::on_before_transform_template(template)?;
+    globals::on_before_transform_template(template, api)?;
     crate::resources::api_plugins::fix_openapi_definitions(template, api);
     Ok(())
 }

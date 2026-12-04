@@ -16,6 +16,7 @@ use crate::resources::swagger::{regex_matches, SwaggerEditor, OPENAPI_VERSION_3_
 const API: &str = "AWS::Serverless::Api";
 const FUNCTION: &str = "AWS::Serverless::Function";
 const STATE_MACHINE: &str = "AWS::Serverless::StateMachine";
+const HTTP_API: &str = "AWS::Serverless::HttpApi";
 const IMPLICIT_ID: &str = "ServerlessRestApi";
 const IMPLICIT_CONDITION: &str = "ServerlessRestApiCondition";
 
@@ -79,6 +80,9 @@ pub(crate) fn to_py27_compatible_template(template: &mut Value, state: &mut Stat
                     state.track_events(id, events);
                 }
             }
+            // The serde copy keeps insertion order; `State::http_keys` gives the iteration
+            // order wherever upstream's order shows (Tags, Cors, Authorizers, properties).
+            Some(HTTP_API) if props.is_object() => state.http_converted(id),
             _ => {}
         }
     }
