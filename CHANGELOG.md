@@ -2,6 +2,45 @@
 
 Release tags are `sam-rs-v<version>`; assets are on the repository's GitHub Releases page.
 
+## Unreleased
+
+### Fixed
+
+- **Translator: resources and API dicts are processed in the same order as
+  aws-sam-translator 1.118.0.** Upstream puts a template's `Resources`, function `Events` and
+  `AWS::Serverless::Api` / `AWS::Serverless::HttpApi` properties into Python 2.7 dict order
+  when the template has an `AWS::Serverless::Api`, a function or state machine with an `Api`
+  event, or an `AWS::Serverless::HttpApi` with a `DefaultAuthorizer`. sam-rs 0.1.2 lost that
+  order when the implicit `ServerlessHttpApi` was added and removed, when embedded
+  `Connectors` were added, before the Serverless Application Repository plugin ran, in
+  HttpApi properties, and when a user-defined `ServerlessRestApi` / `ServerlessHttpApi` was
+  put back.
+
+  **A redeploy may replace the API Gateway Deployment.** After upgrading from 0.1.2, the
+  `AWS::ApiGateway::Deployment` logical id (`<Api>Deployment<hash>`, and the stage's
+  `DeploymentId`) changes to the one SAM CLI (Python) generates for these templates:
+  - a REST API (the implicit `ServerlessRestApi` or an explicit `AWS::Serverless::Api`) that
+    receives `Api` events from two or more functions or state machines whose events add
+    different API-level parts to its definition, for example `Auth: {Authorizer: AWS_IAM}`
+    on one event and `Auth: {ResourcePolicy: ...}` on another, or different `ResourcePolicy`
+    statements. Only some such templates change: it depends on the logical ids and on the
+    number of resources (and of embedded `Connectors`);
+  - a template that defines its own `ServerlessRestApi` (`AWS::Serverless::Api`) with no
+    implicit `Api` event using it.
+  On the next `sam deploy`, CloudFormation creates the new Deployment, points the stage at
+  it and deletes the old one; the API's routes and settings are unchanged. Use
+  `sam deploy --no-execute-changeset` to see whether a stack is affected. Stacks deployed with
+  Python SAM CLI already have these ids.
+
+  Without a replacement, these also change to what Python generates: the order of the
+  OpenAPI `tags` list of an `AWS::Serverless::HttpApi` in such templates, the tags the
+  implicit `ServerlessHttpApi` gets from several `PropagateTags` functions (the stage's
+  `Tags` value can change), and, for invalid templates, which resource, property, Cors key
+  or authorizer an error names and the order of the errors.
+- **`sam deploy`:** the "<function> has no authentication." lines, and guided deploy's
+  authentication prompts, come in template order, as in SAM CLI 1.174.1 (0.1.2 used Python
+  2.7 dict order).
+
 ## 0.1.2
 
 Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and
