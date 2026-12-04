@@ -40,7 +40,7 @@ Anything else stops with an error naming the detected OS and architecture.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SAM_RS_VERSION` | latest release | Install this version, e.g. `0.1.2` (release tag `sam-rs-v0.1.2`). |
+| `SAM_RS_VERSION` | latest release | Install this version, e.g. `0.1.3` (release tag `sam-rs-v0.1.3`). |
 | `SAM_RS_INSTALL_DIR` | `$HOME/.local/bin` | Install directory. |
 | `SAM_RS_DIST_URL` | `https://github.com/bnusunny/aws-sam-cli/releases` | Base URL laid out like GitHub Releases: `<base>/latest/download/<asset>` and `<base>/download/sam-rs-v<version>/<asset>`. Must be `https://`. |
 | `SAM_RS_INSTALL_FORCE` | unset | `1` replaces a `sam` in the install directory that is not sam-rs (see below). |
@@ -49,7 +49,7 @@ Anything else stops with an error naming the detected OS and architecture.
 Example:
 
 ```sh
-curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.sh | SAM_RS_VERSION=0.1.2 SAM_RS_INSTALL_DIR="$HOME/bin" sh
+curl -sSfL https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.sh | SAM_RS_VERSION=0.1.3 SAM_RS_INSTALL_DIR="$HOME/bin" sh
 ```
 
 The binary is `sam`, because sam-rs is a drop-in replacement for the Python AWS SAM CLI.

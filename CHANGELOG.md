@@ -2,7 +2,20 @@
 
 Release tags are `sam-rs-v<version>`; assets are on the repository's GitHub Releases page.
 
-## Unreleased
+## 0.1.3
+
+Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and
+aws-lambda-builders 1.71.0. This release makes the translator process a template's resources
+and API dicts in the same order as aws-sam-translator 1.118.0, so more templates translate
+exactly as Python does. For some templates a redeploy replaces the API Gateway Deployment
+(see below). On the release commit M1 is 2064 / 2064 (sha256 `66f27867…`); its output bytes
+differ from 0.1.2's in 36 of the 2,064 records (12 templates x 3 partitions): 18 now equal
+Python's output where 0.1.2's did not (the OpenAPI `tags` order of 6 HttpApi templates) and
+18 differ only in key order. M2 is 37 / 37 with help text 70 / 70 and every case verdict
+unchanged (1388 cases), M3 11 / 11 (138 / 138 projects), M4 6 / 6 against Python sam
+1.174.1, and `make check-strict` 1492 passed, 0 failed, 6 ignored. `cargo audit` reports 0
+vulnerabilities and 0 yanked crates. Two test-only fixes are included: a `Text file busy`
+race in the lambda-builders tests and an M2 harness time-format check.
 
 ### Fixed
 
