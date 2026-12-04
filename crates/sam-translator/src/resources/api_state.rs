@@ -95,6 +95,16 @@ impl State {
         self.reorder_resources(resources);
     }
 
+    /// `resources.update(new)` with a dict of new ids (`Py27Dict.update` merges the incoming
+    /// keys first, `PyDict_Merge`, which may presize and so reorder the table), then reorder.
+    /// `ids` are the incoming dict's keys: unique, in its order.
+    pub fn resources_merged(&mut self, resources: &mut Map<String, Value>, ids: &[String]) {
+        if let Some(k) = &mut self.resource_keys {
+            k.merge(ids);
+        }
+        self.reorder_resources(resources);
+    }
+
     pub fn resource_removed(&mut self, id: &str) {
         if let Some(k) = &mut self.resource_keys {
             k.remove(&id.to_owned());

@@ -714,7 +714,10 @@ fn generated_connector(
 /// The embedded-connector step of `Translator.translate`: expands every `Connectors:`
 /// attribute into `AWS::Serverless::Connector` resources, removes the attributes, and
 /// returns the errors upstream appends to `document_errors`.
-pub fn expand_embedded_connectors(template: &mut Value) -> TResult<Vec<Cause>> {
+pub fn expand_embedded_connectors(
+    template: &mut Value,
+    api: &mut crate::resources::api_state::State,
+) -> TResult<Vec<Cause>> {
     let mut errors = Vec::new();
     let Some(resources) = template.get_mut("Resources").and_then(Value::as_object_mut) else {
         return Ok(errors);
@@ -768,9 +771,17 @@ pub fn expand_embedded_connectors(template: &mut Value) -> TResult<Vec<Cause>> {
             }
         }
     }
+    // `resources.update(connector_resources)`: one dict of the generated connectors (a
+    // repeated id keeps its first place and its last value), merged into the Resources
+    // `Py27Dict`, which may resize it and reorder every resource.
+    let mut ids: Vec<String> = Vec::new();
     for (id, d) in generated {
+        if !resources.contains_key(&id) {
+            ids.push(id.clone());
+        }
         resources.insert(id, Value::Object(d));
     }
+    api.resources_merged(resources, &ids);
     for r in resources.values_mut() {
         if let Some(r) = r.as_object_mut() {
             r.shift_remove("Connectors");

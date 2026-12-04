@@ -382,4 +382,38 @@ mod tests {
             "1"
         );
     }
+
+    /// r31 (`analysis/r31-resource-order-data/repro/conn_merge_order.yaml`): the embedded
+    /// connectors are merged into the Resources `Py27Dict` (`resources.update(..)`,
+    /// translator.py:149). Sixteen new keys presize the table, which puts TW before AW, so
+    /// AWS_IAM's `securityDefinitions` enters the swagger first. Python 1.118.0 gives
+    /// 269a0f4744; sam-rs 0.1.2 gave ae9e8bd9fc.
+    #[test]
+    fn embedded_connectors_merge_reorders_resources_like_upstream() {
+        let ev = |path: &str, auth: Value| json!({"E": {"Type": "Api", "Properties": {"Path": path, "Method": "get", "Auth": auth}}});
+        let mut src = function(Value::Null);
+        src["Properties"].as_object_mut().unwrap().remove("Events");
+        src["Connectors"] = (0..16)
+            .map(|k| {
+                let c =
+                    json!({"Properties": {"Destination": {"Id": "Q"}, "Permissions": ["Write"]}});
+                (format!("C{k}"), c)
+            })
+            .collect::<Map<String, Value>>()
+            .into();
+        let out = run(json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "AW": function(ev("/items", json!({"ResourcePolicy": {"IpRangeBlacklist": ["9.9.9.9"]}}))),
+            "TW": function(ev("/x", json!({"Authorizer": "AWS_IAM"}))),
+            "Q": {"Type": "AWS::SQS::Queue"},
+            "Fn": src}}))
+        .unwrap();
+        assert_eq!(
+            deployment_ids(&out),
+            ["ServerlessRestApiDeployment269a0f4744"]
+        );
+        assert_eq!(
+            out["Resources"]["FnC15Policy"]["Type"],
+            "AWS::IAM::ManagedPolicy"
+        );
+    }
 }

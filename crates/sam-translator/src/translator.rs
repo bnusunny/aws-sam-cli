@@ -281,7 +281,7 @@ pub fn translate(
     let mut api = resources::api_state::State::default();
     plugins::before_transform_template(&mut sam_template, &params, &mut api)?;
     let embedded_connector_errors =
-        resources::connector::expand_embedded_connectors(&mut sam_template)?;
+        resources::connector::expand_embedded_connectors(&mut sam_template, &mut api)?;
 
     let mut template = sam_template.clone();
     let mappings = template
