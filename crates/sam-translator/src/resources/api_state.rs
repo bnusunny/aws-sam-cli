@@ -28,6 +28,10 @@ pub struct State {
     /// `Py27Dict`s, with the key paths of the dicts the Globals merge then rebuilt as plain
     /// dicts ([`HttpPlain`]). See [`State::http_keys`].
     http: HashMap<String, HttpPlain>,
+    /// Converted HttpApis that are upstream's `copy.deepcopy` of themselves (a user-defined
+    /// `ServerlessHttpApi` that ImplicitHttpApiPlugin restored), with the key lists, at copy
+    /// time, of the dicts [`State::http_keys`] is asked about.
+    http_copied: HashMap<String, KeySnapshot>,
     /// `Resources` as a `Py27Dict` key list, when the template is py27-converted.
     resource_keys: Option<Py27Keys<String>>,
     /// Each Function / StateMachine `Events` `Py27Dict`'s key list, by logical id, when the
@@ -47,6 +51,9 @@ pub struct HttpPlain {
     pub merged: Vec<Vec<String>>,
     pub global: Vec<Vec<String>>,
 }
+
+/// `(key path, the dict's keys in insertion order)` for some dicts of an HttpApi's Properties.
+pub type KeySnapshot = Vec<(Vec<String>, Vec<String>)>;
 
 /// `route53_record_set_groups`: `AWS::Route53::RecordSetGroup`s by logical id, shared by
 /// every REST and HTTP API of the template (WebSocket APIs get a fresh one each).
@@ -148,12 +155,26 @@ impl State {
     /// replaced a user-defined `ServerlessHttpApi`).
     pub fn http_unconverted(&mut self, id: &str) {
         self.http.remove(id);
+        self.http_copied.remove(id);
+    }
+
+    /// ImplicitHttpApiPlugin restored the converted HttpApi `id` from its `copy.deepcopy`:
+    /// every `Py27Dict` was re-added in its iteration order. `snapshot` holds the key lists
+    /// (insertion order) of the dicts at the paths [`State::http_keys`] is asked about.
+    pub fn http_restored_from_deepcopy(&mut self, id: &str, snapshot: KeySnapshot) {
+        self.http_converted(id);
+        self.http_copied.insert(id.to_owned(), snapshot);
     }
 
     /// Whether `id` is a converted HttpApi (GlobalsPlugin then iterates its local dicts in
     /// Python 2.7 order).
     pub fn http_is_converted(&self, id: &str) -> bool {
         self.http.contains_key(id)
+    }
+
+    /// 1 when `id`'s converted dicts are a `copy.deepcopy` of the originals, else 0.
+    pub fn http_deepcopies(&self, id: &str) -> usize {
+        usize::from(self.http_copied.contains_key(id))
     }
 
     /// GlobalsPlugin's merge result for a converted HttpApi.
@@ -177,10 +198,26 @@ impl State {
         let merged = plain.merged.iter().any(|p| is(p, path.len()));
         let global = (0..=path.len()).any(|n| plain.global.iter().any(|p| is(p, n)));
         if merged || global {
-            keys
-        } else {
-            sam_template::py27::py27_order(&keys)
+            return keys;
         }
+        let Some(snapshot) = self.http_copied.get(id) else {
+            return sam_template::py27::py27_order(&keys);
+        };
+        // A deep copy re-adds the table's keys in iteration order; keys added later go on
+        // top of that table.
+        let orig = snapshot
+            .iter()
+            .find(|(p, _)| p.len() == path.len() && p.iter().zip(path).all(|(a, b)| a == b))
+            .map(|(_, k)| k.clone())
+            .unwrap_or_else(|| keys.clone());
+        let mut table = Py27Keys::new();
+        for k in sam_template::py27::py27_order(&orig) {
+            table.add(k);
+        }
+        for k in keys.iter().filter(|k| !orig.contains(k)) {
+            table.add(k.clone());
+        }
+        table.keys()
     }
 
     /// Whether `id`'s Properties have a provenance mirror (py27-converted templates).

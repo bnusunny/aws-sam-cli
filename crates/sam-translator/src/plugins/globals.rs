@@ -341,18 +341,22 @@ impl GlobalProperties {
 #[derive(Default)]
 struct MergeCx {
     py27: bool,
+    /// The local dicts are this many `copy.deepcopy`s of the converted ones (each re-adds
+    /// a table's keys in its iteration order).
+    copies: usize,
     keys: Vec<String>,
     plain: crate::resources::api_state::HttpPlain,
 }
 
 impl MergeCx {
     fn local_keys(&self, l: &Map<String, Value>) -> Vec<String> {
-        let keys: Vec<String> = l.keys().cloned().collect();
+        let mut keys: Vec<String> = l.keys().cloned().collect();
         if self.py27 {
-            sam_template::py27::py27_order(&keys)
-        } else {
-            keys
+            for _ in 0..=self.copies {
+                keys = sam_template::py27::py27_order(&keys);
+            }
         }
+        keys
     }
 }
 
@@ -390,6 +394,7 @@ pub fn on_before_transform_template(
                 let ignore = res.get("IgnoreGlobals").cloned();
                 let mut cx = MergeCx {
                     py27: api.http_is_converted(&id),
+                    copies: api.http_deepcopies(&id),
                     ..MergeCx::default()
                 };
                 let merged = match template_globals(&id, gp, ignore.as_ref())

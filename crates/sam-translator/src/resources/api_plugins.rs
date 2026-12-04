@@ -138,10 +138,14 @@ pub fn rest_api_id_string(v: Option<&Value>) -> Option<Value> {
 fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
     let existing = resources_mut(template).get(IMPLICIT_ID).cloned();
     let had_key = existing.is_some();
+    // With whether its Properties are a converted `AWS::Serverless::Api`'s `Py27Dict`.
     let existing_props = existing
         .as_ref()
         .filter(|e| e.get("Properties").is_some())
-        .map(|_| state.load(resources_mut(template), IMPLICIT_ID));
+        .map(|_| {
+            let converted = state.has_props(IMPLICIT_ID);
+            (state.load(resources_mut(template), IMPLICIT_ID), converted)
+        });
     let mut implicit_props = PyDict::plain();
     implicit_props.set("StageName", Py::s("Prod"));
     implicit_props.set("DefinitionBody", SwaggerEditor::gen_skeleton());
@@ -536,7 +540,7 @@ fn maybe_remove_implicit(
     template: &mut Value,
     state: &mut State,
     existing: Option<Value>,
-    existing_props: Option<Py>,
+    existing_props: Option<(Py, bool)>,
 ) {
     let resources = resources_mut(template);
     let Some(r) = resources.get(IMPLICIT_ID) else {
@@ -554,8 +558,13 @@ fn maybe_remove_implicit(
     match existing {
         Some(e) => {
             resources.insert(IMPLICIT_ID.into(), e);
-            if let Some(p) = existing_props {
-                state.set_props(IMPLICIT_ID, p);
+            match existing_props {
+                // `self.existing_implicit_api_resource = copy.deepcopy(...)`: a converted
+                // Api's `Py27Dict`s come back re-added in iteration order, which can reorder
+                // them (and so the swagger its Deployment id hashes).
+                Some((p, true)) => state.store(resources, IMPLICIT_ID, p.deepcopy()),
+                Some((p, false)) => state.set_props(IMPLICIT_ID, p),
+                None => {}
             }
         }
         None => {

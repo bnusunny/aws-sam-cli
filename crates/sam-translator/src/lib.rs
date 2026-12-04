@@ -521,4 +521,40 @@ mod tests {
             one("'OpenIdConnectUrl' is no longer a supported property for authorizer 'eM'. Please refer to the AWS SAM documentation.")
         );
     }
+
+    /// r31 (`analysis/r31-resource-order-data/repro/restore_*.yaml`): with no implicit API
+    /// event, the implicit-API plugins put back a user-defined `ServerlessRestApi` /
+    /// `ServerlessHttpApi` from `copy.deepcopy` of it, so its `Py27Dict`s are re-added in
+    /// iteration order. REST: the swagger's paths reorder and the Deployment id is
+    /// 355d01a972, as in Python 1.118.0 (0.1.2: 023537df29). HttpApi: its Tags stay a
+    /// `Py27Dict` and list as Python does (0.1.2 treated them as plain: Env, Team, createdBy).
+    #[test]
+    fn restored_implicit_api_ids_are_deep_copies() {
+        let out = run(
+            json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "ServerlessRestApi": {"Type": "AWS::Serverless::Api", "Properties": {
+                "StageName": "s",
+                "DefinitionBody": {"paths": {"/X": {}, "/rTDA": {}, "/pU3C": {}}}}}}}),
+        )
+        .unwrap();
+        assert_eq!(
+            deployment_ids(&out),
+            ["ServerlessRestApiDeployment355d01a972"]
+        );
+
+        let out = run(
+            json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "ServerlessHttpApi": {"Type": "AWS::Serverless::HttpApi",
+                "Properties": {"Tags": {"Env": "v", "Team": "v"}}},
+            "Api": {"Type": "AWS::Serverless::Api", "Properties": {"StageName": "s"}}}}),
+        )
+        .unwrap();
+        let tags: Vec<&str> = out["Resources"]["ServerlessHttpApi"]["Properties"]["Body"]["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(tags, ["httpapi:createdBy", "Env", "Team"]);
+    }
 }

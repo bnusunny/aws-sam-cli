@@ -87,9 +87,9 @@ pub fn on_before_transform_template(
     if existing.is_none() {
         api_state.resource_added(resources_mut(template), IMPLICIT_API_LOGICAL_ID);
     }
-    // The implicit API's Properties are plain dicts. shortcut: a user-defined
-    // `ServerlessHttpApi` restored below is upstream's `copy.deepcopy` of it, whose dicts
-    // are re-added in iteration order; that order is not modelled (it stays plain here).
+    // The implicit API's Properties are plain dicts; a converted user-defined one comes
+    // back as its `copy.deepcopy` if it is restored below.
+    let existing_converted = api_state.http_is_converted(IMPLICIT_API_LOGICAL_ID);
     api_state.http_unconverted(IMPLICIT_API_LOGICAL_ID);
 
     let mut st = State::default();
@@ -157,7 +157,7 @@ pub fn on_before_transform_template(
         &["Retain", "Snapshot", "Delete"],
     );
     maybe_add_conditions_to_implicit_api_paths(template, &st)?;
-    maybe_remove_implicit_api(template, existing, api_state);
+    maybe_remove_implicit_api(template, existing, existing_converted, api_state);
 
     if errors.is_empty() {
         Ok(())
@@ -525,6 +525,7 @@ fn maybe_add_conditions_to_implicit_api_paths(template: &mut Value, st: &State) 
 fn maybe_remove_implicit_api(
     template: &mut Value,
     existing: Option<Value>,
+    existing_converted: bool,
     api_state: &mut crate::resources::api_state::State,
 ) {
     let resources = resources_mut(template);
@@ -546,6 +547,27 @@ fn maybe_remove_implicit_api(
                 .is_some_and(|t| crate::resources::lookup(t).is_some());
             if is_sam {
                 properties_mut(&mut e);
+            }
+            if existing_converted {
+                let props = e.get("Properties").and_then(Value::as_object);
+                let at = |path: &[&str]| {
+                    let mut v = props?;
+                    for k in path {
+                        v = v.get(*k)?.as_object()?;
+                    }
+                    let keys = v.keys().cloned().collect::<Vec<_>>();
+                    Some((path.iter().map(|k| (*k).to_owned()).collect(), keys))
+                };
+                let snapshot = [
+                    &[][..],
+                    &["Tags"],
+                    &["CorsConfiguration"],
+                    &["Auth", "Authorizers"],
+                ]
+                .into_iter()
+                .filter_map(at)
+                .collect();
+                api_state.http_restored_from_deepcopy(IMPLICIT_API_LOGICAL_ID, snapshot);
             }
             resources.insert(IMPLICIT_API_LOGICAL_ID.into(), e);
         }
