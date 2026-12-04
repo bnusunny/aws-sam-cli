@@ -1,4 +1,4 @@
-//! The API half of the plugin chain: `to_py27_compatible_template`,
+//! `to_py27_compatible_template` and the API half of the plugin chain:
 //! DefaultDefinitionBodyPlugin, ImplicitRestApiPlugin (with the REST half of the
 //! `ImplicitApiPlugin` base), ImplicitHttpApiPlugin and `Globals.fix_openapi_definitions`.
 
@@ -20,10 +20,10 @@ const IMPLICIT_ID: &str = "ServerlessRestApi";
 const IMPLICIT_CONDITION: &str = "ServerlessRestApiCondition";
 
 /// DefaultDefinitionBodyPlugin, ImplicitRestApiPlugin and ImplicitHttpApiPlugin, in
-/// upstream order, after `to_py27_compatible_template` (which upstream runs in
-/// `transform()` just before the translator).
+/// upstream order. The translator runs `to_py27_compatible_template` first (upstream's
+/// `transform()`, before ServerlessAppPlugin); the CLI providers'
+/// `SamTranslatorWrapper.run_plugins` does not, so their dicts keep plain insertion order.
 pub fn before_transform_template(template: &mut Value, state: &mut State) -> TResult<()> {
-    to_py27_compatible_template(template, state);
     add_default_definition_bodies(template, state);
     implicit_http_api::add_default_definition_bodies(template)?;
     implicit_rest_api(template, state)?;
@@ -56,7 +56,7 @@ fn type_of(r: &Value) -> Option<&str> {
 
 /// `to_py27_compatible_template`: what matters here is iteration order (Resources and
 /// Events become `Py27Dict`s) and the provenance of API properties.
-fn to_py27_compatible_template(template: &mut Value, state: &mut State) {
+pub(crate) fn to_py27_compatible_template(template: &mut Value, state: &mut State) {
     if !sam_template::py27::template_needs_py27(template) {
         return;
     }

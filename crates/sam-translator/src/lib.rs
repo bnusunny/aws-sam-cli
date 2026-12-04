@@ -416,4 +416,47 @@ mod tests {
             "AWS::IAM::ManagedPolicy"
         );
     }
+
+    /// r31 (`analysis/r31-resource-order-data/repro/sar_order.yaml`): upstream converts
+    /// Resources to a `Py27Dict` in `transform()`, before ServerlessAppPlugin, so the plugin
+    /// meets POL before HLI. Two applications with the same (invalid) location share one
+    /// error, raised under the logical id seen first: POL in Python 1.118.0, HLI in 0.1.2.
+    #[test]
+    fn serverless_app_plugin_iterates_resources_in_py27_order() {
+        let app = json!({"Type": "AWS::Serverless::Application", "Properties": {"Location": {
+            "ApplicationId": "{{resolve:ssm:/x}}", "SemanticVersion": "1.0.0"}}});
+        let msg = invalid_document(run(json!({"Transform": "AWS::Serverless-2016-10-31",
+            "Resources": {"HLI": app.clone(), "POL": app,
+                "ExM": {"Type": "AWS::Serverless::Api", "Properties": {"StageName": "s",
+                    "DefinitionBody": {"swagger": "2.0",
+                        "info": {"title": "t", "version": "1"}, "paths": {}}}}}})));
+        assert_eq!(
+            msg,
+            "Invalid Serverless Application Specification document. Number of errors found: 1. \
+             Resource with id [POL] is invalid. Serverless Application Repostiory does not \
+             support dynamic reference in 'ApplicationId' property."
+        );
+    }
+
+    /// r31 (`analysis/r31-resource-order-data/repro/auth_order.yaml`): the CLI providers run
+    /// the before-transform plugins the way `SamTranslatorWrapper.run_plugins` does, with no
+    /// `to_py27_compatible_template`, so Resources keep their plain insertion order (and
+    /// `sam deploy` lists functions without auth in template order: TqV, LYS, XPH, as
+    /// aws-sam-cli 1.174.1; 0.1.2 gave XPH, LYS, TqV).
+    #[test]
+    fn plugin_chain_alone_keeps_plain_resource_order() {
+        let f = |k: u8| {
+            let mut r = function(json!({"E": {"Type": "Api",
+                "Properties": {"Path": format!("/p{k}"), "Method": "get"}}}));
+            r["Properties"]["CodeUri"] = json!(".");
+            r
+        };
+        let mut t = json!({"Transform": "AWS::Serverless-2016-10-31", "Resources": {
+            "TqV": f(0), "LYS": f(1), "XPH": f(2),
+            "ADX": {"Type": "AWS::Serverless::Api", "Properties": {"StageName": "s"}}}});
+        let mut api = resources::api_state::State::default();
+        plugins::before_transform_template(&mut t, &Map::new(), &mut api).unwrap();
+        let ids: Vec<&String> = t["Resources"].as_object().unwrap().keys().collect();
+        assert_eq!(ids, ["TqV", "LYS", "XPH", "ADX", "ServerlessRestApi"]);
+    }
 }

@@ -270,15 +270,19 @@ pub fn translate(
     let partition = sam_common::aws::partition::region_to_partition(&region);
     let params = parameter_values(&sam_template, user_parameters, &region, partition);
 
-    // Parser.parse: validation, then the before-transform-template plugins.
+    // `transform()`: `to_py27_compatible_template` (which validates first), before the
+    // translator. Every plugin, ServerlessAppPlugin included, then iterates the Resources
+    // `Py27Dict` in Python 2.7 order.
     validate_datatypes(&sam_template)?;
+    let mut api = resources::api_state::State::default();
+    resources::api_plugins::to_py27_compatible_template(&mut sam_template, &mut api);
+    // Parser.parse: validation (done above), then the before-transform-template plugins.
     let serverless_app = resources::application::ServerlessAppPlugin::before_transform_template(
         &mut sam_template,
         &params,
         &region,
         tctx.sar,
     )?;
-    let mut api = resources::api_state::State::default();
     plugins::before_transform_template(&mut sam_template, &params, &mut api)?;
     let embedded_connector_errors =
         resources::connector::expand_embedded_connectors(&mut sam_template, &mut api)?;
