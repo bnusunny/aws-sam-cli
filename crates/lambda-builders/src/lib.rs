@@ -20,6 +20,8 @@ pub mod actions;
 pub mod error;
 pub mod rpc;
 pub mod runtimes;
+#[cfg(all(test, unix))]
+mod test_support;
 pub mod utils;
 pub mod workflow;
 pub mod workflows;

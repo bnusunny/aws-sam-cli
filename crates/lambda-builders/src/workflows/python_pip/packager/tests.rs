@@ -1387,12 +1387,11 @@ fn subprocess_pip_exec_string_and_real_pip() {
     // prints its `-c` argument so the exec string can be inspected.
     let t = tempfile::tempdir().unwrap();
     let fake = t.path().join("fake-python");
-    fs::write(&fake, "#!/bin/sh\nprintf '%s' \"$2\"\n").unwrap();
+    let script = "#!/bin/sh\nprintf '%s' \"$2\"\n";
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    crate::test_support::write_script(&fake, script);
+    #[cfg(not(unix))]
+    fs::write(&fake, script).unwrap();
     let pip = SubprocessPip {
         python_exe: fake,
         import_string: "foobarbaz".into(),

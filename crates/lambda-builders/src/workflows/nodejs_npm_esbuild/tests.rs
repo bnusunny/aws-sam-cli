@@ -182,10 +182,8 @@ fn version_tuples_compare_like_python() {
 
 #[cfg(unix)]
 fn fake_esbuild(dir: &Path, script: &str) -> Arc<SubprocessEsbuild> {
-    use std::os::unix::fs::PermissionsExt;
     let exe = dir.join("esbuild");
-    fs::write(&exe, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_script(&exe, &format!("#!/bin/sh\n{script}\n"));
     Arc::new(SubprocessEsbuild {
         executable_search_paths: vec![dir.to_path_buf()],
     })

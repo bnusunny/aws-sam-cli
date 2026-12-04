@@ -260,10 +260,8 @@ mod tests {
 
     #[cfg(unix)]
     fn fake_bundle(dir: &Path, script: &str) -> Arc<SubprocessBundler> {
-        use std::os::unix::fs::PermissionsExt;
         let exe = dir.join("bundle");
-        fs::write(&exe, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_support::write_script(&exe, &format!("#!/bin/sh\n{script}\n"));
         Arc::new(SubprocessBundler {
             bundler_exe: Some(exe),
         })
