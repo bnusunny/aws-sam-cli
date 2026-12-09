@@ -2,6 +2,48 @@
 
 Release tags are `sam-rs-v<version>`; assets are on the repository's GitHub Releases page.
 
+## 0.1.4
+
+Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and
+aws-lambda-builders 1.71.0. This release makes the translator faster for templates with many
+API events, and updates serde_json for three RustSec advisories (see Dependencies). The
+translator's output is unchanged: on the release commit M1 is 2064 / 2064, and the output
+bytes of all 2,064 records are identical to 0.1.3's (sha256 `66f27867…`). M2 is 37 / 37 with
+help text 70 / 70 and every case verdict unchanged (1388 cases), M3 11 / 11 (138 / 138
+projects), M4 6 / 6 against Python sam 1.174.1, and `make check-strict` 1498 passed, 0
+failed, 6 ignored. `cargo audit` reports 0 vulnerabilities and 0 yanked crates.
+
+### Changed
+
+- **Translator: large APIs translate faster, with the same output.** For a REST API, each
+  `Api` event no longer converts the API's whole definition between the translator's two
+  in-memory forms; only the parts that changed are updated. `HttpApi` events now edit the
+  OpenAPI definition in place instead of copying the whole definition several times per
+  event. Translate time for a template with 1,000 functions and one API event each (the
+  translator alone, median of 5 runs on one host):
+
+  | template | 0.1.3 | 0.1.4 |
+  |---|---:|---:|
+  | implicit REST API (`Api` events) | 3.09 s | 1.17 s |
+  | explicit `AWS::Serverless::Api` with an authorizer | 3.10 s | 1.20 s |
+  | implicit HTTP API (`HttpApi` events) | 2.97 s | 0.077 s |
+
+  The translated templates of these timing tests (24 in all, 10 to 1,000 functions) are
+  identical to aws-sam-translator 1.118.0's. For REST APIs the time still grows faster than
+  the number of events (about N^1.7 from N = 100 to 1,000); for HTTP APIs it now grows about
+  linearly.
+
+### Dependencies
+
+- serde_json 1.0.154 -> 1.0.157, for RUSTSEC-2026-0649 (deserializing a `RawValue` from a map
+  skipped JSON validation), RUSTSEC-2026-0650 (parsing a `Value` from untrusted input could
+  overflow the stack) and RUSTSEC-2026-0659 (a `bool` map key could produce an error message
+  that is not valid UTF-8).
+- serde, serde_core and serde_derive 1.0.229 -> 1.0.230, and ecdsa 0.17.0 -> 0.17.1 (used by
+  the AWS SDK's request signing): the old versions were yanked.
+
+Only `Cargo.lock` changed; the version requirements in `Cargo.toml` are the same.
+
 ## 0.1.3
 
 Compatibility targets are unchanged: aws-sam-cli 1.174.1, aws-sam-translator 1.118.0 and

@@ -7,7 +7,7 @@
 #   irm https://github.com/bnusunny/aws-sam-cli/releases/latest/download/install.ps1 | iex
 #
 # Environment:
-#   SAM_RS_VERSION       version to install, e.g. 0.1.3 (default: the latest release)
+#   SAM_RS_VERSION       version to install, e.g. 0.1.4 (default: the latest release)
 #   SAM_RS_INSTALL_DIR   install directory (default: $env:LOCALAPPDATA\sam-rs\bin)
 #   SAM_RS_DIST_URL      base URL laid out like GitHub Releases (default: $DefaultDistUrl below)
 #   SAM_RS_INSTALL_ALLOW_LOOPBACK_HTTP=1
