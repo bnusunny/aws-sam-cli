@@ -165,6 +165,9 @@ fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
     let mut attrs = Attrs::default();
     let mut errors: Vec<Cause> = Vec::new();
     let ids = crate::resources::sam_resource_types(template)?;
+    // Inside this loop the template's API Properties change only through `state`: the
+    // loop itself writes only Function / StateMachine `Events`.
+    state.track_writes(true);
     for fid in ids {
         let r = &resources_mut(template)[&fid];
         if !matches!(type_of(r), Some(FUNCTION | STATE_MACHINE)) {
@@ -202,9 +205,13 @@ fn implicit_rest_api(template: &mut Value, state: &mut State) -> TResult<()> {
         ) {
             Ok(()) => events_updated(template, state, &fid, &api_events),
             Err(Error::Cause(c)) if c.is_event() => errors.push(c.into_resource(&fid)),
-            Err(other) => return Err(other),
+            Err(other) => {
+                state.track_writes(false);
+                return Err(other);
+            }
         }
     }
+    state.track_writes(false);
 
     maybe_add_condition(template, &attrs)?;
     maybe_add_policies(template, &attrs);

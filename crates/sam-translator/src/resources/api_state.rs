@@ -5,13 +5,15 @@
 //! `AWS::Serverless::Api` properties are mirrored here as [`Py`] values: the serde copy
 //! in the SAM template stays authoritative for everyone else, and [`State::load`] reconciles
 //! the mirror with it (keeping provenance of unchanged parts) before REST code edits it
-//! and [`State::store`]s both back. The translator-wide `shared_api_usage_plan` and
+//! and [`State::store`]s both back. Where every other write to the template is reported
+//! ([`State::track_writes`]), a store rewrites only the levels an event changed instead
+//! of the whole document. The translator-wide `shared_api_usage_plan` and
 //! `route53_record_set_groups` kwargs live here too.
 //!
 //! One [`State`] per transform: `translate` creates it before the plugin chain and
 //! moves it into `Ctx::api`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use sam_template::py27::Py27Keys;
@@ -24,6 +26,13 @@ use crate::resources::pyval::Py;
 pub struct State {
     /// `AWS::Serverless::Api` Properties, by logical id.
     props: HashMap<String, Py>,
+    /// Whether every write to the SAM template's resources is reported
+    /// ([`State::written`]); see [`State::track_writes`].
+    tracking: bool,
+    /// While `tracking`: the ids whose serde Properties are exactly `props[id].to_value()`,
+    /// key order included, because [`State::store`] wrote them and nothing wrote them
+    /// since. Empty while not tracking.
+    synced: HashSet<String>,
     /// `AWS::Serverless::HttpApi` ids whose Properties `to_py27_compatible_template` made
     /// `Py27Dict`s, with the key paths of the dicts the Globals merge then rebuilt as plain
     /// dicts ([`HttpPlain`]). See [`State::http_keys`].
@@ -227,7 +236,24 @@ impl State {
 
     /// Record the provenance-carrying Properties of an API.
     pub fn set_props(&mut self, id: &str, props: Py) {
+        self.synced.remove(id);
         self.props.insert(id.to_owned(), props);
+    }
+
+    /// Start (`true`) or stop a stretch of the transform in which every write to the SAM
+    /// template's `Resources` outside [`State::store`] is reported with
+    /// [`State::written`]. Only then can [`State::store`] know that an API's serde
+    /// Properties still are what it last wrote, and patch them instead of rebuilding them.
+    /// Either way nothing is known about any API at the start.
+    pub fn track_writes(&mut self, on: bool) {
+        self.tracking = on;
+        self.synced.clear();
+    }
+
+    /// The SAM template's resource `id` was (or may have been) written outside
+    /// [`State::store`].
+    pub fn written(&mut self, id: &str) {
+        self.synced.remove(id);
     }
 
     /// The API's `Properties` as [`Py`], reconciled with the serde template value.
@@ -243,12 +269,31 @@ impl State {
         }
     }
 
-    /// Write `props` back (mirror and template).
+    /// Write `props` back (mirror and template). When the serde Properties are still what
+    /// the last `store` wrote, only the levels `props` changed since are rewritten
+    /// (`Py::patch_value`): an event edits one path of a document whose size grows with
+    /// the template, and a full `to_value` per event made the transform O(N²).
     pub fn store(&mut self, resources: &mut Map<String, Value>, id: &str, props: Py) {
+        let old = self.props.get(id).filter(|_| self.synced.contains(id));
+        let mut wrote = false;
         if let Some(r) = resources.get_mut(id).and_then(Value::as_object_mut) {
-            r.insert("Properties".into(), props.to_value());
+            match (old, r.get_mut("Properties")) {
+                (Some(old), Some(v)) => props.patch_value(old, v),
+                _ => {
+                    r.insert("Properties".into(), props.to_value());
+                }
+            }
+            debug_assert_eq!(
+                serde_json::to_string(&r["Properties"]).ok(),
+                serde_json::to_string(&props.to_value()).ok(),
+                "State::store: patched Properties of {id} differ from to_value"
+            );
+            wrote = true;
         }
         self.set_props(id, props);
+        if self.tracking && wrote {
+            self.synced.insert(id.to_owned());
+        }
     }
 }
 

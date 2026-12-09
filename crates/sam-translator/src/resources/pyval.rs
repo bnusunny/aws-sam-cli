@@ -194,8 +194,31 @@ impl Py {
         }
     }
 
+    /// Turn `v`, which must be exactly `old.to_value()` (key order included), into
+    /// `self.to_value()`. A dict level `self` still shares with `old` (the same
+    /// copy-on-write contents, so an edit since `old` never reached it) is skipped, so
+    /// the work follows the levels edited or rebuilt since `old`, not the whole tree.
+    pub(crate) fn patch_value(&self, old: &Py, v: &mut Value) {
+        match (self, old, v) {
+            (Py::Dict(d), Py::Dict(o), Value::Object(m)) => d.patch_map(o, m),
+            (Py::List(l), Py::List(o), Value::Array(a))
+                if l.len() == o.len() && a.len() == o.len() =>
+            {
+                for ((x, y), w) in l.iter().zip(o).zip(a) {
+                    x.patch_value(y, w);
+                }
+            }
+            (new, old, v) => {
+                let scalar = !matches!(new, Py::Dict(_) | Py::List(_));
+                if !(scalar && new == old) {
+                    *v = new.to_value();
+                }
+            }
+        }
+    }
+
     /// Whether `new` is exactly `self.to_value()`, key order included.
-    fn is_value(&self, new: &Value) -> bool {
+    pub(crate) fn is_value(&self, new: &Value) -> bool {
         match (self, new) {
             (Py::None, Value::Null) => true,
             (Py::Bool(a), Value::Bool(b)) => a == b,
@@ -621,6 +644,51 @@ impl PyDict {
     pub fn to_map(&self) -> Map<String, Value> {
         self.iter().map(|(k, v)| (k, v.to_value())).collect()
     }
+
+    /// [`Py::patch_value`] for a dict: `m` is exactly `old.to_map()`.
+    fn patch_map(&self, old: &PyDict, m: &mut Map<String, Value>) {
+        if Arc::ptr_eq(&self.inner, &old.inner) {
+            return;
+        }
+        if self.same_order(old) {
+            // Same keys in the same iteration order: only changed children need a visit.
+            for (k, (_, x)) in &self.inner.map {
+                let (_, y) = &old.inner.map[k];
+                if let (Py::Dict(a), Py::Dict(b)) = (x, y) {
+                    if Arc::ptr_eq(&a.inner, &b.inner) {
+                        continue;
+                    }
+                }
+                if let Some(w) = m.get_mut(k) {
+                    x.patch_value(y, w);
+                }
+            }
+            return;
+        }
+        // Keys added, removed or reordered: rebuild this level in iteration order, moving
+        // (and patching) the old values of the keys `old` already had.
+        let mut prev = std::mem::take(m);
+        for (k, x) in self.iter() {
+            let w = match (old.inner.map.get(&k), prev.swap_remove(&k)) {
+                (Some((_, y)), Some(mut w)) => {
+                    x.patch_value(y, &mut w);
+                    w
+                }
+                _ => x.to_value(),
+            };
+            m.insert(k, w);
+        }
+    }
+
+    /// Whether both dicts hold the same keys in the same iteration order.
+    fn same_order(&self, other: &PyDict) -> bool {
+        match (&self.inner.py27, &other.inner.py27) {
+            // Equal tables, slot for slot, hold the same keys in the same order.
+            (Some(a), Some(b)) => a == b,
+            (None, None) => self.inner.map.keys().eq(other.inner.map.keys()),
+            _ => false,
+        }
+    }
 }
 
 /// Build a plain dict from literal keys.
@@ -809,6 +877,99 @@ mod tests {
         let mut copy = doc.clone();
         copy.as_dict_mut().unwrap().set("x", Py::s("y"));
         assert!(doc.get("x").is_none());
+    }
+
+    /// `old.to_value()` patched to `new` is `new.to_value()`, key order included.
+    fn assert_patches(old: &Py, new: &Py) {
+        let mut v = old.to_value();
+        new.patch_value(old, &mut v);
+        assert_eq!(
+            serde_json::to_string(&v).unwrap(),
+            serde_json::to_string(&new.to_value()).unwrap()
+        );
+    }
+
+    #[test]
+    fn patch_value_gives_to_value_after_every_kind_of_edit() {
+        let mut doc = Py::from_template(&json!({
+            "swagger": "2.0",
+            "info": {"title": {"Ref": "AWS::StackName"}},
+            "paths": {"/a": {"get": {"responses": {}}}},
+            "tags": [{"name": "x"}, "y"],
+        }));
+        // Each step: one editor-like change, then the whole-document deep copy of the
+        // editor (which shares unchanged levels and rebuilds reordered ones).
+        let steps: [fn(&mut PyDict); 7] = [
+            // Enough paths to resize `paths` (and so reorder it) several times.
+            |d| {
+                let p = d.get_mut("paths").unwrap().as_dict_mut().unwrap();
+                for i in 0..40 {
+                    p.set(&format!("/p{i}"), Py::from_template(&json!({"get": {}})));
+                }
+            },
+            // A nested edit below an unchanged sibling.
+            |d| {
+                let p = d.get_mut("paths").unwrap().as_dict_mut().unwrap();
+                let g = p.get_mut("/p7").unwrap().as_dict_mut().unwrap();
+                g.get_mut("get")
+                    .unwrap()
+                    .as_dict_mut()
+                    .unwrap()
+                    .set("x-amazon-apigateway-integration", Py::s("i"));
+            },
+            // The doc's 5-key dict: a deep copy reorders it with no key change.
+            |d| d.set("securityDefinitions", Py::Dict(reordering_dict())),
+            |d| {
+                d.get_mut("paths")
+                    .unwrap()
+                    .as_dict_mut()
+                    .unwrap()
+                    .remove("/a");
+            },
+            // Type changes and list edits.
+            |d| d.set("info", Py::s("now a string")),
+            |d| {
+                if let Some(Py::List(l)) = d.get_mut("tags") {
+                    l[1] = Py::from_plain(&json!({"name": "z"}));
+                    l.push(Py::None);
+                }
+            },
+            |d| d.set("x-extra", Py::from_plain(&json!({"b": 1, "a": [1.5]}))),
+        ];
+        for step in &steps {
+            let old = doc.clone();
+            let mut new = doc.deepcopy();
+            step(new.as_dict_mut().unwrap());
+            assert_patches(&old, &new);
+            // The next copy alone (no edit) may still reorder levels.
+            let copied = new.deepcopy();
+            assert_patches(&new, &copied);
+            doc = copied;
+        }
+        assert_patches(&doc, &doc.clone());
+    }
+
+    #[test]
+    fn patch_value_skips_levels_shared_with_the_old_tree() {
+        let old = Py::from_template(&json!({"info": {"t": "x"}, "paths": {"/a": {}}}));
+        let mut new = old.clone();
+        new.as_dict_mut()
+            .unwrap()
+            .get_mut("paths")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("/b", Py::Dict(PyDict::py27()));
+        let mut v = old.to_value();
+        // A marker in place of a level `new` shares with `old`: a visit would rewrite it.
+        v["info"] = json!("marker");
+        new.patch_value(&old, &mut v);
+        assert_eq!(v["info"], "marker");
+        assert_eq!(v["paths"], json!({"/a": {}, "/b": {}}));
+        // The same for a whole tree shared with `old`.
+        let mut v = json!({"marker": true});
+        old.clone().patch_value(&old, &mut v);
+        assert_eq!(v, json!({"marker": true}));
     }
 
     #[test]

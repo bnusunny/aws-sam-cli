@@ -92,8 +92,10 @@ impl<'a> Ctx<'a> {
         &self.sam_template
     }
 
-    /// `sam_template["Resources"][id]`, to change it.
+    /// `sam_template["Resources"][id]`, to change it (an API's mirror is then no longer
+    /// known to match it: [`resources::api_state::State::written`]).
     pub fn sam_resource_mut(&mut self, id: &str) -> Option<&mut Value> {
+        self.api.written(id);
         self.sam_template["Resources"]
             .as_object_mut()
             .expect("validated")
@@ -309,6 +311,9 @@ pub fn translate(
         t.remove("Transform");
     }
     let order = resources_to_iterate(&sam_template);
+    // From here on `Ctx` owns the SAM template, and its only writers are `store_api` and
+    // `sam_resource_mut`, which reports the id.
+    api.track_writes(true);
     let mut ctx = Ctx {
         tctx,
         partition,
