@@ -6,8 +6,9 @@
 //! in the SAM template stays authoritative for everyone else, and [`State::load`] reconciles
 //! the mirror with it (keeping provenance of unchanged parts) before REST code edits it
 //! and [`State::store`]s both back. Where every other write to the template is reported
-//! ([`State::track_writes`]), a store rewrites only the levels an event changed instead
-//! of the whole document. The translator-wide `shared_api_usage_plan` and
+//! ([`State::track_writes`]), the two stay in step without walking whole documents: a
+//! store rewrites only the levels an event changed, and a load of an API that nothing
+//! else wrote since is the mirror itself. The translator-wide `shared_api_usage_plan` and
 //! `route53_record_set_groups` kwargs live here too.
 //!
 //! One [`State`] per transform: `translate` creates it before the plugin chain and
@@ -256,13 +257,22 @@ impl State {
         self.synced.remove(id);
     }
 
-    /// The API's `Properties` as [`Py`], reconciled with the serde template value.
+    /// The API's `Properties` as [`Py`], reconciled with the serde template value. When
+    /// that value is still what [`State::store`] last wrote, the mirror already is it and
+    /// is returned as is (an O(1) copy-on-write clone), without walking the serde tree.
     pub fn load(&self, resources: &Map<String, Value>, id: &str) -> Py {
         let empty = Value::Object(Map::new());
         let serde = resources
             .get(id)
             .and_then(|r| r.get("Properties"))
             .unwrap_or(&empty);
+        if let Some(p) = self.props.get(id).filter(|_| self.synced.contains(id)) {
+            debug_assert!(
+                p.is_value(serde),
+                "State::load: the serde Properties of {id} changed without State::written"
+            );
+            return p.clone();
+        }
         match self.props.get(id) {
             Some(p) => p.reconcile(serde),
             None => Py::from_template(serde),
@@ -306,4 +316,59 @@ fn reorder(map: &mut Map<String, Value>, order: &[String]) {
         }
     }
     map.extend(old);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn template() -> Map<String, Value> {
+        let props = json!({"StageName": "a", "DefinitionBody": {"swagger": "2.0", "paths": {}}});
+        let r = json!({"Api": {"Type": "AWS::Serverless::Api", "Properties": props}});
+        r.as_object().unwrap().clone()
+    }
+
+    fn edited(s: &State, r: &Map<String, Value>, k: &str) -> Py {
+        let mut p = s.load(r, "Api");
+        p.as_dict_mut().unwrap().set(k, Py::s("x"));
+        p
+    }
+
+    #[test]
+    fn a_load_reads_back_every_reported_write() {
+        let mut r = template();
+        let mut s = State::default();
+        s.track_writes(true);
+        let p = edited(&s, &r, "A");
+        s.store(&mut r, "Api", p.clone());
+        assert_eq!(r["Api"]["Properties"], p.to_value());
+        assert_eq!(s.load(&r, "Api").repr(), p.repr());
+        // A reported write outside `store` is what the next load starts from.
+        r["Api"]["Properties"]["StageName"] = json!("b");
+        s.written("Api");
+        let p = edited(&s, &r, "B");
+        assert_eq!(p.get("StageName").and_then(Py::as_str), Some("b"));
+        s.store(&mut r, "Api", p.clone());
+        assert_eq!(r["Api"]["Properties"], p.to_value());
+        // Outside a tracked stretch nothing is assumed either.
+        s.track_writes(false);
+        r["Api"]["Properties"]["StageName"] = json!("c");
+        let p = s.load(&r, "Api");
+        assert_eq!(p.get("StageName").and_then(Py::as_str), Some("c"));
+    }
+
+    /// Debug builds (every `cargo test`, M1 included) catch a write that was not reported.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "changed without State::written")]
+    fn an_unreported_write_fails_the_debug_check() {
+        let mut r = template();
+        let mut s = State::default();
+        s.track_writes(true);
+        let p = edited(&s, &r, "A");
+        s.store(&mut r, "Api", p);
+        r["Api"]["Properties"]["StageName"] = json!("b");
+        s.load(&r, "Api");
+    }
 }
