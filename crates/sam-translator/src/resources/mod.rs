@@ -166,7 +166,8 @@ pub fn from_dict(logical_id: &str, kind: &ResourceKind, ctx: &mut Ctx<'_>) -> TR
         .before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     crate::plugins::before_transform_resource(logical_id, kind.resource_type, &mut props)?;
     if dict.contains_key("Properties") {
-        ctx.sam_resources_mut()[logical_id]["Properties"] = Value::Object(props.clone());
+        ctx.sam_resource_mut(logical_id).expect("resource exists")["Properties"] =
+            Value::Object(props.clone());
     }
     // `for name, value in properties.items()` runs in the dict's own order: Python 2.7 order
     // for a converted HttpApi (it names the first unknown property).

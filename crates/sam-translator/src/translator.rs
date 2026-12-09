@@ -24,7 +24,8 @@ pub struct Ctx<'a> {
     pub region: String,
     /// The input template after the before-transform plugins (`sam_template`). Event
     /// sources read and mutate linked resources here (S3 buckets, Cognito pools, ...).
-    pub sam_template: Value,
+    /// Private: every write names the resource it changes ([`Ctx::sam_resource_mut`]).
+    sam_template: Value,
     /// The template being produced (`template`): translated resources replace SAM ones
     /// in its `Resources`; `Conditions` gains generated conditions.
     pub template: Value,
@@ -86,10 +87,17 @@ impl<'a> Ctx<'a> {
         self.api.store(resources, id, props);
     }
 
-    pub fn sam_resources_mut(&mut self) -> &mut Map<String, Value> {
+    /// `sam_template`, read-only.
+    pub fn sam_template(&self) -> &Value {
+        &self.sam_template
+    }
+
+    /// `sam_template["Resources"][id]`, to change it.
+    pub fn sam_resource_mut(&mut self, id: &str) -> Option<&mut Value> {
         self.sam_template["Resources"]
             .as_object_mut()
             .expect("validated")
+            .get_mut(id)
     }
 }
 

@@ -335,8 +335,7 @@ fn s3(p: &mut Parsed, e: &mut EventCtx<'_>, ctx: &mut Ctx<'_>) -> TResult<Vec<Cf
         None,
     );
     let bucket = ctx
-        .sam_resources_mut()
-        .get_mut(&bucket_id)
+        .sam_resource_mut(&bucket_id)
         .expect("linked bucket exists");
     if let Some(cond) = permission.attributes.get(CONDITION) {
         depend_on_lambda_permissions_using_tag(bucket, &bucket_id, &permission.logical_id, cond)?;
@@ -586,7 +585,7 @@ fn check_fifo_topic(topic: &Value, ctx: &Ctx<'_>) -> TResult<Value> {
         return Ok(Value::Bool(false));
     };
     let fifo = ctx
-        .sam_template
+        .sam_template()
         .get("Resources")
         .and_then(|r| r.get(topic_id))
         .and_then(|r| r.get("Properties"))
@@ -810,8 +809,7 @@ fn cognito(p: &mut Parsed, e: &mut EventCtx<'_>, ctx: &mut Ctx<'_>) -> TResult<V
         Some(&prefix),
     );
     let userpool = ctx
-        .sam_resources_mut()
-        .get_mut(&userpool_id)
+        .sam_resource_mut(&userpool_id)
         .expect("linked user pool exists");
     inject_lambda_config(p, f, userpool, &userpool_id)?;
     let out_pool = cfn_from_dict(

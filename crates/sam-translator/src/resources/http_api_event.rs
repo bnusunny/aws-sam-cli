@@ -72,8 +72,7 @@ fn translate(
     if add_openapi_integration(ev, &method, &path, &mut api, &api_id, ectx.function)? {
         // `api["DefinitionBody"] = editor.openapi` mutates the template's API properties.
         if let Some(Value::Object(props)) = ctx
-            .sam_resources_mut()
-            .get_mut(&api_id)
+            .sam_resource_mut(&api_id)
             .and_then(|r| r.get_mut("Properties"))
         {
             props.insert("DefinitionBody".into(), api["DefinitionBody"].clone());

@@ -359,7 +359,7 @@ fn translate(p: &mut Parsed, ctx: &mut Ctx<'_>) -> TResult<Vec<CfnResource>> {
             .and_then(|d| resource_reference(&source, resources, dest).map(|s| (s, d)));
         let (s, d) = refs.map_err(|e| err(&id, &e))?;
         let mut generated = generate_resources(p, &s, &d, idx, multi, ctx)?;
-        add_connector_metadata(&id, &mut generated, &ctx.sam_template, &s, &d);
+        add_connector_metadata(&id, &mut generated, ctx.sam_template(), &s, &d);
         out.extend(generated);
     }
     let ids: Vec<Value> = out
