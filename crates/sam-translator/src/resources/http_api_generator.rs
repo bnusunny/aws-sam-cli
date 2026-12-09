@@ -396,7 +396,7 @@ impl HttpApiGenerator<'_, '_> {
             .is_some_and(OpenApiEditor::is_valid)
     }
 
-    fn editor(&self) -> TResult<OpenApiEditor> {
+    fn editor(&self) -> TResult<OpenApiEditor<'_>> {
         OpenApiEditor::new(self.definition_body.as_ref())
     }
 
@@ -674,7 +674,7 @@ impl HttpApiGenerator<'_, '_> {
 
     fn set_default_authorizer(
         &self,
-        editor: &mut OpenApiEditor,
+        editor: &mut OpenApiEditor<'_>,
         authorizers: &IndexMap<String, Authorizer>,
         default: Option<&Value>,
     ) -> TResult<()> {

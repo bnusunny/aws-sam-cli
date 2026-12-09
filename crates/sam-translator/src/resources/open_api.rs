@@ -1,10 +1,13 @@
 //! `OpenApiEditor` (upstream `open_api/open_api.py`) and the parts of
 //! `open_api/base_editor.py` it uses, on `serde_json::Value`.
 //!
-//! Upstream deep-copies the document in and out; here the editor owns its copy and
-//! [`OpenApiEditor::openapi`] returns a fresh one. No py27 key ordering: the HttpApi
-//! output has no hash-derived logical ids, and the conformance comparison ignores key order.
+//! Upstream deep-copies the document in and out. Here the editor borrows the document and
+//! copies it on its first edit, and [`OpenApiEditor::openapi`] moves its copy out;
+//! [`OpenApiEditor::edit_in_place`] edits a document where it is, with no copy. No py27 key
+//! ordering: the HttpApi output has no hash-derived logical ids, and the conformance
+//! comparison ignores key order.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -171,14 +174,15 @@ pub trait SecurityScheme {
 // ---------------------------------------------------------------------------------------
 // OpenApiEditor.
 
-pub struct OpenApiEditor {
-    doc: Map<String, Value>,
+pub struct OpenApiEditor<'a> {
+    /// Borrowed until the first edit, which copies it (upstream's `copy.deepcopy(doc)`).
+    doc: Cow<'a, Map<String, Value>>,
     security_schemes: Map<String, Value>,
     tags: Value,
     info: Value,
 }
 
-impl OpenApiEditor {
+impl<'a> OpenApiEditor<'a> {
     /// `OpenApiEditor.is_valid`.
     pub fn is_valid(data: &Value) -> bool {
         let Some(m) = data.as_object().filter(|m| !m.is_empty()) else {
@@ -203,7 +207,107 @@ impl OpenApiEditor {
     }
 
     /// `OpenApiEditor(doc)`.
-    pub fn new(doc: Option<&Value>) -> TResult<Self> {
+    pub fn new(doc: Option<&'a Value>) -> TResult<Self> {
+        let (security_schemes, tags, info) = Self::parts(doc)?;
+        Ok(OpenApiEditor {
+            doc: Cow::Borrowed(doc.and_then(Value::as_object).expect("validated")),
+            security_schemes,
+            tags,
+            info,
+        })
+    }
+
+    /// `OpenApiEditor(doc)` that takes the document out of `doc` (leaving `null`) instead of
+    /// copying it. `doc` is untouched when the document is not valid.
+    fn take(doc: &mut Value) -> TResult<OpenApiEditor<'static>> {
+        let (security_schemes, tags, info) = Self::parts(Some(doc))?;
+        let Value::Object(doc) = std::mem::take(doc) else {
+            unreachable!("validated")
+        };
+        Ok(OpenApiEditor {
+            doc: Cow::Owned(doc),
+            security_schemes,
+            tags,
+            info,
+        })
+    }
+
+    /// `editor = OpenApiEditor(doc)`, `f(editor)`, then `doc = editor.openapi`, without
+    /// upstream's two deep copies: the editor takes the document out of `doc`, `f` edits it
+    /// there, and `doc` gets it back.
+    ///
+    /// `f` may change only `paths[path]` of the document. That item is saved first and put
+    /// back when `f` fails, so a failed edit leaves `doc` as it was, as upstream's discarded
+    /// copy does. `state` is what else `f` changes (an event's properties). Debug builds also
+    /// run `f` on the copying editor with a clone of `state` and panic unless both give the
+    /// same document (serialized, so key order counts), error and `state`.
+    pub fn edit_in_place<S: Clone + std::fmt::Debug>(
+        doc: &mut Value,
+        path: &str,
+        state: &mut S,
+        f: impl Fn(&mut OpenApiEditor<'_>, &mut S) -> TResult<()>,
+    ) -> TResult<()> {
+        #[cfg(debug_assertions)]
+        let reference = {
+            let mut s = state.clone();
+            let r = OpenApiEditor::new(Some(&*doc)).and_then(|mut e| {
+                f(&mut e, &mut s)?;
+                Ok(e.openapi())
+            });
+            let before = serde_json::to_string(doc).unwrap();
+            let after = r.map(|d| serde_json::to_string(&d).unwrap());
+            (before, after, format!("{s:?}"))
+        };
+        let result = Self::edit_taken(doc, path, state, &f);
+        #[cfg(debug_assertions)]
+        {
+            let (before, after, s) = reference;
+            let got = serde_json::to_string(doc).unwrap();
+            match (&result, &after) {
+                (Ok(()), Ok(want)) => assert_eq!(&got, want, "edit_in_place: document differs"),
+                (Err(e), Err(want)) => {
+                    assert_eq!(e, want, "edit_in_place: error differs");
+                    assert_eq!(
+                        got, before,
+                        "edit_in_place: a failed edit changed the document"
+                    );
+                }
+                _ => panic!("edit_in_place: {result:?}, the copying editor gave {after:?}"),
+            }
+            assert_eq!(format!("{state:?}"), s, "edit_in_place: state differs");
+        }
+        result
+    }
+
+    fn edit_taken<S>(
+        doc: &mut Value,
+        path: &str,
+        state: &mut S,
+        f: &impl Fn(&mut OpenApiEditor<'_>, &mut S) -> TResult<()>,
+    ) -> TResult<()> {
+        let mut editor = Self::take(doc)?;
+        let saved = editor.paths().get(path).cloned();
+        match f(&mut editor, state) {
+            Ok(()) => {
+                *doc = editor.openapi();
+                Ok(())
+            }
+            Err(e) => {
+                let paths = editor.paths_mut();
+                match saved {
+                    // An existing key keeps its place.
+                    Some(item) => paths.insert(path.to_owned(), item),
+                    // A path `f` added is the last one.
+                    None => paths.shift_remove(path),
+                };
+                *doc = Value::Object(editor.doc.into_owned());
+                Err(e)
+            }
+        }
+    }
+
+    /// `OpenApiEditor.__init__`'s validation and the parts it reads besides the document.
+    fn parts(doc: Option<&Value>) -> TResult<(Map<String, Value>, Value, Value)> {
         let Some(doc) = doc.filter(|d| truthy(d) && Self::is_valid(d)) else {
             return doc_err(
                 "Invalid OpenApi document. Invalid values or missing keys for 'openapi' or 'paths' in 'DefinitionBody'.",
@@ -229,12 +333,7 @@ impl OpenApiEditor {
             Value::Null => Value::Object(Map::new()),
             i => i,
         };
-        Ok(OpenApiEditor {
-            doc: doc.as_object().unwrap().clone(),
-            security_schemes,
-            tags,
-            info,
-        })
+        Ok((security_schemes, tags, info))
     }
 
     fn paths(&self) -> &Map<String, Value> {
@@ -243,6 +342,7 @@ impl OpenApiEditor {
 
     fn paths_mut(&mut self) -> &mut Map<String, Value> {
         self.doc
+            .to_mut()
             .get_mut("paths")
             .and_then(Value::as_object_mut)
             .expect("validated")
@@ -656,7 +756,7 @@ impl OpenApiEditor {
             }
             _ => {}
         }
-        self.doc.insert(SERVERS.into(), servers);
+        self.doc.to_mut().insert(SERVERS.into(), servers);
         Ok(())
     }
 
@@ -722,7 +822,7 @@ impl OpenApiEditor {
                 }
             }
         }
-        self.doc.insert(X_APIGW_CORS.into(), cors);
+        self.doc.to_mut().insert(X_APIGW_CORS.into(), cors);
         Ok(())
     }
 
@@ -757,9 +857,10 @@ impl OpenApiEditor {
     }
 
     /// The `openapi` property: the edited document. Upstream returns a deep copy and drops
-    /// the editor; every caller here does the same, so the document is moved out instead.
+    /// the editor; every caller here does the same, so the document is moved out instead
+    /// (copied only when the editor never edited the document it borrowed).
     pub fn openapi(self) -> Value {
-        let mut doc = self.doc;
+        let mut doc = self.doc.into_owned();
         if truthy(&self.tags) {
             doc.insert("tags".into(), self.tags);
         }
@@ -794,7 +895,8 @@ mod tests {
         assert!(!OpenApiEditor::is_valid(
             &json!({"openapi": "2.0", "paths": {}})
         ));
-        let mut e = OpenApiEditor::new(Some(&OpenApiEditor::gen_skeleton())).unwrap();
+        let skeleton = OpenApiEditor::gen_skeleton();
+        let mut e = OpenApiEditor::new(Some(&skeleton)).unwrap();
         let uri = json!({"Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Fn.Arn}/invocations"});
         e.add_lambda_integration("$default", "any", uri, None)
             .unwrap();
@@ -808,5 +910,56 @@ mod tests {
             json!(true)
         );
         assert_eq!(path_without_trailing_slash("/a/{id}/{proxy+}"), "/a/*/*");
+    }
+
+    fn sample() -> Value {
+        json!({
+            "openapi": "3.0.1",
+            "info": {"title": "t"},
+            "paths": {"/a": {"get": {"responses": {}}}, "/b": {}},
+            "tags": [{"name": "n"}],
+        })
+    }
+
+    fn text(v: &Value) -> String {
+        serde_json::to_string(v).unwrap()
+    }
+
+    #[test]
+    fn edit_in_place_gives_the_copying_editors_document() {
+        for path in ["/a", "/c"] {
+            let original = sample();
+            let mut want = OpenApiEditor::new(Some(&original)).unwrap();
+            want.add_path(path, "post").unwrap();
+            let want = want.openapi();
+
+            let mut doc = sample();
+            OpenApiEditor::edit_in_place(&mut doc, path, &mut (), |e, _| e.add_path(path, "post"))
+                .unwrap();
+            assert_eq!(text(&doc), text(&want), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_failed_edit_in_place_leaves_the_document_as_it_was() {
+        // An existing path keeps its place; a new one is removed again.
+        for path in ["/a", "/c"] {
+            let mut doc = sample();
+            let mut calls = 0;
+            let err = OpenApiEditor::edit_in_place(&mut doc, path, &mut calls, |e, calls| {
+                *calls += 1;
+                e.add_path(path, "post")?;
+                doc_err("fails after the edit")
+            })
+            .unwrap_err();
+            assert_eq!(text(&doc), text(&sample()), "{path}");
+            assert!(format!("{err:?}").contains("fails after the edit"));
+            assert!(calls >= 1);
+        }
+        // An invalid document is not taken.
+        let mut doc = json!({"openapi": "2.0", "paths": {}});
+        let before = text(&doc);
+        OpenApiEditor::edit_in_place(&mut doc, "/a", &mut (), |_, _| Ok(())).unwrap_err();
+        assert_eq!(text(&doc), before);
     }
 }

@@ -324,19 +324,20 @@ fn add_api_to_swagger(
     let Some(Value::Object(props)) = resource.get_mut("Properties") else {
         return Ok(());
     };
-    let Some(body) = props
+    if !props
         .get("DefinitionBody")
-        .filter(|b| OpenApiEditor::is_valid(b))
-    else {
+        .is_some_and(OpenApiEditor::is_valid)
+    {
         return Ok(());
-    };
+    }
     if !props.get("__MANAGE_SWAGGER").is_some_and(truthy) {
         return Ok(());
     }
-    let mut editor = OpenApiEditor::new(Some(body))?;
-    editor.add_path(path, method)?;
-    props.insert("DefinitionBody".into(), editor.openapi());
-    Ok(())
+    // `properties["DefinitionBody"] = editor.openapi`, edited in place.
+    let body = props.get_mut("DefinitionBody").expect("checked above");
+    OpenApiEditor::edit_in_place(body, path, &mut (), |editor, _| {
+        editor.add_path(path, method)
+    })
 }
 
 /// `_add_route_settings_to_api`.
@@ -510,10 +511,12 @@ fn maybe_add_conditions_to_implicit_api_paths(template: &mut Value, st: &State) 
                 editor.make_path_conditional(&path, &name);
             }
         }
+        // The editor borrows the template's body until `openapi`. The conditions go to the
+        // template's `Conditions`, so adding them after that changes nothing.
+        let body = editor.openapi();
         for (name, conds) in new_conditions {
             add_combined_condition(template, &name, conds);
         }
-        let body = editor.openapi();
         if let Some(p) = properties_mut(&mut resources_mut(template)[&api_id]) {
             p.insert("DefinitionBody".into(), body);
         }

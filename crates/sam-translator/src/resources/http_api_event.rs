@@ -55,28 +55,24 @@ fn translate(
     let api_id = api_id_string(ev.get("ApiId"))
         .and_then(|v| v.as_str().map(str::to_owned))
         .unwrap_or_default();
-    let mut api = ctx
+    // A copy of the API's properties, and two more of the body per editor, as upstream makes,
+    // would cost O(paths) per event. Only the properties besides the body are copied (they do
+    // not grow with the paths); the body is read, and edited, where it is in the template.
+    let props = ctx
         .sam_resources()
         .get(&api_id)
-        .and_then(|r| r.get("Properties"))
-        .cloned()
-        .unwrap_or_else(|| Value::Object(Map::new()));
+        .and_then(|r| r.get("Properties"));
+    let api = props.map_or_else(|| Value::Object(Map::new()), without_body);
+    let body = props.and_then(|p| p.get("DefinitionBody"));
 
     let mut resources = Vec::new();
-    if let Some(p) = permission(ev, &method, &path, &api, ectx.function)? {
+    if let Some(p) = permission(ev, &method, &path, body, ectx.function)? {
         resources.push(p);
     }
 
     // An `AWS::Serverless::Api` target keeps a provenance mirror its Deployment hash reads.
     let rest_mirror = ctx.api.has_props(&api_id).then(|| ctx.load_api(&api_id));
-    if add_openapi_integration(ev, &method, &path, &mut api, &api_id, ectx.function)? {
-        // `api["DefinitionBody"] = editor.openapi` mutates the template's API properties.
-        if let Some(Value::Object(props)) = ctx
-            .sam_resource_mut(&api_id)
-            .and_then(|r| r.get_mut("Properties"))
-        {
-            props.insert("DefinitionBody".into(), api["DefinitionBody"].clone());
-        }
+    if add_openapi_integration(ev, &method, &path, &api, &api_id, ectx.function, ctx)? {
         if let Some(before) = rest_mirror {
             let edit = TemplateEdit {
                 path: &path,
@@ -238,19 +234,32 @@ fn mark_uni_edits(after: &mut Py, edit: &TemplateEdit<'_>) {
     }
 }
 
-/// `_get_permission(resources_to_link, "*")`.
+/// The API's properties without `DefinitionBody`: what the event code reads besides the body.
+fn without_body(props: &Value) -> Value {
+    match props {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| *k != "DefinitionBody")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// `_get_permission(resources_to_link, "*")`; `body` is the API's `DefinitionBody`.
 fn permission(
     ev: &Parsed,
     method: &str,
     raw_path: &str,
-    api: &Value,
+    body: Option<&Value>,
     function: &FunctionTarget,
 ) -> TResult<Option<CfnResource>> {
     static TRAILING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(.+)/$").unwrap());
     let mut path = TRAILING.replace(raw_path, "$1").into_owned();
 
     let mut editor = None;
-    if let Some(body) = api.get("DefinitionBody").filter(|b| truthy(b)) {
+    if let Some(body) = body.filter(|b| truthy(b)) {
         match OpenApiEditor::new(Some(body)) {
             Ok(e) => editor = Some(e),
             Err(Error::Document(d)) => {
@@ -305,51 +314,66 @@ fn permission(
     )))
 }
 
-/// `_add_openapi_integration`; returns whether `api["DefinitionBody"]` was rewritten.
+/// `_add_openapi_integration`; returns whether `api["DefinitionBody"]` was rewritten. `api`
+/// is the API's properties without the body, which is edited in the template.
 fn add_openapi_integration(
     ev: &mut Parsed,
     method: &str,
     path: &str,
-    api: &mut Value,
+    api: &Value,
     api_id: &str,
     function: &FunctionTarget,
+    ctx: &mut Ctx<'_>,
 ) -> TResult<bool> {
-    let Some(body) = api.get("DefinitionBody").filter(|b| !b.is_null()) else {
+    let has_body = ctx
+        .sam_resources()
+        .get(api_id)
+        .and_then(|r| r.get("Properties"))
+        .and_then(|p| p.get("DefinitionBody"))
+        .is_some_and(|b| !b.is_null());
+    if !has_body {
         return Ok(false);
-    };
+    }
     let uri = integration_uri(function);
-    let mut editor = OpenApiEditor::new(Some(body))?;
     let manage = api.get("__MANAGE_SWAGGER").is_some_and(truthy);
-    if manage && editor.has_integration(path, method)? {
-        return event_err(
-            ev.event_id(),
-            format!("API method '{method}' defined multiple times for path '{path}'."),
-        );
-    }
-    let condition = function.attributes.get("Condition");
-    editor.add_lambda_integration(path, method, uri, condition)?;
-    if ev.truthy("Auth") {
-        add_auth_to_openapi_integration(ev, method, path, api, api_id, &mut editor)?;
-    }
-    if let Some(t) = ev.get("TimeoutInMillis").filter(|t| truthy(t)).cloned() {
-        editor.add_timeout_to_method(path, method, &t)?;
-    }
-    static PARAMS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(.*?)\}").unwrap());
-    let params: Vec<String> = PARAMS
-        .captures_iter(path)
-        .map(|c| c[1].to_owned())
-        .collect();
-    if !params.is_empty() {
-        editor.add_path_parameters_to_method(path, method, &params)?;
-    }
-    if let Some(v) = ev
-        .get("PayloadFormatVersion")
-        .filter(|v| truthy(v))
-        .cloned()
-    {
-        editor.add_payload_format_version_to_method(path, method, &v)?;
-    }
-    api["DefinitionBody"] = editor.openapi();
+    // `api["DefinitionBody"] = editor.openapi` changes the template's API properties.
+    let body = ctx
+        .sam_resource_mut(api_id)
+        .and_then(|r| r.get_mut("Properties"))
+        .and_then(|p| p.get_mut("DefinitionBody"))
+        .expect("checked above");
+    OpenApiEditor::edit_in_place(body, path, ev, |editor, ev| {
+        if manage && editor.has_integration(path, method)? {
+            return event_err(
+                ev.event_id(),
+                format!("API method '{method}' defined multiple times for path '{path}'."),
+            );
+        }
+        let condition = function.attributes.get("Condition");
+        editor.add_lambda_integration(path, method, uri.clone(), condition)?;
+        if ev.truthy("Auth") {
+            add_auth_to_openapi_integration(ev, method, path, api, api_id, editor)?;
+        }
+        if let Some(t) = ev.get("TimeoutInMillis").filter(|t| truthy(t)).cloned() {
+            editor.add_timeout_to_method(path, method, &t)?;
+        }
+        static PARAMS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(.*?)\}").unwrap());
+        let params: Vec<String> = PARAMS
+            .captures_iter(path)
+            .map(|c| c[1].to_owned())
+            .collect();
+        if !params.is_empty() {
+            editor.add_path_parameters_to_method(path, method, &params)?;
+        }
+        if let Some(v) = ev
+            .get("PayloadFormatVersion")
+            .filter(|v| truthy(v))
+            .cloned()
+        {
+            editor.add_payload_format_version_to_method(path, method, &v)?;
+        }
+        Ok(())
+    })?;
     Ok(true)
 }
 
@@ -360,7 +384,7 @@ fn add_auth_to_openapi_integration(
     path: &str,
     api: &Value,
     api_id: &str,
-    editor: &mut OpenApiEditor,
+    editor: &mut OpenApiEditor<'_>,
 ) -> TResult<()> {
     let id = ev.event_id().to_owned();
     let empty = Value::Object(Map::new());
